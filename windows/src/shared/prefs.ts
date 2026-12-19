@@ -566,7 +566,7 @@ export function resolve(stored: StoredPrefs | null | undefined): Prefs {
   if (island.soundOutputSwitcherShortcut !== undefined && island.soundOutputSwitcherShortcut.trim() === "")
     delete island.soundOutputSwitcherShortcut;
   // At least one agent stays read, as the usage service treats none (agent_usage::settings).
-  const agents = ["agentsClaude", "agentsCodex", "agentsOpenCode", "agentsCopilot"] as const;
+  const agents = ["agentsClaude", "agentsCodex", "agentsOpenCode", "agentsCopilot", "agentsGrok"] as const;
   if (agents.every((key) => island[key] === false)) agents.forEach((key) => delete island[key]);
   if (island.homeModule !== undefined && island.homeModule !== "explore" && !KNOWN.has(island.homeModule)) {
     delete island.homeModule;

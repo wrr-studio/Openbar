@@ -58,6 +58,12 @@ export const T = {
   get done() {
     return t("feedback.done");
   },
+  get minutes() {
+    return t("notchActivities.minutes");
+  },
+  get seconds() {
+    return t("windows.timer.seconds");
+  },
 };
 
 export const modeTitle = (mode: TimerMode) => T[mode];

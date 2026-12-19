@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "Limite atingido",
         resumesFormat: "retoma %@",
         limitsSetting: "Mostrar limites do plano",
-        limitsSettingHint: "Mostra um limite do Claude ou do Codex na faixa quando ele está perto e diz quando continua uma sessão que parou no limite. Com a seção de IA desligada, a ilha continua lendo os limites para isso.",
+        limitsSettingHint: "Mostra um limite do Claude, do Codex ou do Grok na faixa quando ele está perto e diz quando continua uma sessão que parou no limite. Com a seção de IA desligada, a ilha continua lendo os limites para isso.",
         allow: "Permitir",
         alwaysAllow: "Sempre",
         alwaysOn: "Sempre: LIGADO",

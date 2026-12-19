@@ -446,6 +446,7 @@ if (( TEST )); then
         Sources/Openbar/Services/AgentUsage/Harness/CodexReader.swift
         Sources/Openbar/Services/AgentUsage/Harness/OpenCodeReader.swift
         Sources/Openbar/Services/AgentUsage/Harness/CopilotReader.swift
+        Sources/Openbar/Services/AgentUsage/Harness/GrokReader.swift
         Sources/Openbar/Services/AgentUsage/AgentUsageSummary.swift
         Sources/Openbar/Services/AgentUsage/AgentUsageStore.swift
         Sources/Openbar/Services/AgentUsage/AgentUsageArchive.swift
@@ -456,6 +457,8 @@ if (( TEST )); then
         Sources/Openbar/Services/AgentUsage/CodexAccountLimits.swift
         Sources/Openbar/Services/AgentUsage/CodexProfileLimitsService.swift
         Sources/Openbar/Services/AgentUsage/AgentOpenCodeReader.swift
+        Sources/Openbar/Services/AgentUsage/AgentGrokReader.swift
+        Sources/Openbar/Services/AgentUsage/AgentGrokServer.swift
         Sources/Openbar/Services/Notch/NotchGestureSupport.swift
         Sources/Openbar/Services/Notch/NotchSectionPaging.swift
         Sources/Openbar/Services/Notch/NotchSliderEditing.swift

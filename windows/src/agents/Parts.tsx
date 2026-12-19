@@ -7,14 +7,18 @@
 
 import { useLocale } from "../i18n";
 
-import { Infinity as InfinityIcon, type LucideIcon, Terminal } from "lucide-react";
+import { Infinity as InfinityIcon, type LucideIcon, Terminal, Zap } from "lucide-react";
 import type { ReactNode } from "react";
 import { ClaudeMark, CodexMark, MARK_SCALE } from "../sessions/glyphs";
 import { PROVIDER_TINTS } from "./format";
 import type { Provider } from "./types";
 
-/** OpenCode and Copilot keep a neutral symbol: no vendor artwork ships (spec §10.1). */
-const SYMBOLS: Record<"opencode" | "copilot", LucideIcon> = { opencode: Terminal, copilot: InfinityIcon };
+/** OpenCode, Copilot and Grok keep a neutral symbol: no vendor artwork ships (spec §10.1). */
+const SYMBOLS: Record<"opencode" | "copilot" | "grok", LucideIcon> = {
+  opencode: Terminal,
+  copilot: InfinityIcon,
+  grok: Zap,
+};
 
 /** An agent's mark at the size of the symbol it stands in for (NotchAgentMark). */
 export function Mark({ provider, size, tint }: { provider: Provider; size: number; tint?: string }) {

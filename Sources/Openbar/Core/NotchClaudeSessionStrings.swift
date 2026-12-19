@@ -1040,7 +1040,7 @@ extension NotchClaudeSessionStrings {
         limited: "Limit reached",
         resumesFormat: "resumes %@",
         limitsSetting: "Show plan limits",
-        limitsSettingHint: "Puts a Claude or Codex limit on the strip once it gets close, and says when a session stopped at its limit goes on. With the AI section off, the island keeps reading the limits for this.",
+        limitsSettingHint: "Puts a Claude, Codex or Grok limit on the strip once it gets close, and says when a session stopped at its limit goes on. With the AI section off, the island keeps reading the limits for this.",
         allow: "Allow",
         alwaysAllow: "Always",
         alwaysOn: "Always: ON",

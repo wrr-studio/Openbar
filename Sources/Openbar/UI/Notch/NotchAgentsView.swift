@@ -19,6 +19,7 @@ struct NotchAgentsView: View {
     @AppStorage(DefaultsKey.notchAgentsCodex) private var codex = true
     @AppStorage(DefaultsKey.notchAgentsOpenCode) private var opencode = true
     @AppStorage(DefaultsKey.notchAgentsCopilot) private var copilot = true
+    @AppStorage(DefaultsKey.notchAgentsGrok) private var grok = true
 
     private var text: NotchAgentStrings { FeatureStrings.notchAgents(l10n.language) }
     private var chosenPeriod: AgentPeriod { AgentPeriod(rawValue: period) ?? .today }
@@ -33,7 +34,8 @@ struct NotchAgentsView: View {
     /// Only agents that left something on this Mac, or whose accounts were
     /// added, get cards.
     private var providers: [AgentProvider] {
-        [claude ? AgentProvider.claude : nil, codex ? .codex : nil, opencode ? .opencode : nil, copilot ? .copilot : nil].compactMap { $0 }
+        [claude ? AgentProvider.claude : nil, codex ? .codex : nil, opencode ? .opencode : nil, copilot ? .copilot : nil,
+         grok ? .grok : nil].compactMap { $0 }
             .filter { usage.snapshot.seen.contains($0) || ($0 == .codex && !codexAccounts.isEmpty)
                 || ($0 == .claude && !claudeAccounts.isEmpty) }
     }
@@ -462,13 +464,15 @@ struct NotchAgentLimitsCard: View {
     }
 
     /// "Current session" and "All models" for Claude, "5-hour limit" and
-    /// "Weekly limit" for Codex, the window's usual name otherwise.
+    /// "Weekly limit" for Codex, "Weekly limit" for Grok, the window's usual
+    /// name otherwise.
     private func usageLabel(_ window: AgentLimitWindow) -> String {
         switch (provider, window.kind) {
         case (.claude, .session): return usageText.currentSession
         case (.codex, .session) where window.minutes == 300: return usageText.fiveHourLimit
         case (.claude, .weekly) where window.scope == nil: return usageText.allModels
-        case (.codex, .weekly) where window.scope == nil: return usageText.weeklyLimit
+        case (.codex, .weekly) where window.scope == nil, (.grok, .weekly) where window.scope == nil:
+            return usageText.weeklyLimit
         default: return label(window)
         }
     }
@@ -571,7 +575,9 @@ struct NotchAgentLimitsCard: View {
                 lastUsed
             }
         } else {
-            Text(text.waitingForLimits).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2)
+            // Grok's limit is asked of its CLI, not copied from a reply.
+            Text(provider == .grok ? text.grokWaitingForLimits : text.waitingForLimits)
+                .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2)
             lastUsed
         }
     }

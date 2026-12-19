@@ -133,6 +133,12 @@
   },
   {
     "file": "src/agents/strings.ts",
+    "key": "notchAgents.grokWaitingForLimits",
+    "english": "Limits appear once Grok CLI is signed in with a plan",
+    "source": "notchAgents.grokWaitingForLimits"
+  },
+  {
+    "file": "src/agents/strings.ts",
     "key": "notchAgents.waitingForLimits",
     "english": "Limits appear after the next reply",
     "source": "notchAgents.waitingForLimits"
@@ -194,7 +200,7 @@
   {
     "file": "src/agents/strings.ts",
     "key": "windows.agents.empty",
-    "english": "No usage from Claude Code, Codex, OpenCode or GitHub Copilot yet. It appears here as soon as any of them works on this PC.",
+    "english": "No usage from Claude Code, Codex, OpenCode, GitHub Copilot or Grok yet. It appears here as soon as any of them works on this PC.",
     "source": null
   },
   {
@@ -530,7 +536,7 @@
   {
     "file": "src/agents/strings.ts",
     "key": "windows.agents.settingsDescription",
-    "english": "Reads the usage Claude Code, Codex, OpenCode and GitHub Copilot record on this PC and the plan limits the Claude app saves. Prompts, replies and files are never kept, and your usage never leaves your PC.",
+    "english": "Reads the usage Claude Code, Codex, OpenCode, GitHub Copilot and Grok record on this PC and the plan limits the Claude app saves. Prompts, replies and files are never kept, and your usage never leaves your PC.",
     "source": null
   },
   {
@@ -5450,7 +5456,7 @@
   {
     "file": "src/settings/strings.ts",
     "key": "windows.settings.summaries.agents",
-    "english": "Plan limits, tokens and API value of Claude, Codex, OpenCode and GitHub Copilot.",
+    "english": "Plan limits, tokens and API value of Claude, Codex, OpenCode, GitHub Copilot and Grok.",
     "source": null
   },
   {
@@ -6873,6 +6879,12 @@
     "file": "src/timer/model.ts",
     "key": "windows.timer.valueM",
     "english": " %@m",
+    "source": null
+  },
+  {
+    "file": "src/timer/strings.ts",
+    "key": "windows.timer.seconds",
+    "english": "Seconds",
     "source": null
   },
   {

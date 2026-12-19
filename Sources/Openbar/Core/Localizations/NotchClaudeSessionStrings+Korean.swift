@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "한도 도달",
         resumesFormat: "%@에 재개",
         limitsSetting: "요금제 한도 표시",
-        limitsSettingHint: "Claude 또는 Codex 한도에 가까워지면 닫힌 아일랜드에 표시하고, 한도로 멈춘 세션이 언제 다시 진행되는지 알려 줍니다. AI 섹션이 꺼져 있어도 아일랜드는 이를 위해 한도를 계속 읽습니다.",
+        limitsSettingHint: "Claude, Codex 또는 Grok 한도에 가까워지면 닫힌 아일랜드에 표시하고, 한도로 멈춘 세션이 언제 다시 진행되는지 알려 줍니다. AI 섹션이 꺼져 있어도 아일랜드는 이를 위해 한도를 계속 읽습니다.",
         allow: "허용",
         alwaysAllow: "항상",
         alwaysOn: "항상: 켬",

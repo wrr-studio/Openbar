@@ -82,6 +82,12 @@ pub fn roots() -> Vec<Root> {
         provider: Provider::Copilot,
         path: copilot.join("session-state"),
     });
+    if let Some(sessions) = super::grok::sessions_folder() {
+        out.push(Root {
+            provider: Provider::Grok,
+            path: sessions,
+        });
+    }
     // One folder spelled two ways (slashes, short names, links) is read once.
     for root in &mut out {
         if let Ok(real) = std::fs::canonicalize(&root.path) {
@@ -152,6 +158,12 @@ pub fn discover(roots: &[Root], horizon: Time) -> Vec<(String, Provider)> {
                 let path = root.path.join(OPENCODE_DATABASE);
                 if let Some(m) = opencode_modified(&path).filter(|m| *m >= horizon) {
                     found.push((path.to_string_lossy().into_owned(), root.provider, m, false));
+                }
+            }
+            // Grok's logs are its session folders, two levels down.
+            Provider::Grok => {
+                for (path, time) in super::grok::discover(&root.path, horizon) {
+                    found.push((path, root.provider, time, false));
                 }
             }
             // A session folder can hold a whole workspace checkout: only
@@ -295,6 +307,8 @@ pub struct Cursor {
     fingerprinted: Option<(u64, u64, u64)>,
     /// For OpenCode: rows, not bytes.
     pub opencode: OpenCodeProgress,
+    /// When the CLI was last asked about a Grok session.
+    pub last_run: Time,
     codex_parent: Option<String>,
     codex_parent_search: usize,
 }
@@ -383,6 +397,20 @@ impl Cursor {
 
     pub fn saved(&mut self) -> Option<SavedCursor> {
         let end = self.boundary();
+        // A Grok session is a folder: `offset` holds when the CLI last said it
+        // was updated, and there are no bytes to fingerprint.
+        if self.provider == Provider::Grok {
+            return Some(SavedCursor {
+                path: self.path.clone(),
+                provider: self.provider,
+                offset: end,
+                identity: 0,
+                discarding: false,
+                modified: self.modified,
+                state: self.state.clone(),
+                fingerprint: 0,
+            });
+        }
         let fingerprint = match self.fingerprinted {
             Some((offset, identity, value)) if offset == end && identity == self.identity => value,
             _ => {
@@ -405,6 +433,16 @@ impl Cursor {
 
     /// None when the path no longer holds the log read up to the saved offset.
     pub fn restore(saved: SavedCursor) -> Option<Cursor> {
+        if saved.provider == Provider::Grok {
+            if !Path::new(&saved.path).is_dir() {
+                return None;
+            }
+            let mut cursor = Cursor::new(&saved.path, saved.provider);
+            cursor.offset = saved.offset;
+            cursor.modified = saved.modified;
+            cursor.state = saved.state;
+            return Some(cursor);
+        }
         let mut file = open_shared(Path::new(&saved.path)).ok()?;
         if identity(&file) != saved.identity
             || fingerprint(&mut file, saved.offset)? != saved.fingerprint

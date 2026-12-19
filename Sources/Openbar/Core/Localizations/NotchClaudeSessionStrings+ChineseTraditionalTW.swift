@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "已達額度上限",
         resumesFormat: "%@ 恢復",
         limitsSetting: "顯示方案額度",
-        limitsSettingHint: "Claude 或 Codex 的額度快用完時，會顯示在收合的動態島上，並告訴你因額度停止的工作階段何時會繼續。即使關閉「AI 代理」區塊，動態島仍會為此讀取額度。",
+        limitsSettingHint: "Claude、Codex 或 Grok 的額度快用完時，會顯示在收合的動態島上，並告訴你因額度停止的工作階段何時會繼續。即使關閉「AI 代理」區塊，動態島仍會為此讀取額度。",
         allow: "允許",
         alwaysAllow: "永遠",
         alwaysOn: "永遠：開啟",

@@ -19,11 +19,12 @@ const window = (kind: LimitWindow["kind"], minutes: number | null, scope: string
 });
 
 describe("usage cards", () => {
-  it("names Claude's and Codex's windows as their own apps do", () => {
+  it("names Claude's, Codex's and Grok's windows as their own apps do", () => {
     expect(usageLabel("claude", window("session", 300))).toBe("Current session");
     expect(usageLabel("claude", window("weekly", 10_080))).toBe("All models");
     expect(usageLabel("codex", window("session", 300))).toBe("5-hour limit");
     expect(usageLabel("codex", window("weekly", 10_080))).toBe("Weekly limit");
+    expect(usageLabel("grok", window("weekly", 10_080))).toBe("Weekly limit");
     // A model's own allowance, another length, or another agent keep the usual names.
     expect(usageLabel("claude", window("weekly", 10_080, "Opus"))).toBe("Week · Opus");
     expect(usageLabel("codex", window("session", 240))).toBe("Session");

@@ -437,7 +437,7 @@ fn civil(days: i64) -> (i64, i64, i64) {
 }
 
 /// The readings in the AI section's snapshot (its times in milliseconds):
-/// Claude's and Codex's, then the other Claude accounts and the Codex homes
+/// Claude's, Codex's and Grok's, then the other Claude accounts and the Codex homes
 /// the person added. `several`: more than one Claude account is in use, so
 /// the main reading is named too.
 pub fn usage_entries(snapshot: &Value) -> Vec<UsageEntry> {
@@ -471,7 +471,7 @@ pub fn usage_entries(snapshot: &Value) -> Vec<UsageEntry> {
         .as_array()
         .is_some_and(|a| !a.is_empty());
     let mut entries = Vec::new();
-    for (key, agent) in [("claude", "Claude"), ("codex", "Codex")] {
+    for (key, agent) in [("claude", "Claude"), ("codex", "Codex"), ("grok", "Grok")] {
         let account = (key == "claude" && others)
             .then(|| snapshot["claudeAccountName"].as_str().map(str::to_owned))
             .flatten();
@@ -1067,9 +1067,12 @@ mod tests {
                 "codex": {"observedAt": 1_500_000.0, "windows": [
                     {"kind": "weekly", "minutes": null, "scope": null, "usedPercent": 20.0, "resetsAt": null,
                      "estimatedResetsAt": 3_000_000.0}
+                ]},
+                "grok": {"observedAt": 1_600_000.0, "windows": [
+                    {"kind": "weekly", "minutes": 10080, "scope": null, "usedPercent": 64.0, "resetsAt": 3_100_000.0}
                 ]}
             },
-            "plans": {"claude": {"name": "Max"}},
+            "plans": {"claude": {"name": "Max"}, "grok": {"name": "SuperGrok"}},
             "claudeAccounts": [{"name": "Work", "plan": "Pro", "limits": {"observedAt": 4_000.0, "windows": []}},
                                {"name": "Unread", "limits": null}],
             "claudeAccountName": "Home",
@@ -1097,6 +1100,7 @@ mod tests {
                     1000.0
                 ),
                 ("Codex".into(), None, None, 1500.0),
+                ("Grok".into(), None, Some("SuperGrok".into()), 1600.0),
                 (
                     "Claude".into(),
                     Some("Work".into()),

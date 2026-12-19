@@ -21,6 +21,15 @@ describe("pomodoro configuration", () => {
     expect(m.timerMinutes(181)).toBe(180);
     expect(m.timerMinutes(Infinity)).toBe(15);
   });
+
+  it("adds the timer's seconds, 0…59, without passing three hours", () => {
+    expect(m.timerSeconds(-1)).toBe(0);
+    expect(m.timerSeconds(75)).toBe(59);
+    expect(m.timerSeconds(NaN)).toBe(0);
+    expect(m.timerDuration(3, 30)).toBe(210);
+    expect(m.timerDuration(1, 0)).toBe(60);
+    expect(m.timerDuration(180, 45)).toBe(m.TIMER_LIMIT);
+  });
 });
 
 describe("sessions", () => {
@@ -37,6 +46,13 @@ describe("sessions", () => {
     expect(m.finishIfDue(done, 500)).toBeNull();
     // A running session can't be started over.
     expect(m.start(s, "stopwatch", 1, 200)).toBe(s);
+  });
+
+  it("starts a timer with its seconds", () => {
+    const s = m.start(m.IDLE, "timer", 2, 100, m.DEFAULT_POMODORO, 15);
+    expect(s.duration).toBe(135);
+    expect(m.deadline(s)).toBe(235);
+    expect(m.clockTextFor(s, 100)).toBe("02:15");
   });
 
   it("re-anchors on resume, so a pause never loses or gains time", () => {
@@ -244,6 +260,13 @@ describe("ruler", () => {
     expect(m.rulerMoving(179, -1000)).toBe(180);
     expect(m.rulerMoving(NaN, 0)).toBe(1);
     expect(m.rulerMinute(0)).toBe(1);
+  });
+
+  it("keeps a seconds ruler within 0…59", () => {
+    expect(m.rulerMoving(1, 1000, m.SECONDS_SCALE)).toBe(0);
+    expect(m.rulerMoving(58, -1000, m.SECONDS_SCALE)).toBe(59);
+    expect(m.rulerMoving(30, -14, m.SECONDS_SCALE)).toBe(31);
+    expect(m.rulerMinute(-3, m.SECONDS_SCALE)).toBe(0);
   });
 
   it("places ticks and labels around the selection", () => {

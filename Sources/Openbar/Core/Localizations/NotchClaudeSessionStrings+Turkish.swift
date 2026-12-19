@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "Sınıra ulaşıldı",
         resumesFormat: "%@ itibarıyla devam eder",
         limitsSetting: "Plan sınırlarını göster",
-        limitsSettingHint: "Bir Claude veya Codex sınırı yaklaştığında onu şeritte gösterir ve sınırında duran bir oturumun ne zaman devam edeceğini söyler. YZ Ajanları bölümü kapalıyken de ada bunun için sınırları okumaya devam eder.",
+        limitsSettingHint: "Bir Claude, Codex veya Grok sınırı yaklaştığında onu şeritte gösterir ve sınırında duran bir oturumun ne zaman devam edeceğini söyler. YZ Ajanları bölümü kapalıyken de ada bunun için sınırları okumaya devam eder.",
         allow: "İzin ver",
         alwaysAllow: "Her zaman",
         alwaysOn: "Her zaman: AÇIK",

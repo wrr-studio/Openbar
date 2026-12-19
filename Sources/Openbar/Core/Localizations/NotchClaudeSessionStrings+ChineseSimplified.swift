@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "已达额度上限",
         resumesFormat: "%@ 恢复",
         limitsSetting: "显示套餐额度",
-        limitsSettingHint: "Claude 或 Codex 的额度快用完时，在收起的 Dynamic Island 上显示，并告诉你因额度停止的会话何时继续。即使关闭 AI 分区，Dynamic Island 也会为此继续读取额度。",
+        limitsSettingHint: "Claude、Codex 或 Grok 的额度快用完时，在收起的 Dynamic Island 上显示，并告诉你因额度停止的会话何时继续。即使关闭 AI 分区，Dynamic Island 也会为此继续读取额度。",
         allow: "允许",
         alwaysAllow: "始终",
         alwaysOn: "始终：开启",

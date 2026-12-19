@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "Limit vyčerpaný",
         resumesFormat: "pokračuje %@",
         limitsSetting: "Zobraziť limity plánu",
-        limitsSettingHint: "Keď sa limit Claude alebo Codex blíži, ukáže ho na zatvorenom ostrove a povie, kedy bude pokračovať relácia zastavená na limite. Aj keď je sekcia AI vypnutá, ostrov na to limity naďalej číta.",
+        limitsSettingHint: "Keď sa limit Claude, Codex alebo Grok blíži, ukáže ho na zatvorenom ostrove a povie, kedy bude pokračovať relácia zastavená na limite. Aj keď je sekcia AI vypnutá, ostrov na to limity naďalej číta.",
         allow: "Povoliť",
         alwaysAllow: "Vždy",
         alwaysOn: "Vždy: ZAPNUTÉ",

@@ -4,13 +4,24 @@
 // The minutes ruler (NotchTimerRuler.swift; spec 04 §4.2): a drawn slider
 // over 1…180 minutes, 14 pt a minute, the selected minute under a centre
 // pointer. Drag it (left raises the value), click a tick to bring it to the
-// centre, scroll it, or use the arrow keys, Home and End.
+// centre, scroll it, or use the arrow keys, Home and End. The Timer turns
+// the same ruler to its seconds, 0…59, while the clock's seconds are chosen.
 
 import { useLocale } from "../i18n";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
-import { durationText, rulerLabel, rulerMinute, rulerMoving, rulerOffset, RULER_SPACING } from "./model";
+import {
+  durationText,
+  MINUTES_SCALE,
+  rulerLabel,
+  rulerMinute,
+  rulerMoving,
+  rulerOffset,
+  RULER_SPACING,
+  SECONDS_SCALE,
+  type RulerScale,
+} from "./model";
 
 /** The height the ruler is drawn for; a shorter one compresses the ticks and pointer under the labels. */
 export const RULER_HEIGHT = 82;
@@ -21,7 +32,14 @@ const SCROLL_IDLE_MS = 200;
 
 const ORANGE_RGB = "255, 159, 10";
 
-export function Ruler(props: { value: number; onChange(minutes: number): void; label: string; height: number }) {
+export function Ruler(props: {
+  value: number;
+  onChange(value: number): void;
+  label: string;
+  height: number;
+  /** Counts seconds (0…59) instead of minutes. */
+  seconds?: boolean;
+}) {
   useLocale();
   const { value, onChange, height } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -29,7 +47,9 @@ export function Ruler(props: { value: number; onChange(minutes: number): void; l
   const drag = useRef<{ x: number; value: number; moved: boolean; id: number } | null>(null);
   const scroll = useRef<{ value: number; at: number } | null>(null);
   const contrast = useHighContrast();
-  const selected = rulerMinute(value);
+  const seconds = props.seconds === true;
+  const scale = seconds ? SECONDS_SCALE : MINUTES_SCALE;
+  const selected = rulerMinute(value, scale);
   const reducedMotion = useReducedMotion();
   const position = useRef(value);
   const frame = useRef(0);
@@ -38,7 +58,7 @@ export function Ruler(props: { value: number; onChange(minutes: number): void; l
 
   const move = (next: number, direct = false) => {
     cancelAnimationFrame(frame.current);
-    const destination = rulerMoving(next, 0);
+    const destination = rulerMoving(next, 0, scale);
     if (direct || reducedMotion) {
       position.current = destination;
       paint.current();
@@ -82,16 +102,16 @@ export function Ruler(props: { value: number; onChange(minutes: number): void; l
     el.width = Math.round(width * dpr);
     el.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paint.current = () => draw(ctx, width, height, position.current, contrast);
+    paint.current = () => draw(ctx, width, height, position.current, contrast, scale, seconds);
     paint.current();
-  }, [width, height, contrast]);
+  }, [width, height, contrast, seconds]);
 
   useLayoutEffect(() => {
     if (!drag.current && !scroll.current) move(selected);
   }, [selected, reducedMotion]);
 
   const select = (next: number) => {
-    const minute = rulerMinute(next);
+    const minute = rulerMinute(next, scale);
     if (minute !== selected) onChange(minute);
   };
 
@@ -103,10 +123,10 @@ export function Ruler(props: { value: number; onChange(minutes: number): void; l
       role="slider"
       tabIndex={0}
       aria-label={props.label}
-      aria-valuemin={1}
-      aria-valuemax={180}
+      aria-valuemin={scale.low}
+      aria-valuemax={scale.high}
       aria-valuenow={selected}
-      aria-valuetext={durationText(selected * 60)}
+      aria-valuetext={durationText(seconds ? selected : selected * 60)}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -120,7 +140,7 @@ export function Ruler(props: { value: number; onChange(minutes: number): void; l
         if (!d || d.id !== e.pointerId) return;
         if (!d.moved && Math.abs(e.clientX - d.x) < CLICK_SLOP) return;
         const rect = e.currentTarget.getBoundingClientRect();
-        const next = rulerMoving(d.value, ((e.clientX - d.x) * width) / rect.width);
+        const next = rulerMoving(d.value, ((e.clientX - d.x) * width) / rect.width, scale);
         drag.current = { ...d, x: e.clientX, value: next, moved: true };
         move(next, true);
         select(next);
@@ -130,20 +150,21 @@ export function Ruler(props: { value: number; onChange(minutes: number): void; l
         if (!d || d.id !== e.pointerId) return;
         drag.current = null;
         if (d.moved) {
-          move(rulerMinute(d.value));
+          move(rulerMinute(d.value, scale));
           return;
         }
         // A click brings the tick under the pointer to the centre.
         const rect = e.currentTarget.getBoundingClientRect();
         const next = rulerMinute(
-          rulerMoving(position.current, (-(e.clientX - rect.left - rect.width / 2) * width) / rect.width),
+          rulerMoving(position.current, (-(e.clientX - rect.left - rect.width / 2) * width) / rect.width, scale),
+          scale,
         );
         move(next);
         select(next);
       }}
       onLostPointerCapture={() => {
         if (!drag.current) return;
-        const next = rulerMinute(drag.current.value);
+        const next = rulerMinute(drag.current.value, scale);
         drag.current = null;
         move(next);
       }}
@@ -163,13 +184,13 @@ export function Ruler(props: { value: number; onChange(minutes: number): void; l
         const now = performance.now();
         const from = scroll.current && now - scroll.current.at < SCROLL_IDLE_MS ? scroll.current.value : value;
         // The DOM's deltas run opposite to the Mac's scrolling deltas.
-        const next = rulerMoving(from, -points);
+        const next = rulerMoving(from, -points, scale);
         scroll.current = { value: next, at: now };
         move(next, notches === null);
         if (wheelEnd.current !== null) clearTimeout(wheelEnd.current);
         wheelEnd.current = setTimeout(() => {
           scroll.current = null;
-          move(rulerMinute(next));
+          move(rulerMinute(next, scale));
         }, SCROLL_IDLE_MS);
         select(next);
       }}
@@ -180,22 +201,30 @@ export function Ruler(props: { value: number; onChange(minutes: number): void; l
           ArrowDown: selected - 1,
           ArrowRight: selected + 1,
           ArrowUp: selected + 1,
-          Home: 1,
-          End: 180,
+          Home: scale.low,
+          End: scale.high,
         };
         const next = step[e.key];
         if (next === undefined) return;
         e.preventDefault();
         scroll.current = null;
         if (wheelEnd.current !== null) clearTimeout(wheelEnd.current);
-        move(rulerMinute(next));
+        move(rulerMinute(next, scale));
         select(next);
       }}
     />
   );
 }
 
-function draw(ctx: CanvasRenderingContext2D, width: number, height: number, selected: number, contrast: boolean) {
+function draw(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  selected: number,
+  contrast: boolean,
+  range: RulerScale,
+  seconds: boolean,
+) {
   ctx.clearRect(0, 0, width, height);
   const mid = width / 2;
   const edgeFade = Math.max(1, width * 0.12);
@@ -203,11 +232,11 @@ function draw(ctx: CanvasRenderingContext2D, width: number, height: number, sele
   ctx.font = "500 14px 'Inter Variable', Inter, sans-serif";
   ctx.textBaseline = "top";
   ctx.textAlign = "center";
-  for (let minute = 1; minute <= 180; minute++) {
+  for (let minute = range.low; minute <= range.high; minute++) {
     const x = mid + rulerOffset(minute, selected);
     if (x < -16 || x > width + 16) continue;
     const fade = Math.min(1, Math.max(0, Math.min(x, width - x) / edgeFade));
-    const major = minute === 1 || minute % 5 === 0;
+    const major = (!seconds && minute === 1) || minute % 5 === 0;
     const strength = minute <= Math.round(selected) ? 1 : contrast ? 0.65 : 0.3;
     ctx.fillStyle = `rgba(${ORANGE_RGB}, ${fade * strength})`;
     ctx.beginPath();
@@ -215,7 +244,7 @@ function draw(ctx: CanvasRenderingContext2D, width: number, height: number, sele
     const tickHeight = major ? 38 : 28;
     ctx.roundRect(x - tickWidth / 2, (64 - tickHeight) * scale, tickWidth, tickHeight * scale, tickWidth / 2);
     ctx.fill();
-    if (major) ctx.fillText(rulerLabel(minute), x, 2 * scale);
+    if (major) ctx.fillText(seconds ? String(minute) : rulerLabel(minute), x, 2 * scale);
   }
   ctx.fillStyle = `rgb(${ORANGE_RGB})`;
   ctx.beginPath();

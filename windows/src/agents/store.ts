@@ -31,7 +31,7 @@ export function emptySnapshot(): AgentSnapshot {
     burnRate: {},
     lastActivity: {},
     seen: [],
-    found: { claude: false, codex: false, opencode: false, copilot: false },
+    found: { claude: false, codex: false, opencode: false, copilot: false, grok: false },
     claude: { accountAt: null, appAt: null, appInstalled: false, failure: null },
     resets: { checking: false, count: null, credits: [], failure: null, checkedAt: null },
     codexAccounts: [],

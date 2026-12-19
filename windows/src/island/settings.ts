@@ -133,6 +133,8 @@ export interface IslandSettings {
   timerMode: "timer" | "pomodoro" | "stopwatch";
   /** 1…180. */
   timerMinutes: number;
+  /** 0…59, added to the minutes. */
+  timerSeconds: number;
   timerSoundEnabled: boolean;
   /** Hides a running countdown from the closed island; a finished timer always shows. */
   hideTimerCountdown: boolean;
@@ -223,6 +225,7 @@ export interface IslandSettings {
   agentsCodex: boolean;
   agentsOpenCode: boolean;
   agentsCopilot: boolean;
+  agentsGrok: boolean;
   /** The cards' order; cards it leaves out follow in their default order. */
   agentsCardOrder: AgentCard[];
   agentsHiddenCards: AgentCard[];
@@ -353,6 +356,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   downloadFolders: [],
   timerMode: "timer",
   timerMinutes: 15,
+  timerSeconds: 0,
   timerSoundEnabled: true,
   hideTimerCountdown: false,
   pomodoroFocusMinutes: 25,
@@ -409,6 +413,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   agentsCodex: true,
   agentsOpenCode: true,
   agentsCopilot: true,
+  agentsGrok: true,
   agentsCardOrder: [],
   agentsHiddenCards: [],
   agentsPeriod: "today",

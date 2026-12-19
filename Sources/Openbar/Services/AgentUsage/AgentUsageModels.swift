@@ -6,7 +6,7 @@ import Foundation
 /// The coding agents whose session logs the island reads. Their names are
 /// product names and stay untranslated.
 enum AgentProvider: String, CaseIterable, Identifiable, Codable {
-    case claude, codex, opencode, copilot
+    case claude, codex, opencode, copilot, grok
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable {
         case .codex: return "Codex"
         case .opencode: return "OpenCode"
         case .copilot: return "GitHub Copilot"
+        case .grok: return "Grok"
         }
     }
 
@@ -25,11 +26,22 @@ enum AgentProvider: String, CaseIterable, Identifiable, Codable {
         case .codex: return "chevron.left.forwardslash.chevron.right"
         case .opencode: return "terminal"
         case .copilot: return "infinity"
+        case .grok: return "bolt"
         }
     }
 
-    /// Whether the provider records a plan allowance in its local logs.
+    /// Whether the provider has a plan allowance to show: in its local logs,
+    /// or, for Grok, asked of its CLI.
     var reportsLimits: Bool { self != .copilot }
+
+    /// Whether the provider reports what each response cost. Such a cost is
+    /// kept as it was reported, never replaced by one worked out from the
+    /// price list, and a response without one stays unreported.
+    var reportsCost: Bool { self == .opencode || self == .grok }
+
+    /// Whether what was read is saved between launches. OpenCode's database
+    /// is read again at each launch; Grok's sessions are not.
+    var savesProgress: Bool { self != .opencode }
 }
 
 /// Token counts in the shape both logs can be reduced to. `input` excludes

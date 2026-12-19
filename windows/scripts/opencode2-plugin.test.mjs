@@ -1,6 +1,7 @@
 // OpenCode 2's half of the island's OpenCode plugin (#424), against a stand-in
 // OpenCode 2 context and a stand-in island socket. Nothing connects anywhere.
 import { EventEmitter } from "node:events";
+import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { sent, sockets, transport } = vi.hoisted(() => ({ sent: [], sockets: [], transport: { hold: false } }));
@@ -498,9 +499,9 @@ it("an edit's request carries its patch, by the file's full path", async () => {
   const permission = events().find((e) => e.kind === "permission");
   expect(permission).toMatchObject({ permission: "edit", patterns: ["a.txt"], permissionContentComplete: true });
   expect(permission.metadata.files).toEqual([
-    { filePath: `${WORK}/a.txt`, type: "update", patch },
+    { filePath: join(WORK, "a.txt"), type: "update", patch },
     { filePath: "/abs/b.txt", type: "add", patch: "@@ -0,0 +1 @@\n+new\n" },
-    { filePath: `${WORK}/c.txt`, type: "delete", patch: "@@ -1 +0,0 @@\n-old\n" },
+    { filePath: join(WORK, "c.txt"), type: "delete", patch: "@@ -1 +0,0 @@\n-old\n" },
   ]);
 });
 

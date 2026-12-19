@@ -261,8 +261,8 @@ export function windowLabel(window: LimitWindow): string {
 
 /**
  * A reading old enough to have missed use elsewhere shows quieter: an
- * account card's after missed checks, and among the others only Claude's,
- * which the Claude app or Claude Code took a while ago.
+ * account card's after missed checks, and among the others Claude's and
+ * Grok's, which their CLIs (or the Claude app) took a while ago.
  */
 export const CLAUDE_FRESHNESS = 30 * 60_000;
 export function limitsAreStale(
@@ -273,7 +273,7 @@ export function limitsAreStale(
 ): boolean {
   if (!limits) return false;
   const age = now - limits.observedAt;
-  return account ? age >= ACCOUNT_STALENESS : provider === "claude" && age >= CLAUDE_FRESHNESS;
+  return account ? age >= ACCOUNT_STALENESS : (provider === "claude" || provider === "grok") && age >= CLAUDE_FRESHNESS;
 }
 
 /** "20% left" or "80% used". */

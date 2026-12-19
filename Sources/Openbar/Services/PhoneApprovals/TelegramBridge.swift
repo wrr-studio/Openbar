@@ -1469,7 +1469,7 @@ final class TelegramBridge: ObservableObject {
         }
         var entries: [PhoneUsageEntry] = []
         let several = !reading.claudeAccounts.isEmpty
-        for (provider, agent) in [(AgentProvider.claude, "Claude"), (.codex, "Codex")] {
+        for (provider, agent) in [(AgentProvider.claude, "Claude"), (.codex, "Codex"), (.grok, "Grok")] {
             guard let limits = snapshot.limits[provider] else { continue }
             let account = provider == .claude && several ? reading.claudeAccountID.map(name(of:)) : nil
             entries.append(PhoneUsageEntry(agent: agent, account: account, plan: snapshot.plans[provider]?.name,

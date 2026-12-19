@@ -15,6 +15,7 @@ import { setPrefs } from "../shared/prefs";
 export type TimerPref =
   | "timerMode"
   | "timerMinutes"
+  | "timerSeconds"
   | "pomodoroFocusMinutes"
   | "pomodoroShortBreakMinutes"
   | "pomodoroLongBreakMinutes"

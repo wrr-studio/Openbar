@@ -1,0 +1,42 @@
+{
+  "text": "<redacted>",
+  "stopReason": "end_turn",
+  "sessionId": "00000000-0000-7000-8000-000000000010",
+  "requestId": "00000000-0000-4000-8000-000000000011",
+  "cwd": "/Users/example/grok-usage-test",
+  "thought": "<redacted>",
+  "usage": {
+    "input_tokens": 432,
+    "cache_read_input_tokens": 36736,
+    "cache_creation_input_tokens": 0,
+    "output_tokens": 373,
+    "reasoning_tokens": 291,
+    "total_tokens": 37541,
+    "inputTokens": 432,
+    "outputTokens": 373,
+    "cacheReadTokens": 36736,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 291
+  },
+  "num_turns": 2,
+  "total_cost_usd": 0.02147,
+  "total_cost_usd_ticks": 214700000,
+  "modelUsage": {
+    "grok-4.7-build": {
+      "inputTokens": 432,
+      "outputTokens": 373,
+      "cacheReadInputTokens": 36736,
+      "cacheCreationInputTokens": 0,
+      "modelCalls": 2,
+      "costUSD": 0.02147
+    }
+  },
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "duration_ms": 4435,
+  "duration_api_ms": 4435,
+  "result": "<redacted>",
+  "session_id": "00000000-0000-7000-8000-000000000010",
+  "request_id": "00000000-0000-4000-8000-000000000011"
+}

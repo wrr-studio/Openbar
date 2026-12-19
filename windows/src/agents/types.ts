@@ -5,8 +5,8 @@
 // snapshot AgentUsageSummary.swift builds (spec 03 §8) and the events it
 // raises (§9). Dates are milliseconds since 1970.
 
-export type Provider = "claude" | "codex" | "opencode" | "copilot";
-export const PROVIDERS: readonly Provider[] = ["claude", "codex", "opencode", "copilot"];
+export type Provider = "claude" | "codex" | "opencode" | "copilot" | "grok";
+export const PROVIDERS: readonly Provider[] = ["claude", "codex", "opencode", "copilot", "grok"];
 
 export type AgentPeriod = "today" | "week" | "month";
 export type AgentCard = "limits" | "spend" | "live" | "trend" | "models" | "projects" | "activity" | "resets";

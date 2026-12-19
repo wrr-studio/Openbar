@@ -56,6 +56,16 @@ describe("plan limits beside the sessions", () => {
     expect(stripLimit(planWide, new Set(["claude"]), "session", 99, T + 1000)).toBeNull();
     expect(stripLimit(snapshot(), new Set(["claude", "codex"]), "mostUsed", 80, T + 1000)?.provider).toBe("codex");
     expect(stripLimit(snapshot(), new Set(["opencode"]), "mostUsed", 1, T + 1000)).toBeNull();
+    // Grok's plan limit, asked of its CLI, shows beside its sessions too.
+    const grok = snapshot();
+    grok.limits.grok = {
+      provider: "grok",
+      windows: [window("grok.weekly", "weekly", 91, 10_080, T + 86_400_000)],
+      observedAt: T,
+      source: "account",
+    };
+    expect(stripLimit(grok, new Set(["grok"]), "mostUsed", 80, T + 1000)?.window.id).toBe("grok.weekly");
+    expect(stripLimit(grok, new Set(["grok"]), "mostUsed", 95, T + 1000)).toBeNull();
     expect(stripShare(window("w", "session", 92, 300, null), "remaining")).toBe("8%");
     expect(stripShare(window("w", "session", 92, 300, null), "used")).toBe("92%");
   });

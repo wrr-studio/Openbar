@@ -169,10 +169,14 @@ final class AgentUsageStore {
             let old = records[position]
             let merged = old.tokens.merged(with: record.tokens)
             if merged == old.tokens {
-                if record.provider == .opencode {
+                if record.provider.reportsCost {
                     let newCost: Double?
                     let isReported: Bool
-                    if record.reportedCost {
+                    if record.provider == .grok {
+                        // Each read states the whole turn: the latest one decides.
+                        newCost = record.reportedCost ? record.cost : nil
+                        isReported = record.reportedCost
+                    } else if record.reportedCost {
                         newCost = record.cost
                         isReported = true
                     } else if old.reportedCost {
@@ -208,7 +212,10 @@ final class AgentUsageStore {
             let priced = AgentPricing.cost(combined, model: old.model)
             let newCost: Double?
             let isReported: Bool
-            if record.provider == .opencode {
+            if record.provider == .grok {
+                newCost = record.reportedCost ? record.cost : nil
+                isReported = record.reportedCost
+            } else if record.provider.reportsCost {
                 if record.reportedCost {
                     newCost = record.cost
                     isReported = true
@@ -265,6 +272,11 @@ final class AgentUsageStore {
         for position in records.indices {
             guard !records[position].reportedCost else { continue }
             let priced = AgentPricing.cost(billables[position], model: records[position].model)
+            // A Grok turn without a reported cost stays unreported.
+            if records[position].provider == .grok {
+                records[position].savings = priced.savings
+                continue
+            }
             // A zero OpenCode recorded for a model the list still does not
             // know stays that reply's cost.
             let recordedZero = records[position].provider == .opencode && records[position].cost == 0
@@ -391,14 +403,14 @@ final class AgentUsageStore {
     var saved: Saved {
         var keys = [String](repeating: "", count: records.count)
         for (key, position) in index { keys[position] = key }
-        let kept = records.indices.filter { records[$0].provider != .opencode }.map {
+        let kept = records.indices.filter { records[$0].provider.savesProgress }.map {
             Saved.Record(key: keys[$0], record: records[$0], billable: billables[$0], sources: sources[$0])
         }
         return Saved(records: kept,
                      limits: limits.values.sorted { $0.provider.rawValue < $1.provider.rawValue },
                      codexPlan: codexPlan, codexPlanObserved: codexPlanObserved,
-                     turns: turns.values.filter { $0.provider != .opencode }.sorted { $0.id < $1.id },
-                     waiting: waiting.values.filter { $0.provider != .opencode }.sorted { $0.id < $1.id })
+                     turns: turns.values.filter { $0.provider.savesProgress }.sorted { $0.id < $1.id },
+                     waiting: waiting.values.filter { $0.provider.savesProgress }.sorted { $0.id < $1.id })
     }
 
     convenience init(saved: Saved) {
@@ -473,11 +485,12 @@ struct AgentLogRoot: Equatable {
     /// Canonical, because file events report real paths: a folder kept as a
     /// link elsewhere, as dotfile setups do, would otherwise never match.
     static func all(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [AgentLogRoot] {
-        [(AgentProvider.claude, ".claude/projects"), (.claude, ".config/claude/projects"),
-         (.codex, ".codex/sessions"), (.codex, ".codex/archived_sessions"),
-         (.opencode, ".local/share/opencode"), (.copilot, ".copilot/session-state")].map { provider, path in
+        let roots = [(AgentProvider.claude, ".claude/projects"), (.claude, ".config/claude/projects"),
+                     (.codex, ".codex/sessions"), (.codex, ".codex/archived_sessions"),
+                     (.opencode, ".local/share/opencode"), (.copilot, ".copilot/session-state")].map { provider, path in
             AgentLogRoot(provider: provider, url: canonical(home.appending(path: path, directoryHint: .isDirectory)))
         }
+        return roots + [AgentLogRoot(provider: .grok, url: canonical(AgentGrokReader.sessionsFolder(home: home)))]
     }
 
     /// The path the file system reports for `url`; the path as given while
@@ -498,6 +511,8 @@ struct AgentLogRoot: Equatable {
         let prefix = url.path + "/"
         guard path.hasPrefix(prefix) else { return false }
         if provider == .opencode { return path == url.appending(path: AgentOpenCodeReader.database).path }
+        // Grok's log is a session's folder, not a file.
+        if provider == .grok { return AgentGrokReader.isSession(path, under: url) }
         guard path.hasSuffix(".jsonl") else { return false }
         guard provider == .copilot else { return true }
         let parts = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
@@ -560,6 +575,8 @@ final class AgentLogCursor {
     let parent: String?
     /// Replies still being written and the rows read last, for a database.
     var openCode = AgentOpenCodeProgress()
+    /// When the CLI was last asked about a Grok session.
+    var lastRun = Date.distantPast
     var offset: UInt64 = 0
     var identity: UInt64 = 0
     var pending = Data()
@@ -649,7 +666,11 @@ final class AgentLogCursor {
     var saved: Saved {
         let end = boundary
         let fingerprint: UInt64
-        if let taken = fingerprinted, taken.offset == end, taken.identity == identity {
+        // A Grok session is a folder: `offset` holds when the CLI last said
+        // it was updated, and there are no bytes to fingerprint.
+        if provider == .grok {
+            fingerprint = 0
+        } else if let taken = fingerprinted, taken.offset == end, taken.identity == identity {
             fingerprint = taken.value
         } else {
             fingerprint = AgentLogReader.fingerprint(path, upTo: end) ?? 0
@@ -665,7 +686,9 @@ final class AgentLogCursor {
     convenience init?(saved: Saved) {
         var info = stat()
         guard stat(saved.path, &info) == 0, UInt64(info.st_ino) == saved.identity,
-              AgentLogReader.fingerprint(saved.path, upTo: saved.offset) == saved.fingerprint else { return nil }
+              (saved.provider == .grok
+                ? (info.st_mode & S_IFMT) == S_IFDIR
+                : AgentLogReader.fingerprint(saved.path, upTo: saved.offset) == saved.fingerprint) else { return nil }
         self.init(path: saved.path, provider: saved.provider)
         offset = saved.offset
         identity = saved.identity
@@ -748,6 +771,13 @@ enum AgentLogReader {
                 }
                 continue
             }
+            // Grok's logs are its session folders, two levels down.
+            if root.provider == .grok {
+                for session in AgentGrokReader.discover(root.url, since: horizon) {
+                    found.append((session.path, root.provider, session.modified, false))
+                }
+                continue
+            }
             // A Copilot session can contain a complete workspace checkout,
             // databases and checkpoints. Its log has one fixed shallow path;
             // recursively walking the workspace can delay the first snapshot
@@ -778,6 +808,10 @@ enum AgentLogReader {
         guard shouldContinue() else { return }
         if cursor.provider == .opencode {
             AgentOpenCodeReader.readAppended(cursor, since: horizon, shouldContinue: shouldContinue, line: line)
+            return
+        }
+        if cursor.provider == .grok {
+            AgentGrokReader.readAppended(cursor, shouldContinue: shouldContinue, line: line)
             return
         }
         var info = stat()

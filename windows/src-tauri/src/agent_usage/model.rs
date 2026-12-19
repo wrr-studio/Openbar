@@ -18,14 +18,16 @@ pub enum Provider {
     Codex,
     Opencode,
     Copilot,
+    Grok,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 4] = [
+    pub const ALL: [Provider; 5] = [
         Provider::Claude,
         Provider::Codex,
         Provider::Opencode,
         Provider::Copilot,
+        Provider::Grok,
     ];
 
     pub fn key(self) -> &'static str {
@@ -34,6 +36,7 @@ impl Provider {
             Provider::Codex => "codex",
             Provider::Opencode => "opencode",
             Provider::Copilot => "copilot",
+            Provider::Grok => "grok",
         }
     }
 
@@ -44,7 +47,21 @@ impl Provider {
             Provider::Codex => "/island/agentsCodex",
             Provider::Opencode => "/island/agentsOpenCode",
             Provider::Copilot => "/island/agentsCopilot",
+            Provider::Grok => "/island/agentsGrok",
         }
+    }
+
+    /// Whether the provider reports what each response cost. Such a cost is
+    /// kept as it was reported, never replaced by one worked out from the
+    /// price list, and a response without one stays unreported.
+    pub fn reports_cost(self) -> bool {
+        matches!(self, Provider::Opencode | Provider::Grok)
+    }
+
+    /// Whether what was read is saved between launches. OpenCode's database
+    /// is read again at each launch; Grok's sessions are not.
+    pub fn saves_progress(self) -> bool {
+        self != Provider::Opencode
     }
 }
 
@@ -134,7 +151,7 @@ pub struct Record {
     /// API list-price value in USD; None for a model without a known price.
     pub cost: Option<f64>,
     pub savings: f64,
-    /// Cost the provider reported itself (OpenCode), never repriced.
+    /// Cost the provider reported itself (OpenCode, Grok), never repriced.
     pub reported_cost: bool,
 }
 

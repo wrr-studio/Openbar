@@ -95,6 +95,7 @@ enum NotchAgentSupport {
         case .codex: return DefaultsKey.notchAgentsCodex
         case .opencode: return DefaultsKey.notchAgentsOpenCode
         case .copilot: return DefaultsKey.notchAgentsCopilot
+        case .grok: return DefaultsKey.notchAgentsGrok
         }
     }
 
@@ -333,13 +334,13 @@ enum NotchAgentSupport {
     }
 
     /// A reading old enough to have missed use elsewhere shows quieter: an
-    /// account card's after missed checks, and among the others only
-    /// Claude's, which the Claude app or Claude Code took a while ago.
+    /// account card's after missed checks, and among the others Claude's and
+    /// Grok's, which their CLIs (or the Claude app) took a while ago.
     static func limitsAreStale(_ limits: AgentLimits?, provider: AgentProvider, account: Bool, now: Date) -> Bool {
         guard let limits else { return false }
         let age = now.timeIntervalSince(limits.observedAt)
         if account { return age >= accountStaleness }
-        return provider == .claude && age >= AgentClaudeAppUsage.freshness
+        return (provider == .claude || provider == .grok) && age >= AgentClaudeAppUsage.freshness
     }
 
     static func contentHeight(_ rows: [[NotchAgentTile]]) -> CGFloat {

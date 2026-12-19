@@ -1212,6 +1212,9 @@ enum AgentCLI {
         if provider == .mimo, let own = found.first(where: { AgentMiMo.isMiMo($0, home: home) }) { return own }
         // So are other tools `kilo` (antirez's editor): Kilo Code's own comes first too (#315).
         if provider == .kilo, let own = found.first(where: { AgentKilo.isKilo($0, home: home) }) { return own }
+        // And `grok` (the npm @vibe-kit/grok-cli): the one xAI's installer puts in ~/.grok/bin comes first.
+        let ownGrok = home.appending(path: ".grok/bin/grok").path
+        if provider == .grok, found.contains(ownGrok) { return ownGrok }
         return found.first
     }
 

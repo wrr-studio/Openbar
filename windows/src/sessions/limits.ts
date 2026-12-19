@@ -13,7 +13,7 @@ import { percent } from "../agents/format";
 import { isActive, isWaiting, type Session } from "./types";
 
 /** The agents Sessions follows that report plan limits. */
-export const LIMIT_PROVIDERS = ["claude", "codex"] as const;
+export const LIMIT_PROVIDERS = ["claude", "codex", "grok"] as const;
 
 /** The limit the closed strip shows beside the counts: the window the person
  * chose for the AI strip, or the most used one, among the agents with

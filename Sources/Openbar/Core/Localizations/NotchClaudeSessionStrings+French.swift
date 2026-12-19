@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "Limite atteinte",
         resumesFormat: "reprend à %@",
         limitsSetting: "Afficher les limites du forfait",
-        limitsSettingHint: "Affiche une limite Claude ou Codex sur l’île fermée quand elle approche, et indique quand une session arrêtée par sa limite reprend. Même avec la section Agents IA désactivée, l’île continue de lire les limites pour cela.",
+        limitsSettingHint: "Affiche une limite Claude, Codex ou Grok sur l’île fermée quand elle approche, et indique quand une session arrêtée par sa limite reprend. Même avec la section Agents IA désactivée, l’île continue de lire les limites pour cela.",
         allow: "Autoriser",
         alwaysAllow: "Toujours",
         alwaysOn: "Toujours\u{00A0}: ACTIVÉ",
@@ -537,7 +537,7 @@ extension NotchClaudeSessionStrings {
         $0.scheduledAtResetFormat = "À la réinitialisation de la limite, %@"
         $0.scheduledMissedFormat = "Manquée à %@"
         $0.scheduledMissedHelp = "Openbar était fermé ou l’ordinateur en veille à cette heure-là."
-        $0.scheduledFailedFormat = "Pas démarrée : %@"
+        $0.scheduledFailedFormat = "Pas démarrée\u{00A0}: %@"
         $0.scheduledStarting = "Démarrage…"
         $0.scheduledNoPrompt = "Pas de premier prompt"
         $0.scheduledEdit = "Modifier"

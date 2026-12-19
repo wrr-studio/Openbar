@@ -78,6 +78,9 @@ export const A = {
   get waitingForLimits() {
     return t("notchAgents.waitingForLimits");
   },
+  get grokWaitingForLimits() {
+    return t("notchAgents.grokWaitingForLimits");
+  },
   get noSession() {
     return t("notchAgents.noSession");
   },

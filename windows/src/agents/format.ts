@@ -124,6 +124,7 @@ export const PROVIDER_NAMES: Record<Provider, string> = {
   codex: "Codex",
   opencode: "OpenCode",
   copilot: "GitHub Copilot",
+  grok: "Grok",
 };
 
 /** Each agent keeps one color across the page, the strip and notices (§10.1). */
@@ -132,6 +133,7 @@ export const PROVIDER_TINTS: Record<Provider, string> = {
   codex: "#7D99FF",
   opencode: "#0FBA82",
   copilot: "#4DC7AD",
+  grok: "#B8BDCC",
 };
 
 export const LIMIT_ORANGE = "#FF9F0A";
@@ -153,6 +155,7 @@ export const USAGE_TINTS: Record<Provider, string> = {
   codex: "#E9E9EC",
   opencode: PROVIDER_TINTS.opencode,
   copilot: PROVIDER_TINTS.copilot,
+  grok: PROVIDER_TINTS.grok,
 };
 
 /** The dots of the sphere inside the ring: a lighter shade of the ring. */
@@ -161,6 +164,7 @@ export const USAGE_DOTS: Record<Provider, string> = {
   codex: "#FFFFFF",
   opencode: "#9FF0D2",
   copilot: "#A8EEDD",
+  grok: "#D9DBE6",
 };
 
 export function usageTint(provider: Provider, usedFraction: number): string {

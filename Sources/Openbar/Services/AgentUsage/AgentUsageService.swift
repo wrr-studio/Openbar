@@ -82,6 +82,14 @@ final class AgentUsageService: ObservableObject {
     /// Checks in a row that Claude Code did not answer, counted again from
     /// zero once the Mac is back online.
     private var claudeAccountUnreachable = 0
+    private let grokQueue = DispatchQueue(label: "com.openbar.grok-limits", qos: .utility)
+    /// Grok's plan-limit check: the one under way, by number, so an answer
+    /// to one given up on is set aside.
+    private var grokRequest = 0
+    private var grokChecking = false
+    private var grokAttempted = Date.distantPast
+    private var grokFailure: AgentGrokServer.Failure?
+    private var grokUnreachable = 0
     /// Whether the Mac has a network, as the reading queue last heard.
     private var online = true
     /// The AI page is on the island, which asks Claude Code more often.
@@ -123,6 +131,8 @@ final class AgentUsageService: ObservableObject {
     private var claudeAppModified: Date?
     private var claudeAppSamples: [AgentClaudeAppUsage.Sample] = []
     private var claudeAccountLimits: AgentLimits?
+    /// The plan Grok named with its limit.
+    private var grokPlan: AgentPlan?
     private var shippedPrices: AgentPriceList?
     private var previousLimits: [AgentProvider: AgentLimits] = [:]
     /// Warned windows, each waiting for its renewal.
@@ -143,8 +153,11 @@ final class AgentUsageService: ObservableObject {
         // then only the agents it follows are read, and only limits leave.
         let full = NotchAgentSupport.isEnabled()
         guard full || NotchSessionLimitsSupport.isEnabled() else { stop(); return }
-        let wanted = full ? NotchAgentSupport.providers() : NotchSessionLimitsSupport.providers
-        if limitsOnly != !full {
+        let wanted = full ? NotchAgentSupport.providers() : NotchSessionLimitsSupport.readProviders()
+        // Sessions alone reads none of Grok's sessions (`readRoots`), so going
+        // to or from it with Grok on takes a fresh reading too.
+        let flipped = limitsOnly != !full
+        if flipped {
             limitsOnly = !full
             let only = limitsOnly
             queue.async { [self] in
@@ -156,7 +169,9 @@ final class AgentUsageService: ObservableObject {
         // read from its start: both take a fresh reading, which would not
         // resume progress saved for the old set, so it goes at once. Codex
         // accounts keep their checks: they read no log.
-        if running, wanted != providers { stop(keepingProgress: false, pausingAccounts: false) }
+        if running, wanted != providers || (flipped && wanted.contains(.grok)) {
+            stop(keepingProgress: false, pausingAccounts: false)
+        }
         if !running {
             running = true
             session += 1
@@ -168,6 +183,7 @@ final class AgentUsageService: ObservableObject {
         }
         syncPrices()
         refreshClaudeLimits()
+        refreshGrokLimits()
     }
 
     /// Stops reading while the island is away, as with the display asleep or
@@ -181,6 +197,7 @@ final class AgentUsageService: ObservableObject {
         guard running, !paused else { return }
         paused = true
         cancelClaudeLimits()
+        cancelGrokLimits()
         timer?.invalidate()
         timer = nil
         queue.async { [self] in
@@ -197,7 +214,7 @@ final class AgentUsageService: ObservableObject {
         startTimer()
         queue.async { [self] in
             guard readerSession >= 0 else { return }
-            watch(AgentLogRoot.all(home: home).filter { enabled.contains($0.provider) })
+            watch(readRoots(enabled))
             filesChanged([], rescan: true)
             startPolling()
             // Time went by meanwhile: a window or the day may have moved on.
@@ -215,6 +232,10 @@ final class AgentUsageService: ObservableObject {
         guard running else { return }
         running = false
         cancelClaudeLimits()
+        cancelGrokLimits()
+        grokAttempted = .distantPast
+        grokFailure = nil
+        grokUnreachable = 0
         claudeAccountAttempted = .distantPast
         claudeAccountFailure = nil
         claudeAccountUnreachable = 0
@@ -253,6 +274,7 @@ final class AgentUsageService: ObservableObject {
             claudeAppModified = nil
             claudeAppSamples = []
             claudeAccountLimits = nil
+            grokPlan = nil
             savedMark = nil
             lastSave = .distantPast
         }
@@ -276,6 +298,7 @@ final class AgentUsageService: ObservableObject {
         if !preview { pageVisible = true }
         guard running else { return }
         refreshClaudeLimits(pageShows: true)
+        refreshGrokLimits(pageShows: true)
         queue.async { [self] in
             guard readerSession >= 0 else { return }
             readClaudePlan()
@@ -310,7 +333,7 @@ final class AgentUsageService: ObservableObject {
             loadPrices()
             // Keep the loading state until all initial history has been read.
             let horizon = Date().addingTimeInterval(-Self.horizon)
-            let roots = AgentLogRoot.all(home: home).filter { providers.contains($0.provider) }
+            let roots = readRoots(providers)
             let files = AgentLogReader.discover(roots, since: horizon)
             // Resumes where the last launch stopped, among the logs there now.
             if let saved = AgentUsageArchive.load(), saved.providers == providers {
@@ -448,10 +471,20 @@ final class AgentUsageService: ObservableObject {
         }
         var changed = false
         for (path, cursor) in cursors
-        where working.contains(path) || now.timeIntervalSince(cursor.modified) < window {
+        where working.contains(path) || now.timeIntervalSince(cursor.modified) < window
+            // A Grok session whose CLI did not answer in time is asked again
+            // while the session itself changed lately.
+            || (cursor.provider == .grok && cursor.lastRun > cursor.modified
+                && AgentGrokReader.modified(path).map { now.timeIntervalSince($0) < window } == true) {
             if cursor.provider == .opencode {
                 // A database changes in place: its write-ahead log grows instead.
                 if let modified = AgentOpenCodeReader.modified(path), modified <= cursor.modified { continue }
+                if read(path, provider: cursor.provider) { changed = true }
+                continue
+            }
+            if cursor.provider == .grok {
+                // A session folder changes in place: its files' times tell.
+                if let modified = AgentGrokReader.modified(path), modified <= cursor.modified { continue }
                 if read(path, provider: cursor.provider) { changed = true }
                 continue
             }
@@ -564,7 +597,14 @@ final class AgentUsageService: ObservableObject {
                 if read(file.path, provider: file.provider) { changed = true }
             }
         } else {
-            for path in Set(paths) where AgentLogReader.isLog(path) {
+            for path in Set(paths) {
+                // A Grok session is read as a folder, whichever of its files changed.
+                if let root = watchedRoots.first(where: { $0.provider == .grok && path.hasPrefix($0.url.path + "/") }) {
+                    if let session = AgentGrokReader.session(ofChanged: path, under: root.url),
+                       read(session, provider: .grok) { changed = true }
+                    continue
+                }
+                guard AgentLogReader.isLog(path) else { continue }
                 let actualPath = path.hasSuffix("-wal") ? String(path.dropLast(4)) : path
                 guard let root = watchedRoots.first(where: { $0.accepts(actualPath) }) else { continue }
                 if read(actualPath, provider: root.provider) { changed = true }
@@ -591,6 +631,7 @@ final class AgentUsageService: ObservableObject {
         guard running else { return }
         syncPrices()
         refreshClaudeLimits()
+        refreshGrokLimits()
         queue.async { [self] in
             guard readerSession >= 0 else { return }
             let now = Date()
@@ -604,7 +645,7 @@ final class AgentUsageService: ObservableObject {
             // A folder that appears later, like a first Codex session, is
             // picked up without a restart.
             if now.timeIntervalSince(lastRootCheck) > 300 {
-                let roots = AgentLogRoot.all(home: home).filter { enabled.contains($0.provider) }
+                let roots = readRoots(enabled)
                 if roots.filter(\.exists) != watchedRoots {
                     for file in AgentLogReader.discover(roots, since: now.addingTimeInterval(-Self.horizon)) {
                         if read(file.path, provider: file.provider) { changed = true }
@@ -649,6 +690,7 @@ final class AgentUsageService: ObservableObject {
         var plans: [AgentProvider: AgentPlan] = [:]
         if let claudePlan { plans[.claude] = claudePlan }
         if let codex = AgentPlans.codex(planType: store.codexPlan) { plans[.codex] = codex }
+        if let grokPlan { plans[.grok] = grokPlan }
         var next = store.snapshot(plans: plans, providers: enabled, now: Date())
         // For Sessions alone, nothing but the limits: no turn at work, spend
         // or history reaches the island while the AI section is off.
@@ -878,6 +920,79 @@ final class AgentUsageService: ObservableObject {
             after: claudeAccountFailure, repeated: claudeAccountUnreachable, pageVisible: pageVisible)
     }
 
+    /// The logs read for `providers`. Grok's plan limit comes from its CLI,
+    /// so for Sessions alone none of its sessions is read. Runs on `queue`.
+    private func readRoots(_ providers: Set<AgentProvider>) -> [AgentLogRoot] {
+        AgentLogRoot.all(home: home).filter {
+            providers.contains($0.provider) && !(publishesLimitsOnly && $0.provider == .grok)
+        }
+    }
+
+    // MARK: Grok's plan limit
+
+    /// Asks Grok CLI for its plan's limit, as often as Claude's: every
+    /// minute while the page shows, and failures back off. Main thread.
+    private func refreshGrokLimits(now: Date = Date(), pageShows: Bool = false) {
+        guard running, !paused, online, providers.contains(.grok), !grokChecking,
+              NotchAgentSupport.limitsInUse(pageShown: pageVisible || pageShows),
+              now.timeIntervalSince(grokAttempted) >= AgentGrokServer.interval(
+                after: grokFailure, repeated: grokUnreachable, pageVisible: pageVisible) else { return }
+        grokAttempted = now
+        grokChecking = true
+        grokRequest += 1
+        let request = grokRequest
+        let session = self.session
+        let home = self.home
+        grokQueue.async { [weak self] in
+            let result: Result<AgentGrokServer.Reading, AgentGrokServer.Failure>
+            if let path = AgentGrokReader.executable(home: home) {
+                let executable = URL(fileURLWithPath: path)
+                result = AgentGrokServer.check(executable,
+                                               environment: AgentCodexServer.environment(for: executable, searchPath: nil))
+            } else { result = .failure(.missing) }
+            DispatchQueue.main.async {
+                guard let self, self.grokRequest == request else { return }
+                self.grokChecking = false
+                guard self.running, !self.paused, self.session == session else { return }
+                switch result {
+                case .success(let reading):
+                    self.grokFailure = nil
+                    self.grokUnreachable = 0
+                    self.queue.async {
+                        guard self.readerSession == session, self.enabled.contains(.grok) else { return }
+                        self.grokPlan = reading.plan.map { AgentPlan(name: $0, monthlyPrice: nil) }
+                        self.store.setLimits(reading.limits)
+                        self.checkLimits()
+                        self.schedulePublish()
+                    }
+                case .failure(let failure):
+                    let passing = failure == .unreachable || failure == .refused
+                    self.grokUnreachable = passing ? self.grokUnreachable + 1 : 0
+                    self.grokFailure = failure
+                    self.queue.async {
+                        guard self.readerSession == session else { return }
+                        // Signed out, or no plan any more: the last reading is
+                        // not this account's. One that did not answer keeps it
+                        // until its windows renew, as Claude's.
+                        let lapsed = AgentClaudeServer.current(self.store.limits[.grok], now: Date()) == nil
+                        guard !passing || lapsed else { return }
+                        self.grokPlan = nil
+                        self.store.clearLimits(.grok)
+                        self.schedulePublish()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Sets aside the check under way; resume asks again at once.
+    private func cancelGrokLimits() {
+        guard grokChecking else { return }
+        grokRequest += 1
+        grokChecking = false
+        grokAttempted = .distantPast
+    }
+
     // MARK: Other accounts (#216)
 
     /// Checks the other Claude accounts in use, one at a time, as often as
@@ -975,7 +1090,10 @@ final class AgentUsageService: ObservableObject {
     private func networkChanged(online: Bool) {
         guard online != self.online else { return }
         self.online = online
-        if online { claudeAccountUnreachable = 0 }
+        if online {
+            claudeAccountUnreachable = 0
+            grokUnreachable = 0
+        }
     }
 
     // MARK: Prices

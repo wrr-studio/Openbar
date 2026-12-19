@@ -56,8 +56,8 @@ describe("cards and rows (NotchAgentSupport)", () => {
   });
 
   it("gives every agent that reports limits a card, and Resets only with Codex", () => {
-    const list = tiles(["limits", "resets", "spend"], ["claude", "copilot"]);
-    expect(list.map((t) => t.id)).toEqual(["limits.claude", "spend"]);
+    const list = tiles(["limits", "resets", "spend"], ["claude", "copilot", "grok"]);
+    expect(list.map((t) => t.id)).toEqual(["limits.claude", "limits.grok", "spend"]);
     expect(tiles(["resets"], ["codex"]).map((t) => t.id)).toEqual(["resets.codex"]);
   });
 
@@ -108,7 +108,7 @@ describe("cards and rows (NotchAgentSupport)", () => {
 
   it("shows Codex for its added homes even before it left a log", () => {
     const snapshot = emptySnapshot();
-    const enabled = { claude: true, codex: true, opencode: true, copilot: true };
+    const enabled = { claude: true, codex: true, opencode: true, copilot: true, grok: true };
     expect(pageProviders(snapshot, enabled)).toEqual([]);
     expect(pageProviders(snapshot, enabled, true)).toEqual(["codex"]);
     expect(pageProviders(snapshot, { ...enabled, codex: false }, true)).toEqual([]);
@@ -268,6 +268,7 @@ describe("activity streak and limit freshness", () => {
     expect(limitsAreStale(limits, "claude", 1_000 + CLAUDE_FRESHNESS - 1)).toBe(false);
     expect(limitsAreStale(limits, "claude", 1_000 + CLAUDE_FRESHNESS)).toBe(true);
     expect(limitsAreStale(limits, "codex", 1_000 + 10 * CLAUDE_FRESHNESS)).toBe(false);
+    expect(limitsAreStale(limits, "grok", 1_000 + CLAUDE_FRESHNESS)).toBe(true);
     expect(limitsAreStale(undefined, "claude", 1e12)).toBe(false);
     // An account card's reading after two missed checks.
     expect(limitsAreStale(limits, "codex", 1_000 + ACCOUNT_STALENESS - 1, true)).toBe(false);

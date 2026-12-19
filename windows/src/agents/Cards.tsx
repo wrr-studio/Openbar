@@ -312,7 +312,7 @@ function AccountLimitsCard<F extends string>(props: {
   );
 }
 
-/** "Current session" and "All models" for Claude, "5-hour limit" and "Weekly limit" for Codex. */
+/** "Current session" and "All models" for Claude, "5-hour limit" and "Weekly limit" for Codex, "Weekly limit" for Grok. */
 export function usageLabel(provider: Provider, window: LimitWindow): string {
   if (window.kind === "session") {
     if (provider === "claude") return A.currentSession;
@@ -320,7 +320,7 @@ export function usageLabel(provider: Provider, window: LimitWindow): string {
   }
   if (window.kind === "weekly" && window.scope === null) {
     if (provider === "claude") return A.allModels;
-    if (provider === "codex") return A.weeklyLimit;
+    if (provider === "codex" || provider === "grok") return A.weeklyLimit;
   }
   return windowLabel(window);
 }
@@ -446,7 +446,8 @@ function Estimate({ provider, snapshot, now }: { provider: Provider; snapshot: A
   }
   return (
     <>
-      <div className="ag-note is-two-lines">{A.waitingForLimits}</div>
+      {/* Grok's limit is asked of its CLI, not copied from a reply. */}
+      <div className="ag-note is-two-lines">{provider === "grok" ? A.grokWaitingForLimits : A.waitingForLimits}</div>
       {lastUsed}
     </>
   );

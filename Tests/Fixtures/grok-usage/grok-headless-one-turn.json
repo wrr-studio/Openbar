@@ -1,0 +1,42 @@
+{
+  "text": "Hello, it is nice meeting you.",
+  "stopReason": "end_turn",
+  "sessionId": "00000000-0000-7000-8000-000000000001",
+  "requestId": "00000000-0000-4000-8000-000000000002",
+  "cwd": "/Users/example",
+  "thought": "Preparing a five-word greeting.",
+  "usage": {
+    "input_tokens": 16768,
+    "cache_read_input_tokens": 1536,
+    "cache_creation_input_tokens": 0,
+    "output_tokens": 36,
+    "reasoning_tokens": 28,
+    "total_tokens": 18340,
+    "inputTokens": 16768,
+    "outputTokens": 36,
+    "cacheReadTokens": 1536,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 28
+  },
+  "num_turns": 1,
+  "total_cost_usd": 0.03452,
+  "total_cost_usd_ticks": 345200000,
+  "modelUsage": {
+    "grok-4.7-build": {
+      "inputTokens": 16768,
+      "outputTokens": 36,
+      "cacheReadInputTokens": 1536,
+      "cacheCreationInputTokens": 0,
+      "modelCalls": 1,
+      "costUSD": 0.03452
+    }
+  },
+  "type": "result",
+  "subtype": "success",
+  "is_error": false,
+  "duration_ms": 2795,
+  "duration_api_ms": 2795,
+  "result": "Hello, it is nice meeting you.",
+  "session_id": "00000000-0000-7000-8000-000000000001",
+  "request_id": "00000000-0000-4000-8000-000000000002"
+}

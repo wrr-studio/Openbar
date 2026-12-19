@@ -392,7 +392,7 @@ enum SettingsDirectory {
                                         (.notchMusic, ["music"]),
                                         (.notchClipboard, ["clipboard"]),
                                         (.notchAgents, [FeatureStrings.notchAgents(language).title, "Claude", "Codex", "OpenCode",
-                                                        "GitHub Copilot", "AI", "tokens",
+                                                        "GitHub Copilot", "Grok", "AI", "tokens",
                                                         FeatureStrings.notchAgents(language).resetsCard]),
                                         (.notchSessions, [FeatureStrings.notchClaudeSessions(language).title, "Claude Code",
                                                           "permission", "Terminal", "iTerm2", "Ghostty", "tmux", "zellij",

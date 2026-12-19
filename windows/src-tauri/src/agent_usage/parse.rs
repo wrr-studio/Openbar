@@ -103,6 +103,7 @@ pub fn parse(provider: Provider, line: &[u8], state: &mut LogState, now: Time) -
         Provider::Codex => codex(line, state, now),
         Provider::Opencode => opencode(line, state, now),
         Provider::Copilot => copilot(line, state, now),
+        Provider::Grok => super::grok::parse(line, state, now),
     }
 }
 

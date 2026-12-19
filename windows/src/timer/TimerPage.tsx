@@ -56,31 +56,54 @@ const RULED: Partial<Record<model.TimerMode, "timerMinutes" | "pomodoroFocusMinu
   pomodoro: "pomodoroFocusMinutes",
 };
 
+/** Which part of the Timer's clock the ruler sets. */
+type ClockPart = "minutes" | "seconds";
+
 function Setup({ width, height }: { width: number; height: number }) {
   useLocale();
   const mode = useTimerPref("timerMode");
   const key = RULED[mode];
   const minutes = useTimerPref(key ?? "timerMinutes");
+  const storedSeconds = useTimerPref("timerSeconds");
+  const [part, setPart] = useState<ClockPart>("minutes");
   const below = mode === "pomodoro" ? ROW_SPACING + READOUTS_ROW : 0;
   const rulerRow = below ? Math.min(RULER_ROW, Math.max(MINIMUM_RULER_ROW, height - below)) : RULER_ROW;
   const value =
     key === "pomodoroFocusMinutes" ? model.clampOption("focusMinutes", minutes) : model.timerMinutes(minutes);
-  const clock = key ? model.clockText(value * 60) : model.stopwatchText(0);
+  const seconds = model.timerSeconds(storedSeconds);
+  // At the limit, 180:00, there are no seconds left to add: the ruler goes back to the minutes.
+  const atLimit = mode === "timer" && model.timerDuration(value, 0) >= model.TIMER_LIMIT;
+  if (atLimit && part === "seconds") setPart("minutes");
+  // Only the Timer has seconds; the ruler sets them while the clock's seconds are chosen.
+  const settingSeconds = mode === "timer" && part === "seconds";
+  const clock =
+    mode === "timer"
+      ? model.clockText(model.timerDuration(value, seconds))
+      : key
+        ? model.clockText(value * 60)
+        : model.stopwatchText(0);
 
   return (
     <div className="tm-setup">
       <div className="tm-ruler-row" style={{ height: rulerRow }}>
         {key ? (
           <Ruler
-            value={value}
+            // A new scale starts at its own value instead of sliding across from the other.
+            key={settingSeconds ? "seconds" : "minutes"}
+            seconds={settingSeconds}
+            value={settingSeconds ? seconds : value}
             height={rulerRow}
-            label={mode === "pomodoro" ? T.focus : T.timer}
-            onChange={(next) => setTimerPref(key, next)}
+            label={settingSeconds ? T.seconds : mode === "pomodoro" ? T.focus : T.timer}
+            onChange={(next) => setTimerPref(settingSeconds ? "timerSeconds" : key, next)}
           />
         ) : (
           <span className="tm-spacer" />
         )}
-        <Clock text={clock} size={28} room={width} rolling />
+        {mode === "timer" ? (
+          <TimerClock text={clock} size={28} room={width} part={part} noSeconds={atLimit} onPart={setPart} />
+        ) : (
+          <Clock text={clock} size={28} room={width} rolling />
+        )}
       </div>
       {mode === "pomodoro" ? <Readouts /> : null}
     </div>
@@ -207,12 +230,16 @@ function RoundButton(props: { icon: typeof Play; label: string; onClick(): void 
   );
 }
 
-/** A thin orange clock that narrows to half its size before it would overflow. */
+/** A clock's font size: it narrows to half its size before it would overflow. */
+function clockSize(text: string, size: number, room: number): number {
+  const natural = textWidth(model.readingShape(text), CLOCK_FONT(size));
+  return natural > room ? Math.max(size * 0.5, (size * room) / natural) : size;
+}
+
+/** A thin orange clock. */
 function Clock(props: { text: string; size: number; room: number; rolling?: boolean; label?: string }) {
   useLocale();
-  const natural = textWidth(model.readingShape(props.text), CLOCK_FONT(props.size));
-  const size = natural > props.room ? Math.max(props.size * 0.5, (props.size * props.room) / natural) : props.size;
-  const style = { fontSize: size };
+  const style = { fontSize: clockSize(props.text, props.size, props.room) };
   if (!props.rolling)
     return (
       <span className="tm-clock" style={style}>
@@ -222,6 +249,56 @@ function Clock(props: { text: string; size: number; room: number; rolling?: bool
   return (
     <span className="tm-clock" style={style} role="timer" aria-label={props.label}>
       <RollingDigits text={props.text} label={props.text} />
+    </span>
+  );
+}
+
+/**
+ * The Timer's clock while setting up: its minutes and its seconds are each a
+ * button, and the chosen one, lit, is what the ruler beside it sets.
+ */
+function TimerClock(props: {
+  text: string;
+  size: number;
+  room: number;
+  part: ClockPart;
+  /** The minutes are at the limit, so the seconds can't be set. */
+  noSeconds: boolean;
+  onPart(part: ClockPart): void;
+}) {
+  useLocale();
+  const [head, tail] = model.rollingSplit(props.text);
+  const piece = (part: ClockPart, text: string, label: string) => {
+    // aria-disabled, not disabled: a focused button that turns disabled drops the keyboard focus to the page.
+    const off = part === "seconds" && props.noSeconds;
+    return (
+      <button
+        type="button"
+        className="tm-clock-part"
+        aria-disabled={off || undefined}
+        aria-pressed={props.part === part}
+        aria-label={`${label}: ${text}`}
+        title={label}
+        onClick={() => {
+          if (!off) props.onPart(part);
+        }}
+      >
+        <RollingDigits text={text} />
+      </button>
+    );
+  };
+  return (
+    <span
+      className="tm-clock tm-clock-split"
+      style={{ fontSize: clockSize(props.text, props.size, props.room) }}
+      role="group"
+      aria-label={props.text}
+    >
+      {piece("minutes", head, T.minutes)}
+      <span className="tm-clock-colon" aria-hidden>
+        :
+      </span>
+      {piece("seconds", tail.slice(1), T.seconds)}
     </span>
   );
 }
@@ -350,7 +427,8 @@ function Trailing() {
       title={mode === "pomodoro" ? T.pomodoroHint : T.start}
       onClick={() => {
         const current = timerPref("timerMode");
-        timer.start(current, timerPref(current === "pomodoro" ? "pomodoroFocusMinutes" : "timerMinutes"));
+        if (current === "timer") timer.start(current, timerPref("timerMinutes"), timerPref("timerSeconds"));
+        else timer.start(current, timerPref(current === "pomodoro" ? "pomodoroFocusMinutes" : "timerMinutes"));
       }}
     >
       {T.start}

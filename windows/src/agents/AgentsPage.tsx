@@ -43,8 +43,14 @@ import { useClock } from "./useClock";
 export function useEnabledProviders(): Record<Provider, boolean> {
   const s = useIsland((st) => st.settings);
   return useMemo(
-    () => ({ claude: s.agentsClaude, codex: s.agentsCodex, opencode: s.agentsOpenCode, copilot: s.agentsCopilot }),
-    [s.agentsClaude, s.agentsCodex, s.agentsOpenCode, s.agentsCopilot],
+    () => ({
+      claude: s.agentsClaude,
+      codex: s.agentsCodex,
+      opencode: s.agentsOpenCode,
+      copilot: s.agentsCopilot,
+      grok: s.agentsGrok,
+    }),
+    [s.agentsClaude, s.agentsCodex, s.agentsOpenCode, s.agentsCopilot, s.agentsGrok],
   );
 }
 

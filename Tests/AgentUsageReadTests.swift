@@ -69,6 +69,7 @@ enum AgentUsageReadTests {
         var cursors: [String: AgentLogCursor] = [:]
         var store = AgentUsageStore()
         var enabled: Set<AgentProvider> = []
+        var publishesLimitsOnly = false
         var previousLimits: [AgentProvider: AgentLimits] = [:]
         var budgetDay: Date?
         var snapshot = AgentUsageSnapshot()
@@ -145,6 +146,7 @@ enum AgentUsageReadTests {
                 case .codex: entries += AgentLogParser.parseCodex(line, state: &cursor.state, now: now)
                 case .opencode: entries += AgentLogParser.parseOpenCode(line, state: &cursor.state, now: now)
                 case .copilot: entries += AgentLogParser.parseCopilot(line, state: &cursor.state, now: now)
+                case .grok: entries += GrokReader().parse(line, state: &cursor.state, now: now)
                 }
             }
             if provider == .copilot {
@@ -178,6 +180,7 @@ enum AgentUsageReadTests {
             suite.expect(!host.read(file.path, provider: provider), "a cancelled reading consumes no more entries")
         }
         startup(suite, folder: folder.appending(path: "home"), cases: cases)
+        limitsOnly(suite, folder: folder.appending(path: "limits-only-home"), claude: cases[0].1)
         codexThreads(suite, folder: folder)
 
         let openFile = folder.appending(path: "copilot-open.jsonl")
@@ -381,6 +384,34 @@ enum AgentUsageReadTests {
                                       state: &custom.state, now: Date())
         suite.expect(legacy.tracksTurns && custom.tracksTurns,
                      "Codex threads with no source or a custom client own their turns whatever the file name")
+    }
+
+    /// With Sessions alone the service only publishes plan limits, and
+    /// Grok's comes from its CLI, so none of Grok's sessions is read or
+    /// watched then. Claude's logs still are, for its limits and turns.
+    private static func limitsOnly(_ suite: TestSuite, folder: URL, claude lines: [String]) {
+        let claude = folder.appending(path: ".claude/projects/app/session.jsonl")
+        do {
+            try FileManager.default.createDirectory(at: claude.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: claude)
+        } catch { suite.expect(false, "the limits-only fixture writes its log: \(error)"); return }
+        let providers: Set<AgentProvider> = [.claude, .grok]
+        for limitsOnly in [true, false] {
+            let host = Host()
+            host.home = folder
+            host.publishesLimitsOnly = limitsOnly
+            let roots = Set(host.readRoots(providers).map(\.provider))
+            host.start(session: 1, providers: providers, cancellation: Cancellation())
+            let watched = Set(host.watchedRoots.map(\.provider))
+            let claudeRead = host.store.records.contains { $0.provider == .claude }
+            if limitsOnly {
+                suite.expect(roots == [.claude] && watched == [.claude] && claudeRead,
+                             "with Sessions alone Grok's sessions are neither read nor watched, Claude's still are")
+            } else {
+                suite.expect(roots == [.claude, .grok] && watched == [.claude, .grok] && claudeRead,
+                             "with the AI section on Grok's sessions are read and watched beside Claude's")
+            }
+        }
     }
 
     private static func startup(_ suite: TestSuite, folder: URL, cases: [(AgentProvider, [String])]) {

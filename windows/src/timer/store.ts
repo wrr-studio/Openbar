@@ -146,11 +146,11 @@ export function catchUp() {
 }
 
 export const timer = {
-  start(mode: model.TimerMode, minutes: number) {
+  start(mode: model.TimerMode, minutes: number, seconds = 0) {
     const { session } = useTimer.getState();
     if (!timerEnabled() || model.hasSession(session)) return;
     alarm(false);
-    commit(model.start(session, mode, minutes, clock.now(), pomodoroConfig()));
+    commit(model.start(session, mode, minutes, clock.now(), pomodoroConfig(), seconds));
     reactMascot("ready");
   },
 

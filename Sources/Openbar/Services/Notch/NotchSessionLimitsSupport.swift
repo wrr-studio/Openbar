@@ -8,7 +8,13 @@ import Foundation
 /// reads a file or asks an agent.
 enum NotchSessionLimitsSupport {
     /// The agents Sessions follows that report plan limits.
-    static let providers: [AgentProvider] = [.claude, .codex]
+    static let providers: [AgentProvider] = [.claude, .codex, .grok]
+
+    /// The agents read for Sessions alone: Grok only while AI Agents has it
+    /// on, as its limit is asked of its CLI.
+    static func readProviders(in defaults: UserDefaults = .standard) -> [AgentProvider] {
+        providers.filter { $0 != .grok || defaults.object(forKey: DefaultsKey.notchAgentsGrok) as? Bool ?? true }
+    }
 
     /// Whether Sessions shows the limits: on unless turned off, with the AI
     /// feature installed, since its reader keeps them.
@@ -18,7 +24,7 @@ enum NotchSessionLimitsSupport {
     }
 
     /// Whether the reading runs for Sessions alone: the AI section is off,
-    /// so only Claude's and Codex's limits are read, and only the limit
+    /// so only Claude's, Codex's and Grok's limits are read, and only the limit
     /// warnings among its notices are told.
     static func readsAlone(in defaults: UserDefaults = .standard) -> Bool {
         isEnabled(in: defaults) && !NotchAgentSupport.isEnabled(in: defaults)

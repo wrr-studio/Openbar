@@ -1,0 +1,89 @@
+{
+  "sessionId": "00000000-0000-7000-8000-000000000021",
+  "updatedAt": "2026-12-15T20:05:00.000000+00:00",
+  "session": {
+    "inputTokens": 15000,
+    "outputTokens": 1500,
+    "cachedReadTokens": 6000,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 150,
+    "totalTokens": 16500,
+    "modelCalls": 15,
+    "costUsdTicks": 900000000,
+    "turnCount": 5,
+    "primaryModelId": "grok-4.7-build"
+  },
+  "turns": [
+    {
+      "turnNumber": 1,
+      "endedAt": "2026-12-15T20:01:00.000000+00:00",
+      "inputTokens": 1000,
+      "outputTokens": 100,
+      "cachedReadTokens": 400,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 10,
+      "totalTokens": 1100,
+      "modelCalls": 1,
+      "costUsdTicks": 100000000,
+      "turnCount": 1,
+      "primaryModelId": "grok-4.7-build"
+    },
+    {
+      "turnNumber": 2,
+      "endedAt": "2026-12-15T20:02:00.000000+00:00",
+      "inputTokens": 2000,
+      "outputTokens": 200,
+      "cachedReadTokens": 800,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 20,
+      "totalTokens": 2200,
+      "modelCalls": 2,
+      "costUsdTicks": 300000000,
+      "costIsPartial": true,
+      "turnCount": 1,
+      "primaryModelId": "grok-4.7-build"
+    },
+    {
+      "turnNumber": 3,
+      "endedAt": "2026-12-15T20:03:00.000000+00:00",
+      "inputTokens": 3000,
+      "outputTokens": 300,
+      "cachedReadTokens": 1200,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 30,
+      "totalTokens": 3300,
+      "modelCalls": 3,
+      "turnCount": 1,
+      "primaryModelId": "grok-4.7-build"
+    },
+    {
+      "turnNumber": 4,
+      "endedAt": "2026-12-15T20:04:00.000000+00:00",
+      "inputTokens": 4000,
+      "outputTokens": 400,
+      "cachedReadTokens": 1600,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 40,
+      "totalTokens": 4400,
+      "modelCalls": 4,
+      "costUsdTicks": 500000000,
+      "usageIsIncomplete": true,
+      "turnCount": 1,
+      "primaryModelId": "grok-4.7-build"
+    },
+    {
+      "turnNumber": 5,
+      "endedAt": "2026-12-15T20:05:00.000000+00:00",
+      "inputTokens": 5000,
+      "outputTokens": 500,
+      "cachedReadTokens": 2000,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 50,
+      "totalTokens": 5500,
+      "modelCalls": 5,
+      "costUsdTicks": 0,
+      "turnCount": 1,
+      "primaryModelId": "grok-4.7-build"
+    }
+  ]
+}

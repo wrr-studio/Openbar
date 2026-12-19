@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "上限に到達",
         resumesFormat: "%@ に再開",
         limitsSetting: "プランの上限を表示",
-        limitsSettingHint: "Claude や Codex の上限が近づくと一覧の上部に表示し、上限で止まったセッションがいつ再開するかを示します。「AIエージェント」セクションがオフでも、アイランドはこのために上限を読み取り続けます。",
+        limitsSettingHint: "Claude、Codex、Grok の上限が近づくと一覧の上部に表示し、上限で止まったセッションがいつ再開するかを示します。「AIエージェント」セクションがオフでも、アイランドはこのために上限を読み取り続けます。",
         allow: "許可",
         alwaysAllow: "常に許可",
         alwaysOn: "常に許可：オン",

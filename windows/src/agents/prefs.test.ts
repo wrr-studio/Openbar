@@ -9,12 +9,13 @@ describe("AI Agents preferences", () => {
   it("start as on the Mac", () => {
     const { island } = resolve(null);
     expect(island.sections.agents).toBe(true);
-    expect([island.agentsClaude, island.agentsCodex, island.agentsOpenCode, island.agentsCopilot]).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect([
+      island.agentsClaude,
+      island.agentsCodex,
+      island.agentsOpenCode,
+      island.agentsCopilot,
+      island.agentsGrok,
+    ]).toEqual([true, true, true, true, true]);
     expect(island.agentsPeriod).toBe("today");
     expect(island.agentsLimitDisplay).toBe("remaining");
     expect(island.agentsLimitFocus).toBe("mostUsed");
@@ -27,14 +28,21 @@ describe("AI Agents preferences", () => {
 
   it("read every agent switched off as all on, as the usage service does", () => {
     const { island } = resolve({
-      island: { agentsClaude: false, agentsCodex: false, agentsOpenCode: false, agentsCopilot: false },
+      island: {
+        agentsClaude: false,
+        agentsCodex: false,
+        agentsOpenCode: false,
+        agentsCopilot: false,
+        agentsGrok: false,
+      },
     });
-    expect([island.agentsClaude, island.agentsCodex, island.agentsOpenCode, island.agentsCopilot]).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect([
+      island.agentsClaude,
+      island.agentsCodex,
+      island.agentsOpenCode,
+      island.agentsCopilot,
+      island.agentsGrok,
+    ]).toEqual([true, true, true, true, true]);
     expect(resolve({ island: { agentsClaude: false } }).island.agentsClaude).toBe(false);
   });
 

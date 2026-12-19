@@ -44,6 +44,7 @@ const PROVIDER_KEYS: Record<Provider, keyof IslandSettings> = {
   codex: "agentsCodex",
   opencode: "agentsOpenCode",
   copilot: "agentsCopilot",
+  grok: "agentsGrok",
 };
 
 /** The usage service's snapshot, for what was found and how Claude's limits stand. */

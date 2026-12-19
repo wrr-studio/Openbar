@@ -59,6 +59,11 @@ export const TIMER_LIMIT = 180 * 60;
 export const STOPWATCH_LIMIT = 100 * 3600 - 1;
 
 export const timerMinutes = (value: number) => clampInt(value, 1, 180, 15);
+/** The seconds a countdown adds to its minutes, 0…59. */
+export const timerSeconds = (value: number) => clampInt(value, 0, 59, 0);
+/** A countdown's length: its minutes and seconds, never past the limit. */
+export const timerDuration = (minutes: number, seconds: number) =>
+  Math.min(TIMER_LIMIT, timerMinutes(minutes) * 60 + timerSeconds(seconds));
 
 export interface TimerSession {
   mode: TimerMode;
@@ -106,12 +111,13 @@ export function start(
   minutes: number,
   now: number,
   config: PomodoroConfig = DEFAULT_POMODORO,
+  seconds = 0,
 ): TimerSession {
   if (hasSession(s) || !Number.isFinite(now)) return s;
   const base = { ...IDLE, mode, config };
   switch (mode) {
     case "timer": {
-      const duration = timerMinutes(minutes) * 60;
+      const duration = timerDuration(minutes, seconds);
       return { ...base, phase: "timer", duration, anchor: now + duration };
     }
     case "pomodoro": {
@@ -272,13 +278,22 @@ export function secondBoundaryOffset(s: TimerSession, now: number): number {
 /** 14 pt per minute (NotchTimerRulerScale). */
 export const RULER_SPACING = 14;
 
-/** Moving the ruler by `points` (dragging left raises the value), within 1…180. */
-export function rulerMoving(value: number, points: number): number {
-  if (!Number.isFinite(value) || !Number.isFinite(points)) return 1;
-  return Math.min(180, Math.max(1, value - points / RULER_SPACING));
+/** What a ruler counts: minutes (1…180) or a countdown's seconds (0…59). */
+export interface RulerScale {
+  low: number;
+  high: number;
+}
+export const MINUTES_SCALE: RulerScale = { low: 1, high: 180 };
+export const SECONDS_SCALE: RulerScale = { low: 0, high: 59 };
+
+/** Moving the ruler by `points` (dragging left raises the value), within its scale. */
+export function rulerMoving(value: number, points: number, scale: RulerScale = MINUTES_SCALE): number {
+  if (!Number.isFinite(value) || !Number.isFinite(points)) return scale.low;
+  return Math.min(scale.high, Math.max(scale.low, value - points / RULER_SPACING));
 }
 
-export const rulerMinute = (value: number) => Math.round(rulerMoving(value, 0));
+export const rulerMinute = (value: number, scale: RulerScale = MINUTES_SCALE) =>
+  Math.round(rulerMoving(value, 0, scale));
 export const rulerOffset = (minute: number, selected: number) => (minute - selected) * RULER_SPACING;
 export const rulerLabel = (minute: number) =>
   minute >= 60 ? hoursText(Math.floor(minute / 60), minute % 60) : String(minute);

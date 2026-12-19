@@ -17,7 +17,7 @@ extension NotchClaudeSessionStrings {
         limited: "Limit erreicht",
         resumesFormat: "weiter ab %@",
         limitsSetting: "Planlimits anzeigen",
-        limitsSettingHint: "Zeigt ein Limit von Claude oder Codex in der geschlossenen Insel, sobald es knapp wird, und sagt, wann eine am Limit gestoppte Sitzung weitergeht. Ist der Bereich KI-Agenten aus, liest die Insel die Limits trotzdem dafür.",
+        limitsSettingHint: "Zeigt ein Limit von Claude, Codex oder Grok in der geschlossenen Insel, sobald es knapp wird, und sagt, wann eine am Limit gestoppte Sitzung weitergeht. Ist der Bereich KI-Agenten aus, liest die Insel die Limits trotzdem dafür.",
         allow: "Erlauben",
         alwaysAllow: "Immer",
         alwaysOn: "Immer: AN",
