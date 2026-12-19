@@ -99,5 +99,37 @@ export async function checkTimerSeconds({ send, evaluate, base }) {
   const duration = await evaluate(`timerStore.useTimer.getState().session.duration`);
   assert.equal(duration, 5 * 60 + 15, "Start counts down from 5:15");
   await shoot("4-running");
-  console.log("Timer seconds: ruler scales, clock parts and start passed.");
+
+  // At 180:00 there are no seconds to add: the seconds can't be chosen, and lit ones give the ruler back.
+  await evaluate(`timerStore.timer.cancel()`);
+  await settle();
+  await click(".tm-clock-part:last-child");
+  await settle();
+  assert.equal(await ruler(), "0 59 15");
+  await evaluate(`prefs.setPrefs({island:{timerMinutes:180}})`);
+  await settle();
+  assert.equal(await clock(), "3:00:00", "The limit drops the seconds");
+  assert.equal(await ruler(), "1 180 180", "The minutes' ruler comes back at the limit");
+  assert.equal(await lit(), "true false");
+  assert.equal(await evaluate(`document.querySelector('.tm-clock-part:last-child').disabled`), true);
+  await click(".tm-clock-part:last-child");
+  await settle();
+  assert.equal(await ruler(), "1 180 180", "The seconds can't be chosen at the limit");
+  await evaluate(`document.querySelector('.tm-ruler').focus()`);
+  await send("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "ArrowLeft",
+    code: "ArrowLeft",
+    windowsVirtualKeyCode: 37,
+  });
+  await send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "ArrowLeft",
+    code: "ArrowLeft",
+    windowsVirtualKeyCode: 37,
+  });
+  await settle();
+  assert.equal(await ruler(), "1 180 179", "Below the limit the ruler stays on the minutes");
+  assert.equal(await clock(), "2:59:15", "and the kept seconds count again");
+  console.log("Timer seconds: ruler scales, clock parts, start and the limit passed.");
 }

@@ -71,6 +71,9 @@ function Setup({ width, height }: { width: number; height: number }) {
   const value =
     key === "pomodoroFocusMinutes" ? model.clampOption("focusMinutes", minutes) : model.timerMinutes(minutes);
   const seconds = model.timerSeconds(storedSeconds);
+  // At the limit, 180:00, there are no seconds left to add: the ruler goes back to the minutes.
+  const atLimit = mode === "timer" && model.timerDuration(value, 0) >= model.TIMER_LIMIT;
+  if (atLimit && part === "seconds") setPart("minutes");
   // Only the Timer has seconds; the ruler sets them while the clock's seconds are chosen.
   const settingSeconds = mode === "timer" && part === "seconds";
   const clock =
@@ -97,7 +100,7 @@ function Setup({ width, height }: { width: number; height: number }) {
           <span className="tm-spacer" />
         )}
         {mode === "timer" ? (
-          <TimerClock text={clock} size={28} room={width} part={part} onPart={setPart} />
+          <TimerClock text={clock} size={28} room={width} part={part} noSeconds={atLimit} onPart={setPart} />
         ) : (
           <Clock text={clock} size={28} room={width} rolling />
         )}
@@ -259,6 +262,8 @@ function TimerClock(props: {
   size: number;
   room: number;
   part: ClockPart;
+  /** The minutes are at the limit, so the seconds can't be set. */
+  noSeconds: boolean;
   onPart(part: ClockPart): void;
 }) {
   useLocale();
@@ -267,6 +272,7 @@ function TimerClock(props: {
     <button
       type="button"
       className="tm-clock-part"
+      disabled={part === "seconds" && props.noSeconds}
       aria-pressed={props.part === part}
       aria-label={`${label}: ${text}`}
       title={label}
