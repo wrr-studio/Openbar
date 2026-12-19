@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 // The Timer's seconds, clicked and dragged on the real island: the clock's
@@ -56,6 +56,7 @@ export async function checkTimerSeconds({ send, evaluate, base }) {
         scale: 2,
       },
     });
+    await mkdir(resolve("../build"), { recursive: true });
     await writeFile(resolve(`../build/timer-seconds-${name}.png`), Buffer.from(shot.data, "base64"));
   };
   const clock = () => evaluate(`document.querySelector('.tm-clock-split')?.getAttribute('aria-label')`);
