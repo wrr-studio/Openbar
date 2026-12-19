@@ -106,12 +106,18 @@ export async function checkTimerSeconds({ send, evaluate, base }) {
   await click(".tm-clock-part:last-child");
   await settle();
   assert.equal(await ruler(), "0 59 15");
+  await evaluate(`document.querySelector('.tm-clock-part:last-child').focus()`);
   await evaluate(`prefs.setPrefs({island:{timerMinutes:180}})`);
   await settle();
   assert.equal(await clock(), "3:00:00", "The limit drops the seconds");
   assert.equal(await ruler(), "1 180 180", "The minutes' ruler comes back at the limit");
   assert.equal(await lit(), "true false");
-  assert.equal(await evaluate(`document.querySelector('.tm-clock-part:last-child').disabled`), true);
+  assert.equal(await evaluate(`document.querySelector('.tm-clock-part:last-child').ariaDisabled`), "true");
+  assert.equal(
+    await evaluate(`document.activeElement === document.querySelector('.tm-clock-part:last-child')`),
+    true,
+    "The seconds keep the keyboard focus at the limit",
+  );
   await click(".tm-clock-part:last-child");
   await settle();
   assert.equal(await ruler(), "1 180 180", "The seconds can't be chosen at the limit");

@@ -268,19 +268,25 @@ function TimerClock(props: {
 }) {
   useLocale();
   const [head, tail] = model.rollingSplit(props.text);
-  const piece = (part: ClockPart, text: string, label: string) => (
-    <button
-      type="button"
-      className="tm-clock-part"
-      disabled={part === "seconds" && props.noSeconds}
-      aria-pressed={props.part === part}
-      aria-label={`${label}: ${text}`}
-      title={label}
-      onClick={() => props.onPart(part)}
-    >
-      <RollingDigits text={text} />
-    </button>
-  );
+  const piece = (part: ClockPart, text: string, label: string) => {
+    // aria-disabled, not disabled: a focused button that turns disabled drops the keyboard focus to the page.
+    const off = part === "seconds" && props.noSeconds;
+    return (
+      <button
+        type="button"
+        className="tm-clock-part"
+        aria-disabled={off || undefined}
+        aria-pressed={props.part === part}
+        aria-label={`${label}: ${text}`}
+        title={label}
+        onClick={() => {
+          if (!off) props.onPart(part);
+        }}
+      >
+        <RollingDigits text={text} />
+      </button>
+    );
+  };
   return (
     <span
       className="tm-clock tm-clock-split"
