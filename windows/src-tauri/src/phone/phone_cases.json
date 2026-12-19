@@ -3570,6 +3570,112 @@
         ]
       },
       {
+        "name": "once nothing may go, steps not shown yet never do",
+        "events": [
+          {
+            "tools": [
+              {
+                "id": "t1",
+                "name": "Bash",
+                "started": 10,
+                "summary": "ls"
+              }
+            ]
+          },
+          {
+            "flush": 13,
+            "expect": [
+              {
+                "do": "send",
+                "serial": 1,
+                "text": "◌ Bash <code>ls</code>"
+              }
+            ]
+          },
+          {
+            "sent": 1,
+            "message": 901
+          },
+          {
+            "tools": [
+              {
+                "id": "t1",
+                "name": "Bash",
+                "started": 10,
+                "summary": "ls",
+                "finished": 14
+              },
+              {
+                "id": "t2",
+                "name": "Bash",
+                "started": 14,
+                "summary": "cat .env"
+              }
+            ]
+          },
+          {
+            "flush": 15,
+            "expect": [],
+            "due": 16
+          },
+          {
+            "skip": true
+          },
+          {
+            "flush": 15,
+            "expect": [
+              {
+                "do": "edit",
+                "message": 901,
+                "text": "✓ Bash <code>ls</code>"
+              }
+            ]
+          },
+          {
+            "idle": true
+          },
+          {
+            "tools": [
+              {
+                "id": "t1",
+                "name": "Bash",
+                "started": 10,
+                "summary": "ls",
+                "finished": 14
+              },
+              {
+                "id": "t2",
+                "name": "Bash",
+                "started": 14,
+                "summary": "cat .env",
+                "finished": 15
+              },
+              {
+                "id": "t3",
+                "name": "Read",
+                "started": 20,
+                "summary": "secrets.ts"
+              }
+            ]
+          },
+          {
+            "flush": 21,
+            "expect": [],
+            "due": 23
+          },
+          {
+            "skip": true
+          },
+          {
+            "flush": 23,
+            "expect": []
+          },
+          {
+            "idle": true
+          }
+        ]
+      },
+      {
         "name": "nothing from before listening began",
         "events": [
           {

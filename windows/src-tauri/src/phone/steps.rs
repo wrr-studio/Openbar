@@ -44,8 +44,10 @@ struct StepsMessage {
     /// Its message, once sent; `asked`: its sending is on its way.
     message: Option<i64>,
     asked: bool,
-    /// What the phone shows of it, and when that last changed.
+    /// What the phone shows of it, the steps that shows, and when that
+    /// last changed.
     shown: String,
+    shown_steps: Vec<String>,
     edited_at: Time,
     /// It stays as it is from here on, after one last edit.
     done: bool,
@@ -84,6 +86,10 @@ impl StepsMessage {
             .map(|s| s.line.as_str())
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    fn ids(&self) -> Vec<String> {
+        self.steps.iter().map(|s| s.id.clone()).collect()
     }
 }
 
@@ -159,6 +165,7 @@ impl Steps {
             message: None,
             asked: false,
             shown: String::new(),
+            shown_steps: Vec::new(),
             edited_at: 0.0,
             done: false,
             gone: false,
@@ -194,9 +201,22 @@ impl Steps {
         }
     }
 
-    /// Nothing goes now: the tools on the timeline never come.
+    /// Nothing goes now: the tools on the timeline never come, nor do the
+    /// steps the phone doesn't show yet. A message that went keeps the steps
+    /// it shows, and says once how they ended.
     pub fn skip(&mut self, timeline: &[ToolUse]) {
         self.list(timeline, Time::INFINITY, None);
+        self.messages.retain_mut(|m| {
+            if !m.asked {
+                return false;
+            }
+            let shown = &m.shown_steps;
+            m.steps.retain(|step| shown.contains(&step.id));
+            if m.steps.is_empty() {
+                m.gone = true;
+            }
+            true
+        });
         self.finish();
         self.listed
             .extend(timeline.iter().map(|tool| tool.id.clone()));
@@ -238,6 +258,7 @@ impl Steps {
                     }
                     m.asked = true;
                     m.shown = text.clone();
+                    m.shown_steps = m.ids();
                     m.edited_at = now;
                     actions.push(StepsAction::Send {
                         serial: m.serial,
@@ -257,6 +278,7 @@ impl Steps {
                     return true;
                 }
                 m.shown = text.clone();
+                m.shown_steps = m.ids();
                 m.edited_at = now;
                 actions.push(StepsAction::Edit { message, text });
             }

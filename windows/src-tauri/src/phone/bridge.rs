@@ -11220,6 +11220,47 @@ mod tests {
     }
 
     #[test]
+    fn steps_not_shown_yet_stay_home_once_code_may_not_go() {
+        use crate::sessions::models::SessionPhase;
+        // Sent always: Don't send code turned on while a step waits its
+        // three seconds. It never goes.
+        let (bridge, transport, host) = threaded(true);
+        bridge.state.lock().unwrap().settings.send_always = true;
+        let mut s = working("s1", "web");
+        look(&bridge, &host, &s, 0.0);
+        later(&host, 0.5);
+        s.timeline.push(ran("t1", "Bash", "cat .env", &host));
+        s.phase = SessionPhase::RunningTool;
+        look(&bridge, &host, &s, 1.0);
+        bridge.state.lock().unwrap().settings.hide_code = true;
+        look(&bridge, &host, &s, 3.0);
+        assert!(sent_messages(&transport).is_empty(), "nothing went");
+        // A message that went keeps what it showed: its last edit marks how
+        // those steps ended, and the step not shown yet stays out of it.
+        let (bridge, transport, host) = threaded(true);
+        bridge.state.lock().unwrap().settings.send_always = true;
+        let mut s = working("s1", "web");
+        look(&bridge, &host, &s, 0.0);
+        later(&host, 0.5);
+        s.timeline.push(ran("t1", "Bash", "ls", &host));
+        s.phase = SessionPhase::RunningTool;
+        look(&bridge, &host, &s, 3.0);
+        assert_eq!(texts_from(&transport, 0), ["◌ Bash <code>ls</code>"]);
+        s.timeline[0].finished = Some(host.now());
+        s.timeline.push(ran("t2", "Bash", "cat .env", &host));
+        look(&bridge, &host, &s, 1.0);
+        assert!(calls(&transport, "editMessageText").is_empty(), "not yet");
+        bridge.state.lock().unwrap().settings.hide_code = true;
+        look(&bridge, &host, &s, 3.0);
+        let edits: Vec<String> = calls(&transport, "editMessageText")
+            .iter()
+            .map(|m| text(m).to_owned())
+            .collect();
+        assert_eq!(edits, ["✓ Bash <code>ls</code>"]);
+        assert_eq!(sent_messages(&transport).len(), 1);
+    }
+
+    #[test]
     fn steps_wait_with_the_end_for_the_words_the_transcript_owes() {
         use crate::sessions::models::SessionPhase;
         // It writes, runs a quick tool and ends: the Stop hook tells of the

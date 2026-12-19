@@ -856,8 +856,10 @@ struct PhoneSteps {
         /// Its message, once sent; `asked`: its sending is on its way.
         var message: Int64?
         var asked = false
-        /// What the phone shows of it, and when that last changed.
+        /// What the phone shows of it, the steps that shows, and when that
+        /// last changed.
         var shown = ""
+        var shownSteps: [String] = []
         var editedAt = Date.distantPast
         /// It stays as it is from here on, after one last edit.
         var done = false
@@ -865,6 +867,7 @@ struct PhoneSteps {
         var gone = false
 
         var text: String { steps.map(\.line).joined(separator: "\n") }
+        var ids: [String] { steps.map(\.id) }
     }
 
     /// The turn they're of: a new one leaves the last one's messages as they are.
@@ -946,9 +949,17 @@ struct PhoneSteps {
         }
     }
 
-    /// Nothing goes now: the tools on the timeline never come.
+    /// Nothing goes now: the tools on the timeline never come, nor do the
+    /// steps the phone doesn't show yet. A message that went keeps the steps
+    /// it shows, and says once how they ended.
     mutating func skip(_ timeline: [ClaudeToolUse]) {
         list(timeline, since: .distantFuture)
+        messages.removeAll { !$0.asked }
+        for m in messages.indices {
+            let shown = Set(messages[m].shownSteps)
+            messages[m].steps.removeAll { !shown.contains($0.id) }
+            if messages[m].steps.isEmpty { messages[m].gone = true }
+        }
         finish()
         listed.formUnion(timeline.map(\.id))
     }
@@ -993,6 +1004,7 @@ struct PhoneSteps {
                     }
                     m.asked = true
                     m.shown = text
+                    m.shownSteps = m.ids
                     m.editedAt = now
                     actions.append(.send(serial: m.serial, text: text))
                 }
@@ -1011,6 +1023,7 @@ struct PhoneSteps {
                     continue
                 }
                 m.shown = text
+                m.shownSteps = m.ids
                 m.editedAt = now
                 actions.append(.edit(message: message, text: text))
             }
