@@ -1499,6 +1499,13 @@ fn mirrors(state: &State, session: &Session) -> bool {
     types(state, session) && !state.settings.hide_code
 }
 
+/// A turn's end, as `ends` and `end_waits` keep it: one message a turn, as
+/// its end can still move a moment.
+fn end_key(session: &Session, ended: f64) -> String {
+    let turn = session.turn_started.unwrap_or(ended);
+    format!("{}\u{1}{turn}", session.id)
+}
+
 /// The words a session's turn ended on. The Stop hook tells them before
 /// the transcript is read, so the last text leads; its chat entry is named
 /// when the chat has caught up.
@@ -4385,9 +4392,7 @@ impl Bridge {
             let Some((end, at)) = messages::terminal(session) else {
                 continue;
             };
-            // One message a turn: its end can still move a moment.
-            let turn = session.turn_started.unwrap_or(at);
-            let id = format!("{}\u{1}{turn}", session.id);
+            let id = end_key(session, at);
             let event = messages::Event::of_end(end);
             // Nor any that ended before listening began, listed only now.
             if state.ends_ready && away && !state.ends.contains(&id) && at >= state.ready_at {
@@ -4683,9 +4688,13 @@ impl Bridge {
             let pictures = reply_pictures(session, &text);
             self.speak(state, session, &text, Some(entry), pictures);
         }
+        // An end that waits for words the transcript owes sends the last
+        // steps itself, once those words are there to go above them.
+        let end_waits = messages::terminal(session)
+            .is_some_and(|(_, ended)| state.end_waits.contains_key(&end_key(session, ended)));
         if let Some(steps) = state.steps.get_mut(&session.id) {
             steps.list(&session.timeline, since, None);
-            if !(session.phase.is_active() || session.phase.is_waiting()) {
+            if !(session.phase.is_active() || session.phase.is_waiting()) && !end_waits {
                 steps.finish();
             }
         }
@@ -11207,6 +11216,52 @@ mod tests {
             sent_messages(&transport)
                 .iter()
                 .all(|m| !text(m).starts_with('◌'))
+        );
+    }
+
+    #[test]
+    fn steps_wait_with_the_end_for_the_words_the_transcript_owes() {
+        use crate::sessions::models::SessionPhase;
+        // It writes, runs a quick tool and ends: the Stop hook tells of the
+        // end before the transcript has the words written before the tool.
+        let (bridge, transport, host) = threaded(true);
+        let mut s = working("s1", "web");
+        look(&bridge, &host, &s, 0.0);
+        let wrote = host.now();
+        later(&host, 0.2);
+        s.timeline.push(ran("t1", "Bash", "ls", &host));
+        s.phase = SessionPhase::RunningTool;
+        look(&bridge, &host, &s, 0.3);
+        s.timeline[0].finished = Some(host.now());
+        finish(&mut s);
+        s.last_text = Some("Fixed it.".into());
+        look(&bridge, &host, &s, 0.5);
+        assert!(sent_messages(&transport).is_empty(), "the end waits");
+        // It catches up: the words, the step after them, then the end.
+        say(&mut s, &host, 1, "Writing the fix.", false);
+        say(&mut s, &host, 2, "Fixed it.", true);
+        s.chat[0].at = wrote;
+        look(&bridge, &host, &s, 0.5);
+        assert_eq!(
+            texts_from(&transport, 0),
+            ["Writing the fix.", "✓ Bash <code>ls</code>", "Fixed it."]
+        );
+        assert!(calls(&transport, "deleteMessage").is_empty());
+        // It never catches up: the step goes with the end, before it, 2 s on.
+        let (bridge, transport, host) = threaded(true);
+        let mut s = working("s1", "web");
+        look(&bridge, &host, &s, 0.0);
+        s.timeline.push(ran("t1", "Bash", "ls", &host));
+        s.timeline[0].finished = Some(host.now());
+        finish(&mut s);
+        s.last_text = Some("Fixed it.".into());
+        look(&bridge, &host, &s, 0.5);
+        look(&bridge, &host, &s, 1.0);
+        assert!(sent_messages(&transport).is_empty());
+        look(&bridge, &host, &s, 1.0);
+        assert_eq!(
+            texts_from(&transport, 0),
+            ["✓ Bash <code>ls</code>", "Fixed it."]
         );
     }
 

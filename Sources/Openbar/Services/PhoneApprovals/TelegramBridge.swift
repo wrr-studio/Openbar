@@ -1819,10 +1819,7 @@ final class TelegramBridge: ObservableObject {
         var current: Set<String> = []
         for session in sessions {
             guard let ending = NotchSessionWaitingSound.terminal(session) else { continue }
-            // One message a turn: the turn's end time can still move a
-            // moment as the hooks and the transcript catch up.
-            let turn = session.turnStarted.map { String($0.timeIntervalSince1970) } ?? ending.id
-            let id = "\(session.id)\u{1}\(turn)"
+            let id = Self.endKey(session, ending)
             let final = Self.finalWords(session)
             let news = ends.isNew(id, endedAt: ending.at)
             if news, away, mirrors(session), final != nil, final?.entry == nil {
@@ -1887,6 +1884,14 @@ final class TelegramBridge: ObservableObject {
     }
 
     // MARK: A session's thread as a chat
+
+    /// A turn's end, as `ends` and `endsWaiting` keep it: one message a turn,
+    /// as the turn's end time can still move a moment while the hooks and the
+    /// transcript catch up.
+    private static func endKey(_ session: ClaudeSession, _ ending: NotchSessionWaitingSound.Event) -> String {
+        let turn = session.turnStarted.map { String($0.timeIntervalSince1970) } ?? ending.id
+        return "\(session.id)\u{1}\(turn)"
+    }
 
     /// The words a session's turn ended on. The Stop hook tells them before
     /// the transcript is read, so the last text leads; its chat entry is
@@ -2023,7 +2028,10 @@ final class TelegramBridge: ObservableObject {
             speak(words.text, of: id, entry: words.entry, silent: true, pictures: PictureSource(session, words: words.text))
         }
         steps[id]?.list(session.timeline, since: since)
-        if !(session.phase.isActive || session.phase.isWaiting) { steps[id]?.finish() }
+        // An end that waits for words the transcript owes sends the last
+        // steps itself, once those words are there to go above them.
+        let endWaits = NotchSessionWaitingSound.terminal(session).map { endsWaiting[Self.endKey(session, $0)] != nil } ?? false
+        if !(session.phase.isActive || session.phase.isWaiting), !endWaits { steps[id]?.finish() }
         flushSteps(id)
     }
 
