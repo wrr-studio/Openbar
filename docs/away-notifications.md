@@ -211,7 +211,8 @@ with the agent:
   so the thread reads in the order things happened: words the agent wrote
   before a tool come above its line even when they reach Openbar after the
   tool did, and a line that went before such words moves below them. Once
-  the turn ends its lines go at once and stay as they last were.
+  the turn ends its lines go with its end, after any words still on their
+  way (two seconds at most), and stay as they last were.
 - While it works, the thread shows "typing…".
 - A request is one line in the agent's voice ("Can I run this?", "Can I
   make this change?", "Here's my plan.", or the question itself) with what
