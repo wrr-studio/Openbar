@@ -171,9 +171,6 @@ function Card({ item }: { item: Item }) {
   const { replying } = reply;
   const field = useRef<HTMLTextAreaElement>(null);
   const reduceMotion = useReducedMotion();
-  useEffect(() => {
-    if (replying) field.current?.focus({ preventScroll: true });
-  }, [replying]);
   // Eases the list toward the growing field each frame, then settles once it has
   // opened, so the list glides instead of jumping when the field would be hidden.
   const followReply = () => {
@@ -188,6 +185,13 @@ function Card({ item }: { item: Item }) {
   const settleReply = () => {
     if (followReply()) requestAnimationFrame(settleReply);
   };
+  useEffect(() => {
+    if (!replying) return;
+    field.current?.focus({ preventScroll: true });
+    // Reduced motion shows the field at full height at once, with no animation
+    // frames to follow, so the list is brought to it here.
+    if (reduceMotion) requestAnimationFrame(settleReply);
+  }, [replying, reduceMotion]);
   const reveal = reduceMotion ? { duration: 0 } : { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
   return (
     <div className="nt-card">
