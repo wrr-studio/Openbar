@@ -131,6 +131,15 @@ export interface HitRect {
   bottomRadius: number;
   /** A notch's top corners flare out of the rect; only a window cut to the drawing (X11) needs them. */
   ears?: { width: number; rise: number };
+  /** Each corner's radius, in place of the two above: an island on a side edge is rounded away from it only. */
+  corners?: Corners;
+}
+
+export interface Corners {
+  topLeft: number;
+  topRight: number;
+  bottomRight: number;
+  bottomLeft: number;
 }
 
 export interface PointerEvent {

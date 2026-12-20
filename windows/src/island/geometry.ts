@@ -7,6 +7,7 @@
 // See windows/docs/spec/01-shell.md §1 for every formula and its source line.
 
 import type { Size } from "./motion";
+import type { Corners } from "../shared/bridge";
 import { type HangingOutline, hangingBand, placeCompanion, wingRoom } from "../mascot/fit";
 
 export type Silhouette = "notch" | "capsule";
@@ -466,8 +467,12 @@ export interface HitShape {
   rect: Rect;
   topRadius: number;
   bottomRadius: number;
-  /** What is painted: a capsule's body without the strip above it that only the pointer reaches. */
-  painted: { rect: Rect; topRadius: number; bottomRadius: number };
+  /**
+   * What is painted: a capsule's body without the strip above it that only the pointer reaches.
+   * On a side edge `corners` says how each corner is rounded, which a window cut to the drawing
+   * (X11) follows, so it never shows the square corners of what was drawn before.
+   */
+  painted: { rect: Rect; topRadius: number; bottomRadius: number; corners?: Corners };
   /** A notch flares out of the top corners of its rect, `width` out and `rise` down (`notchPath`'s ears). */
   ears?: { width: number; rise: number };
 }
@@ -506,7 +511,8 @@ export function hitShape(geometry: Geometry, size: Size): HitShape {
 
 /**
  * `hitShape` turned onto `edge`. A rect only rounds its top and bottom corners,
- * so on a side edge the corners stay square: a few pixels of extra reach.
+ * so on a side edge the corners stay square: a few pixels of extra reach. What is
+ * painted there says each corner's radius instead.
  */
 export function edgeHitShape(geometry: Geometry, size: Size, edge: Edge = "top"): HitShape {
   const local = hitShape(geometry, edgeLocal(size, edge));
@@ -523,10 +529,19 @@ export function edgeHitShape(geometry: Geometry, size: Size, edge: Edge = "top")
   };
   const radii = (top: number, bottom: number) =>
     edge === "bottom" ? { topRadius: bottom, bottomRadius: top } : { topRadius: 0, bottomRadius: 0 };
+  // The local top (against the edge) and bottom (away from it), turned onto the side.
+  const sides = (top: number, bottom: number): Corners =>
+    edge === "left"
+      ? { topLeft: top, bottomLeft: top, topRight: bottom, bottomRight: bottom }
+      : { topLeft: bottom, bottomLeft: bottom, topRight: top, bottomRight: top };
   return {
     rect: turn(local.rect),
     ...radii(local.topRadius, local.bottomRadius),
-    painted: { rect: turn(local.painted.rect), ...radii(local.painted.topRadius, local.painted.bottomRadius) },
+    painted: {
+      rect: turn(local.painted.rect),
+      ...radii(local.painted.topRadius, local.painted.bottomRadius),
+      ...(edge === "bottom" ? {} : { corners: sides(local.painted.topRadius, local.painted.bottomRadius) }),
+    },
   };
 }
 

@@ -53,6 +53,25 @@ describe("a growing island", () => {
     expect(right.drawn.x + right.drawn.width).toBe(1920);
   });
 
+  it("rounds what a side edge paints away from the edge only, and leaves the top edge to its two radii", () => {
+    const panel = { width: 400, height: 300 };
+    const right = surfaceArea(notch, panel, panel, panel, 1520, 100, "right").drawn.corners!;
+    expect(right.topLeft).toBeGreaterThan(0);
+    expect(right.bottomLeft).toBe(right.topLeft);
+    expect(right).toMatchObject({ topRight: 0, bottomRight: 0 });
+    const left = surfaceArea(notch, panel, panel, panel, 0, 100, "left").drawn.corners!;
+    expect(left).toEqual({ topLeft: 0, bottomLeft: 0, topRight: right.topLeft, bottomRight: right.topLeft });
+    // A floating capsule is away from the edge on every side.
+    const capsule = makeGeometry({ screen, devicePixelRatio: 1, silhouette: "capsule", layout: "spacious" });
+    const floating = surfaceArea(capsule, panel, panel, panel, 1520, 100, "right").drawn.corners!;
+    expect(floating.topRight).toBeGreaterThan(0);
+    expect(floating.topLeft).toBe(floating.topRight);
+    // Only what is painted says it; the top and bottom edges keep their radii.
+    expect(surfaceArea(notch, panel, panel, panel, 1520, 100, "right").reach.corners).toBeUndefined();
+    expect(surfaceArea(notch, open, open, open, 680).drawn.corners).toBeUndefined();
+    expect(surfaceArea(notch, panel, panel, panel, 760, 0, "bottom").drawn.corners).toBeUndefined();
+  });
+
   it("answers to what is drawn while it shrinks, and to both when it has arrived", () => {
     const shrinking = surfaceArea(notch, closed, open, open, 100);
     expect(shrinking.reach).toEqual(shrinking.drawn);

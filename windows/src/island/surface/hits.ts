@@ -55,6 +55,7 @@ function outlineAt(
     topRadius: shape.topRadius,
     bottomRadius: shape.bottomRadius,
     ...(hit.ears ? { ears: hit.ears } : {}),
+    ...(part === "painted" && hit.painted.corners ? { corners: hit.painted.corners } : {}),
   };
 }
 

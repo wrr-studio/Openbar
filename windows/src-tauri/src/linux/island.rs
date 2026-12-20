@@ -319,6 +319,17 @@ pub struct Ears {
     pub rise: f64,
 }
 
+/// Each corner's own radius, for an island on a side edge: rounded away from the
+/// edge and square against it, which the top and bottom radii cannot say.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Corners {
+    pub top_left: f64,
+    pub top_right: f64,
+    pub bottom_right: f64,
+    pub bottom_left: f64,
+}
+
 /// A shape the page draws: its rect with the rounded corners, and the ears a notch has.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -327,11 +338,17 @@ pub struct Drawn {
     pub rect: HitRect,
     #[serde(default)]
     pub ears: Option<Ears>,
+    /// When set, these round the corners instead of the rect's top and bottom radii.
+    #[serde(default)]
+    pub corners: Option<Corners>,
 }
 
 impl From<HitRect> for Drawn {
     fn from(rect: HitRect) -> Drawn {
-        Drawn { rect, ears: None }
+        Drawn {
+            rect,
+            ..Drawn::default()
+        }
     }
 }
 
@@ -369,24 +386,38 @@ fn shape_rows(shapes: &[Drawn]) -> Vec<(i32, i32, i32, i32)> {
             continue;
         }
         let limit = (w / 2.0).min(h / 2.0);
-        let top = top_radius.clamp(0.0, limit);
-        let bottom = bottom_radius.clamp(0.0, limit);
+        let corners = shape.corners.unwrap_or(Corners {
+            top_left: top_radius,
+            top_right: top_radius,
+            bottom_right: bottom_radius,
+            bottom_left: bottom_radius,
+        });
+        let held = |r: f64| r.clamp(0.0, limit);
+        let (top_left, top_right) = (held(corners.top_left), held(corners.top_right));
+        let (bottom_left, bottom_right) = (held(corners.bottom_left), held(corners.bottom_right));
         let (first, last) = (y.floor() as i32, (y + h).ceil() as i32);
-        // Rows of the same extent are one strip.
-        let mut run: Option<(i32, i32, i32)> = None;
-        for row in first..last {
-            let py = f64::from(row) + 0.5;
-            let inset = if py < y + top {
+        // How far one side is cut in at `py`, by its top and bottom corners.
+        let side = |top: f64, bottom: f64, py: f64| {
+            if py < y + top {
                 cut(top, y + top - py)
             } else if py > y + h - bottom {
                 cut(bottom, py - (y + h - bottom))
             } else {
                 0.0
-            };
+            }
+        };
+        // Rows of the same extent are one strip.
+        let mut run: Option<(i32, i32, i32)> = None;
+        for row in first..last {
+            let py = f64::from(row) + 0.5;
+            let (left_in, right_in) = (
+                side(top_left, bottom_left, py),
+                side(top_right, bottom_right, py),
+            );
             let out = shape.ears.map_or(0.0, |ears| flare(ears, py - y));
             let (left, right) = (
-                (x + inset - out).floor() as i32,
-                (x + w - inset + out).ceil() as i32,
+                (x + left_in - out).floor() as i32,
+                (x + w - right_in + out).ceil() as i32,
             );
             match run {
                 Some((a, b, _)) if (a, b) == (left, right) => {}
@@ -768,6 +799,7 @@ mod tests {
         Drawn {
             rect: rect(100.0, 0.0, 200.0, 60.0, 0.0, 12.0),
             ears,
+            ..Drawn::default()
         }
     }
 
@@ -853,6 +885,76 @@ mod tests {
     }
 
     #[test]
+    fn a_strip_on_the_right_edge_rounds_only_the_corners_away_from_it() {
+        let strip = Drawn {
+            rect: rect(1888.0, 355.0, 32.0, 123.0, 0.0, 0.0),
+            corners: Some(Corners {
+                top_left: 12.0,
+                bottom_left: 12.0,
+                ..Corners::default()
+            }),
+            ..Drawn::default()
+        };
+        let strips = shape_rows(&[strip]);
+        assert!(!covers(&strips, 1888, 355), "top left is cut away");
+        assert!(!covers(&strips, 1888, 477), "bottom left is cut away");
+        assert!(
+            covers(&strips, 1919, 355),
+            "top right stays square against the edge"
+        );
+        assert!(
+            covers(&strips, 1919, 477),
+            "bottom right stays square against the edge"
+        );
+        assert!(
+            covers(&strips, 1888, 416),
+            "the left side is whole between the corners"
+        );
+        for &(x, _, w, _) in &strips {
+            assert!(x >= 1888 && x + w <= 1920, "never wider than the rect");
+        }
+    }
+
+    #[test]
+    fn corners_take_the_place_of_the_top_and_bottom_radii() {
+        let square = Drawn {
+            rect: rect(0.0, 0.0, 40.0, 40.0, 16.0, 16.0),
+            corners: Some(Corners::default()),
+            ..Drawn::default()
+        };
+        assert_eq!(shape_rows(&[square]), vec![(0, 0, 40, 40)]);
+        let same = Corners {
+            top_left: 12.0,
+            top_right: 12.0,
+            bottom_right: 6.0,
+            bottom_left: 6.0,
+        };
+        let by_corner = Drawn {
+            rect: rect(10.0, 10.0, 80.0, 50.0, 0.0, 0.0),
+            corners: Some(same),
+            ..Drawn::default()
+        };
+        assert_eq!(
+            shape_rows(&[by_corner]),
+            shape_rows(&[rect(10.0, 10.0, 80.0, 50.0, 12.0, 6.0).into()]),
+            "the same radii either way give the same cut"
+        );
+        let huge = Drawn {
+            rect: rect(0.0, 0.0, 20.0, 20.0, 0.0, 0.0),
+            corners: Some(Corners {
+                top_left: 500.0,
+                top_right: f64::NAN,
+                bottom_right: -4.0,
+                bottom_left: 0.0,
+            }),
+            ..Drawn::default()
+        };
+        let strips = shape_rows(&[huge]);
+        assert!(!covers(&strips, 0, 0), "held to half the rect");
+        assert!(covers(&strips, 19, 19) && covers(&strips, 0, 19));
+    }
+
+    #[test]
     fn the_page_sends_the_ears_with_the_rect_or_leaves_them_out() {
         let plain: Drawn = serde_json::from_str(
             r#"{"x":1,"y":2,"width":3,"height":4,"topRadius":0,"bottomRadius":8}"#,
@@ -860,6 +962,20 @@ mod tests {
         .unwrap();
         assert_eq!(plain.rect.bottom_radius, 8.0);
         assert_eq!(plain.ears, None);
+        assert_eq!(plain.corners, None);
+        let side: Drawn = serde_json::from_str(
+            r#"{"x":1888,"y":355,"width":32,"height":123,"topRadius":0,"bottomRadius":0,"corners":{"topLeft":12,"topRight":0,"bottomRight":0,"bottomLeft":12}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            side.corners,
+            Some(Corners {
+                top_left: 12.0,
+                top_right: 0.0,
+                bottom_right: 0.0,
+                bottom_left: 12.0
+            })
+        );
         let notch: Drawn = serde_json::from_str(
             r#"{"x":14,"y":0,"width":532,"height":328,"topRadius":0,"bottomRadius":28,"ears":{"width":14,"rise":14}}"#,
         )
