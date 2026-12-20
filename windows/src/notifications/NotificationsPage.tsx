@@ -170,6 +170,14 @@ function Card({ item }: { item: Item }) {
   const reply = useDiscordReply(item.id);
   const { replying } = reply;
   const field = useRef<HTMLTextAreaElement>(null);
+  // Windows cannot open every sender (a tray app with no window, an app that
+  // is gone), so a failed Open says so instead of doing nothing, as on the Mac.
+  const [openFailed, setOpenFailed] = useState(false);
+  const openApp = async () => {
+    setOpenFailed(false);
+    const opened = await bridge.notifications.open(item.aumid).catch(() => false);
+    setOpenFailed(!opened);
+  };
   const reduceMotion = useReducedMotion();
   // Eases the list toward the growing field each frame, then settles once it has
   // opened, so the list glides instead of jumping when the field would be hidden.
@@ -218,7 +226,7 @@ function Card({ item }: { item: Item }) {
           className="nt-mini"
           aria-label={t("notchNotifications.open")}
           title={t("notchNotifications.open")}
-          onClick={() => void bridge.notifications.open(item.aumid)}
+          onClick={() => void openApp()}
         >
           <AppWindow size={12} />
         </button>
@@ -238,6 +246,11 @@ function Card({ item }: { item: Item }) {
       {display.message ? <div className="nt-body">{display.message}</div> : null}
       {display.image ? (
         <img className="nt-card-image" src={display.image} alt={t("windows.notifications.discordImageAlt")} />
+      ) : null}
+      {openFailed ? (
+        <div className="nt-open-failed" role="status">
+          {t("notchNotifications.unavailable")}
+        </div>
       ) : null}
       <AnimatePresence initial={false}>
         {discord && replying ? (
