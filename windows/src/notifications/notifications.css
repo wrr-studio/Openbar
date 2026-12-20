@@ -275,73 +275,99 @@
 .nt-card {
   max-width: 100%;
 }
+/* Grows open under the card; the inner block slides in (NotificationsPage.tsx). */
 .nt-reply {
+  /* Room for the focus ring, which the height animation would clip. */
+  margin: -3px -3px 0 21px;
+  overflow: hidden;
+}
+.nt-reply-inner {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 3px 0 0 24px;
-  padding: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px;
-  background: var(--n-card-fill);
+  padding: 3px;
+  transform-origin: top center;
 }
 .nt-reply-compose {
   display: flex;
   align-items: flex-end;
-  gap: 5px;
-  width: 100%;
+  gap: 8px;
   min-width: 0;
-  padding: 4px;
-  border-radius: 10px;
-  background: transparent;
-  border: 0;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
-.nt-reply:focus-within {
-  border-color: rgba(255, 255, 255, 0.38);
+.nt-reply-compose:focus-within {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.05);
 }
 .nt-reply textarea {
+  /* One line that grows with the draft up to four. */
+  field-sizing: content;
+  box-sizing: border-box;
   flex: 1;
   min-width: 0;
-  min-height: 27px;
+  min-height: 28px;
   max-height: 72px;
   resize: none;
   border: 0;
   outline: 0;
-  border-radius: 6px;
-  padding: 5px 7px;
+  padding: 5px 0;
   color: inherit;
   background: transparent;
   font: inherit;
   font-size: 12px;
-  line-height: 17px;
+  line-height: 18px;
 }
 .nt-reply textarea::placeholder {
-  color: rgba(255, 255, 255, 0.43);
+  color: rgba(255, 255, 255, 0.4);
 }
 .nt-reply-submit {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   flex: none;
-  padding: 0 9px;
-  height: 27px;
-  border-radius: 7px;
-  background: #333;
-  color: #fff;
-  font-size: 10px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  color: #111;
+  background: #fff;
+  font-size: 11px;
   font-weight: 600;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    transform 0.18s ease;
 }
 .nt-reply-submit:hover:not(:disabled) {
-  background: #444;
+  background: rgba(255, 255, 255, 0.86);
+  transform: translateY(-1px);
+}
+.nt-reply-submit:active:not(:disabled) {
+  transform: scale(0.96);
 }
 .nt-reply-submit:disabled {
-  opacity: 0.38;
+  color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.1);
 }
 .nt-reply-hint {
+  padding-left: 12px;
   color: rgba(255, 255, 255, 0.43);
   font-size: 10px;
   line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nt-reply-compose,
+  .nt-reply-submit {
+    transition: none;
+  }
 }
 .nt-card-image,
 .nt-preview-image {

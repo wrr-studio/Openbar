@@ -9,6 +9,7 @@
 import { useLocale, t, dateTimeFormat } from "../i18n";
 
 import { AppWindow, Bell, Reply, Search, Send, Trash2, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useIsland } from "../island/store";
 import { EmptyState } from "../island/views/Controls";
@@ -161,12 +162,11 @@ function Card({ item }: { item: Item }) {
   const reply = useDiscordReply(item.id);
   const { replying } = reply;
   const field = useRef<HTMLTextAreaElement>(null);
+  const reduceMotion = useReducedMotion();
   useEffect(() => {
-    if (replying) {
-      field.current?.scrollIntoView({ block: "nearest" });
-      field.current?.focus();
-    }
+    if (replying) field.current?.focus({ preventScroll: true });
   }, [replying]);
+  const reveal = reduceMotion ? { duration: 0 } : { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
   return (
     <div className="nt-card">
       <div className="nt-card-head">
@@ -213,40 +213,60 @@ function Card({ item }: { item: Item }) {
       {display.image ? (
         <img className="nt-card-image" src={display.image} alt={t("windows.notifications.discordImageAlt")} />
       ) : null}
-      {discord && replying ? (
-        <div className="nt-reply">
-          <div className="nt-reply-compose">
-            <textarea
-              ref={field}
-              value={reply.draft}
-              onChange={(event) => reply.setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void reply.send();
-                }
-              }}
-              placeholder={t("windows.notifications.writeReply")}
-              aria-label={t("windows.notifications.writeReplyLabel")}
-              rows={1}
-            />
-            <button
-              type="button"
-              className="nt-reply-submit"
-              disabled={!reply.draft.trim() || reply.busy}
-              onClick={() => void reply.send()}
-              title={t("windows.notifications.sendReplyLabel")}
-              aria-label={t("windows.notifications.sendReplyLabel")}
+      <AnimatePresence initial={false}>
+        {discord && replying ? (
+          <motion.div
+            className="nt-reply"
+            key="reply"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={reveal}
+            onAnimationComplete={() => {
+              if (useNotifications.getState().replyTo === item.id) field.current?.scrollIntoView({ block: "nearest" });
+            }}
+          >
+            <motion.div
+              className="nt-reply-inner"
+              initial={{ y: -8, scale: 0.98 }}
+              animate={{ y: 0, scale: 1 }}
+              exit={{ y: -8, scale: 0.98 }}
+              transition={reveal}
             >
-              <Send size={14} />
-              <span>{t("windows.notifications.sendReply")}</span>
-            </button>
-          </div>
-          <span className="nt-reply-hint" role="status">
-            {reply.status}
-          </span>
-        </div>
-      ) : null}
+              <div className="nt-reply-compose">
+                <textarea
+                  ref={field}
+                  value={reply.draft}
+                  onChange={(event) => reply.setDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      void reply.send();
+                    }
+                  }}
+                  placeholder={t("windows.notifications.writeReply")}
+                  aria-label={t("windows.notifications.writeReplyLabel")}
+                  rows={1}
+                />
+                <button
+                  type="button"
+                  className="nt-reply-submit"
+                  disabled={!reply.draft.trim() || reply.busy}
+                  onClick={() => void reply.send()}
+                  title={t("windows.notifications.sendReplyLabel")}
+                  aria-label={t("windows.notifications.sendReplyLabel")}
+                >
+                  <Send size={13} />
+                  <span>{t("windows.notifications.sendReply")}</span>
+                </button>
+              </div>
+              <span className="nt-reply-hint" role="status">
+                {reply.status}
+              </span>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
