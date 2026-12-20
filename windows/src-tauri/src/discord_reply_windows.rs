@@ -7,7 +7,8 @@
 //! `discord_reply.rs`.
 
 use super::{
-    Placement, Target, is_blank, matches_target, switcher_query, switcher_result_matches, target,
+    Matched, Placement, Target, is_blank, match_target, switcher_plan, switcher_query,
+    switcher_result_server, target, window_names_server,
 };
 use std::{
     mem::size_of,
@@ -297,19 +298,20 @@ fn placement(automation: &IUIAutomation, window: HWND) -> Placement {
     found
 }
 
+/// The conversation Discord shows: its message box, the box's label, and how
+/// it passed the checks.
+type Shown = (IUIAutomationElement, String, Matched);
+
 /// Whether Discord shows the conversation now; the message box when it does.
-fn shown(
-    automation: &IUIAutomation,
-    window: HWND,
-    target: &Target,
-) -> Option<(IUIAutomationElement, String)> {
+fn shown(automation: &IUIAutomation, window: HWND, target: &Target) -> Option<Shown> {
     let editor = composer(automation, window)?;
     let label = name(&editor);
     let placement = match target {
         Target::Channel { .. } => placement(automation, window),
         Target::DirectMessage(_) => Placement::default(),
     };
-    matches_target(target, &label, &window_title(window), &placement).then_some((editor, label))
+    let how = match_target(target, &label, &window_title(window), &placement)?;
+    Some((editor, label, how))
 }
 
 fn focused(automation: &IUIAutomation) -> Option<IUIAutomationElement> {
@@ -374,58 +376,125 @@ fn switcher_results(automation: &IUIAutomation, window: HWND) -> Vec<(String, St
     last
 }
 
-/// Opens the conversation through the quick switcher: types `#name` or `@name`,
-/// then tries each result that names it, the one on the notification's server
-/// first, until Discord shows a conversation that passes `matches_target`.
+/// Opens the switcher, types the query and returns the results it lists.
+fn search(
+    automation: &IUIAutomation,
+    window: HWND,
+    query: &str,
+) -> Result<Vec<(String, String)>, String> {
+    open_switcher(automation, window)?;
+    type_text(window, query)?;
+    Ok(switcher_results(automation, window))
+}
+
+/// Walks the switcher's highlight to the result with this label, reading it
+/// before Enter, and opens it.
+fn pick(
+    automation: &IUIAutomation,
+    window: HWND,
+    results: &[(String, String)],
+    label: &str,
+) -> Result<(), String> {
+    let Some((wanted, _)) = results.iter().find(|(_, found)| found == label) else {
+        let _ = press(window, &tap(VK_ESCAPE));
+        return Err("wrongChat".into());
+    };
+    for _ in 0..=results.len() {
+        if focused(automation).is_some_and(|element| automation_id(&element) == *wanted) {
+            return press(window, &tap(VK_RETURN));
+        }
+        press(window, &tap(VK_DOWN))?;
+        thread::sleep(Duration::from_millis(60));
+    }
+    let _ = press(window, &tap(VK_ESCAPE));
+    Err("wrongChat".into())
+}
+
+/// Waits for Discord to show the picked result. A server result counts only
+/// once the window title names its server, and the checks must pass twice in a
+/// row, so a channel list Discord has not redrawn yet is not read as the new one.
+fn wait_shown(
+    automation: &IUIAutomation,
+    window: HWND,
+    target: &Target,
+    label: &str,
+) -> Option<Shown> {
+    let server = match target {
+        Target::Channel { .. } => Some(switcher_result_server(label)),
+        Target::DirectMessage(_) => None,
+    };
+    let deadline = Instant::now() + Duration::from_millis(3000);
+    let mut passed_once = false;
+    while Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(150));
+        let arrived = server
+            .as_deref()
+            .is_none_or(|server| window_names_server(&window_title(window), server));
+        match shown(automation, window, target).filter(|_| arrived) {
+            Some(found) if passed_once => return Some(found),
+            Some(_) => passed_once = true,
+            None => passed_once = false,
+        }
+    }
+    None
+}
+
+/// Opens the conversation through the quick switcher: types `#name` or `@name`
+/// and opens the results that name it (`switcher_plan`). With a result on the
+/// notification's server, the first one that passes by the server wins. When the
+/// notification named only a category or parent channel, which another server
+/// can share, every result is opened and Openbar goes on only when exactly one
+/// passes; it then opens that one again.
 fn open_conversation(
     automation: &IUIAutomation,
     window: HWND,
     target: &Target,
 ) -> Result<(IUIAutomationElement, String), String> {
     let query = switcher_query(target);
-    let mut tried = Vec::new();
-    for _ in 0..MAX_CANDIDATES {
-        open_switcher(automation, window)?;
-        type_text(window, &query)?;
-        let results = switcher_results(automation, window);
-        let mut candidates: Vec<_> = results
-            .iter()
-            .filter(|(id, _)| !tried.contains(id))
-            .filter_map(|(id, label)| {
-                switcher_result_matches(target, label).map(|same_server| (!same_server, id))
-            })
-            .collect();
-        candidates.sort_by_key(|(other_server, _)| *other_server);
-        let Some((_, wanted)) = candidates.first() else {
-            let _ = press(window, &tap(VK_ESCAPE));
-            return Err("wrongChat".into());
+    let first = search(automation, window, &query)?;
+    let labels: Vec<String> = first.iter().map(|(_, label)| label.clone()).collect();
+    let Some(plan) = switcher_plan(target, &labels, MAX_CANDIDATES) else {
+        let _ = press(window, &tap(VK_ESCAPE));
+        return Err("wrongChat".into());
+    };
+    let mut results = Some(first);
+    let mut passed: Option<(usize, Option<Shown>)> = None;
+    for (at, label) in plan.labels.iter().enumerate() {
+        let listed = match results.take() {
+            Some(listed) => listed,
+            None => search(automation, window, &query)?,
         };
-        let wanted = (*wanted).clone();
-        tried.push(wanted.clone());
-        // Walk the highlight down to the result, reading it before Enter.
-        let mut reached = false;
-        for _ in 0..=results.len() {
-            if focused(automation).is_some_and(|element| automation_id(&element) == wanted) {
-                reached = true;
-                break;
+        pick(automation, window, &listed, label)?;
+        let found = wait_shown(automation, window, target, label)
+            .filter(|(_, _, how)| !plan.by_server || *how == Matched::Server);
+        let Some(found) = found else {
+            // The one that passed is no longer what Discord shows.
+            if let Some((_, shown)) = passed.as_mut() {
+                *shown = None;
             }
-            press(window, &tap(VK_DOWN))?;
-            thread::sleep(Duration::from_millis(60));
+            continue;
+        };
+        if !plan.exhaustive {
+            return Ok((found.0, found.1));
         }
-        if !reached {
-            let _ = press(window, &tap(VK_ESCAPE));
+        if passed.is_some() {
+            // Two conversations pass the same checks: send to neither.
             return Err("wrongChat".into());
         }
-        press(window, &tap(VK_RETURN))?;
-        let deadline = Instant::now() + Duration::from_millis(3000);
-        while Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(150));
-            if let Some(found) = shown(automation, window, target) {
-                return Ok(found);
-            }
-        }
+        passed = Some((at, Some(found)));
     }
-    Err("wrongChat".into())
+    match passed {
+        Some((_, Some(found))) => Ok((found.0, found.1)),
+        Some((at, None)) => {
+            let label = &plan.labels[at];
+            let listed = search(automation, window, &query)?;
+            pick(automation, window, &listed, label)?;
+            wait_shown(automation, window, target, label)
+                .map(|(editor, name, _)| (editor, name))
+                .ok_or_else(|| "wrongChat".into())
+        }
+        None => Err("wrongChat".into()),
+    }
 }
 
 /// Discord's main window once it has the foreground.
@@ -471,9 +540,11 @@ pub fn send(_app_id: &str, title: &str, text: &str) -> Result<(), String> {
         }
         thread::sleep(Duration::from_millis(200));
     }
+    // Only a title that names the server settles it in place; a category or
+    // parent channel another server shares goes through the switcher.
     let (editor, editor_name) = match current {
-        Some(found) => found,
-        None => open_conversation(&automation, window, &target)?,
+        Some((editor, label, Matched::Server)) => (editor, label),
+        _ => open_conversation(&automation, window, &target)?,
     };
 
     // Enter would send a half-written message there together with the reply.
@@ -525,7 +596,10 @@ mod live {
                 }
                 .unwrap();
                 let window = super::discord_window().expect("Discord in front");
-                if super::shown(&automation, window, &target).is_none() {
+                if !matches!(
+                    super::shown(&automation, window, &target),
+                    Some((_, _, super::Matched::Server))
+                ) {
                     super::open_conversation(&automation, window, &target).unwrap();
                 }
             }

@@ -133,8 +133,13 @@ first: Windows' toast text carries no channel identifier, so it presses Ctrl+K,
 types `#channel`, `#thread` or `@Name` into Discord's quick switcher, and picks
 the result with that name, the one on the notification's server first. It then
 checks the conversation again before typing, and tries the next result with that name
-when the check fails. When no result passes, it returns to the reply field with the
-draft kept. Reply is offered for the stable Discord client only; Canary, PTB and
+when the check fails. When the notification names only a category or a thread's
+parent channel, which another server can share (every new server has `#general`
+under `Text Channels`), the window title never names the server: Openbar opens
+every result with that name and sends only when exactly one passes, and a
+conversation already open counts only when its window title names the
+notification's server. Two people with the same name get no reply. When no
+result passes, it returns to the reply field with the draft kept. Reply is offered for the stable Discord client only; Canary, PTB and
 Development show their notifications without it.
 Discord wraps each name in a notification title in Unicode direction isolates, and
 the name after the comma is the channel's category (the server when it has none) or

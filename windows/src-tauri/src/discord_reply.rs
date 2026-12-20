@@ -122,6 +122,7 @@ pub(crate) fn target(title: &str) -> Option<Target> {
 
 /// What to type in Discord's quick switcher (Ctrl+K) to list the conversation:
 /// `#` lists text channels and threads, `@` people.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn switcher_query(target: &Target) -> String {
     match target {
         Target::Channel { name, .. } => format!("#{name}"),
@@ -131,6 +132,7 @@ pub(crate) fn switcher_query(target: &Target) -> String {
 
 /// Whether a quick switcher result, labelled `Name, Kind, Server`, names the
 /// conversation: `Some(true)` when it also names the server the notification gave.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn switcher_result_matches(target: &Target, result: &str) -> Option<bool> {
     let result = strip_direction_marks(result).to_lowercase();
     let first = result.split(", ").next()?.trim();
@@ -144,12 +146,30 @@ pub(crate) fn switcher_result_matches(target: &Target, result: &str) -> Option<b
     Some(matches!(target, Target::Channel { context, .. } if last == context))
 }
 
+/// How a shown conversation passed: the window title names the notification's
+/// server, or only the category or parent channel matched, which another server
+/// can share (every new server has `#general` under `Text Channels`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Matched {
+    Server,
+    Placement,
+}
+
 pub(crate) fn matches_target(
     target: &Target,
     composer: &str,
     window: &str,
     placement: &Placement,
 ) -> bool {
+    match_target(target, composer, window, placement).is_some()
+}
+
+pub(crate) fn match_target(
+    target: &Target,
+    composer: &str,
+    window: &str,
+    placement: &Placement,
+) -> Option<Matched> {
     let composer = strip_direction_marks(composer).to_lowercase();
     let window = strip_direction_marks(window).to_lowercase();
     match target {
@@ -164,7 +184,7 @@ pub(crate) fn matches_target(
             let labelled =
                 composer.contains(&quoted) || (!*thread && contains_name(&composer, &hash));
             if !labelled {
-                return false;
+                return None;
             }
             let same = |found: &Option<String>| {
                 found.as_deref().is_some_and(|found| {
@@ -173,15 +193,104 @@ pub(crate) fn matches_target(
             };
             // The window title names the server after the conversation's own label.
             let rest = window.replacen(&quoted, " ", 1).replacen(&hash, " ", 1);
-            contains_name(&rest, context)
-                || same(&placement.parent_channel)
-                || (!*thread && same(&placement.category))
+            if contains_name(&rest, context) {
+                Some(Matched::Server)
+            } else if same(&placement.parent_channel) || (!*thread && same(&placement.category)) {
+                Some(Matched::Placement)
+            } else {
+                None
+            }
         }
-        Target::DirectMessage(name) => {
-            contains_name(&composer, &format!("@{name}"))
-                && contains_name(&window, &format!("@{name}"))
-        }
+        Target::DirectMessage(name) => (contains_name(&composer, &format!("@{name}"))
+            && contains_name(&window, &format!("@{name}")))
+        .then_some(Matched::Server),
     }
+}
+
+/// The server a quick switcher result names last (`Name, Kind, Server`).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn switcher_result_server(result: &str) -> String {
+    let result = strip_direction_marks(result).to_lowercase();
+    result
+        .rsplit(", ")
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+/// Whether the window title names a server, once Discord has switched to it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn window_names_server(window: &str, server: &str) -> bool {
+    let window = strip_direction_marks(window).to_lowercase();
+    !server.is_empty() && contains_name(&window, server)
+}
+
+/// Which quick switcher results to open for the conversation, in order.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Debug, PartialEq)]
+pub(crate) struct SwitcherPlan {
+    /// The results' labels; they stay the same each time the switcher opens,
+    /// unlike their ids, which carry the list's position and a per-open id.
+    pub labels: Vec<String>,
+    /// A result on the notification's server exists, so the opened conversation
+    /// must pass by the server the window title names.
+    pub by_server: bool,
+    /// Several results share the name and the notification named only a
+    /// category or parent channel: every one is opened, and Openbar sends only
+    /// when exactly one passes.
+    pub exhaustive: bool,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn switcher_plan(
+    target: &Target,
+    results: &[String],
+    limit: usize,
+) -> Option<SwitcherPlan> {
+    let matched: Vec<(&String, bool)> = results
+        .iter()
+        .filter_map(|label| switcher_result_matches(target, label).map(|same| (label, same)))
+        .collect();
+    if matched.is_empty() {
+        return None;
+    }
+    // Two results with one label cannot be told apart when the switcher opens again.
+    if matched
+        .iter()
+        .enumerate()
+        .any(|(at, (label, _))| matched[..at].iter().any(|(other, _)| other == label))
+    {
+        return None;
+    }
+    if matched.iter().any(|(_, same)| *same) {
+        return Some(SwitcherPlan {
+            labels: matched
+                .into_iter()
+                .filter(|(_, same)| *same)
+                .map(|(label, _)| label.clone())
+                .take(limit)
+                .collect(),
+            by_server: true,
+            exhaustive: false,
+        });
+    }
+    // Two people with one name pass the same checks, and opening a result
+    // starts a direct message with that person.
+    if matches!(target, Target::DirectMessage(_)) && matched.len() > 1 {
+        return None;
+    }
+    if matched.len() > limit {
+        return None;
+    }
+    Some(SwitcherPlan {
+        exhaustive: matched.len() > 1,
+        labels: matched
+            .into_iter()
+            .map(|(label, _)| label.clone())
+            .collect(),
+        by_server: false,
+    })
 }
 
 fn contains_name(haystack: &str, name: &str) -> bool {
@@ -344,6 +453,135 @@ mod tests {
             window,
             &under("ogólny")
         ));
+    }
+
+    /// Every new server has `#general` under `Text Channels`: a notification that
+    /// names only the category never settles which server it came from.
+    #[test]
+    fn a_shared_category_is_not_proof_of_the_server() {
+        let general = target(
+            "\u{2068}Alicja\u{2069} (\u{2068}#general\u{2069}, \u{2068}Text Channels\u{2069})",
+        )
+        .unwrap();
+        let placed = Placement {
+            category: Some("Text Channels".into()),
+            parent_channel: None,
+        };
+        assert_eq!(
+            match_target(
+                &general,
+                "Message #general",
+                "#general | Server B - Discord",
+                &placed
+            ),
+            Some(Matched::Placement)
+        );
+        let on_server = target("Alicja (#general, Server A)").unwrap();
+        assert_eq!(
+            match_target(
+                &on_server,
+                "Message #general",
+                "#general | Server A - Discord",
+                &Placement::default()
+            ),
+            Some(Matched::Server)
+        );
+        let dm = target("Alicja").unwrap();
+        assert_eq!(
+            match_target(&dm, "Message @Alicja", "@Alicja", &Placement::default()),
+            Some(Matched::Server)
+        );
+    }
+
+    #[test]
+    fn plans_which_switcher_results_to_open() {
+        let labels = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let in_category = target("A (#general, Text Channels)").unwrap();
+        let two_servers = labels(&[
+            "general, Text channel, Server B",
+            "general-chat, Text channel, Server A",
+            "general, Text channel, Server A",
+        ]);
+        assert_eq!(
+            switcher_plan(&in_category, &two_servers, 6),
+            Some(SwitcherPlan {
+                labels: labels(&[
+                    "general, Text channel, Server B",
+                    "general, Text channel, Server A"
+                ]),
+                by_server: false,
+                exhaustive: true,
+            })
+        );
+        // One result with the name: nothing else can pass.
+        assert_eq!(
+            switcher_plan(&in_category, &two_servers[..2], 6),
+            Some(SwitcherPlan {
+                labels: labels(&["general, Text channel, Server B"]),
+                by_server: false,
+                exhaustive: false,
+            })
+        );
+        assert_eq!(switcher_plan(&in_category, &two_servers, 1), None);
+        assert_eq!(
+            switcher_plan(&in_category, &labels(&["general-chat, Text channel, A"]), 6),
+            None
+        );
+
+        let on_server = target("A (#general, Server A)").unwrap();
+        assert_eq!(
+            switcher_plan(&on_server, &two_servers, 6),
+            Some(SwitcherPlan {
+                labels: labels(&["general, Text channel, Server A"]),
+                by_server: true,
+                exhaustive: false,
+            })
+        );
+
+        // Identical labels cannot be told apart once the switcher opens again.
+        let twins = labels(&["general, Text channel, S", "general, Text channel, S"]);
+        assert_eq!(switcher_plan(&in_category, &twins, 6), None);
+
+        let dm = target("Thanos encore").unwrap();
+        assert_eq!(
+            switcher_plan(&dm, &labels(&["Thanos encore, user, devkowboj"]), 6),
+            Some(SwitcherPlan {
+                labels: labels(&["Thanos encore, user, devkowboj"]),
+                by_server: false,
+                exhaustive: false,
+            })
+        );
+        // Opening a person's result starts a DM with them; two namesakes stop here.
+        assert_eq!(
+            switcher_plan(
+                &dm,
+                &labels(&[
+                    "Thanos encore, user, devkowboj",
+                    "Thanos encore, user, other"
+                ]),
+                6
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn reads_the_server_of_a_switcher_result() {
+        assert_eq!(
+            switcher_result_server(
+                "\u{2068}ogólny\u{2069}, Kanał tekstowy, \u{2068}my OpenBar\u{2069}"
+            ),
+            "my openbar"
+        );
+        assert!(window_names_server(
+            "#ogólny | my OpenBar - Discord",
+            "my openbar"
+        ));
+        assert!(!window_names_server(
+            "#ogólny | my OpenBar2 - Discord",
+            "my openbar"
+        ));
+        assert!(!window_names_server("#ogólny | my OpenBar - Discord", ""));
     }
 
     #[test]
