@@ -195,7 +195,7 @@ pub(crate) fn match_target(
             };
             // The window title names the server after the conversation's own label.
             let rest = window.replacen(&quoted, " ", 1).replacen(&hash, " ", 1);
-            if contains_name(&rest, context) {
+            if titles_name(&rest, context) {
                 Some(Matched::Server)
             } else if same(&placement.parent_channel) || (!*thread && same(&placement.category)) {
                 Some(Matched::Placement)
@@ -204,7 +204,7 @@ pub(crate) fn match_target(
             }
         }
         Target::DirectMessage(name) => (contains_name(&composer, &format!("@{name}"))
-            && contains_name(&window, &format!("@{name}")))
+            && titles_name(&window, &format!("@{name}")))
         .then_some(Matched::Server),
     }
 }
@@ -225,7 +225,7 @@ pub(crate) fn switcher_result_server(result: &str) -> String {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn window_names_server(window: &str, server: &str) -> bool {
     let window = strip_direction_marks(window).to_lowercase();
-    !server.is_empty() && contains_name(&window, server)
+    !server.is_empty() && titles_name(&window, server)
 }
 
 /// Which quick switcher results to open for the conversation, in order.
@@ -292,6 +292,24 @@ pub(crate) fn switcher_plan(
             .map(|(label, _)| label.clone())
             .collect(),
         by_server: false,
+    })
+}
+
+/// Whether a window title holds the name as one whole part: Discord parts its
+/// titles with ` | ` and ` - `, so `@Alex` is not `@Alex Smith` and `Openbar` is
+/// not `my Openbar` or `Openbar Dev`.
+fn titles_name(title: &str, name: &str) -> bool {
+    let separator = |ch: Option<char>| ch.is_none_or(|ch| matches!(ch, '|' | '-' | ')'));
+    title.match_indices(name).any(|(start, _)| {
+        let before = &title[..start];
+        let after = &title[start + name.len()..];
+        let edge_before = before.is_empty()
+            || (before.ends_with(char::is_whitespace)
+                && separator(before.trim_end().chars().next_back()));
+        let edge_after = after.is_empty()
+            || (after.starts_with(char::is_whitespace)
+                && separator(after.trim_start().chars().next()));
+        edge_before && edge_after
     })
 }
 
@@ -584,6 +602,44 @@ mod tests {
             "my openbar"
         ));
         assert!(!window_names_server("#ogólny | my OpenBar - Discord", ""));
+    }
+
+    /// A name the window title only starts with names someone or somewhere else.
+    #[test]
+    fn a_longer_name_in_the_window_title_is_not_a_match() {
+        let none = Placement::default();
+        let alex = target("Alex").unwrap();
+        assert!(!matches_target(
+            &alex,
+            "Message @Alex Smith",
+            "@Alex Smith - Discord",
+            &none
+        ));
+        assert!(matches_target(
+            &alex,
+            "Message @Alex",
+            "@Alex - Discord",
+            &none
+        ));
+        assert!(matches_target(&alex, "Message @Alex", "(2) @Alex", &none));
+        let general = target("Bob (#general, Openbar)").unwrap();
+        for window in [
+            "#general | Openbar Dev - Discord",
+            "#general | my Openbar - Discord",
+        ] {
+            assert!(
+                !matches_target(&general, "Message #general", window, &none),
+                "{window}"
+            );
+        }
+        assert!(!window_names_server(
+            "#general | openbar dev - discord",
+            "openbar"
+        ));
+        assert!(window_names_server(
+            "Discord | #general | Openbar",
+            "openbar"
+        ));
     }
 
     #[test]
