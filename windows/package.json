@@ -19,6 +19,7 @@
     "test:island-shortcut": "node scripts/check-island-layout.mjs --island-shortcut",
     "test:context-menu": "node scripts/check-island-layout.mjs --context-menu",
     "test:captures": "node scripts/check-island-layout.mjs --captures",
+    "test:notification-open": "node scripts/check-island-layout.mjs --notification-open",
     "test:music-lyrics": "node scripts/check-island-layout.mjs --music-lyrics",
     "test:settings-select": "node scripts/check-island-layout.mjs --settings",
     "test:quick-access": "node scripts/check-island-layout.mjs --quick-access",
