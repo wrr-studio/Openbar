@@ -102,6 +102,10 @@ Everything Linux does differently is in `src-tauri/src/linux/`, a file for each 
 
 WebKitGTK cannot back its GBM buffers on the proprietary driver and leaves every page blank. The app sets `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` when `/proc/driver/nvidia/version` exists, unless one of the `WEBKIT_DMABUF_RENDERER_*` or `WEBKIT_DISABLE_DMABUF_RENDERER` variables is already set. `WEBKIT_DISABLE_DMABUF_RENDERER=1` alone does not draw the island's body.
 
+## Other X11 drivers
+
+On X11 without NVIDIA, WebKitGTK 2.50 (the one the AppImage brings) leaves the island's shaped, transparent window blank with its DMABUF renderer, with `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` too (seen on Intel HD 520 under Openbox and picom). The app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` there when the WebKitGTK it runs on is older than 2.54, unless one of the `WEBKIT_DMABUF_RENDERER_*` or `WEBKIT_DISABLE_DMABUF_RENDERER` variables is already set. WebKitGTK 2.54 draws the island with the DMABUF renderer and leaves it blank without it, so there the app changes nothing; on Wayland neither.
+
 ## Without 3D acceleration
 
 WebKit gets its GPU buffers for a window through DRI3. On an X server that has none (Xvfb, a VM without 3D) the island stays invisible, so the app sets `WEBKIT_DISABLE_COMPOSITING_MODE=1` when the server lacks DRI3. Set `WEBKIT_DISABLE_COMPOSITING_MODE` yourself, `0` to keep the default, and the app leaves it alone.
