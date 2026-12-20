@@ -18,7 +18,6 @@ import { checkSessionNotice } from "./session-notice-cases.mjs";
 import { checkPermissionQueue } from "./permission-queue-cases.mjs";
 import { checkCardReveal } from "./card-reveal-cases.mjs";
 import { checkNotificationPreview } from "./notification-preview-cases.mjs";
-import { checkNotificationOpen } from "./notification-open-cases.mjs";
 import { checkAllDisplays } from "./all-displays-cases.mjs";
 import { checkDownloads } from "./downloads-cases.mjs";
 import { checkIdleContent } from "./idle-content-cases.mjs";
@@ -27,6 +26,7 @@ import { checkGestures } from "./gestures-cases.mjs";
 import { checkIslandShortcut } from "./island-shortcut-cases.mjs";
 import { checkScreenshotPreview } from "./screenshot-preview-cases.mjs";
 import { checkCaptures } from "./captures-cases.mjs";
+import { checkNotificationOpen } from "./notification-open-cases.mjs";
 import { checkMusicSources } from "./music-source-cases.mjs";
 import { checkCamera } from "./camera-cases.mjs";
 import { checkMusicEqualizer } from "./music-equalizer-cases.mjs";
@@ -181,6 +181,8 @@ try {
     console.log("Gestures: open, close, skip, settings and blocked surfaces passed.");
   } else if (process.argv.includes("--idle-content")) {
     await checkIdleContent({ send, evaluate, base: server.resolvedUrls.local[0] });
+  } else if (process.argv.includes("--notification-open")) {
+    await checkNotificationOpen({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--captures")) {
     await checkCaptures({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--screenshot-preview")) {
@@ -191,8 +193,6 @@ try {
     await checkDownloads({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--all-displays")) {
     await checkAllDisplays({ send, evaluate, base: server.resolvedUrls.local[0] });
-  } else if (process.argv.includes("--notification-open")) {
-    await checkNotificationOpen({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--notification-preview")) {
     await checkNotificationPreview({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--auto-allow")) {
