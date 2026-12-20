@@ -8,7 +8,7 @@
 
 import { useLocale, t, dateTimeFormat } from "../i18n";
 
-import { AppWindow, Bell, Reply, Search, Send, Trash2, X } from "lucide-react";
+import { Bell, Reply, Search, Send, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useIsland } from "../island/store";
 import { EmptyState } from "../island/views/Controls";
@@ -187,15 +187,6 @@ function Card({ item }: { item: Item }) {
             <Reply size={12} />
           </button>
         ) : null}
-        <button
-          type="button"
-          className="nt-mini"
-          aria-label={t("notchNotifications.open")}
-          title={t("notchNotifications.open")}
-          onClick={() => void bridge.notifications.open(item.aumid)}
-        >
-          <AppWindow size={12} />
-        </button>
         <button
           type="button"
           className="nt-mini"
