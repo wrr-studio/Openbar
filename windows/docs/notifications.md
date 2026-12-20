@@ -130,22 +130,23 @@ not match, when Discord's box already holds unsent text, or when Discord loses f
 while the reply is typed. Openbar does not read Discord account tokens.
 On Windows, when Discord shows another conversation, Openbar opens the right one
 first: Windows' toast text carries no channel identifier, so it presses Ctrl+K,
-types `#channel`, `#thread` or `@Name` into Discord's quick switcher, and picks
-the result with that name, the one on the notification's server first. It then
-checks the conversation again before typing, and tries the next result with that name
-when the check fails. When the notification names only a category or a thread's
-parent channel, which another server can share (every new server has `#general`
-under `Text Channels`), the window title never names the server: Openbar opens
-every result with that name and sends only when exactly one passes, and a
-conversation already open counts only when its window title names the
-notification's server. Two people with the same name get no reply. When no
-result passes, it returns to the reply field with the draft kept. Reply is offered for the stable Discord client only; Canary, PTB and
-Development show their notifications without it.
+types `#channel`, `#thread` or `@Name` into Discord's quick switcher, and opens the
+results with that name. When some of them are on the notification's server, only
+those are tried, in order, until one passes the checks.
 Discord wraps each name in a notification title in Unicode direction isolates, and
 the name after the comma is the channel's category (the server when it has none) or
-a thread's parent channel, so Openbar strips the isolates and reads the category and
-the parent channel from Discord's channel list when the window title does not name
-them.
+a thread's parent channel. Openbar strips the isolates; on Windows it reads the
+category and the parent channel from Discord's channel list when the window title
+does not name them. A category or parent channel can be shared by other servers
+(every new server has `#general` under `Text Channels`), so it never settles the
+server alone: Openbar opens every result with that name and sends only when exactly
+one passes, and a conversation already open counts only when its window title names
+the notification's server. Two people with the same name get no reply. When no
+result passes, or more than one does, it returns to the reply field with the draft
+kept. Linux does not navigate or read the channel list, so there the conversation
+must already be open and its window title must name the server.
+Reply is offered for the stable Discord client only; Canary, PTB and Development
+show their notifications without it.
 The checks follow what Discord's own client code shows (2026-11-08) and its Windows
 client (2026-12-20): the window title `#channel | Server` (`"thread" | Server` for a
 thread, `@Name` for a direct message) and a message box labelled with its
