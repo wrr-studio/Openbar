@@ -155,6 +155,14 @@ function ClearConfirmation() {
   );
 }
 
+/** The nearest ancestor that scrolls vertically: the inbox list. */
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) return node;
+  }
+  return null;
+}
+
 function Card({ item }: { item: Item }) {
   useLocale();
   const display = notificationPresentation(item);
@@ -166,6 +174,20 @@ function Card({ item }: { item: Item }) {
   useEffect(() => {
     if (replying) field.current?.focus({ preventScroll: true });
   }, [replying]);
+  // Eases the list toward the growing field each frame, then settles once it has
+  // opened, so the list glides instead of jumping when the field would be hidden.
+  const followReply = () => {
+    const reply = field.current?.closest<HTMLElement>(".nt-reply");
+    const list = reply ? scrollParent(reply) : null;
+    if (!reply || !list || useNotifications.getState().replyTo !== item.id) return false;
+    const hidden = reply.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+    if (hidden <= 0.5) return false;
+    list.scrollTop += reduceMotion ? hidden : Math.max(1, hidden * 0.25);
+    return true;
+  };
+  const settleReply = () => {
+    if (followReply()) requestAnimationFrame(settleReply);
+  };
   const reveal = reduceMotion ? { duration: 0 } : { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
   return (
     <div className="nt-card">
@@ -222,9 +244,9 @@ function Card({ item }: { item: Item }) {
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={reveal}
-            onAnimationComplete={() => {
-              if (useNotifications.getState().replyTo === item.id) field.current?.scrollIntoView({ block: "nearest" });
-            }}
+            // Follow the field while it grows, so the list never jumps once it has opened.
+            onUpdate={followReply}
+            onAnimationComplete={settleReply}
           >
             <motion.div
               className="nt-reply-inner"
