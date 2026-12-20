@@ -7,18 +7,13 @@
 
 import { useLocale } from "../i18n";
 
-import { Infinity as InfinityIcon, type LucideIcon, Terminal, Zap } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { ClaudeMark, CodexMark, MARK_SCALE } from "../sessions/glyphs";
-import { PROVIDER_TINTS } from "./format";
+import { ClaudeMark, CodexMark, CopilotMark, GrokMark, MARK_SCALE, OpencodeMark } from "../sessions/glyphs";
 import type { Provider } from "./types";
 
-/** OpenCode, Copilot and Grok keep a neutral symbol: no vendor artwork ships (spec §10.1). */
-const SYMBOLS: Record<"opencode" | "copilot" | "grok", LucideIcon> = {
-  opencode: Terminal,
-  copilot: InfinityIcon,
-  grok: Zap,
-};
+/** OpenCode, Copilot and Grok wear the marks their sessions wear (NotchHookAgentMark). */
+const MONO_MARKS = { opencode: OpencodeMark, copilot: CopilotMark, grok: GrokMark } as const;
 
 /** An agent's mark at the size of the symbol it stands in for (NotchAgentMark). */
 export function Mark({ provider, size, tint }: { provider: Provider; size: number; tint?: string }) {
@@ -26,8 +21,8 @@ export function Mark({ provider, size, tint }: { provider: Provider; size: numbe
   if (provider === "claude")
     return <ClaudeMark size={Math.round(size * MARK_SCALE.claude)} style={tint ? { color: tint } : undefined} />;
   if (provider === "codex") return <CodexMark size={Math.round(size * MARK_SCALE.codex)} />;
-  const Icon = SYMBOLS[provider];
-  return <Icon size={size} strokeWidth={2.4} color={tint ?? PROVIDER_TINTS[provider]} aria-hidden />;
+  const Logo = MONO_MARKS[provider];
+  return <Logo size={Math.round(size * MARK_SCALE[provider])} style={tint ? { color: tint } : undefined} />;
 }
 
 /** The mark breathing while the agent works, in a frame wide enough for the widest mark (NotchAgentGlyph). */

@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows and Linux: the Grok, Copilot and OpenCode cards on the AI page show the agent's own logo, as their sessions and the Mac do, instead of a lightning bolt, an infinity sign or a terminal.
+
 ## [3.18.0] - 2026-12-19
 
 ### Added
