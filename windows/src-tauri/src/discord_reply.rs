@@ -155,6 +155,8 @@ pub(crate) enum Matched {
     Placement,
 }
 
+// Windows needs to know how a conversation passed, so only Linux asks whether.
+#[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn matches_target(
     target: &Target,
     composer: &str,
