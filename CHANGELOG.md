@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux: the island shows on X11 with the AppImage. Its WebKitGTK 2.50 drew nothing in the island's window there (seen on Intel graphics under Openbox and picom), or only part of it on hover; the AppImage now draws without WebKit's DMABUF renderer on X11, outside NVIDIA. The .deb and .rpm are unchanged.
+
 ## [3.18.0] - 2026-12-19
 
 ### Added

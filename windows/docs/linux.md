@@ -104,7 +104,7 @@ WebKitGTK cannot back its GBM buffers on the proprietary driver and leaves every
 
 ## Other X11 drivers
 
-On X11 without NVIDIA, WebKitGTK 2.50 (the one the AppImage brings) leaves the island's shaped, transparent window blank with its DMABUF renderer, with `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` too (seen on Intel HD 520 under Openbox and picom). The app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` there when the WebKitGTK it runs on is older than 2.54, unless one of the `WEBKIT_DMABUF_RENDERER_*` or `WEBKIT_DISABLE_DMABUF_RENDERER` variables is already set. WebKitGTK 2.54 draws the island with the DMABUF renderer and leaves it blank without it, so there the app changes nothing; on Wayland neither.
+On X11 without NVIDIA, WebKitGTK 2.50 (the one the AppImage brings) leaves the island's shaped, transparent window blank with its DMABUF renderer, with `WEBKIT_DMABUF_RENDERER_FORCE_SHM=1` too (seen on Intel HD 520 under Openbox and picom). When it runs from the AppImage on X11 the app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` while the WebKitGTK it runs on is older than 2.54, unless one of the `WEBKIT_DMABUF_RENDERER_*` or `WEBKIT_DISABLE_DMABUF_RENDERER` variables is already set. WebKitGTK 2.54 draws the island with the DMABUF renderer and leaves it blank without it, so there the app changes nothing; a .deb or .rpm, which uses the system's WebKitGTK, and Wayland neither.
 
 ## Without 3D acceleration
 
