@@ -2578,13 +2578,23 @@ mod tests {
         // Started by Openbar from the phone, then Openbar restarted.
         let alone = chain(&["claude.exe"]);
         let host = orphan_host(classify(&alone).host, &alone, || true);
-        assert_eq!(host, if cfg!(windows) { Host::Conhost } else { Host::Unknown });
+        assert_eq!(
+            host,
+            if cfg!(windows) {
+                Host::Conhost
+            } else {
+                Host::Unknown
+            }
+        );
         // No console of its own: nothing to type into.
         assert_eq!(orphan_host(Host::Unknown, &alone, || false), Host::Unknown);
         // A parent still there decides, and the console isn't looked at.
         let shell = chain(&["claude.exe", "cmd.exe"]);
         let found = classify(&shell).host;
-        assert_eq!(orphan_host(found.clone(), &shell, || panic!("not asked")), found);
+        assert_eq!(
+            orphan_host(found.clone(), &shell, || panic!("not asked")),
+            found
+        );
         assert!(process::is_console_host("OpenConsole.exe"));
         assert!(process::is_console_host("CONHOST.EXE"));
         assert!(!process::is_console_host("cmd.exe"));
