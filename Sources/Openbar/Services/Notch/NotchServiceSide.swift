@@ -18,7 +18,8 @@ extension NotchService {
     var sideSurfaceSize: CGSize? {
         guard geometry.edge.isSide, !sideMeasuring else { return nil }
         guard showsSideStrip else {
-            // A notice stands out of the edge as a card, its text wrapped.
+            // A notice stands on the edge as a slim column, or as a card
+            // reaching into the screen (NotchSideNoticeStyle).
             if let notice, !noticeExpanded, captureControls == nil, !expanded {
                 let card = NotchSideNoticeCard.layout(notice, geometry: geometry).size
                 return CGSize(width: card.width, height: card.height + geometry.sideAlongInset * 2)

@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Mac, Windows and Linux: on a left or right edge, a notice is now a slim column about as wide as the strip, so a long Discord message no longer pushes a 240 px card into the screen. It shows the app's icon, the sender's name on one line and the start of the message on two, and hovering it still opens the whole message with Reply and Open. Songs, copies, downloads, sessions and levels use the same column. The wider card is still there: **Notices on the side** › **Card** in Settings › Layout (Windows, Linux) and Dynamic Island › Position (Mac).
+
 ## [3.18.0] - 2026-12-19
 
 ### Added

@@ -331,6 +331,18 @@ export const T = {
     get sideFiguresOff() {
       return t("windows.settings.layout.sideFiguresOff");
     },
+    get sideNotices() {
+      return t("windows.settings.layout.sideNotices");
+    },
+    get sideNoticesCaption() {
+      return t("windows.settings.layout.sideNoticesCaption");
+    },
+    get sideNoticesCompact() {
+      return t("windows.settings.layout.sideNoticesCompact");
+    },
+    get sideNoticesCard() {
+      return t("windows.settings.layout.sideNoticesCard");
+    },
     get notch() {
       return t("notch.notchShape");
     },

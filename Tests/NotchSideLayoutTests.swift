@@ -39,16 +39,30 @@ enum NotchSideLayoutTests {
             suite.expect(NotchEdge.current(in: defaults) == .top, "a new install keeps the island at the top")
             suite.expect(NotchEdge.sideOffset(in: defaults) == 0.5, "a side island starts in the middle")
             suite.expect(NotchSideFigures.current(in: defaults) == .moving, "figures move by default")
+            suite.expect(NotchSideNoticeStyle.current(in: defaults) == .compact, "a side notice is a slim column by default")
             defaults.set("bottom", forKey: DefaultsKey.notchEdge)
             defaults.set("dancing", forKey: DefaultsKey.notchSideFigures)
+            defaults.set("banner", forKey: DefaultsKey.notchSideNotices)
             defaults.set(7.0, forKey: DefaultsKey.notchSideOffset)
             suite.expect(NotchEdge.current(in: defaults) == .top, "an edge not offered reads as the top")
             suite.expect(NotchSideFigures.current(in: defaults) == .moving, "an unknown figure mode reads as moving")
+            suite.expect(NotchSideNoticeStyle.current(in: defaults) == .compact, "an unknown notice style reads as compact")
+            defaults.set("card", forKey: DefaultsKey.notchSideNotices)
+            suite.expect(NotchSideNoticeStyle.current(in: defaults) == .card, "the card can still be chosen")
+            suite.expect(Defaults.registeredDefaults[DefaultsKey.notchSideNotices] as? String == "compact",
+                         "the notice style is registered as compact")
             suite.expect(NotchEdge.sideOffset(in: defaults) == 1, "an offset past the end is kept at the end")
             suite.expect(Defaults.registeredDefaults[DefaultsKey.notchEdge] as? String == "top",
                          "the edge is registered at the top")
+            for language in AppLanguage.allCases {
+                let words = FeatureStrings.notchSide(language)
+                suite.expect(![words.notices, words.noticesHint, words.compact, words.card].contains(where: \.isEmpty)
+                             && words.compact != words.card,
+                             "\(language) names the side notices' choices")
+            }
             let exported = Set(SettingsBackupSupport.exportKeys())
-            for key in [DefaultsKey.notchEdge, DefaultsKey.notchSideOffset, DefaultsKey.notchSideFigures] {
+            for key in [DefaultsKey.notchEdge, DefaultsKey.notchSideOffset, DefaultsKey.notchSideFigures,
+                        DefaultsKey.notchSideNotices] {
                 suite.expect(exported.contains(key), "\(key) is part of a settings backup")
             }
             suite.expect(NotchEdge.left.local(CGSize(width: 40, height: 120)) == CGSize(width: 120, height: 40)
@@ -243,6 +257,30 @@ enum NotchSideLayoutTests {
                                                  geometry: geometry(.right, silhouette: .capsule))
             suite.expect(capsule.size.width >= short.size.width - 28 + (geometry(.right, silhouette: .capsule).floatingGap ?? 0) * 2,
                          "a capsule's card keeps its float's room")
+        }
+        suite.run("A compact notice on a side edge is a slim column: one line of title, two of detail at most") {
+            let g = geometry(.right)
+            let column = NotchSideNotice.Column.self
+            let mark = CGSize(width: column.mark, height: column.mark)
+            let banner = NotchSideNotice.column(
+                title: "Kacper Wiśniewski (#general, The late-night match and meme crew)",
+                detail: "Hey all, I pushed the new build to the server, check whether the map takes this long for you too",
+                mark: mark, level: false, geometry: g)
+            suite.expect(banner.size.width == column.width, "the column is \(column.width) wide, whatever its text")
+            suite.expect(banner.textWidth == column.width - column.padInline * 2, "its text keeps room on both sides")
+            suite.expect(banner.titleLines == 1 && banner.detailLines == 2, "one line of sender, two of message")
+            let expected = column.padBlock * 2 + mark.height + column.gap + column.titleLine + 2 + 2 * column.detailLine
+            suite.expect(banner.size.height == expected, "as long as its mark and lines, with room above and below")
+            suite.expect(banner.size.height < 130, "shorter than a card's long side")
+            let short = NotchSideNotice.column(title: "Copied", detail: "", mark: CGSize(width: 16, height: 16),
+                                               level: false, geometry: g)
+            suite.expect(short.detailLines == 0 && short.size.height < banner.size.height, "a word alone keeps it short")
+            let level = NotchSideNotice.column(title: "Volume", detail: "45%", mark: nil, level: true, geometry: g)
+            let plain = NotchSideNotice.column(title: "Volume", detail: "45%", mark: nil, level: false, geometry: g)
+            suite.expect(level.size.height == plain.size.height + column.meter, "a level keeps room for its meter")
+            let capsule = geometry(.right, silhouette: .capsule)
+            let floated = NotchSideNotice.column(title: "Copied", detail: "", mark: nil, level: false, geometry: capsule)
+            suite.expect(floated.size.width == column.width + (capsule.floatingGap ?? 0) * 2, "a capsule's column keeps its float's room")
         }
     }
 

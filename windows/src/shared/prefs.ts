@@ -14,6 +14,7 @@ import {
   CLIPBOARD_RETENTION_DAYS,
   DEFAULT_SETTINGS,
   SIDE_FIGURES,
+  SIDE_NOTICES,
   type IslandSettings,
   type QuickButton,
 } from "../island/settings";
@@ -397,6 +398,7 @@ const CHOICES: Partial<Record<keyof IslandSettings | keyof SessionPrefs, readonl
   opening: ["click", "hoverPreview", "hoverExpand", "hiddenUntilHover"],
   idleContent: ["none", "battery", "music", "agents"],
   sideFigures: SIDE_FIGURES,
+  sideNotices: SIDE_NOTICES,
   display: ["primary", "cursor", "all"],
   timerMode: ["timer", "pomodoro", "stopwatch"],
   networkSpeedUnit: ["bytes", "bits"],
