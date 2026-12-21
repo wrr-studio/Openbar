@@ -41,6 +41,10 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
   const rows = Math.ceil(shown.length / columns);
   const [row, setRow] = useState(0);
   const [highlight, setHighlight] = useState(0);
+  // The highlight shows only while the keyboard (or a search) drives it: shown
+  // from the start it lit the first tile as if that section were open, next
+  // to the open section's own mark.
+  const [keyboard, setKeyboard] = useState(false);
   const pages = Math.max(1, rows - visibleRows + 1);
 
   useEffect(() => {
@@ -63,6 +67,12 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
         const id = shown[highlight];
         if (id) select(id);
         e.preventDefault();
+      if (!keyboard && !query.trim()) {
+        // The first arrow shows where the keyboard stands, on the open section.
+        setKeyboard(true);
+        const open = shown.indexOf(selected);
+        next = open >= 0 ? open : 0;
+      }
         return;
       } else return;
       e.preventDefault();
@@ -73,7 +83,7 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [highlight, columns, shown, select, visibleRows]);
+  }, [highlight, columns, shown, select, visibleRows, keyboard, query, selected]);
 
   // A wheel notch steps one whole row.
   const onWheel = (e: React.WheelEvent) => {
@@ -82,7 +92,7 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
   };
 
   return (
-    <div className="n-gallery" onWheel={onWheel}>
+    <div className="n-gallery" onWheel={onWheel} onPointerMove={() => keyboard && setKeyboard(false)}>
       <div
         className="n-gallery-viewport"
         style={{
@@ -115,7 +125,7 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
               key={id}
               id={id}
               current={id === selected}
-              highlighted={index === highlight}
+              highlighted={index === highlight && (keyboard || query.trim() !== "")}
               onSelect={select}
               showLabels={settings.showSectionTileLabels}
               style={settings.sectionTileStyle}
