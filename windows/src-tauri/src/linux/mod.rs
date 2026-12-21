@@ -62,24 +62,70 @@ pub mod x11;
 /// (name, value). A setting the person made wins over each of these.
 fn webkit_settings(
     chosen: impl Fn(&str) -> bool,
+    x11: bool,
+    appimage: bool,
+    webkit: (u32, u32),
     nvidia: bool,
     dri3: Option<bool>,
 ) -> Vec<(&'static str, &'static str)> {
     let mut settings = Vec::new();
-    // NVIDIA cannot back WebKitGTK's GBM buffers, so draw into shared memory.
     let buffers = [
         "WEBKIT_DISABLE_DMABUF_RENDERER",
         "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
         "WEBKIT_DMABUF_RENDERER_DISABLE_GBM",
     ];
-    if nvidia && !buffers.iter().any(|name| chosen(name)) {
-        settings.push(("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1"));
+    if !buffers.iter().any(|name| chosen(name)) {
+        if nvidia {
+            // NVIDIA cannot back WebKitGTK's GBM buffers, so draw into shared memory.
+            settings.push(("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1"));
+        } else if x11 && appimage && webkit < DMABUF_DRAWS_ON_X11 {
+            // Elsewhere on X11 the AppImage's WebKit (2.50) leaves the island's shaped,
+            // transparent window blank with its DMABUF renderer, in shared memory too
+            // (Intel HD 520 under Openbox and picom): draw through the older renderer.
+            settings.push(("WEBKIT_DISABLE_DMABUF_RENDERER", "1"));
+        }
     }
     // Where the X server has no DRI3 (Xvfb, a VM without 3D) the island stays invisible, so compose in software.
     if dri3 == Some(false) && !chosen("WEBKIT_DISABLE_COMPOSITING_MODE") {
         settings.push(("WEBKIT_DISABLE_COMPOSITING_MODE", "1"));
     }
     settings
+}
+
+/// The first WebKitGTK seen drawing the island with the DMABUF renderer on X11
+/// (2.54; the AppImage's 2.50 leaves it blank). From it on, turning that renderer
+/// off leaves it blank, so an AppImage that brings a newer one keeps the default.
+const DMABUF_DRAWS_ON_X11: (u32, u32) = (2, 54);
+
+#[link(name = "webkit2gtk-4.1")]
+unsafe extern "C" {
+    fn webkit_get_major_version() -> std::ffi::c_uint;
+    fn webkit_get_minor_version() -> std::ffi::c_uint;
+}
+
+/// The WebKitGTK the app runs on, as (major, minor): the AppImage brings its own.
+fn webkit_version() -> (u32, u32) {
+    // SAFETY: both only return numbers compiled into the library; nothing needs to be set up first.
+    unsafe { (webkit_get_major_version(), webkit_get_minor_version()) }
+}
+
+/// Whether GTK will draw through X11: the backend the person or `before_start`
+/// chose, else X11 when there is no Wayland display to use.
+fn on_x11(env: impl Fn(&str) -> Option<String>) -> bool {
+    let set = |name: &str| env(name).filter(|v| !v.is_empty());
+    if let Some(backend) = set("GDK_BACKEND") {
+        // A list is tried in order: the first one GTK can open wins, as a rule the first.
+        let first = backend
+            .split(',')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if first != "*" {
+            return first.eq_ignore_ascii_case("x11");
+        }
+    }
+    set("WAYLAND_DISPLAY").is_none() && set("DISPLAY").is_some()
 }
 
 /// Whether the X server offers DRI3, which is how WebKit gets GPU buffers for
@@ -117,8 +163,12 @@ pub fn before_start() {
         unsafe { std::env::set_var("GDK_BACKEND", "x11") };
     }
     let chosen = |name: &str| std::env::var_os(name).is_some();
+    let x11 = on_x11(|name| std::env::var(name).ok());
+    let appimage = std::env::var_os("APPIMAGE").is_some();
     let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
-    for (name, value) in webkit_settings(chosen, nvidia, has_dri3()) {
+    for (name, value) in
+        webkit_settings(chosen, x11, appimage, webkit_version(), nvidia, has_dri3())
+    {
         // SAFETY: nothing else is running yet, the first thing `run` does.
         unsafe { std::env::set_var(name, value) };
     }
@@ -129,41 +179,194 @@ mod tests {
     use super::*;
 
     const SHM: (&str, &str) = ("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1");
+    const NO_DMABUF: (&str, &str) = ("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     const SOFTWARE: (&str, &str) = ("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+    /// The AppImage's WebKitGTK, whose DMABUF renderer leaves the island blank on X11.
+    /// Calls without an `appimage` argument of their own run from the AppImage.
+    const OLD: (u32, u32) = (2, 50);
+    const BUFFERS: [&str; 3] = [
+        "WEBKIT_DISABLE_DMABUF_RENDERER",
+        "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
+        "WEBKIT_DMABUF_RENDERER_DISABLE_GBM",
+    ];
 
     fn with(set: &'static [&'static str]) -> impl Fn(&str) -> bool {
         move |name| set.contains(&name)
     }
 
     #[test]
-    fn nvidia_draws_into_shared_memory_unless_the_person_chose_otherwise() {
-        assert_eq!(webkit_settings(with(&[]), true, Some(true)), [SHM]);
-        assert_eq!(webkit_settings(with(&[]), false, Some(true)), []);
-        for name in [
-            "WEBKIT_DISABLE_DMABUF_RENDERER",
-            "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
-            "WEBKIT_DMABUF_RENDERER_DISABLE_GBM",
-        ] {
+    fn x11_draws_without_the_dmabuf_renderer_unless_the_person_chose_otherwise() {
+        assert_eq!(
+            webkit_settings(with(&[]), true, true, OLD, false, Some(true)),
+            [NO_DMABUF]
+        );
+        assert_eq!(
+            webkit_settings(with(&[]), true, true, OLD, false, None),
+            [NO_DMABUF]
+        );
+        // NVIDIA keeps shared memory: without the DMABUF renderer it draws no island body.
+        assert_eq!(
+            webkit_settings(with(&[]), true, true, OLD, true, Some(true)),
+            [SHM]
+        );
+        for name in BUFFERS {
             let chosen = move |asked: &str| asked == name;
-            assert_eq!(webkit_settings(chosen, true, Some(true)), []);
+            assert_eq!(
+                webkit_settings(chosen, true, true, OLD, false, Some(true)),
+                []
+            );
+            assert_eq!(
+                webkit_settings(chosen, true, true, OLD, true, Some(true)),
+                []
+            );
+        }
+    }
+
+    #[test]
+    fn a_webkit_of_the_distribution_keeps_its_dmabuf_renderer_on_x11() {
+        // Only the AppImage's WebKit was seen blank; a .deb or .rpm uses the system's.
+        for webkit in [OLD, (2, 54)] {
+            assert_eq!(
+                webkit_settings(with(&[]), true, false, webkit, false, Some(true)),
+                []
+            );
+            assert_eq!(
+                webkit_settings(with(&[]), true, false, webkit, true, Some(true)),
+                [SHM]
+            );
+            assert_eq!(
+                webkit_settings(with(&[]), true, false, webkit, false, Some(false)),
+                [SOFTWARE]
+            );
+        }
+    }
+
+    #[test]
+    fn a_newer_webkit_keeps_its_dmabuf_renderer_on_x11() {
+        for webkit in [(2, 54), (2, 56), (3, 0)] {
+            assert_eq!(
+                webkit_settings(with(&[]), true, true, webkit, false, Some(true)),
+                []
+            );
+            assert_eq!(
+                webkit_settings(with(&[]), true, true, webkit, true, Some(true)),
+                [SHM]
+            );
+            assert_eq!(
+                webkit_settings(with(&[]), true, true, webkit, false, Some(false)),
+                [SOFTWARE]
+            );
+        }
+        assert_eq!(
+            webkit_settings(with(&[]), true, true, (2, 52), false, Some(true)),
+            [NO_DMABUF]
+        );
+        assert_eq!(
+            webkit_settings(with(&[]), true, true, (1, 99), false, Some(true)),
+            [NO_DMABUF]
+        );
+    }
+
+    #[test]
+    fn nvidia_draws_into_shared_memory_unless_the_person_chose_otherwise() {
+        assert_eq!(
+            webkit_settings(with(&[]), false, true, OLD, true, Some(true)),
+            [SHM]
+        );
+        assert_eq!(
+            webkit_settings(with(&[]), false, true, OLD, true, None),
+            [SHM]
+        );
+        assert_eq!(
+            webkit_settings(with(&[]), false, true, OLD, false, Some(true)),
+            []
+        );
+        assert_eq!(
+            webkit_settings(with(&[]), false, true, OLD, false, None),
+            []
+        );
+        for name in BUFFERS {
+            let chosen = move |asked: &str| asked == name;
+            assert_eq!(
+                webkit_settings(chosen, false, true, OLD, true, Some(true)),
+                []
+            );
         }
     }
 
     #[test]
     fn a_server_without_dri3_composes_in_software_unless_the_person_chose_otherwise() {
-        assert_eq!(webkit_settings(with(&[]), false, Some(false)), [SOFTWARE]);
-        assert_eq!(webkit_settings(with(&[]), false, Some(true)), []);
-        assert_eq!(webkit_settings(with(&[]), false, None), []);
+        assert_eq!(
+            webkit_settings(with(&[]), true, true, OLD, false, Some(false)),
+            [NO_DMABUF, SOFTWARE]
+        );
+        assert_eq!(
+            webkit_settings(with(&[]), true, true, OLD, false, Some(true)),
+            [NO_DMABUF]
+        );
+        assert_eq!(
+            webkit_settings(with(&[]), false, true, OLD, false, Some(false)),
+            [SOFTWARE]
+        );
         let chosen = with(&["WEBKIT_DISABLE_COMPOSITING_MODE"]);
-        assert_eq!(webkit_settings(chosen, false, Some(false)), []);
+        assert_eq!(
+            webkit_settings(chosen, true, true, OLD, false, Some(false)),
+            [NO_DMABUF]
+        );
+        let both = with(&[
+            "WEBKIT_DISABLE_COMPOSITING_MODE",
+            "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
+        ]);
+        assert_eq!(
+            webkit_settings(both, true, true, OLD, false, Some(false)),
+            []
+        );
     }
 
     #[test]
     fn both_settings_can_apply_to_one_machine() {
         assert_eq!(
-            webkit_settings(with(&[]), true, Some(false)),
+            webkit_settings(with(&[]), true, true, OLD, true, Some(false)),
             [SHM, SOFTWARE]
         );
+    }
+
+    #[test]
+    fn gtk_draws_through_x11_where_the_backend_or_the_session_says_so() {
+        assert!(on_x11(env(&[("DISPLAY", ":0")])), "an X11 session");
+        assert!(on_x11(env(&[("DISPLAY", ":0"), ("WAYLAND_DISPLAY", "")])));
+        assert!(
+            on_x11(env(&[
+                ("WAYLAND_DISPLAY", "wayland-0"),
+                ("DISPLAY", ":0"),
+                ("GDK_BACKEND", "x11"),
+            ])),
+            "GNOME through XWayland"
+        );
+        assert!(on_x11(env(&[
+            ("WAYLAND_DISPLAY", "wayland-0"),
+            ("GDK_BACKEND", "x11,wayland")
+        ])));
+        assert!(on_x11(env(&[("DISPLAY", ":0"), ("GDK_BACKEND", "X11")])));
+        assert!(
+            !on_x11(env(&[("WAYLAND_DISPLAY", "wayland-0"), ("DISPLAY", ":0")])),
+            "KDE on Wayland"
+        );
+        assert!(
+            !on_x11(env(&[("DISPLAY", ":0"), ("GDK_BACKEND", "wayland,x11")])),
+            "the person chose"
+        );
+        assert!(!on_x11(env(&[("WAYLAND_DISPLAY", "wayland-0")])));
+        assert!(!on_x11(env(&[])), "no display at all");
+        assert!(
+            on_x11(env(&[("DISPLAY", ":0"), ("GDK_BACKEND", "*")])),
+            "any backend: the session decides"
+        );
+        assert!(!on_x11(env(&[
+            ("WAYLAND_DISPLAY", "wayland-0"),
+            ("DISPLAY", ":0"),
+            ("GDK_BACKEND", "*")
+        ])));
     }
 
     fn env(pairs: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {

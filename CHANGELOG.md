@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - Windows and Linux: the Grok, Copilot and OpenCode cards on the AI page show the agent's own logo, as their sessions and the Mac do, instead of a lightning bolt, an infinity sign or a terminal.
+- Linux: the island shows on X11 with the AppImage. Its WebKitGTK 2.50 drew nothing in the island's window there (seen on Intel graphics under Openbox and picom), or only part of it on hover; the AppImage now draws without WebKit's DMABUF renderer on X11, outside NVIDIA. The .deb and .rpm are unchanged.
+- Linux: an island on a side edge keeps its rounded corners on X11. The window was cut to a plain rectangle there, so where WebKit left the corners painted, they showed square after the island opened and closed, and the open panel had none.
 
 ## [3.18.0] - 2026-12-19
 
