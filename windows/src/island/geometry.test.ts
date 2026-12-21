@@ -230,7 +230,21 @@ describe("a notch on the bottom and side edges follows Notch fit", () => {
     expect(floating.floatingGap).toBe(capsule1x.floatingGap);
   });
 
-  for (const edge of ["bottom", "left", "right"] as const) {
+  it("keeps the top's notch on the bottom edge, at the same sizes", () => {
+    for (const shoulderWidth of [20, 100, 300]) {
+      for (const notchWidth of [100, 135, 400]) {
+        const fit = { ...input, shoulderWidth, shoulderHeight: 300, notchWidth, notchHeight: 28 };
+        const top = edgeLayoutGeometry(fit, "top");
+        const bottom = edgeLayoutGeometry(fit, "bottom");
+        expect(bottom).toEqual(top);
+        expect(restingSize(bottom, true)).toEqual(restingSize(top, true));
+        expect(activitySize(bottom, 40, 40)).toEqual(activitySize(top, 40, 40));
+        expect(stripEnds(bottom)).toBe(0);
+      }
+    }
+  });
+
+  for (const edge of ["left", "right"] as const) {
     it(`takes its thickness and length from Notch fit on the ${edge} edge`, () => {
       const geometry = edgeLayoutGeometry(input, edge);
       expect(geometry.edgeNotch).toBe(true);

@@ -1153,7 +1153,9 @@ final class ClaudeSessionService: ObservableObject {
         let images = given ?? attachments[session.id] ?? []
         let reply = NotchClaudeSessionsSupport.reply(text) ?? ""
         guard !reply.isEmpty || !images.isEmpty, NotchClaudeSessionsSupport.canReply(session) else {
-            return completion(session.phase.isWaiting || session.waitingFor != nil ? .waiting : .unreachable)
+            let failure: SendFailure = session.phase.isWaiting || session.waitingFor != nil ? .waiting : .unreachable
+            DiagnosticsLog.info("sessions", ClaudeReplyFailure.logLine(host: session.host, failure: failure) + " (before typing)")
+            return completion(failure)
         }
         if let alias = session.host.remoteAlias, session.provider != .codex {
             // Typed into its tmux pane on the host, through the host's connection.
@@ -1427,6 +1429,9 @@ final class ClaudeSessionService: ObservableObject {
 
     private func finishSend(_ failure: SendFailure?, session: ClaudeSession, keep: Bool = false,
                             completion: @escaping (SendFailure?) -> Void) {
+        // Where a reply went and how it ended, never its words: a reply that
+        // never arrives leaves a trace to follow.
+        DiagnosticsLog.info("sessions", ClaudeReplyFailure.logLine(host: session.host, failure: failure))
         DispatchQueue.main.async {
             // Words left typed in its prompt (#497) leave the reply field too:
             // sent again, they would go in twice.

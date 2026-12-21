@@ -346,18 +346,14 @@ export function Island() {
   // Only the closed strips stand upright on a side edge. Panels, notices and
   // previews keep their landscape layout and grow out of the edge, their ends
   // lengthened by the outline's ears so the content clears them.
-  // On the bottom edge a notch's ears take the panel's left and right ends the same way.
-  const landscape = edge !== "top" && !["resting", "activity", "picker"].includes(shown.kind);
+  // On the bottom edge a notch is the top's turned over, at the same sizes.
+  const landscape = side && !["resting", "activity", "picker"].includes(shown.kind);
   let along = 0;
-  if (landscape && side) {
+  if (landscape) {
     const grown = { width: shown.size.width, height: shown.size.height + 28 };
     along = alongInset(outline, grown, edge);
     const height = Math.min(shown.size.height + 2 * along, usable.bottom - usable.top - 16);
     shown = { ...shown, size: { width: Math.min(shown.size.width, usable.right - usable.left - 72), height } };
-  } else if (landscape && outline.floatingGap === null) {
-    along = alongInset(outline, { width: shown.size.width + 28, height: shown.size.height }, edge);
-    const width = Math.min(shown.size.width + 2 * along, usable.right - usable.left - 16);
-    shown = { ...shown, size: { ...shown.size, width } };
   }
   const previousPlacement = useRef({ edge, size: shown.size, kind: shown.kind });
   const smoothPosition =
