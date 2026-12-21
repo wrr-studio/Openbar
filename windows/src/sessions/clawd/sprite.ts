@@ -465,37 +465,11 @@ export const EYEWEAR_STAMPS: Readonly<Record<Exclude<ClawdEyewear, "none">, Stam
   ]),
   greenLanternMask: s(0, 1, ["Q.QQQQ.QQQQ.Q", "QQWWWQQQWWWQQ", ".QQWQQ.QQWQQ."]),
   robinMask: s(0, 1, ["K.KKKK.KKKK.K", "KKWWWKKKWWWKK", ".KKWKK.KKWKK."]),
-  heartGlasses: s(0, 1, [
-    ".RR.RRKRR.RR.",
-    ".R...RKR...R.",
-    "..R.R...R.R..",
-    "...R.....R...",
-  ]),
-  catEyeGlasses: s(0, 0, [
-    "PP.........PP",
-    ".PPPPP.PPPPP.",
-    ".P...PPP...P.",
-    ".P...P.P...P.",
-    "..PPP...PPP..",
-  ]),
-  pixelShades: s(0, 1, [
-    "KKKKKKKKKKKKK",
-    ".KWKKKKKWKKK.",
-    ".KKWKK.KKWKK.",
-    "..KKK...KKK..",
-  ]),
-  skiGoggles: s(0, 1, [
-    ".SSSSSSSSSSS.",
-    "STWTTTSTWTTTS",
-    "STTTTTSTTTTTS",
-    ".SSSS...SSSS.",
-  ]),
-  eyePatch: s(0, 1, [
-    "DKKKKKDDDDDDD",
-    ".KKKKK.......",
-    ".KKKKK.......",
-    "..KKK........",
-  ]),
+  heartGlasses: s(0, 1, [".RR.RRKRR.RR.", ".R...RKR...R.", "..R.R...R.R..", "...R.....R..."]),
+  catEyeGlasses: s(0, 0, ["PP.........PP", ".PPPPP.PPPPP.", ".P...PPP...P.", ".P...P.P...P.", "..PPP...PPP.."]),
+  pixelShades: s(0, 1, ["KKKKKKKKKKKKK", ".KWKKKKKWKKK.", ".KKWKK.KKWKK.", "..KKK...KKK.."]),
+  skiGoggles: s(0, 1, [".SSSSSSSSSSS.", "STWTTTSTWTTTS", "STTTTTSTTTTTS", ".SSSS...SSSS."]),
+  eyePatch: s(0, 1, ["DKKKKKDDDDDDD", ".KKKKK.......", ".KKKKK.......", "..KKK........"]),
 };
 
 export function hatStamps(hat: ClawdHat, tick: number): Stamp[] {
@@ -646,13 +620,7 @@ export function hatStamps(hat: ClawdHat, tick: number): Stamp[] {
         ]),
       ];
     case "halo":
-      return [
-        s(1, -6, [
-          "..YYYYYYY..",
-          ".Y.......Y.",
-          "..YYYYYYY..",
-        ]),
-      ];
+      return [s(1, -6, ["..YYYYYYY..", ".Y.......Y.", "..YYYYYYY.."])];
     case "bunnyEars":
       return [
         s(0, -6, [
@@ -878,20 +846,7 @@ export function extraStamps(extra: ClawdExtra, arms: Arms, tick: number, charact
       return [s(4, 3, [".WWW.", "WQQQW", "WQWQW", "WQQQW", ".WWW."])];
     case "balloon":
       // It floats beside the head on its string, whatever the hand does.
-      return [
-        s(12, -7, [
-          ".PPP.",
-          "PWPPP",
-          "PPPPP",
-          "PPPPP",
-          ".PPP.",
-          "..w..",
-          "..w..",
-          "...w.",
-          "...w.",
-          "...w.",
-        ]),
-      ];
+      return [s(12, -7, [".PPP.", "PWPPP", "PPPPP", "PPPPP", ".PPP.", "..w..", "..w..", "...w.", "...w.", "...w."])];
     case "iceCream": {
       const [x, y] = rightHand(arms, character);
       return [s(x - 1, y - 4, [".R.", "WWW", "WWW", "YyY", ".Y."])];

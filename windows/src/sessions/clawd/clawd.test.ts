@@ -99,7 +99,9 @@ describe("clawd costume lot", () => {
     expect(next.eyewear).toBe("eyePatch");
     expect(next.extra).toBe("pizza");
     const own = Array.from({ length: 600 }, (_, i) => seeded(`lot-${i}`));
-    expect(own.some((c) => HATS.indexOf(c.hat) >= 13 || EYEWEAR.indexOf(c.eyewear) >= 20 || EXTRAS.indexOf(c.extra) >= 25)).toBe(false);
+    expect(
+      own.some((c) => HATS.indexOf(c.hat) >= 13 || EYEWEAR.indexOf(c.eyewear) >= 20 || EXTRAS.indexOf(c.extra) >= 25),
+    ).toBe(false);
     expect(costumeCode(seeded("0f9a6c1e-2b7d-4e55-8a31-c4d2e6f7a890"))).toBe("v1:coral.beret.anaglyph.lanternEmblem");
   });
 
