@@ -20,10 +20,6 @@ pub fn socket_of(variable: &str) -> Option<String> {
     (!socket.is_empty()).then(|| socket.to_owned())
 }
 
-fn tmux(socket: &str, arguments: &[&str], input: Option<&str>) -> Option<String> {
-    tmux_with("tmux", socket, arguments, input)
-}
-
 fn tmux_with(
     program: &str,
     socket: &str,

@@ -48,6 +48,7 @@ pub fn png_data_url(png: &[u8]) -> String {
 }
 
 /// Straight RGBA from the shell's premultiplied BGRA, top-down.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn bgra_premultiplied_to_rgba(bgra: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bgra.len());
     for px in bgra.as_chunks::<4>().0 {

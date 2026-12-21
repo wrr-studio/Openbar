@@ -3,6 +3,8 @@
 
 //! Observe only Discord's configured mute/deafen chords. Never registers,
 //! suppresses, or forwards shortcuts; Discord continues handling its own keys.
+//! Only the Windows microphone uses it; on Linux its tests do.
+#![cfg_attr(not(windows), allow(dead_code))]
 use crate::discord_storage::VoiceState;
 use std::collections::HashSet;
 use std::sync::{

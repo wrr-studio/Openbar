@@ -25,6 +25,7 @@ pub mod zellij;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Host {
+    #[cfg_attr(not(windows), allow(dead_code))]
     WindowsTerminal {
         terminal_pid: u32,
     },
@@ -39,6 +40,7 @@ pub enum Host {
         ide: String,
         ide_pid: u32,
     },
+    #[cfg_attr(not(windows), allow(dead_code))]
     Conhost,
     /// A pane of WezTerm, by the id and socket WezTerm put in the pane's
     /// environment.
@@ -162,6 +164,7 @@ impl Host {
 
 /// Terminals the island can only bring forward, by their program's name.
 /// WezTerm is here too: without the variables of its pane it is one of them.
+#[cfg_attr(not(windows), allow(dead_code))]
 const TERMINALS: [(&str, &str); 9] = [
     ("wezterm-gui.exe", "WezTerm"),
     // Without its terminal's handle (#570).
@@ -290,6 +293,7 @@ pub struct Located {
     pub ancestors: Vec<u32>,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 const IDES: [(&str, &str); 6] = [
     ("code.exe", "vscode"),
     ("code - insiders.exe", "vscode"),
@@ -302,9 +306,11 @@ const IDES: [(&str, &str); 6] = [
 /// Apps that run an agent themselves and show it in their own window:
 /// ZCode's desktop app (#245). A session under one is the app's, whatever
 /// terminal the app was started from.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const AGENT_APPS: [(&str, &str); 1] = [("zcode.exe", "ZCode")];
 
 /// Classifies by the first ancestor whose image is a terminal or an IDE.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn classify(chain: &[process::Entry]) -> Located {
     let ancestors: Vec<u32> = chain
         .iter()

@@ -33,6 +33,7 @@ pub fn hides_on<R: Runtime>(window: &tauri::WebviewWindow<R>) -> bool {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn desktop_or_own(class: &str, own: bool) -> bool {
     own || matches!(
         class,
