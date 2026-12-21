@@ -102,9 +102,10 @@ def test(name=None):
 
 def main():
     # A job's timeout or a closed terminal ends the run like Ctrl-C does, so the
-    # `finally` below still puts the mutated file back.
-    for stop in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(stop, lambda number, frame: sys.exit(128 + number))
+    # `finally` below still puts the mutated file back. Windows has no SIGHUP.
+    for stop in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        if stop is not None:
+            signal.signal(stop, lambda number, frame: sys.exit(128 + number))
     selected = [m for m in MUTATIONS if not m[5] or sys.platform.startswith("linux")]
     for name, relative, before, after, _, _ in selected:
         if (CRATE / relative).read_bytes().decode().count(before) != 1:
