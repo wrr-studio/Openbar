@@ -100,6 +100,12 @@ def test(name=None):
     return run.returncode, run.stdout + run.stderr
 
 
+def in_checkout(text, source):
+    """The fixture's text with the line endings of the file it goes into: a
+    Windows checkout has CRLF, and a fixture spanning lines would never match."""
+    return text.replace("\n", "\r\n") if "\r\n" in source else text
+
+
 def main():
     # A job's timeout or a closed terminal ends the run like Ctrl-C does, so the
     # `finally` below still puts the mutated file back. Windows has no SIGHUP.
@@ -108,7 +114,8 @@ def main():
             signal.signal(stop, lambda number, frame: sys.exit(128 + number))
     selected = [m for m in MUTATIONS if not m[5] or sys.platform.startswith("linux")]
     for name, relative, before, after, _, _ in selected:
-        if (CRATE / relative).read_bytes().decode().count(before) != 1:
+        source = (CRATE / relative).read_bytes().decode()
+        if source.count(in_checkout(before, source)) != 1:
             sys.exit(f"Mutation fixture needs updating: {name}")
     print("Checking the unmodified baseline…", flush=True)
     status, output = test()
@@ -120,7 +127,8 @@ def main():
         original = path.read_bytes()
         print(f"Checking: {name}…", flush=True)
         try:
-            path.write_bytes(original.decode().replace(before, after).encode())
+            source = original.decode()
+            path.write_bytes(source.replace(in_checkout(before, source), in_checkout(after, source)).encode())
             status, output = test(expected)
         finally:
             path.write_bytes(original)
