@@ -7,10 +7,11 @@
 
 import { useLocale, t } from "../../i18n";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleInfo, type ModuleId } from "../modules";
 import type { IslandSettings } from "../settings";
 import { galleryColumns, modulesOf, useIsland } from "../store";
+import { usePixelSnap } from "./pixelSnap";
 import { SectionTileFace } from "./SectionTileFace";
 
 const ROW = 86;
@@ -46,6 +47,8 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
   // to the open section's own mark.
   const [keyboard, setKeyboard] = useState(false);
   const pages = Math.max(1, rows - visibleRows + 1);
+  const grid = useRef<HTMLDivElement>(null);
+  usePixelSnap(grid, ".n-tile-icon", [shown, columns, row, props.width, props.height, props.large, settings]);
 
   useEffect(() => {
     setHighlight(0);
@@ -67,15 +70,15 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
         const id = shown[highlight];
         if (id) select(id);
         e.preventDefault();
+        return;
+      } else return;
+      e.preventDefault();
       if (!keyboard && !query.trim()) {
         // The first arrow shows where the keyboard stands, on the open section.
         setKeyboard(true);
         const open = shown.indexOf(selected);
         next = open >= 0 ? open : 0;
       }
-        return;
-      } else return;
-      e.preventDefault();
       next = Math.max(0, Math.min(shown.length - 1, next));
       setHighlight(next);
       const r = Math.floor(next / columns);
@@ -108,6 +111,7 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
         }}
       >
         <div
+          ref={grid}
           className="n-gallery-grid"
           style={{
             gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
@@ -151,6 +155,20 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
   );
 }
 
+/**
+ * Glass lights its rim near the pointer (section-tiles.css): hand it the
+ * pointer in the glass's own pixels, which sit 5 px and 3 px inside the tile,
+ * undoing the island's fit zoom. Set straight on the element, so moving the
+ * pointer never re-renders the gallery.
+ */
+function followPointer(e: React.PointerEvent<HTMLButtonElement>) {
+  const tile = e.currentTarget;
+  const box = tile.getBoundingClientRect();
+  const zoom = (tile as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom || 1;
+  tile.style.setProperty("--n-ring-x", `${(e.clientX - box.left) / zoom - 5}px`);
+  tile.style.setProperty("--n-ring-y", `${(e.clientY - box.top) / zoom - 3}px`);
+}
+
 function Tile(props: {
   id: ModuleId;
   current: boolean;
@@ -173,6 +191,7 @@ function Tile(props: {
       aria-keyshortcuts={`Control+Alt+${shortcut}`}
       title={props.showLabels ? undefined : `${name}  ${t("windows.island.ctrlAlt")}${shortcut}`}
       onClick={() => props.onSelect(props.id)}
+      onPointerMove={props.style === "glass" ? followPointer : undefined}
     >
       <SectionTileFace
         info={info}
