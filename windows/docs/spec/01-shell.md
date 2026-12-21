@@ -408,7 +408,7 @@ Implemented as a Core Animation path keyframe animation on the window's mask (`N
 
 ### 3.2 Content transitions (`NotchWindowHost.swift:1458-1630`)
 
-Applied to the content layer only (never to the backdrop). All "opacity" values are a mask over content pixels.
+Applied to the content layer only (never to the backdrop). All "opacity" values are a mask over content pixels. On Linux the content has no blur, only the opacity and scale below: WebKitGTK filters the whole page again in every frame of a blur, and the opening dropped frames on modest graphics (`ContentStage.tsx`, `blur()`).
 
 | Kind | When | Opacity keyframes | Blur (gaussian radius) | Scale (from island top-centre) |
 |---|---|---|---|---|
@@ -598,7 +598,7 @@ Timer (`notchTimerMode` timer, minutes 15, sound on, hide countdown off, Pomodor
 
 From the dev probe (`NotchPresentationProbe.swift:42-760`), as test ideas for the Windows build:
 - the backdrop always equals the animated silhouette; content transitions never fade the backdrop;
-- opening has intermediate frames, starts blurred/small and ends sharp at scale 1; growth stays anchored at the island's top centre;
+- opening has intermediate frames, starts blurred/small (small only, on Linux) and ends sharp at scale 1; growth stays anchored at the island's top centre;
 - the silhouette never detaches from the top edge and never exceeds its reserved area; the hanging shape is upright (shoulder point inside at top, outside at bottom);
 - transparent areas of the reserved window never accept clicks; visible content does; a stationary pointer at the screen's top edge is "inside" during motion;
 - a burst of same-kind notices does not restart the resize; a reversal never jumps to an endpoint; a carried opening never narrows before reaching its width;

@@ -3,7 +3,7 @@
 
 // The island's content and its transitions (NotchWindowHost.swift; spec
 // 01-shell §3.2). Expanded content is laid out at its final size; only its
-// opacity, blur and scale change here, never the black backdrop.
+// opacity, blur (not on Linux) and scale change here, never the black backdrop.
 
 import { useLocale } from "../../i18n";
 
@@ -11,6 +11,7 @@ import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "r
 import type { ContentTransition } from "../store";
 import { DrawnOffset, DrawnSize } from "./DrawnSize";
 import { surfaceOffset, type IslandEdge, type IslandPosition } from "../placement";
+import { onLinux } from "../../shared/platform";
 
 interface Layer {
   /** Stable for the layer's life, so turning to leave does not remount it. */
@@ -30,7 +31,17 @@ function reducedMotion() {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
 
-function animateIn(el: HTMLElement, kind: ContentTransition, gallery: boolean) {
+/**
+ * The blur the content comes in with. WebKitGTK filters the whole page again
+ * in every frame of it: on a Linux laptop (Intel HD 520) nearly every opening
+ * dropped frames, its longest gap 50 to 150 ms, and without the blur most ran
+ * at the display's rate. There the content fades and grows alone.
+ */
+function blur(px: number): Keyframe {
+  return onLinux() ? {} : { filter: `blur(${px}px)` };
+}
+
+export function animateIn(el: Pick<HTMLElement, "animate">, kind: ContentTransition, gallery: boolean) {
   if (reducedMotion() && kind !== "none") {
     el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], { duration: 200 });
     return;
@@ -48,12 +59,12 @@ function animateIn(el: HTMLElement, kind: ContentTransition, gallery: boolean) {
   }
   switch (kind) {
     case "reveal":
-      // [0, 0, 1] at [0, 0.35, 1] of 450 ms; blur 12 → 6 → 0; scale 0.86 → 1 from the top centre.
+      // [0, 0, 1] at [0, 0.35, 1] of 450 ms; blur 12 → 6 → 0 (none on Linux); scale 0.86 → 1 from the top centre.
       el.animate(
         [
-          { opacity: 0, filter: "blur(12px)", easing: "linear" },
-          { opacity: 0, filter: "blur(6px)", offset: 0.35, easing: EASE_OUT },
-          { opacity: 1, filter: "blur(0px)" },
+          { opacity: 0, ...blur(12), easing: "linear" },
+          { opacity: 0, ...blur(6), offset: 0.35, easing: EASE_OUT },
+          { opacity: 1, ...blur(0) },
         ],
         { duration: 450 },
       );
@@ -65,9 +76,9 @@ function animateIn(el: HTMLElement, kind: ContentTransition, gallery: boolean) {
     case "dismiss":
       el.animate(
         [
-          { opacity: 0, filter: "blur(6px)" },
-          { opacity: 0, filter: "blur(6px)", offset: 0.65 },
-          { opacity: 1, filter: "blur(0px)" },
+          { opacity: 0, ...blur(6) },
+          { opacity: 0, ...blur(6), offset: 0.65 },
+          { opacity: 1, ...blur(0) },
         ],
         { duration: 400 },
       );
