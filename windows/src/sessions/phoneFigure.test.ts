@@ -35,7 +35,9 @@ describe("a session's figure for the phone", () => {
       expect(at(image, 6, x, y)).toEqual(background);
   });
 
-  it("draws Clawd 12 times its size in the middle of 360 × 330, nothing clear", () => {
+  // Draws every case pixel by pixel: seconds on CI, past the 5 s default on a
+  // busy 4-core laptop. A slow machine shouldn't fail it; a wrong pixel does.
+  it("draws Clawd 12 times its size in the middle of 360 × 330, nothing clear", { timeout: 60_000 }, () => {
     const character = characterOf("claude");
     const image = figureImage(pixels(resolvedCostume("s1", null, null, character), basePose({}), character));
     const { width, height } = FIGURE_CANVAS;

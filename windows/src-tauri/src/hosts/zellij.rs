@@ -276,6 +276,7 @@ pub fn program_of(server_image: Option<&Path>) -> String {
 /// Whether a client's command line asks for `session` by name: `zellij
 /// attach <name>`, `zellij a <name>`, `zellij -s <name>`, `zellij
 /// --session <name>`.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn names_session(command_line: &str, session: &str) -> bool {
     let words = split_command_line(command_line);
     words.windows(2).any(|pair| {

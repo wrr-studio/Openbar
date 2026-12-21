@@ -152,6 +152,7 @@ class Accessor:
     cases: dict = field(default_factory=dict)   # lang -> ("inline", Table) | ("ref", ident)
     owner: str | None = None                    # type the func is declared on
     delegate: tuple | None = None               # (Type, func) for `Type.func(language)` bodies
+    private: bool = False                       # a helper the public accessor delegates to
 
 
 class Parser:
@@ -311,19 +312,28 @@ class Parser:
 
     def read_accessor(self, owner=None):
         # static func name(_ language: AppLanguage) -> Type {
+        # (or `for language:`, the shape of a private table a public accessor wraps)
+        private = self.i > 0 and self.t[self.i - 1].text in ("private", "fileprivate")
         name = self.peek(2).text
         j = self.i + 3
         sig = []
         while j < len(self.t) and not (self.t[j].kind == "punct" and self.t[j].text == "{"):
             sig.append(self.t[j]); j += 1
         texts = [x.text for x in sig]
-        if texts[:5] != ["(", "_", "language", ":", "AppLanguage"] or "->" not in texts:
+        if texts[:5] not in (["(", "_", "language", ":", "AppLanguage"], ["(", "for", "language", ":", "AppLanguage"]) \
+                or "->" not in texts:
             self.i += 3; return
         ret = texts[texts.index("->") + 1]
         if ret == "Self" and owner:
             ret = owner
-        acc = Accessor(name, ret, self.file, owner=owner)
+        acc = Accessor(name, ret, self.file, owner=owner, private=private)
         self.i = j
+        # `{ Self() }`: one English struct for every language, not a table
+        # (SessionSoundStrings: "New copy uses the English fallback").
+        body = [x.text for x in self.t[j:j + 5]]
+        if body in (["{", "Self", "(", ")", "}"], ["{", ret, "(", ")", "}"]):
+            self.i = j + 5
+            return
         # walk the body
         depth = 0
         pending: list[str] = []
@@ -339,6 +349,11 @@ class Parser:
             if not acc.cases and tok.kind == "ident" and self.is_(1, ".") and self.peek(2).kind == "ident" \
                     and self.is_(3, "(") and self.is_(4, "language"):
                 acc.delegate = (tok.text, self.peek(2).text)
+            # an unqualified call on the same type: `notchEditorTable(for: language)`
+            if not acc.cases and not acc.delegate and tok.kind == "ident" and tok.text not in (ret, "Self") \
+                    and self.is_(1, "(") and (self.is_(2, "language") or
+                                             (self.is_(2, "for") and self.is_(3, ":") and self.is_(4, "language"))):
+                acc.delegate = (owner, tok.text)
             if tok.kind == "ident" and tok.text in ("case", "default"):
                 pending = []
                 self.i += 1
@@ -474,6 +489,7 @@ def main():
                 break
             acc.cases, acc.delegate = dict(target.cases), target.delegate
             seen += 1
+    accessors = [x for x in accessors if not x.private]
     # accessors declared on the strings type itself (`localized`) are reached
     # through the FeatureStrings one that delegates to them
     accessors = [x for x in accessors if x.owner in (None, "FeatureStrings", "Strings") or x.owner == x.struct and

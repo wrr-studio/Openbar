@@ -224,6 +224,7 @@ pub fn environment_values(_pid: u32, _names: &[&str]) -> std::collections::HashM
 /// The wanted entries of an environment block: "NAME=value" strings ending
 /// in NUL, the block in an empty one. Entries starting with "=" are the
 /// per-drive folders cmd keeps, never a name.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn pick_environment(
     block: &[u16],
     names: &[&str],

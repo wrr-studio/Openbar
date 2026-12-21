@@ -789,7 +789,7 @@ export const T = {
       return t("notchEditor.watchSummary");
     },
     get weather() {
-      return "Current conditions and forecast from Open-Meteo";
+      return t("windows.weather.settings.summary");
     },
     get rss() {
       return t("windows.rss.summary");

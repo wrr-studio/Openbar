@@ -11,7 +11,9 @@ const session = (id: string, phase: Session["phase"], extra: Partial<Session> = 
   ({ id, phase, provider: "claude", phaseSince: 0, ...extra }) as Session;
 
 describe("the side strip's figures", () => {
-  it("covers every pixel a figure draws in any motion within its extent", () => {
+  // Draws every case pixel by pixel: seconds on CI, past the 5 s default on a
+  // busy 4-core laptop. A slow machine shouldn't fail it; a wrong pixel does.
+  it("covers every pixel a figure draws in any motion within its extent", { timeout: 60_000 }, () => {
     for (const look of [
       { hat: "none", eyewear: "none", extra: "none" },
       { hat: HATS[HATS.length - 1], eyewear: "none", extra: "none" },

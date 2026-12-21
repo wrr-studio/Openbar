@@ -364,6 +364,7 @@ pub fn request(
 }
 
 /// Whether process `pid` runs Orca's program (`Orca.exe`, `orca-ide`).
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn is_orca(pid: u32) -> bool {
     crate::hosts::process::image_path(pid)
         .as_deref()
@@ -374,6 +375,7 @@ pub fn is_orca(pid: u32) -> bool {
 
 /// Orca's program by its name without ".exe". Not `orca` alone on Linux:
 /// that is GNOME's screen reader.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn is_orca_program(stem: &str) -> bool {
     if cfg!(windows) {
         stem.eq_ignore_ascii_case("orca")

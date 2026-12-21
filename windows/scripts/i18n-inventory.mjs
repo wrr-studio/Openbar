@@ -87,6 +87,12 @@ const attributes = new Set([
   "emptyDetail",
   "hint",
 ]);
+// Key names stay as they are in every language (windows.island.ctrlAlt is
+// "Ctrl+Alt+" in all 15), so "Ctrl+Y" or "%@ (Alt+Enter)" is no text to translate.
+const KEY_CHORDS =
+  /\b(?:Ctrl|Control|Alt|Shift|Win)(?:\+(?:Enter|Esc|Tab|Space|Delete|Backspace|Up|Down|Left|Right|F\d{1,2}|[A-Z0-9]\b))+|\b(?:Ctrl|Control|Alt|Shift|Win)\+/g;
+const withoutKeys = (text) => text.replace(/%@/g, "").replace(KEY_CHORDS, "");
+
 export function translatable(node, source, file) {
   if (/DevDesktop|ClawdPreview|[/\\](rig|shapes|color|tint|glyphs|search|shortcut)\.tsx?$/.test(file)) return false;
   for (let a = node.parent; a && !ts.isSourceFile(a); a = a.parent) {
@@ -112,6 +118,7 @@ export function translatable(node, source, file) {
         "role",
         "aria-controls",
         "aria-activedescendant",
+        "aria-keyshortcuts",
         "d",
         "viewBox",
         "clipPath",
@@ -137,7 +144,7 @@ export function translatable(node, source, file) {
     )
       return false;
   }
-  if (ts.isJsxText(node)) return /[A-Za-z]/.test(node.text.trim());
+  if (ts.isJsxText(node)) return /[A-Za-z]/.test(withoutKeys(node.text.trim()));
   if (!ts.isStringLiteral(node) && !ts.isNoSubstitutionTemplateLiteral(node) && !ts.isTemplateExpression(node))
     return false;
   const p = node.parent;
@@ -206,7 +213,11 @@ export function translatable(node, source, file) {
   )
     return false;
   if (
-    !/[A-Za-z]/.test(text) ||
+    !/[A-Za-z]/.test(withoutKeys(text)) ||
+    // Markup: an SVG built as text, or its attributes on a following line.
+    /^(<|[\w-]+=")/.test(text) ||
+    // A CSS font list, which ends in a generic family.
+    /,\s*(sans-serif|serif|monospace)$/.test(text) ||
     /^([.\/#?@]|https?:|data:|[A-Z]:\\)/.test(text) ||
     /\.(png|jpg|svg|json|exe|html|ts|tsx|cmd|webp|mp3|css)$/.test(text)
   )

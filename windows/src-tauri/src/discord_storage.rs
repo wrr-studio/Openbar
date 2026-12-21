@@ -57,6 +57,7 @@ impl Reader {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 impl Reader<Vec<crate::discord_keys::Binding>> {
     pub fn bindings(&mut self, directory: &Path) -> Option<Vec<crate::discord_keys::Binding>> {
         const KEYS: [&[u8]; 4] = [
