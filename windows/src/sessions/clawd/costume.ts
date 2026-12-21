@@ -37,6 +37,12 @@ export const HATS = [
   "mouseEars",
   "bowEars",
   "sorcererHat",
+  "santaHat",
+  "pirateHat",
+  "cowboyHat",
+  "graduationCap",
+  "halo",
+  "bunnyEars",
 ] as const;
 export const EYEWEAR = [
   "none",
@@ -59,6 +65,11 @@ export const EYEWEAR = [
   "starLordMask",
   "greenLanternMask",
   "robinMask",
+  "heartGlasses",
+  "catEyeGlasses",
+  "pixelShades",
+  "skiGoggles",
+  "eyePatch",
 ] as const;
 export const EXTRAS = [
   "none",
@@ -88,6 +99,12 @@ export const EXTRAS = [
   "lanternEmblem",
   "fairyWand",
   "magicLamp",
+  "balloon",
+  "iceCream",
+  "candyCane",
+  "lollipop",
+  "giftBox",
+  "pizza",
 ] as const;
 
 export type ClawdShell = (typeof SHELLS)[number];
@@ -222,6 +239,7 @@ export const CLAY_WEIGHT = 3;
 // Preserve the seeded outfits chosen before these additions. New pieces are
 // available by hand and through Surprise me without changing an old session.
 const ORIGINAL_HATS = HATS.slice(0, 13);
+const ORIGINAL_EYEWEAR = EYEWEAR.slice(0, 20);
 const ORIGINAL_EXTRAS = EXTRAS.slice(0, 25);
 
 const MASK = 0xffff_ffff_ffff_ffffn;
@@ -295,7 +313,7 @@ export function drawn(random: RandomSource, character: Character = "clawd", full
   return {
     shell,
     hat: pick(fullWardrobe ? HATS : ORIGINAL_HATS, HAT_CHANCE, random),
-    eyewear: pick(EYEWEAR, EYEWEAR_CHANCE, random),
+    eyewear: pick(fullWardrobe ? EYEWEAR : ORIGINAL_EYEWEAR, EYEWEAR_CHANCE, random),
     extra: pick(fullWardrobe ? EXTRAS : ORIGINAL_EXTRAS, EXTRA_CHANCE, random),
   };
 }
