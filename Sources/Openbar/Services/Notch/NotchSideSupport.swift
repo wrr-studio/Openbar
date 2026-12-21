@@ -41,6 +41,17 @@ enum NotchSideFigures: String, CaseIterable {
     }
 }
 
+/// How a notice shows on a side edge (windows: settings.sideNotices): a slim
+/// column along the strip, its mark over a line of title and two of detail,
+/// or the wider card reaching into the screen.
+enum NotchSideNoticeStyle: String, CaseIterable {
+    case compact, card
+
+    static func current(in defaults: UserDefaults = .standard) -> NotchSideNoticeStyle {
+        NotchSideNoticeStyle(rawValue: defaults.string(forKey: DefaultsKey.notchSideNotices) ?? "") ?? .compact
+    }
+}
+
 /// The closed island standing on a side edge (Windows and Linux:
 /// windows/src/island/geometry.ts, sideFrame). What it shows stacks down its
 /// middle, `across` from the outline on both sides and, at its ends, clear of
@@ -291,6 +302,37 @@ enum NotchSideNotice {
         let text = CGFloat(titleLines) * titleLine + (detailLines > 0 ? 2 + CGFloat(detailLines) * detailLine : 0)
             + (level ? meter : 0)
         return Layout(size: CGSize(width: chrome + textWidth, height: padBlock * 2 + max(text, mark?.height ?? 0)),
+                      textWidth: textWidth, titleLines: titleLines, detailLines: detailLines)
+    }
+
+    /// The compact notice (NotchSideNoticeStyle.compact; windows: NoticeColumn):
+    /// a slim column hardly wider than the strip, its mark over one line of
+    /// title and two lines of detail at most, all centred.
+    enum Column {
+        static let width: CGFloat = 64
+        static let padBlock: CGFloat = 12
+        static let padInline: CGFloat = 6
+        static let gap: CGFloat = 5
+        static let mark: CGFloat = 20
+        static let art: CGFloat = 28
+        static let titleFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
+        static let titleLine: CGFloat = 12
+        static let detailFont = NSFont.systemFont(ofSize: 9, weight: .medium)
+        static let detailLine: CGFloat = 11
+        static let meter: CGFloat = 9
+    }
+
+    /// The column for a notice with this text and a mark of `mark` size (nil for none).
+    static func column(title: String, detail: String, mark: CGSize?, level: Bool, geometry: NotchGeometry) -> Layout {
+        let floatGap = geometry.floatingGap ?? 0
+        let textWidth = Column.width - Column.padInline * 2
+        let titleLines = title.isEmpty ? 0 : 1
+        let detailLines = lineCount(detail, font: Column.detailFont, width: textWidth, line: Column.detailLine)
+        let height = Column.padBlock * 2 + (mark.map { $0.height + Column.gap } ?? 0)
+            + CGFloat(titleLines) * Column.titleLine
+            + (detailLines > 0 ? 2 + CGFloat(detailLines) * Column.detailLine : 0)
+            + (level ? Column.meter : 0)
+        return Layout(size: CGSize(width: Column.width + floatGap * 2, height: height),
                       textWidth: textWidth, titleLines: titleLines, detailLines: detailLines)
     }
 }

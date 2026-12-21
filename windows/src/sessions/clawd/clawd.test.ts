@@ -91,6 +91,20 @@ describe("clawd costume lot", () => {
     expect(costumeCode(seeded("s/a1"))).toBe("v1:coral.beret.none.strangeCape");
   });
 
+  it("leaves the newest hats, eyewear and extras to Surprise me and by hand", () => {
+    // Shell, then roll and index for the hat, the eyewear and the extra.
+    const values = [0n, 0n, 20n, 0n, 23n, 0n, 31n];
+    const next = randomCostume(CLASSIC, { next: () => values.shift() ?? 0n });
+    expect(next.hat).toBe("bunnyEars");
+    expect(next.eyewear).toBe("eyePatch");
+    expect(next.extra).toBe("pizza");
+    const own = Array.from({ length: 600 }, (_, i) => seeded(`lot-${i}`));
+    expect(
+      own.some((c) => HATS.indexOf(c.hat) >= 13 || EYEWEAR.indexOf(c.eyewear) >= 20 || EXTRAS.indexOf(c.extra) >= 25),
+    ).toBe(false);
+    expect(costumeCode(seeded("0f9a6c1e-2b7d-4e55-8a31-c4d2e6f7a890"))).toBe("v1:coral.beret.anaglyph.lanternEmblem");
+  });
+
   it("hashes non-ASCII ids as UTF-8", () => {
     // é is two bytes, c3 a9; by hand: ((basis ^ 0xc3) * p ^ 0xa9) * p.
     const p = 0x100000001b3n;
@@ -102,7 +116,7 @@ describe("clawd costume lot", () => {
   it("draws every accessory for new Codex chats too", () => {
     const costumes = Array.from({ length: 600 }, (_, i) => seeded(`new-codex-${i}`, null, "codex"));
     expect(new Set(costumes.map((c) => c.hat))).toEqual(new Set(HATS.slice(0, 13)));
-    expect(new Set(costumes.map((c) => c.eyewear))).toEqual(new Set(EYEWEAR));
+    expect(new Set(costumes.map((c) => c.eyewear))).toEqual(new Set(EYEWEAR.slice(0, 20)));
     expect(new Set(costumes.map((c) => c.extra))).toEqual(new Set(EXTRAS.slice(0, 25)));
   });
 
@@ -110,7 +124,7 @@ describe("clawd costume lot", () => {
     const costumes = Array.from({ length: 600 }, (_, i) => seeded(`session-${i}`));
     expect(new Set(costumes.map((c) => c.shell))).toEqual(new Set(SHELLS));
     expect(new Set(costumes.map((c) => c.hat))).toEqual(new Set(HATS.slice(0, 13)));
-    expect(new Set(costumes.map((c) => c.eyewear))).toEqual(new Set(EYEWEAR));
+    expect(new Set(costumes.map((c) => c.eyewear))).toEqual(new Set(EYEWEAR.slice(0, 20)));
     expect(new Set(costumes.map((c) => c.extra))).toEqual(new Set(EXTRAS.slice(0, 25)));
     const share = (n: number) => n / costumes.length;
     expect(Math.abs(share(costumes.filter((c) => c.hat === "none").length) - (1 - HAT_CHANCE))).toBeLessThan(0.08);
@@ -326,7 +340,7 @@ describe("clawd drawing", () => {
   });
 
   it("can be dressed with the expanded hero catalog", () => {
-    expect(SHELLS.length * HATS.length * EYEWEAR.length * EXTRAS.length).toBe(11 * 16 * 20 * 27);
+    expect(SHELLS.length * HATS.length * EYEWEAR.length * EXTRAS.length).toBe(11 * 22 * 25 * 33);
   });
 
   const at = (c: ClawdCostume, column: number, row: number) =>
@@ -367,7 +381,7 @@ describe("clawd drawing", () => {
         }
       }
     }
-    expect(fingerprint.toString(16)).toBe("94b95429");
+    expect(fingerprint.toString(16)).toBe("bc01e9d7");
   });
 
   it("covers the eyes with opaque glasses and hero masks", () => {
@@ -379,7 +393,10 @@ describe("clawd drawing", () => {
         [9, 2],
         [9, 3],
       ].map(([x, y]) => at(worn, x, y));
-      if (eyewear === "shades" || eyewear === "anaglyph" || eyewear.endsWith("Mask")) expect(eyes).not.toContain("E");
+      const opaque = ["shades", "anaglyph", "pixelShades", "skiGoggles"].includes(eyewear) || eyewear.endsWith("Mask");
+      // The patch covers the left eye only.
+      if (eyewear === "eyePatch") expect(eyes).toEqual(["K", "K", "E", "E"]);
+      else if (opaque) expect(eyes).not.toContain("E");
       else expect(eyes.every((e) => e === "E")).toBe(true);
     }
   });

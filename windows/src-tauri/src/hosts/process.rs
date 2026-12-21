@@ -349,6 +349,61 @@ pub fn ancestors(pid: u32) -> Option<Vec<Entry>> {
     Some(chain)
 }
 
+/// Whether `pid` owns a console window of its own: Windows starts one
+/// console host per console a process is given (CREATE_NEW_CONSOLE, or a
+/// shell from Explorer), as that process's child, also when Windows
+/// Terminal shows it.
+#[cfg(windows)]
+pub fn owns_console(pid: u32) -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut found = false;
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return false;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                if entry.th32ParentProcessID == pid {
+                    let len = entry
+                        .szExeFile
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(entry.szExeFile.len());
+                    if is_console_host(&String::from_utf16_lossy(&entry.szExeFile[..len])) {
+                        found = true;
+                        break;
+                    }
+                }
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+    }
+    found
+}
+
+#[cfg(not(windows))]
+#[allow(dead_code)]
+pub fn owns_console(_pid: u32) -> bool {
+    false
+}
+
+/// A console host's image: the system's, or the one Windows Terminal ships.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn is_console_host(image: &str) -> bool {
+    image.eq_ignore_ascii_case("conhost.exe") || image.eq_ignore_ascii_case("OpenConsole.exe")
+}
+
 /// Every running process with this image name (case-insensitive).
 #[cfg(windows)]
 pub fn pids_named(image: &str) -> Vec<u32> {

@@ -111,6 +111,19 @@ enum ClaudeReplyFailure: Error, Equatable {
 
     /// The words went in but weren't sent: they sit in the session's prompt.
     var leftTyped: Bool { self == .askedFirst || self == .notReturned }
+
+    /// The diagnostics line for a reply: the kind of host it went to and how
+    /// it ended (nil: sent). Never its words, nor the host's device, pane or tab.
+    static func logLine(host: ClaudeSessionHost, failure: ClaudeReplyFailure?) -> String {
+        let route = String(describing: host).prefix { $0 != "(" }
+        let outcome: String
+        switch failure {
+        case nil: outcome = "sent"
+        case .unsure(let doubt)?: outcome = "unsure (\(doubt.reason))"
+        case let failure?: outcome = "\(failure)"
+        }
+        return "reply via \(route): \(outcome)"
+    }
 }
 
 /// The agent behind a session: each has its own figure, color and channel.

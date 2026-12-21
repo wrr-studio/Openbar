@@ -9,6 +9,7 @@
 import { useLocale, t, dateTimeFormat } from "../i18n";
 
 import { AppWindow, Bell, Reply, Search, Send, Trash2, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useIsland } from "../island/store";
 import { EmptyState } from "../island/views/Controls";
@@ -154,6 +155,14 @@ function ClearConfirmation() {
   );
 }
 
+/** The nearest ancestor that scrolls vertically: the inbox list. */
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) return node;
+  }
+  return null;
+}
+
 function Card({ item }: { item: Item }) {
   useLocale();
   const display = notificationPresentation(item);
@@ -161,12 +170,37 @@ function Card({ item }: { item: Item }) {
   const reply = useDiscordReply(item.id);
   const { replying } = reply;
   const field = useRef<HTMLTextAreaElement>(null);
+  // Windows cannot open every sender (a tray app with no window, an app that
+  // is gone), so a failed Open says so instead of doing nothing, as on the Mac.
+  const [openFailed, setOpenFailed] = useState(false);
+  const openApp = async () => {
+    setOpenFailed(false);
+    const opened = await bridge.notifications.open(item.aumid).catch(() => false);
+    setOpenFailed(!opened);
+  };
+  const reduceMotion = useReducedMotion();
+  // Eases the list toward the growing field each frame, then settles once it has
+  // opened, so the list glides instead of jumping when the field would be hidden.
+  const followReply = () => {
+    const reply = field.current?.closest<HTMLElement>(".nt-reply");
+    const list = reply ? scrollParent(reply) : null;
+    if (!reply || !list || useNotifications.getState().replyTo !== item.id) return false;
+    const hidden = reply.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+    if (hidden <= 0.5) return false;
+    list.scrollTop += reduceMotion ? hidden : Math.max(1, hidden * 0.25);
+    return true;
+  };
+  const settleReply = () => {
+    if (followReply()) requestAnimationFrame(settleReply);
+  };
   useEffect(() => {
-    if (replying) {
-      field.current?.scrollIntoView({ block: "nearest" });
-      field.current?.focus();
-    }
-  }, [replying]);
+    if (!replying) return;
+    field.current?.focus({ preventScroll: true });
+    // Reduced motion shows the field at full height at once, with no animation
+    // frames to follow, so the list is brought to it here.
+    if (reduceMotion) requestAnimationFrame(settleReply);
+  }, [replying, reduceMotion]);
+  const reveal = reduceMotion ? { duration: 0 } : { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const };
   return (
     <div className="nt-card">
       <div className="nt-card-head">
@@ -192,7 +226,7 @@ function Card({ item }: { item: Item }) {
           className="nt-mini"
           aria-label={t("notchNotifications.open")}
           title={t("notchNotifications.open")}
-          onClick={() => void bridge.notifications.open(item.aumid)}
+          onClick={() => void openApp()}
         >
           <AppWindow size={12} />
         </button>
@@ -213,40 +247,65 @@ function Card({ item }: { item: Item }) {
       {display.image ? (
         <img className="nt-card-image" src={display.image} alt={t("windows.notifications.discordImageAlt")} />
       ) : null}
-      {discord && replying ? (
-        <div className="nt-reply">
-          <div className="nt-reply-compose">
-            <textarea
-              ref={field}
-              value={reply.draft}
-              onChange={(event) => reply.setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void reply.send();
-                }
-              }}
-              placeholder={t("windows.notifications.writeReply")}
-              aria-label={t("windows.notifications.writeReplyLabel")}
-              rows={1}
-            />
-            <button
-              type="button"
-              className="nt-reply-submit"
-              disabled={!reply.draft.trim() || reply.busy}
-              onClick={() => void reply.send()}
-              title={t("windows.notifications.sendReplyLabel")}
-              aria-label={t("windows.notifications.sendReplyLabel")}
-            >
-              <Send size={14} />
-              <span>{t("windows.notifications.sendReply")}</span>
-            </button>
-          </div>
-          <span className="nt-reply-hint" role="status">
-            {reply.status}
-          </span>
+      {openFailed ? (
+        <div className="nt-open-failed" role="status">
+          {t("notchNotifications.unavailable")}
         </div>
       ) : null}
+      <AnimatePresence initial={false}>
+        {discord && replying ? (
+          <motion.div
+            className="nt-reply"
+            key="reply"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={reveal}
+            // Follow the field while it grows, so the list never jumps once it has opened.
+            onUpdate={followReply}
+            onAnimationComplete={settleReply}
+          >
+            <motion.div
+              className="nt-reply-inner"
+              initial={{ y: -8, scale: 0.98 }}
+              animate={{ y: 0, scale: 1 }}
+              exit={{ y: -8, scale: 0.98 }}
+              transition={reveal}
+            >
+              <div className="nt-reply-compose">
+                <textarea
+                  ref={field}
+                  value={reply.draft}
+                  onChange={(event) => reply.setDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      void reply.send();
+                    }
+                  }}
+                  placeholder={t("windows.notifications.writeReply")}
+                  aria-label={t("windows.notifications.writeReplyLabel")}
+                  rows={1}
+                />
+                <button
+                  type="button"
+                  className="nt-reply-submit"
+                  disabled={!reply.draft.trim() || reply.busy}
+                  onClick={() => void reply.send()}
+                  title={t("windows.notifications.sendReplyLabel")}
+                  aria-label={t("windows.notifications.sendReplyLabel")}
+                >
+                  <Send size={13} />
+                  <span>{t("windows.notifications.sendReply")}</span>
+                </button>
+              </div>
+              <span className="nt-reply-hint" role="status">
+                {reply.status}
+              </span>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

@@ -40,7 +40,7 @@ enum NotchClawdSpriteTests {
     }
 
     static func drawing(_ suite: TestSuite) {
-        suite.expect(everyCostume.count == 11 * 16 * 20 * 27, "a Clawd can be dressed \(everyCostume.count) ways")
+        suite.expect(everyCostume.count == 11 * 22 * 25 * 33, "a Clawd can be dressed \(everyCostume.count) ways")
         // Each part is drawn on its own, so each part checked on its own
         // stands for every costume it is part of; the tallest hat with the
         // widest extra checks that they fit together too.
@@ -70,7 +70,12 @@ enum NotchClawdSpriteTests {
         for eyewear in ClawdEyewear.allCases {
             let worn = ClawdCostume(shell: .clay, hat: .none, eyewear: eyewear, extra: .none)
             let eyes = [(3, 2), (3, 3), (9, 2), (9, 3)].map { letter(worn, column: $0.0, row: $0.1) }
-            let covers = eyewear == .shades || eyewear == .anaglyph || eyewear.rawValue.hasSuffix("Mask")
+            let covers = [.shades, .anaglyph, .pixelShades, .skiGoggles].contains(eyewear) || eyewear.rawValue.hasSuffix("Mask")
+            // The patch covers the left eye only.
+            if eyewear == .eyePatch {
+                suite.expect(eyes == ["K", "K", "E", "E"], "the eye patch covers the left eye: \(eyes)")
+                continue
+            }
             suite.expect(covers ? !eyes.contains("E") : eyes.allSatisfy { $0 == "E" },
                          "\(eyewear) \(covers ? "covers" : "shows") the eyes: \(eyes)")
         }
@@ -89,7 +94,7 @@ enum NotchClawdSpriteTests {
                 }
             }
         }
-        suite.expect(fingerprint == 0x94b9_5429, "every part is drawn as on Windows: \(String(fingerprint, radix: 16))")
+        suite.expect(fingerprint == 0xbc01_e9d7, "every part is drawn as on Windows: \(String(fingerprint, radix: 16))")
         for shell in ClawdShell.allCases {
             suite.expect(NotchClawdSprite.accent(for: shell) != shell, "a hat on \(shell) is told from the shell")
         }

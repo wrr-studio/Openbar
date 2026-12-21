@@ -168,20 +168,22 @@ enum ClawdShell: String, CaseIterable, Identifiable {
 
 enum ClawdHat: String, CaseIterable, Identifiable {
     case none, beanie, cap, beret, topHat, crown, party, propeller, chef, doomHood, thorHelmet, lokiHorns, wonderTiara,
-         mouseEars, bowEars, sorcererHat
+         mouseEars, bowEars, sorcererHat,
+         santaHat, pirateHat, cowboyHat, graduationCap, halo, bunnyEars
 
     var id: String { rawValue }
 }
 
 enum ClawdEyewear: String, CaseIterable, Identifiable {
-    case none, glasses, shades, round, monocle, anaglyph, batmanMask, ironManMask, spiderManMask, doomMask, wolverineMask, flashMask, captainMask, deadpoolMask, venomMask, blackPantherMask, daredevilMask, starLordMask, greenLanternMask, robinMask
+    case none, glasses, shades, round, monocle, anaglyph, batmanMask, ironManMask, spiderManMask, doomMask, wolverineMask, flashMask, captainMask, deadpoolMask, venomMask, blackPantherMask, daredevilMask, starLordMask, greenLanternMask, robinMask,
+         heartGlasses, catEyeGlasses, pixelShades, skiGoggles, eyePatch
 
     var id: String { rawValue }
 }
 
 enum ClawdExtra: String, CaseIterable, Identifiable {
     case none, bow, scarf, bowTie, flower, headphones, coffee, doomCape, strangeCape, thorCape, supermanCape, batmanCape, captainShield, mjolnir, aquamanTrident, lanternRing, wolverineClaws, batarang, hawkeyeBow, strangeSpell, webShooter, ironReactor, supermanEmblem, flashEmblem, lanternEmblem,
-         fairyWand, magicLamp
+         fairyWand, magicLamp, balloon, iceCream, candyCane, lollipop, giftBox, pizza
 
     var id: String { rawValue }
 }
@@ -240,10 +242,11 @@ struct ClawdCostume: Hashable {
         return costume
     }
 
-    /// The hats and extras a session's own lot draws from. Parts added after
+    /// The hats, eyewear and extras a session's own lot draws from. Parts added after
     /// these would change the outfit every existing session was given, so
     /// they come only by hand and through Surprise me (as on Windows).
     static let seededHats = Array(ClawdHat.allCases.prefix(13))
+    static let seededEyewear = Array(ClawdEyewear.allCases.prefix(20))
     static let seededExtras = Array(ClawdExtra.allCases.prefix(25))
 
     /// One part after another from the same lot, so each is its own draw.
@@ -264,7 +267,8 @@ struct ClawdCostume: Hashable {
         return ClawdCostume(shell: shell,
                             hat: pick(fullWardrobe ? ClawdHat.allCases : seededHats, chance: hatChance,
                                       using: &generator),
-                            eyewear: pick(ClawdEyewear.allCases, chance: eyewearChance, using: &generator),
+                            eyewear: pick(fullWardrobe ? ClawdEyewear.allCases : seededEyewear,
+                                          chance: eyewearChance, using: &generator),
                             extra: pick(fullWardrobe ? ClawdExtra.allCases : seededExtras, chance: extraChance,
                                         using: &generator))
     }
