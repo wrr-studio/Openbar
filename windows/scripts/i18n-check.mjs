@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { relative } from "node:path";
 import ts from "typescript";
 import { flatten, files, translatable } from "./i18n-inventory.mjs";
 const languages = JSON.parse(readFileSync("src/i18n/extraction-report.json", "utf8")).languages;
@@ -21,6 +22,37 @@ function signature(text) {
   return out.sort().join(",");
 }
 const errors = [];
+// Text the inventory can't tell from UI copy, each with why it stays as it is.
+// Matched by file and literal, not by line, so moving code keeps the match.
+const notUI = new Map(
+  [
+    // Thrown inside a try whose catch shows its own translated message.
+    ["src/calendar/icalImport.ts", '"Missing VCALENDAR"'],
+    ["src/music/queueArtwork.ts", '"Artwork unavailable"'],
+    ["src/music/queueArtwork.ts", '"Artwork metadata too large"'],
+    ["src/music/queueArtwork.ts", '"Cover image unavailable"'],
+    ["src/weather/api.ts", '"Open-Meteo request failed"'],
+    // The onboarding's agent terminal shows the agent's own English output,
+    // as the Mac's does (OnboardingAgentSteps.swift).
+    ["src/onboarding/main.tsx", "&gt;"],
+    ["src/onboarding/main.tsx", "● Reading"],
+    ["src/onboarding/main.tsx", "\\src …"],
+    ["src/onboarding/main.tsx", "● Editing 3 files"],
+    // An example command, and the word typed into the agent.
+    ["src/sessions/NewSession.tsx", '"make check"'],
+    ["src/settings/ContinueAfterLimit.tsx", '"continue"'],
+    // Names: the token a provider's name replaces, and products.
+    ["src/sessions/strings.ts", '"Codex"'],
+    ["src/sessions/strings.ts", '"Cowork"'],
+    ["src/sessions/strings.ts", '"Desktop"'],
+    ["src/sessions/types.ts", '"Claude Desktop"'],
+    // Corrects the English article only; other languages never match.
+    ["src/sessions/strings.ts", '"In an "'],
+    // The data source's attribution and license.
+    ["src/weather/WeatherDashboard.tsx", '"Open-Meteo · CC BY 4.0"'],
+  ].map(([file, text]) => [`${file}\0${text}`, true]),
+);
+const isNotUI = (file, text) => notUI.has(`${relative(".", file).replaceAll("\\", "/")}\0${text.trim()}`);
 for (const language of languages) {
   const table = flatten(read(`src/i18n/generated/${language}.json`));
   const overrides = read(`src/i18n/overrides/${language}.json`);
@@ -61,7 +93,10 @@ for (const file of files("src")) {
     if (translatable(node, source, file)) {
       const text = node.getText(source);
       // Typed key fragments in the custom Mac plural selector are not UI text.
-      if (!file.replaceAll("\\", "/").endsWith("files/strings.ts") || !/Singular|Few|Plural|s\.shelfTooltip/.test(text))
+      if (
+        !isNotUI(file, text) &&
+        (!file.replaceAll("\\", "/").endsWith("files/strings.ts") || !/Singular|Few|Plural|s\.shelfTooltip/.test(text))
+      )
         residual.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}: ${text}`);
     }
     ts.forEachChild(node, visit);
@@ -76,6 +111,8 @@ const report = {
   errors,
   residual,
 };
+// A fresh checkout has no build folder yet.
+mkdirSync("build", { recursive: true });
 writeFileSync("build/i18n-check.json", JSON.stringify(report, null, 2) + "\n");
 console.log(JSON.stringify(report, null, 2));
 assert.equal(errors.length, 0, "Translation completeness/placeholder validation failed");
