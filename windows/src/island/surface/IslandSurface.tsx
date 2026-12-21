@@ -9,13 +9,14 @@
 
 import { useLocale } from "../../i18n";
 
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useIsland, visibleActivity } from "../store";
 import { type Geometry, edgePath } from "../geometry";
 import { MotionTimeline, type Size } from "../motion";
 import { DrawnOffset, DrawnSize } from "./DrawnSize";
 import { setSurface, surfaceArea, Trailing } from "./hits";
 import { surfaceOffset, type IslandEdge, type IslandPosition } from "../placement";
+import { setMoving } from "../../shared/stillness";
 
 const now = () => performance.now() / 1000;
 
@@ -63,6 +64,12 @@ export function IslandSurface(props: {
   const trailing = useRef(new Trailing());
   const onDrawn = useRef(props.onDrawn);
   onDrawn.current = props.onDrawn;
+  // Snapshots wait while the outline moves (shared/stillness).
+  const motion = useRef({});
+  useEffect(() => {
+    const surface = motion.current;
+    return () => setMoving(surface, false);
+  }, []);
 
   // Along its edge the outline travels from where it was drawn when the
   // target changed to where the new frame puts it, in step with its size.
@@ -91,6 +98,7 @@ export function IslandSurface(props: {
   useLayoutEffect(() => {
     const draw = (size: Size, settled: boolean) => {
       drawn.current = size;
+      setMoving(motion.current, !settled);
       setContentSize((previous) =>
         previous.width === size.width && previous.height === size.height ? previous : size,
       );

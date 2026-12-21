@@ -8,6 +8,7 @@
 import { withTeams } from "./team/team";
 import { create } from "zustand";
 import { bridge } from "../shared/bridge";
+import { flush as flushStill, whenStill } from "../shared/stillness";
 import { localCostumeStore } from "./clawd/costume";
 import { autoAllowConsent } from "./autoAllowConsent";
 import { codexServer, leftTyped } from "./types";
@@ -369,11 +370,31 @@ useSessions.subscribe((state, previous) => {
   }
 });
 
+/**
+ * Whether `next` brings the conversation of the session this page has open
+ * where it has none yet: snapshots carry it only once the page asked for it
+ * (sessions_focus), and it should not wait out an opening.
+ */
+export function bringsOpenChat(next: Snapshot, state: Pick<SessionsState, "focused" | "snapshot">): boolean {
+  const id = state.focused;
+  if (!id || !next.sessions.find((s) => s.id === id)?.chat.length) return false;
+  return !state.snapshot.sessions.find((s) => s.id === id)?.chat.length;
+}
+
 export function subscribeSessions(onEvent: (e: SessionEvent) => void): () => void {
   // Notices and questions from scripts and agents (#410) show with the sessions.
   startExternal();
-  const a = bridge.sessions.onSnapshot((s) => useSessions.getState().receive(s));
-  const b = bridge.sessions.onEvent(onEvent);
+  // A snapshot waits for the island's outline to settle (shared/stillness),
+  // except the one bringing the conversation of a session just opened; an
+  // event, sent after its snapshot, reads the sessions it came with.
+  const a = bridge.sessions.onSnapshot((s) => {
+    whenStill("sessions", () => useSessions.getState().receive(s));
+    if (bringsOpenChat(s, useSessions.getState())) flushStill("sessions");
+  });
+  const b = bridge.sessions.onEvent((e) => {
+    flushStill("sessions");
+    onEvent(e);
+  });
   return () => {
     void a.then((f) => f());
     void b.then((f) => f());
