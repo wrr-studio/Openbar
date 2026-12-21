@@ -482,6 +482,197 @@ export function NoticeTile(props: { notice: Notice; geometry: Geometry; size: Si
   );
 }
 
+/**
+ * The compact notice on a left or right edge (Settings › Layout › Notices on
+ * the side, "Compact"): a slim column along the strip, its symbol over a
+ * one-line title and two short lines of detail, so a notice reaches only a
+ * little further into the screen than the strip does. A mirrored banner reads
+ * its sender and the start of its message; hovering it still opens the
+ * whole preview.
+ */
+const COLUMN = {
+  width: 64,
+  padBlock: 12,
+  padInline: 6,
+  gap: 5,
+  mark: 20,
+  art: 28,
+  title: { size: 10, line: 12, weight: 600 },
+  detail: { size: 9, line: 11, weight: 500 },
+  lines: 2,
+  progress: 7,
+} as const;
+
+/** What the column reads: a banner's sender and message, or the notice's own title and detail. */
+export function noticeColumnText(notice: Notice): { title: string; detail: string } {
+  const banner = notice.notification;
+  if (banner) {
+    const sender = banner.sender?.trim();
+    const body = banner.body?.trim() ?? "";
+    return sender ? { title: sender, detail: body } : { title: banner.app, detail: body };
+  }
+  // A detail of nothing but spaces takes no line.
+  return { title: notice.title, detail: notice.detail?.trim() ? notice.detail : "" };
+}
+
+/** The symbol's box over the text, or null for none. */
+function columnMark(notice: Notice): Size | null {
+  if (notice.mascot && mascotEnabled(useIsland.getState().settings)) return { width: 22, height: 22 };
+  if (notice.image) {
+    const art = notice.notification ? COLUMN.mark : COLUMN.art;
+    return { width: art, height: art };
+  }
+  if (notice.session) return { width: CLAWD_SIZES.notice.width + 4, height: CLAWD_SIZES.notice.height + 4 };
+  if (notice.audio) return { width: notice.audio.deafened ? 39 : 16, height: 16 };
+  if (notice.icon) return { width: 16, height: 16 };
+  return null;
+}
+
+export interface NoticeColumnLayout {
+  size: Size;
+  textWidth: number;
+  detailLines: number;
+  mark: Size | null;
+}
+
+/** The column's size on a side edge; a capsule's float adds its distance from the screen edge. */
+export function noticeColumnLayout(notice: Notice, geometry: Geometry): NoticeColumnLayout {
+  const ctx = measureContext();
+  const gap = geometry.floatingGap ?? 0;
+  const mark = columnMark(notice);
+  const textWidth = COLUMN.width - 2 * COLUMN.padInline;
+  const text = noticeColumnText(notice);
+  // An accent is drawn bolder (NoticeDetail): measure the line as wide as it may be.
+  ctx.font = tileFont(notice.accent && !notice.notification ? { ...COLUMN.detail, weight: 600 } : COLUMN.detail);
+  const detailLines = text.detail ? wrappedLines(ctx, text.detail, textWidth, COLUMN.lines) : 0;
+  const height =
+    2 * COLUMN.padBlock +
+    (mark ? mark.height + COLUMN.gap : 0) +
+    (text.title ? COLUMN.title.line : 0) +
+    (detailLines ? 2 + detailLines * COLUMN.detail.line : 0) +
+    (notice.progress !== undefined ? COLUMN.progress : 0);
+  return { size: { width: COLUMN.width + gap, height }, textWidth, detailLines, mark };
+}
+
+/** A notice on a left or right edge as a slim column (see COLUMN). */
+export function NoticeColumn(props: { notice: Notice; geometry: Geometry; size: Size; edge: IslandEdge }) {
+  useLocale();
+  const { notice, geometry, edge } = props;
+  const size = useContext(DrawnSize) ?? props.size;
+  const settings = useIsland((s) => s.settings);
+  const keepAwake = useMascot((s) => s.keepAwake);
+  const mascot = mascotEnabled(settings) ? notice.mascot : undefined;
+  const layout = noticeColumnLayout(notice, geometry);
+  const gap = geometry.floatingGap ?? 0;
+  const text = noticeColumnText(notice);
+  // A banner with no sender reads its app's name once.
+  const label = notice.notification
+    ? [...new Set([notice.notification.app, text.title, text.detail].filter(Boolean))].join(": ")
+    : [notice.title, notice.detail].filter(Boolean).join(": ");
+  return (
+    <button
+      type="button"
+      className="n-notice n-notice-column"
+      aria-label={label}
+      title={[text.title, text.detail].filter(Boolean).join("\n")}
+      style={{
+        width: size.width,
+        height: size.height,
+        paddingBlock: COLUMN.padBlock,
+        paddingLeft: COLUMN.padInline + (edge === "left" ? gap : 0),
+        paddingRight: COLUMN.padInline + (edge === "right" ? gap : 0),
+        rowGap: COLUMN.gap,
+      }}
+      onClick={() => useIsland.getState().clickClosed()}
+    >
+      {layout.mark ? (
+        <span
+          className="n-notice-column-mark"
+          style={{ color: notice.tint, width: layout.mark.width, height: layout.mark.height }}
+        >
+          {mascot ? (
+            <MascotFace
+              key={notice.id}
+              look={mascotLook(settings)}
+              size={22}
+              mood={restingMood({ keepAwake })}
+              reaction={reactsOn(settings) ? mascot : undefined}
+            />
+          ) : notice.image ? (
+            <img
+              key={notice.image}
+              className="n-notice-image"
+              src={notice.image}
+              alt=""
+              onError={(event) => {
+                const image = event.currentTarget;
+                if (notice.imageFallback && image.getAttribute("src") !== notice.imageFallback) {
+                  image.src = notice.imageFallback;
+                } else {
+                  image.style.visibility = "hidden";
+                }
+              }}
+              style={{
+                width: layout.mark.width,
+                height: layout.mark.height,
+                borderRadius: notice.notification ? 5 : 6,
+              }}
+            />
+          ) : notice.session ? (
+            <SessionNoticeMark
+              key={notice.session.id}
+              session={notice.session}
+              height={CLAWD_SIZES.notice.height + 4}
+            />
+          ) : notice.audio ? (
+            <AudioIcons muted={notice.audio.muted} deafened={notice.audio.deafened} />
+          ) : notice.icon ? (
+            <notice.icon size={16} strokeWidth={2} aria-hidden="true" />
+          ) : null}
+        </span>
+      ) : null}
+      <span className="n-notice-column-text" style={{ width: layout.textWidth }}>
+        {text.title ? (
+          <span
+            className="n-notice-column-title"
+            dir="auto"
+            style={{
+              color: notice.notification ? undefined : notice.tint,
+              fontSize: COLUMN.title.size,
+              lineHeight: `${COLUMN.title.line}px`,
+              fontWeight: COLUMN.title.weight,
+            }}
+          >
+            {text.title}
+          </span>
+        ) : null}
+        {layout.detailLines ? (
+          <span
+            className="n-notice-column-detail"
+            dir="auto"
+            style={{
+              fontSize: COLUMN.detail.size,
+              lineHeight: `${COLUMN.detail.line}px`,
+              fontWeight: COLUMN.detail.weight,
+              color: notice.audio?.muted ? "#ff453a" : undefined,
+            }}
+          >
+            {notice.notification ? text.detail : <NoticeDetail notice={notice} />}
+          </span>
+        ) : null}
+        {notice.progress !== undefined ? (
+          <span
+            className={`n-download-progress${notice.progress === null ? " is-indeterminate" : ""}`}
+            aria-hidden="true"
+          >
+            <span style={notice.progress === null ? undefined : { width: `${notice.progress * 100}%` }} />
+          </span>
+        ) : null}
+      </span>
+    </button>
+  );
+}
+
 let canvas: HTMLCanvasElement | undefined;
 export function measureContext(): CanvasRenderingContext2D {
   canvas ??= document.createElement("canvas");

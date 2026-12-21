@@ -8,7 +8,7 @@
 import { t, useLocale } from "../i18n";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, Maximize2, PersonStanding, Search, Shapes, Square, SquareDashed } from "lucide-react";
+import { BellRing, ChevronLeft, Maximize2, PersonStanding, Search, Shapes, Square, SquareDashed } from "lucide-react";
 import { moduleInfo } from "../island/modules";
 import { galleryColumns, modulesOf } from "../island/store";
 import { SectionTileFace } from "../island/views/SectionTileFace";
@@ -22,7 +22,7 @@ import {
   type Silhouette,
 } from "../island/geometry";
 import { useSettings } from "./state";
-import type { IslandSettings, SideFigures } from "../island/settings";
+import type { IslandSettings, SideFigures, SideNotices } from "../island/settings";
 import { restingSideSize } from "../island/views/SideStack";
 import { constrainIslandPosition, islandEdge, usableDisplayArea } from "../island/placement";
 import { T } from "./strings";
@@ -399,6 +399,18 @@ export function LayoutSettings() {
               { value: "moving", label: T.layout.sideFiguresMoving },
               { value: "still", label: T.layout.sideFiguresStill },
               { value: "off", label: T.layout.sideFiguresOff },
+            ]}
+          />
+        </Row>
+
+        <Row icon={BellRing} title={T.layout.sideNotices} caption={T.layout.sideNoticesCaption}>
+          <Segmented<SideNotices>
+            label={T.layout.sideNotices}
+            value={island.sideNotices}
+            onChange={(v) => set("sideNotices", v)}
+            options={[
+              { value: "compact", label: T.layout.sideNoticesCompact },
+              { value: "card", label: T.layout.sideNoticesCard },
             ]}
           />
         </Row>

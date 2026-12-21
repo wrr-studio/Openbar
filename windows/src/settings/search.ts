@@ -36,6 +36,7 @@ function settingsByPage(): Record<SettingsPageId, Setting[]> {
     [layout.maxHeight, layout.customCaption, layout.size],
     [layout.outline, layout.outlineCaption],
     [layout.sideFigures, layout.sideFiguresCaption],
+    [layout.sideNotices, layout.sideNoticesCaption, `${layout.sideNoticesCompact} ${layout.sideNoticesCard}`],
   ];
   layoutSettings.push(
     [layout.sectionTileStyle, `${layout.classicSectionTiles} ${layout.glassSectionTiles} Classic Glass`],

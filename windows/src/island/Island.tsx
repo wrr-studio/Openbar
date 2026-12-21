@@ -30,7 +30,16 @@ import { ContentStage } from "./surface/ContentStage";
 import { IslandSurface } from "./surface/IslandSurface";
 import { DrawnSize } from "./surface/DrawnSize";
 import { clearAreas } from "./surface/hits";
-import { NoticeTile, NoticeView, noticeTileLayout, noticeWidth, Peek, Resting } from "./views/Closed";
+import {
+  NoticeColumn,
+  noticeColumnLayout,
+  NoticeTile,
+  NoticeView,
+  noticeTileLayout,
+  noticeWidth,
+  Peek,
+  Resting,
+} from "./views/Closed";
 import { restingSideSize } from "./views/SideStack";
 import { activitySideSizes } from "./views/Activity";
 import { NotificationPreview, previewSize } from "../notifications/NotificationPreview";
@@ -285,7 +294,9 @@ export function Island() {
     ? state.noticeExpanded && state.notice.notification
       ? previewSize(state.notice.notification, geometry, replyTo === state.notice.notification.id)
       : side
-        ? noticeTileLayout(state.notice, geometry).size
+        ? state.settings.sideNotices === "card"
+          ? noticeTileLayout(state.notice, geometry).size
+          : noticeColumnLayout(state.notice, geometry).size
         : { width: noticeWidth(state.notice, geometry), height: geometry.stripHeight }
     : undefined;
   const battery = useBattery((s) => s.battery);
@@ -420,10 +431,12 @@ export function Island() {
       );
       break;
     case "notice":
-      content = side ? (
+      content = !side ? (
+        <NoticeView notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} />
+      ) : state.settings.sideNotices === "card" ? (
         <NoticeTile notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} edge={edge} />
       ) : (
-        <NoticeView notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} />
+        <NoticeColumn notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} edge={edge} />
       );
       break;
     case "noticePreview":
