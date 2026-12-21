@@ -465,6 +465,37 @@ export const EYEWEAR_STAMPS: Readonly<Record<Exclude<ClawdEyewear, "none">, Stam
   ]),
   greenLanternMask: s(0, 1, ["Q.QQQQ.QQQQ.Q", "QQWWWQQQWWWQQ", ".QQWQQ.QQWQQ."]),
   robinMask: s(0, 1, ["K.KKKK.KKKK.K", "KKWWWKKKWWWKK", ".KKWKK.KKWKK."]),
+  heartGlasses: s(0, 1, [
+    ".RR.RRKRR.RR.",
+    ".R...RKR...R.",
+    "..R.R...R.R..",
+    "...R.....R...",
+  ]),
+  catEyeGlasses: s(0, 0, [
+    "PP.........PP",
+    ".PPPPP.PPPPP.",
+    ".P...PPP...P.",
+    ".P...P.P...P.",
+    "..PPP...PPP..",
+  ]),
+  pixelShades: s(0, 1, [
+    "KKKKKKKKKKKKK",
+    ".KWKKKKKWKKK.",
+    ".KKWKK.KKWKK.",
+    "..KKK...KKK..",
+  ]),
+  skiGoggles: s(0, 1, [
+    ".SSSSSSSSSSS.",
+    "STWTTTSTWTTTS",
+    "STTTTTSTTTTTS",
+    ".SSSS...SSSS.",
+  ]),
+  eyePatch: s(0, 1, [
+    "DKKKKKDDDDDDD",
+    ".KKKKK.......",
+    ".KKKKK.......",
+    "..KKK........",
+  ]),
 };
 
 export function hatStamps(hat: ClawdHat, tick: number): Stamp[] {
@@ -566,6 +597,71 @@ export function hatStamps(hat: ClawdHat, tick: number): Stamp[] {
           "..BBBBBBYBB..",
           ".BBBBBBBBBBB.",
           "YYYYYYYYYYYYY",
+        ]),
+      ];
+    case "santaHat":
+      return [
+        s(0, -6, [
+          "..........WW.",
+          "........RRWW.",
+          "......RRRR...",
+          "....RRRRRR...",
+          "..RRRRRRRRR..",
+          "WWWWWWWWWWWWW",
+          "wWWWWWWWWWWWw",
+        ]),
+      ];
+    case "pirateHat":
+      return [
+        s(-1, -6, [
+          "....dDDDDDd....",
+          "..dDDDWWWDDDd..",
+          ".dDDDDWDWDDDDd.",
+          "dDDDDDDWDDDDDDd",
+          "DDDDDDDDDDDDDDD",
+          ".YYYYYYYYYYYYY.",
+        ]),
+      ];
+    case "cowboyHat":
+      return [
+        s(-1, -6, [
+          "....NNN.NNN....",
+          "...NNNNNNNNN...",
+          "...NNNNNNNNN...",
+          "N..KKKKKKKKK..N",
+          "NNNNNNNNNNNNNNN",
+          ".NNNNNNNNNNNNN.",
+        ]),
+      ];
+    case "graduationCap":
+      return [
+        s(-1, -5, [
+          "......ddd......",
+          "...ddDDDDDdd...",
+          "dDDDDDDDDDDDDDd",
+          "...dDDDDDDDdY..",
+          "....DDDDDDD.Y..",
+          "............Y..",
+          "...........YY..",
+        ]),
+      ];
+    case "halo":
+      return [
+        s(1, -6, [
+          "..YYYYYYY..",
+          ".Y.......Y.",
+          "..YYYYYYY..",
+        ]),
+      ];
+    case "bunnyEars":
+      return [
+        s(0, -6, [
+          "..WW.....WW..",
+          ".WwwW...WwwW.",
+          ".WwwW...WwwW.",
+          ".WwwW...WwwW.",
+          "..WwW...WwW..",
+          "..WWW...WWW..",
         ]),
       ];
   }
@@ -780,6 +876,42 @@ export function extraStamps(extra: ClawdExtra, arms: Arms, tick: number, charact
       return [s(4, 3, [".WWW.", "WWWYW", "WYYYW", "WYWWW", ".WWW."])];
     case "lanternEmblem":
       return [s(4, 3, [".WWW.", "WQQQW", "WQWQW", "WQQQW", ".WWW."])];
+    case "balloon":
+      // It floats beside the head on its string, whatever the hand does.
+      return [
+        s(12, -7, [
+          ".PPP.",
+          "PWPPP",
+          "PPPPP",
+          "PPPPP",
+          ".PPP.",
+          "..w..",
+          "..w..",
+          "...w.",
+          "...w.",
+          "...w.",
+        ]),
+      ];
+    case "iceCream": {
+      const [x, y] = rightHand(arms, character);
+      return [s(x - 1, y - 4, [".R.", "WWW", "WWW", "YyY", ".Y."])];
+    }
+    case "candyCane": {
+      const [x, y] = rightHand(arms, character);
+      return [s(x - 2, y - 3, ["RWR", "W.W", "..R", "..W", "..R", "..W"])];
+    }
+    case "lollipop": {
+      const [x, y] = rightHand(arms, character);
+      return [s(x - 2, y - 3, [".RRR.", "RWWRR", "RRWWR", ".RRR.", "..W..", "..W.."])];
+    }
+    case "giftBox": {
+      const [x, y] = rightHand(arms, character);
+      return [s(x - 2, y - 3, [".Y.Y.", "..Y..", "BBYBB", "YYYYY", "BBYBB", "BBYBB"])];
+    }
+    case "pizza": {
+      const [x, y] = rightHand(arms, character);
+      return [s(x - 2, y - 3, ["NNNNN", "YRYYY", ".YYR.", "..Y.."])];
+    }
   }
 }
 
