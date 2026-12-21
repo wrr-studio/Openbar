@@ -314,6 +314,8 @@ pub struct IslandState {
     /// Settings › Behavior › Show on, and the display the window is on now.
     display: Mutex<DisplayChoice>,
     placed_on: Mutex<Option<(i32, i32)>>,
+    /// Counts the window's moves, so the pointer watcher asks where it is again.
+    moves: AtomicU32,
     /// Changed only by the pointer watcher, and never held across a window call.
     mirrors: Mutex<Vec<Mirror>>,
     mirror_frame: Mutex<Option<MirrorFrame>>,
@@ -465,6 +467,7 @@ fn move_to<R: Runtime>(window: &WebviewWindow<R>, monitor: &tauri::Monitor) -> t
         monitor.size().height,
     ))?;
     if let Some(state) = window.try_state::<IslandState>() {
+        state.moves.fetch_add(1, Ordering::Relaxed);
         *state.placed_on.lock().unwrap() = Some((monitor.position().x, monitor.position().y));
         *state.canvas.lock().unwrap() = Some(Display::from(monitor));
         #[cfg(windows)]
@@ -693,13 +696,17 @@ fn open_mirror<R: Runtime>(
 fn mirror_under_pointer<R: Runtime>(
     window: &WebviewWindow<R>,
     state: &IslandState,
+    look: Option<Look>,
 ) -> Option<String> {
     let frame = state.mirror_frame.lock().unwrap().clone()?;
     let mirrors = state.mirrors.lock().unwrap().clone();
     if !mirrors.iter().any(|m| m.shown) {
         return None;
     }
-    let pointer = window.cursor_position().ok()?;
+    let pointer = match look {
+        Some(look) => PhysicalPosition::new(look.x, look.y),
+        None => window.cursor_position().ok()?,
+    };
     mirrors
         .iter()
         .find(|m| {
@@ -762,20 +769,33 @@ fn watch_pointer<R: Runtime>(app: AppHandle<R>) {
         let mut ticks: u32 = 0;
         let mut settle = DisplaySettle::default();
         let mut taking_mirror: Option<String> = None;
+        let mut placement = Placement::default();
+        // The last move the watcher saw, and the tick it saw it on.
+        let mut seen_moves = 0;
+        let mut moved_at: u32 = 0;
         loop {
             ticks = ticks.wrapping_add(1);
             thread::sleep(POINTER_POLL);
             let Some(window) = app.get_webview_window(LABEL) else {
                 break;
             };
-            let Some((x, y)) = pointer_in_window(&window) else {
-                continue;
-            };
             let state = app.state::<IslandState>();
             let display_changed = settle.poll(platform::display_changes(), Instant::now());
             if display_changed {
                 resync(&window, &state);
             }
+            let moves = state.moves.load(Ordering::Relaxed);
+            if moves != seen_moves {
+                seen_moves = moves;
+                moved_at = ticks;
+            }
+            if ask_placement_again(cfg!(target_os = "linux"), display_changed, ticks, moved_at) {
+                placement = Placement::default();
+            }
+            let look = platform::look();
+            let Some((x, y)) = pointer_in_window(&window, look, &mut placement) else {
+                continue;
+            };
             // A screen selection covers the display: the island stays out of it.
             let selecting = app.get_webview_window(crate::capture::LABEL).is_some();
             let inside = !selecting && state.rects.lock().unwrap().iter().any(|r| r.contains(x, y));
@@ -788,7 +808,7 @@ fn watch_pointer<R: Runtime>(app: AppHandle<R>) {
                 was_inside = inside;
                 let _ = window.emit_to(LABEL, "island://pointer", PointerEvent { inside, x, y });
             }
-            let down = platform::mouse_buttons_down();
+            let down = look.map_or_else(platform::mouse_buttons_down, |look| look.down);
             if down && !buttons_down && !wants_input {
                 let _ = window.emit_to(LABEL, "island://outside-click", ());
             }
@@ -803,7 +823,7 @@ fn watch_pointer<R: Runtime>(app: AppHandle<R>) {
             let over_mirror = if selecting {
                 None
             } else {
-                mirror_under_pointer(&window, &state)
+                mirror_under_pointer(&window, &state, look)
             };
             if over_mirror != taking_mirror {
                 for (label, ignore) in [(&taking_mirror, true), (&over_mirror, false)] {
@@ -825,13 +845,57 @@ fn set_click_through<R: Runtime>(window: &WebviewWindow<R>, ignore: bool) -> tau
 #[cfg(target_os = "linux")]
 use platform::set_click_through;
 
+/// The pointer on the screen in physical pixels and whether a mouse button is
+/// down, read by the watcher's own thread (X11).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    pub x: f64,
+    pub y: f64,
+    pub down: bool,
+}
+
+/// The window's top-left in physical pixels and its scale, as last asked.
+/// Tauri answers both on the thread that draws the island, so on Linux they
+/// are asked a few times a second rather than on every look at the pointer.
+#[derive(Clone, Copy, Debug, Default)]
+struct Placement {
+    known: Option<((f64, f64), f64)>,
+}
+
+/// Whether the watcher asks for the window's place again on this tick: on
+/// every one outside Linux, as before; on Linux every 16th (the window
+/// manager may move it), after a display change, and on each of the 16 after
+/// the island moves, as the window reports its new place only once it is
+/// there.
+fn ask_placement_again(linux: bool, display_changed: bool, ticks: u32, moved_at: u32) -> bool {
+    !linux || display_changed || ticks.is_multiple_of(16) || ticks.wrapping_sub(moved_at) < 16
+}
+
+impl Placement {
+    fn get<R: Runtime>(&mut self, window: &WebviewWindow<R>) -> Option<((f64, f64), f64)> {
+        if self.known.is_none() {
+            let origin = window.inner_position().ok()?;
+            let scale = window.scale_factor().ok()?;
+            self.known = Some(((f64::from(origin.x), f64::from(origin.y)), scale));
+        }
+        self.known
+    }
+}
+
 /// The pointer in the window's CSS pixels.
-fn pointer_in_window<R: Runtime>(window: &WebviewWindow<R>) -> Option<(f64, f64)> {
+fn pointer_in_window<R: Runtime>(
+    window: &WebviewWindow<R>,
+    look: Option<Look>,
+    placement: &mut Placement,
+) -> Option<(f64, f64)> {
     #[cfg(target_os = "linux")]
     if let Some(own) = platform::own_pointer(window) {
         return own;
     }
-    let pointer = window.cursor_position().ok()?;
+    let pointer = match look {
+        Some(look) => PhysicalPosition::new(look.x, look.y),
+        None => window.cursor_position().ok()?,
+    };
     // The page is laid out on the canvas, which the window may only be part of.
     #[cfg(windows)]
     if let Some(canvas) = window
@@ -843,12 +907,8 @@ fn pointer_in_window<R: Runtime>(window: &WebviewWindow<R>) -> Option<(f64, f64)
             (pointer.y - canvas.y as f64) / canvas.scale,
         ));
     }
-    let origin = window.inner_position().ok()?;
-    let scale = window.scale_factor().ok()?;
-    Some((
-        (pointer.x - origin.x as f64) / scale,
-        (pointer.y - origin.y as f64) / scale,
-    ))
+    let ((left, top), scale) = placement.get(window)?;
+    Some(((pointer.x - left) / scale, (pointer.y - top) / scale))
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -1267,6 +1327,11 @@ mod platform {
         }
     }
 
+    /// The watcher asks Tauri for the pointer here.
+    pub fn look() -> Option<super::Look> {
+        None
+    }
+
     /// Where the canvas sits in a window cut down to part of it: its top-left
     /// from the window's (zero or less) and its size, in physical pixels.
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1503,14 +1568,35 @@ mod platform {
     pub fn mouse_buttons_down() -> bool {
         false
     }
+
+    pub fn look() -> Option<super::Look> {
+        None
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
         CaptureHold, Display, DisplayChoice, DisplaySettle, HitRect, MirrorFrame, MirrorPosition,
-        fitted, mirrored,
+        ask_placement_again, fitted, mirrored,
     };
+
+    #[test]
+    fn the_watcher_asks_where_the_window_is_after_a_move_until_it_has_moved() {
+        // Linux keeps the answer between the 16th ticks...
+        assert!(!ask_placement_again(true, false, 33, 0));
+        assert!(ask_placement_again(true, false, 32, 0));
+        // ...after a display change, and for 16 ticks after a move.
+        assert!(ask_placement_again(true, true, 33, 0));
+        for tick in 40..56 {
+            assert!(ask_placement_again(true, false, tick, 40), "tick {tick}");
+        }
+        assert!(!ask_placement_again(true, false, 57, 40));
+        // Across the wrap of the tick count too.
+        assert!(ask_placement_again(true, false, 3, u32::MAX - 2));
+        // Elsewhere on every tick, as before.
+        assert!(ask_placement_again(false, false, 33, 0));
+    }
 
     fn shape(x: f64, y: f64, width: f64, height: f64) -> HitRect {
         HitRect {
