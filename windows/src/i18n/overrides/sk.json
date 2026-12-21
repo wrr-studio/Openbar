@@ -1419,7 +1419,7 @@
   "windows.sessions.externalQuestion": "Otázka",
   "windows.settings.layout.sectionTileStyle": "Štýl dlaždíc sekcií",
   "windows.settings.layout.classicSectionTiles": "Klasický",
-  "windows.settings.layout.glassSectionTiles": "Sklenené ikony",
+  "windows.settings.layout.glassSectionTiles": "Svietiaci okraj",
   "windows.settings.sessions.phoneTitle": "Upozornenia, keď nie ste pri počítači",
   "windows.settings.sessions.phoneCaption": "Keď odídete, relácie, ktoré vás potrebujú, prídu na telefón cez Telegram alebo Discord. Odtiaľ môžete aj odpovedať: povoliť, zamietnuť, napísať alebo spustiť reláciu. Všetko je vypnuté, kým to nenastavíte.",
   "windows.settings.sessions.phonePrivacy": "Tieto správy odchádzajú z počítača. Každá obsahuje agenta, projekt a požiadavku (príkaz, názvy súborov a krátky diff, otázku, plán) a ide cez servery zvoleného kanála: Telegram alebo Discord. /diff a /screen pošlú viac, keď o to požiadate, a agent môže poslať PDF alebo textový súbor, na ktorý dá odkaz. So zapnutým „Neposielať kód“ obsahuje správa len agenta, projekt a druh požiadavky a prísť môže už len PDF. Hlasové správy, ktoré pošlete, sa rozpoznávajú na tomto počítači.",
