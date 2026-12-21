@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Linux: the island opens smoothly. On modest graphics (an Intel HD 520 laptop) nearly every opening dropped frames, the longest gap 50 to 150 ms; now 2 openings in 30 drop any. The content comes in without a blur on Linux, and the pointer is read from the X server rather than on the thread that draws the island. With long sessions open, Openbar at rest uses about a third less CPU.
+- Windows and Linux: a sessions reading that comes in while the island opens, closes or changes shape waits until it settles, up to 600 ms, instead of redrawing the open page mid-animation.
+- Windows and Linux: a sessions reading carries a session's conversation only while a page has that session open, instead of every session's whole chat with every reading, every second or three (1 to 2.7 MB a reading with a few long Claude sessions).
+- Linux: the `pactl subscribe` Openbar runs ends with it. It stayed after Openbar quit or was stopped, one more with every restart, each keeping the AppImage mounted.
 - Windows and Linux: the Grok, Copilot and OpenCode cards on the AI page show the agent's own logo, as their sessions and the Mac do, instead of a lightning bolt, an infinity sign or a terminal.
 - Linux: the island shows on X11 with the AppImage. Its WebKitGTK 2.50 drew nothing in the island's window there (seen on Intel graphics under Openbox and picom), or only part of it on hover; the AppImage now draws without WebKit's DMABUF renderer on X11, outside NVIDIA. The .deb and .rpm are unchanged.
 - Linux: an island on a side edge keeps its rounded corners on X11. The window was cut to a plain rectangle there, so where WebKit left the corners painted, they showed square after the island opened and closed, and the open panel had none.
