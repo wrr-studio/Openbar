@@ -3,12 +3,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { LocateFixed, MapPin, Search } from "lucide-react";
 import { sectionEnabled } from "../island/settings";
+import { t, useLocale } from "../i18n";
 import { placeFrom, search, type Place } from "../weather/api";
 import { useSettings } from "./state";
 import { Select, SubRow } from "./ui";
 import "../weather/weather.css";
 
 export function WeatherOptions() {
+  useLocale();
   const settings = useSettings((s) => s.prefs.island);
   const set = useSettings((s) => s.island);
   const active = sectionEnabled(settings, "weather") && !settings.hiddenModules.includes("weather");
@@ -27,7 +29,7 @@ export function WeatherOptions() {
         setQuery("");
       }
     } catch {
-      setStatus("Location unavailable. You can still search for a city.");
+      setStatus(t("windows.weather.settings.locationUnavailable"));
     } finally {
       setLocating(false);
     }
@@ -42,9 +44,9 @@ export function WeatherOptions() {
         const places = await search(query.trim(), controller.signal);
         if (controller.signal.aborted) return;
         setResults(places);
-        setStatus(places.length ? "" : "No matching cities.");
+        setStatus(places.length ? "" : t("windows.weather.settings.noCities"));
       } catch {
-        if (!controller.signal.aborted) setStatus("City search is unavailable.");
+        if (!controller.signal.aborted) setStatus(t("windows.weather.settings.searchUnavailable"));
       }
     }, 350);
     return () => {
@@ -55,15 +57,18 @@ export function WeatherOptions() {
 
   return (
     <>
-      <p className="st-note">Open-Meteo receives city searches and the coordinates of the selected place.</p>
+      <p className="st-note">{t("windows.weather.settings.note")}</p>
       {active && (
         <>
-          <SubRow title="Place" caption={placeFrom(settings.weatherPlace)?.name ?? "Choose a city"}>
+          <SubRow
+            title={t("windows.weather.settings.place")}
+            caption={placeFrom(settings.weatherPlace)?.name ?? t("windows.weather.settings.chooseCity")}
+          >
             <div className="weather-search">
               <Search size={16} aria-hidden />
               <input
-                aria-label="Search for a city"
-                placeholder="Search for a city"
+                aria-label={t("windows.weather.settings.searchCity")}
+                placeholder={t("windows.weather.settings.searchCity")}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
@@ -77,7 +82,7 @@ export function WeatherOptions() {
               onClick={() => void locate()}
             >
               <LocateFixed size={15} aria-hidden />
-              {locating ? "Locating…" : "Use my location"}
+              {locating ? t("windows.weather.settings.locating") : t("windows.weather.settings.useLocation")}
             </button>
           </div>
           {status && (
@@ -100,27 +105,27 @@ export function WeatherOptions() {
               </button>
             ))}
           </div>
-          <SubRow title="Temperature">
+          <SubRow title={t("windows.weather.settings.temperature")}>
             <Select
-              label="Temperature"
+              label={t("windows.weather.settings.temperature")}
               value={settings.weatherUnit}
               onChange={(value) => set("weatherUnit", value)}
               options={[
-                { value: "system", label: "System" },
-                { value: "c", label: "Celsius" },
-                { value: "f", label: "Fahrenheit" },
+                { value: "system", label: t("appearance.system") },
+                { value: "c", label: t("windows.weather.settings.celsius") },
+                { value: "f", label: t("windows.weather.settings.fahrenheit") },
               ]}
             />
           </SubRow>
-          <SubRow title="Time format">
+          <SubRow title={t("windows.weather.settings.timeFormat")}>
             <Select
-              label="Time format"
+              label={t("windows.weather.settings.timeFormat")}
               value={settings.weatherClock}
               onChange={(value) => set("weatherClock", value)}
               options={[
-                { value: "system", label: "System" },
-                { value: "12", label: "12-hour" },
-                { value: "24", label: "24-hour" },
+                { value: "system", label: t("appearance.system") },
+                { value: "12", label: t("windows.weather.settings.hour12") },
+                { value: "24", label: t("windows.weather.settings.hour24") },
               ]}
             />
           </SubRow>
