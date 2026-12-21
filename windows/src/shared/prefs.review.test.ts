@@ -15,7 +15,7 @@ const stored = (island: Record<string, unknown>) => ({ island }) as unknown as S
 describe("quickAccess entries of the wrong shape", () => {
   it("never reach the island's readers", () => {
     const p = resolve(stored({ quickAccess: [null, 5, { id: "x" }, { id: "y", side: "left", action: null }] }));
-    // The same reads store.ts:346 and Expanded.tsx:38 do on every render.
+    // The same reads island/store.ts (bottomBubbles) and Expanded.tsx (hasExploreBubble) do on every render.
     expect(() => p.island.quickAccess.some((b) => b.side === "bottom")).not.toThrow();
     expect(() => p.island.quickAccess.some((b) => b.action.kind === "explore")).not.toThrow();
   });

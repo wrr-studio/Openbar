@@ -7,7 +7,7 @@
 import { useLocale, t } from "../../i18n";
 
 import { ChevronLeft, LayoutGrid, Pin, Search } from "lucide-react";
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentType, memo, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { type Geometry, headerMetrics, contentInsets, expandedWidth, fitContent } from "../geometry";
 import { type ModuleId, moduleInfo } from "../modules";
@@ -34,7 +34,32 @@ export interface PageDefinition {
 /** Section pages register here as they are built. */
 export const pages: Partial<Record<ModuleId, PageDefinition>> = {};
 
-export function Expanded(props: { geometry: Geometry; size: Size; hasRow: boolean; contentHeightOverride?: number }) {
+interface ExpandedProps {
+  geometry: Geometry;
+  size: Size;
+  hasRow: boolean;
+  contentHeightOverride?: number;
+}
+
+/**
+ * The island draws again whenever anything in its store changes (the pointer
+ * coming in, a notice, each step of an opening), each time with a new `size`
+ * of the same value. The page under it draws again only for its own props
+ * and the stores it reads.
+ */
+export const Expanded = memo(ExpandedView, sameExpandedProps);
+
+export function sameExpandedProps(a: ExpandedProps, b: ExpandedProps) {
+  return (
+    a.geometry === b.geometry &&
+    a.hasRow === b.hasRow &&
+    a.contentHeightOverride === b.contentHeightOverride &&
+    a.size.width === b.size.width &&
+    a.size.height === b.size.height
+  );
+}
+
+function ExpandedView(props: ExpandedProps) {
   useLocale();
   const { geometry, size, hasRow } = props;
   // Each layer keeps the page it opened with: its content key names that
