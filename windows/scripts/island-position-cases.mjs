@@ -91,9 +91,9 @@ export async function checkIslandPosition({ send, evaluate, base }) {
       useSettings.getState().island('capsuleFit',{width:0,height:0,drop:0});
       await new Promise(requestAnimationFrame);
       const read=()=>{const root=document.querySelector('.st-notch-preview');const g=root.querySelector('svg g');
-        const m=g.getAttribute('transform').match(/translate\\(([-\\d.]+) ([-\\d.]+)\\)/);
+        const m=g.getAttribute('transform').match(/translate\\(([-\\d.]+) ([-\\d.]+)\\)(?: scale\\(([\\d.]+)\\))?/);
         const b=g.querySelector('path').getBBox();
-        return {x:+m[1],y:+m[2],vertical:b.height>b.width};};
+        return {x:+m[1],y:+m[2],scale:m[3]===undefined?1:+m[3],vertical:b.height>b.width};};
       const before=read();
       useSettings.getState().island('capsuleFit',{width:0,height:0,drop:20});
       await new Promise(requestAnimationFrame);
@@ -105,7 +105,11 @@ export async function checkIslandPosition({ send, evaluate, base }) {
       preview.titles.includes(label),
       `Wrong capsule distance label at ${JSON.stringify(position)}: ${preview.titles}`,
     );
-    assert(Math.abs(preview.after[axis] - preview.before[axis] - direction * 20) < 0.01);
+    // A side capsule is drawn at a smaller scale (#378), its distance with it.
+    assert(
+      Math.abs(preview.after[axis] - preview.before[axis] - direction * 20 * preview.after.scale) < 0.01,
+      `Capsule distance 20 did not move the preview by 20 at its scale along ${axis} at ${JSON.stringify(position)}: ${JSON.stringify(preview)}`,
+    );
     assert.equal(preview.after.vertical, axis === "x");
     await evaluate(`document.querySelector('.st-notch-preview').scrollIntoView({block:'center'})`);
     const capsuleShot = await send("Page.captureScreenshot", { format: "png" });
@@ -159,8 +163,11 @@ export async function checkIslandPosition({ send, evaluate, base }) {
     { x: 0.98, y: 0.98, mode: "expanded" },
     { x: 0.01, y: 0.2, mode: "expanded" },
     { x: 0.99, y: 0.8, mode: "expanded" },
+    // A side notice is a slim column by default (#600), a card as a choice.
     { x: 0.02, y: 0.9, mode: "notice" },
     { x: 0.98, y: 0.5, mode: "notice" },
+    { x: 0.02, y: 0.9, mode: "notice", sideNotices: "card" },
+    { x: 0.98, y: 0.5, mode: "notice", sideNotices: "card" },
     { x: 0.98, y: 0.1, mode: "peek" },
     { x: 0.02, y: 0.5, mode: "peek" },
     { x: 0.5, y: 0.95, mode: "dropHint" },
@@ -172,7 +179,7 @@ export async function checkIslandPosition({ send, evaluate, base }) {
       useIsland.setState(s => ({expanded:${c.mode === "expanded"},selected:'controls',showingSections:false,
         notice:${c.mode === "notice" ? "{id:'position-test',kind:'timer',title:'Timer',detail:'00:30',priority:1,duration:5}" : "null"},
         peeking:${c.mode === "peek"},dropHint:${c.mode === "dropHint"},
-        settings:{...s.settings,position:{x:${c.x},y:${c.y}},idleContent:'none'}}));
+        settings:{...s.settings,position:{x:${c.x},y:${c.y}},idleContent:'none',sideNotices:'${c.sideNotices ?? "compact"}'}}));
       for(let i=0;i<5;i++) await new Promise(requestAnimationFrame);
       await new Promise(r=>setTimeout(r,350));
       const r=document.querySelector('.island-frame').getBoundingClientRect();
@@ -203,9 +210,11 @@ export async function checkIslandPosition({ send, evaluate, base }) {
     if (c.x < 0.18 && c.mode === "resting") assert(frame.height > frame.width, "Side island did not become vertical");
     const side = (c.x < 0.18 || c.x > 0.82) && c.y > 0.05 && c.y < 0.95;
     if (side && c.mode === "resting") assert(frame.height > frame.width, `Side resting island did not stand upright`);
-    // Notices, previews and panels keep the top layout and grow out of the edge.
+    // Notice cards, previews and panels keep the top layout and grow out of the edge;
+    // a compact notice stays a column at the edge (side-notice-cases.mjs measures it).
     if (side && ["notice", "peek", "dropHint", "expanded"].includes(c.mode)) {
-      assert(frame.width > frame.height, `Side ${c.mode} is not landscape: ${JSON.stringify(frame)}`);
+      if (c.mode !== "notice" || c.sideNotices === "card")
+        assert(frame.width > frame.height, `Side ${c.mode} is not landscape: ${JSON.stringify(frame)}`);
       assert(
         c.x < 0.5 ? frame.left <= result.work.left + 1 : frame.right >= result.work.right - 1,
         `Side ${c.mode} left its edge: ${JSON.stringify(frame)}`,
