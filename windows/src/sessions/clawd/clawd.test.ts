@@ -291,7 +291,9 @@ function reachingPoses(): ClawdPose[] {
 }
 
 describe("clawd drawing", () => {
-  it("fits every costume in every pose, with a color for every letter", () => {
+  // Draws every case pixel by pixel: seconds on CI, past the 5 s default on a
+  // busy 4-core laptop. A slow machine shouldn't fail it; a wrong pixel does.
+  it("fits every costume in every pose, with a color for every letter", { timeout: 60_000 }, () => {
     const costumes: ClawdCostume[] = [
       ...SHELLS.map((shell) => ({ shell, hat: "party", eyewear: "anaglyph", extra: "coffee" }) as ClawdCostume),
       ...HATS.map((hat) => ({ shell: "clay", hat, eyewear: "none", extra: "headphones" }) as ClawdCostume),
