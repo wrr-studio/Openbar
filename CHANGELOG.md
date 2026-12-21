@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 
 - Mac, Windows and Linux: on a left or right edge, a notice is now a slim column about as wide as the strip, so a long Discord message no longer pushes a 240 px card into the screen. It shows the app's icon, the sender's name on one line and the start of the message on two, and hovering it still opens the whole message with Reply and Open. Songs, copies, downloads, sessions and levels use the same column. The wider card is still there: **Notices on the side** › **Card** in Settings › Layout (Windows, Linux) and Dynamic Island › Position (Mac).
 
+### Fixed
+
+- Windows and Linux: the Grok, Copilot and OpenCode cards on the AI page show the agent's own logo, as their sessions and the Mac do, instead of a lightning bolt, an infinity sign or a terminal.
+
 ## [3.18.0] - 2026-12-19
 
 ### Added
