@@ -170,6 +170,11 @@
   flex-direction: column;
   gap: 12px;
   padding-bottom: 8px;
+  /* The swatch and tile grids fit the column's width, so the parts only ever
+     scroll down. Without this, overflow-y: auto turns overflow-x to auto too,
+     and in the bottom and side positions WebView2 showed a horizontal bar
+     under the tiles. */
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
