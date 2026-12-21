@@ -320,7 +320,10 @@ export const bridge = {
     ) => call<string | null>("sessions_recent_resume", { key, mode, folder: folder ?? null, prompt: prompt ?? null }),
     recentOpenFolder: (key: string) => call<boolean>("sessions_recent_open_folder", { key }),
     recentCommand: (key: string) => call<string | null>("sessions_recent_command", { key }),
-    /** The open session page (null for the list), so Codex keeps that thread joined. */
+    /**
+     * The open session page (null for the list), so Codex keeps that thread
+     * joined and the snapshots carry that session's conversation to this page.
+     */
     focus: (sessionId: string | null) => call("sessions_focus", { sessionId }),
     /** A plan's allow can name the mode it is approved into. */
     decide: (

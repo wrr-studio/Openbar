@@ -29,8 +29,8 @@ use super::hook_agents::{self, Tracker as HookAgents};
 use super::hook_message::{self, Decision, HookMessage};
 use super::inspection::Origin;
 use super::models::{
-    self, ContentPolicy, HookEvent, HostKind, Session, SessionCounts, SessionEvent, SessionRecord,
-    Time,
+    self, ChatMessage, ContentPolicy, HookEvent, HostKind, Session, SessionCounts, SessionEvent,
+    SessionRecord, Time,
 };
 use super::plan_modes::PlanMode;
 use super::registry::{self, RegistryFile};
@@ -408,6 +408,9 @@ pub struct Service {
     /// One turn at a time at each session's keyboard: a stop, from its
     /// Escape to the prompt it clears, then a reply (#309).
     keyboards: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// The session each page has open, by webview: only theirs send their
+    /// conversation with the snapshots (`hold_chats`).
+    chat_pages: Mutex<HashMap<String, String>>,
 }
 
 /// The most of a reply that reaches a session, from the island or the
@@ -522,6 +525,7 @@ impl Service {
             remote_codex: Mutex::new(HashMap::new()),
             wake: Mutex::new(None),
             keyboards: Mutex::new(HashMap::new()),
+            chat_pages: Mutex::new(HashMap::new()),
         });
         let (wake_tx, wake_rx) = std::sync::mpsc::channel::<()>();
         *service.wake.lock().unwrap() = Some(wake_tx.clone());
@@ -1884,6 +1888,22 @@ impl Service {
         self.codex.lock().unwrap().clone()
     }
 
+    /// A page opened a session, or went back to its list: that conversation
+    /// goes out with the snapshots from now on, the first one at once.
+    fn show_chat(&self, page: &str, session: Option<&str>) {
+        let changed = note_page(&mut self.chat_pages.lock().unwrap(), page, session);
+        if changed && let Some(wake) = self.wake.lock().unwrap().clone() {
+            let _ = wake.send(());
+        }
+    }
+
+    /// The sessions some page has open; a page that closed has none.
+    fn chats_shown(&self) -> HashSet<String> {
+        shown_by(&mut self.chat_pages.lock().unwrap(), |page| {
+            self.app.get_webview_window(page).is_some()
+        })
+    }
+
     /// This PC's Codex and every host's.
     fn codex_clients(&self) -> Vec<Arc<CodexClient>> {
         let mut clients: Vec<Arc<CodexClient>> = self.codex().into_iter().collect();
@@ -2231,6 +2251,10 @@ impl Service {
             session.stopped_at = inner.stopped.get(&session.id).copied();
         }
         let teams = inner.engine.teams(t);
+        // Every page parses each snapshot again, and the list and the closed
+        // island need no conversation: a long session's whole chat, hundreds
+        // of kilobytes, went out with every reading for nothing.
+        let held = hold_chats(&mut sessions, &self.chats_shown());
         let published = Published {
             sessions: &sessions,
             teams,
@@ -2245,6 +2269,8 @@ impl Service {
             queued: inner.schedule.prompts(),
         };
         let _ = self.app.emit("sessions://snapshot", &published);
+        // Back before the phone's threads and the stored sessions read them.
+        restore_chats(&mut sessions, held);
         // Requests reach the phone while the person is away (#214). A
         // session kept as ended is gone there: its thread closes as before.
         if sessions.iter().any(|s| s.ended.is_some()) {
@@ -6496,12 +6522,51 @@ fn codex_refusal(sessions: &[Session], session: &str) -> &'static str {
     if waiting { "waiting" } else { "unreachable" }
 }
 
-/// The session page the island shows (None for the list), so Codex keeps that thread joined.
+/// The session page a page shows (None for the list), so Codex keeps that
+/// thread joined and the snapshots carry that session's conversation.
 #[tauri::command]
-pub fn sessions_focus(service: tauri::State<'_, Shared>, session_id: Option<String>) {
+pub fn sessions_focus(
+    webview: tauri::Webview,
+    service: tauri::State<'_, Shared>,
+    session_id: Option<String>,
+) {
     super::running::focus(session_id.as_deref());
     for codex in service.codex_clients() {
         codex.focus(session_id.as_deref());
+    }
+    service.show_chat(webview.label(), session_id.as_deref());
+}
+
+/// Notes the session `page` shows (None: its list); true when that changed.
+fn note_page(pages: &mut HashMap<String, String>, page: &str, session: Option<&str>) -> bool {
+    match session {
+        Some(id) => pages.insert(page.to_owned(), id.to_owned()).as_deref() != Some(id),
+        None => pages.remove(page).is_some(),
+    }
+}
+
+/// The sessions the pages still open show, forgetting the pages that closed.
+fn shown_by(pages: &mut HashMap<String, String>, open: impl Fn(&str) -> bool) -> HashSet<String> {
+    pages.retain(|page, _| open(page));
+    pages.values().cloned().collect()
+}
+
+/// Takes out the conversation of each session no page has open, to be put
+/// back by `restore_chats` once the snapshot is out.
+fn hold_chats(sessions: &mut [Session], shown: &HashSet<String>) -> Vec<(usize, Vec<ChatMessage>)> {
+    sessions
+        .iter_mut()
+        .enumerate()
+        .filter(|(_, s)| !s.chat.is_empty() && !shown.contains(&s.id))
+        .map(|(i, s)| (i, std::mem::take(&mut s.chat)))
+        .collect()
+}
+
+fn restore_chats(sessions: &mut [Session], held: Vec<(usize, Vec<ChatMessage>)>) {
+    for (i, chat) in held {
+        if let Some(session) = sessions.get_mut(i) {
+            session.chat = chat;
+        }
     }
 }
 
@@ -8329,6 +8394,74 @@ mod tests {
     use crate::sessions::codex::state::State as CodexState;
     use crate::sessions::models::SessionPhase;
     use serde_json::json;
+
+    #[test]
+    fn a_page_wakes_the_snapshots_only_when_what_it_shows_changes() {
+        let mut pages = HashMap::new();
+        assert!(note_page(&mut pages, "island", Some("a")), "opened");
+        assert!(
+            !note_page(&mut pages, "island", Some("a")),
+            "the same again"
+        );
+        assert!(note_page(&mut pages, "island", Some("b")), "another one");
+        assert!(note_page(&mut pages, "panel", Some("b")));
+        assert!(note_page(&mut pages, "island", None), "back to the list");
+        assert!(!note_page(&mut pages, "island", None));
+        assert!(
+            !note_page(&mut pages, "settings", None),
+            "a page never noted"
+        );
+        assert_eq!(pages, HashMap::from([("panel".into(), "b".into())]));
+    }
+
+    #[test]
+    fn a_closed_page_stops_showing_its_session() {
+        let mut pages = HashMap::from([
+            ("island".to_string(), "a".to_string()),
+            ("panel".to_string(), "b".to_string()),
+        ]);
+        let both = shown_by(&mut pages, |_| true);
+        assert_eq!(both, HashSet::from(["a".to_string(), "b".to_string()]));
+        let left = shown_by(&mut pages, |page| page == "island");
+        assert_eq!(left, HashSet::from(["a".to_string()]));
+        assert!(!pages.contains_key("panel"), "the closed page is forgotten");
+    }
+
+    #[test]
+    fn only_an_open_session_sends_its_conversation() {
+        use crate::sessions::models::{ChatRole, tests::session};
+        let message = |id: i64| ChatMessage {
+            id,
+            role: ChatRole::Assistant,
+            text: format!("answer {id}"),
+            images: Vec::new(),
+            at: 1.0,
+            ends_turn: true,
+        };
+        let mut sessions = vec![
+            session("open", SessionPhase::Idle, 1.0, "a"),
+            session("listed", SessionPhase::Idle, 1.0, "b"),
+            session("quiet", SessionPhase::Idle, 1.0, "c"),
+        ];
+        sessions[0].chat = vec![message(1), message(2)];
+        sessions[1].chat = vec![message(3)];
+        let shown = HashSet::from(["open".to_string(), "gone".to_string()]);
+
+        let held = hold_chats(&mut sessions, &shown);
+        let sent = serde_json::to_value(&sessions).unwrap();
+        assert_eq!(
+            sent[0]["chat"].as_array().unwrap().len(),
+            2,
+            "the open one keeps it"
+        );
+        assert_eq!(sent[1]["chat"], json!([]), "a listed one goes without");
+        assert_eq!(sent[2]["chat"], json!([]));
+
+        restore_chats(&mut sessions, held);
+        assert_eq!(sessions[0].chat, vec![message(1), message(2)]);
+        assert_eq!(sessions[1].chat, vec![message(3)], "and has it back after");
+        assert!(sessions[2].chat.is_empty());
+    }
 
     #[test]
     fn shift_tab_only_where_the_screen_is_read_after_it() {
