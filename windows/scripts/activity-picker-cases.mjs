@@ -246,7 +246,32 @@ export async function checkActivityPicker({ send, evaluate, base }) {
     await evaluate(`island.getState().collapse();island.getState().pointerExit()`);
     await frames();
   }
+  // A notch on the bottom edge is the top's turned over: the same Notch fit
+  // gives the same strip, with the readings as far from its ends, at both edges.
+  const flipped = {};
+  for (const [edge, position] of [
+    ["top", { x: 0.5, y: 0 }],
+    ["bottom", { x: 0.5, y: 1 }],
+  ]) {
+    await evaluate(
+      `island.setState(s=>({expanded:false,inside:false,hoverSuppressed:false,activityPickerOpen:false,pickedActivity:'sessions',notice:null,settings:{...s.settings,silhouette:'notch',roundness:100,notchWidth:100,notchHeight:28,shoulderWidth:20,shoulderHeight:300,position:${JSON.stringify(position)}}}))`,
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    await frames();
+    flipped[edge] = await evaluate(`(()=>{
+      const frame=document.querySelector('.island-frame').getBoundingClientRect();
+      const parts=[...document.querySelectorAll('.s-strip > *')].map(e=>e.getBoundingClientRect()).filter(r=>r.width>0);
+      return {width:Math.round(frame.width),height:Math.round(frame.height),
+        lead:Math.round(Math.min(...parts.map(r=>r.left))-frame.left),trail:Math.round(frame.right-Math.max(...parts.map(r=>r.right))),
+        clip:{x:frame.left-20,y:frame.top-10,width:frame.width+40,height:frame.height+20,scale:2}};
+    })()`);
+    const shot = await send("Page.captureScreenshot", { format: "png", clip: flipped[edge].clip });
+    await writeFile(resolve(`../build/notch-${edge}.png`), Buffer.from(shot.data, "base64"));
+  }
+  const { clip: _top, ...top } = flipped.top;
+  const { clip: _bottom, ...bottom } = flipped.bottom;
+  assert.deepEqual(bottom, top, "a notch on the bottom edge must be the top's, at the same sizes");
   console.log(
-    "Activity picker passed: real music and Codex/Claude sessions, choices on hover, stable size, selection and keyboard, full page opening, paused music, 12 contour variants, third live activity, Escape, on every edge a choice switches the strip and the strip opens its page, upright strips fit their readings. Screenshot: build/activity-picker.png",
+    `Activity picker passed: real music and Codex/Claude sessions, choices on hover, stable size, selection and keyboard, full page opening, paused music, 12 contour variants, third live activity, Escape, on every edge a choice switches the strip and the strip opens its page, upright strips fit their readings, a bottom notch is the top's (${JSON.stringify(top)}). Screenshots: build/activity-picker.png, build/notch-top.png, build/notch-bottom.png`,
   );
 }

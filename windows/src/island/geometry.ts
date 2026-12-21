@@ -61,7 +61,7 @@ export interface Geometry {
   /** Free room either side of the camera in an empty bar. */
   compactSideRoom: number;
   /**
-   * A notch on the bottom or a side edge (`edgeLayoutGeometry`): laid out as
+   * A notch on a side edge (`edgeLayoutGeometry`): laid out as
    * a capsule flush with the edge, with no camera beside its content, at the
    * notch's own thickness and length, its ends clear of the notch's ears.
    */
@@ -100,12 +100,14 @@ export function makeGeometry(input: GeometryInput): Geometry {
 
 /**
  * The geometry content is laid out with on `edge`. At the top it is the
- * chosen silhouette's. Elsewhere there is no camera beside the content, so it
- * lays out as a capsule; a notch keeps Notch fit's thickness and length, sits
- * flush against its edge and keeps its content between its ears.
+ * chosen silhouette's. A notch on the bottom edge is the top's notch turned
+ * over, the same width and height with the same settings. On a side edge
+ * there is no camera beside the content, so it lays out as a capsule; a notch
+ * keeps Notch fit's thickness and length, sits flush against its edge and
+ * keeps its content between its ears.
  */
 export function edgeLayoutGeometry(input: GeometryInput, edge: Edge): Geometry {
-  if (edge === "top") return makeGeometry(input);
+  if (edge === "top" || (edge === "bottom" && input.silhouette === "notch")) return makeGeometry(input);
   const side = edge === "left" || edge === "right";
   if (input.silhouette !== "notch") {
     const capsule = makeGeometry({ ...input, silhouette: "capsule" });
