@@ -79,3 +79,32 @@ it("fills a panel that has no reading yet, never one with a newer reading", asyn
   deliver({ origin: "island", snapshot: older });
   expect(useSessions.getState().snapshot.sessions).toHaveLength(island.sessions.length);
 });
+
+it("sends nothing to the other window for a reading that changes nothing shared", () => {
+  const { transport, sent } = bus();
+  stop = startSharedState("island", transport);
+  const snapshot = demoSnapshot();
+  useSessions.getState().receive(snapshot);
+  sent.length = 0;
+  // The backend reads the sessions every second; the next reading is a new object.
+  useSessions.getState().receive(structuredClone(snapshot));
+  useSessions.getState().receive(structuredClone(snapshot));
+  expect(sent).toEqual([]);
+});
+
+it("sends the grants again when a reading changes them", () => {
+  const { transport, sent } = bus();
+  stop = startSharedState("island", transport);
+  const snapshot = demoSnapshot();
+  const session = { ...snapshot.sessions[0]!, provider: "codex" as const, pid: 0, phase: "generating" as const };
+  const reading = { ...snapshot, sessions: [session] };
+  useSessions.getState().receive(reading);
+  useSessions.setState({ autoAllow: { [session.id]: true } });
+  const granted = useSessions.getState().autoAllow;
+  sent.length = 0;
+  // The turn ends: its grant ends with it.
+  useSessions.getState().receive({ ...reading, sessions: [{ ...session, phase: "finished" as const }] });
+  expect(useSessions.getState().autoAllow).not.toBe(granted);
+  expect(useSessions.getState().autoAllow).toEqual({});
+  expect(sent).toEqual([{ origin: "island", patch: { autoAllow: {} } }]);
+});

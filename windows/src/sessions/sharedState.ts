@@ -6,8 +6,8 @@
 // looked at — stays the same in the island and in the tray's panel (#331).
 // Each window keeps its own store; a change in one reaches the other over an
 // event, and the panel, when it opens, asks the island for all of it,
-// together with the sessions as they stand, since the backend only sends a
-// reading when something changes.
+// together with the sessions as they stand, since the backend's next reading
+// may be seconds away.
 
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { inTauri } from "../shared/bridge";

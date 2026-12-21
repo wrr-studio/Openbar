@@ -74,7 +74,10 @@ export function autoAllowConsent(now = Date.now() / 1000) {
         }
       }
       try {
-        globalThis.localStorage?.setItem(KEY, JSON.stringify(saved));
+        // Every snapshot comes through here: write only what changed, as a
+        // write goes on to the disk.
+        const text = JSON.stringify(saved);
+        if (globalThis.localStorage?.getItem(KEY) !== text) globalThis.localStorage?.setItem(KEY, text);
       } catch {
         /* Storage is optional. */
       }

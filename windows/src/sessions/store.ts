@@ -175,7 +175,7 @@ export const useSessions = create<SessionsState>()((set, get) => ({
     const previous = get();
     // Expire consent before subscribers can schedule approvals for a new turn.
     // Comparing turn starts also covers a completion missed between snapshots.
-    const autoAllow = {
+    const granted = {
       ...autoAllowStore.restore(snapshot.sessions),
       ...Object.fromEntries(
         Object.entries(previous.autoAllow).filter(([id, enabled]) => {
@@ -195,6 +195,9 @@ export const useSessions = create<SessionsState>()((set, get) => ({
         }),
       ),
     };
+    // The same grants keep the same object: a new one each second would go to
+    // the tray's panel as a change every time (sharedState).
+    const autoAllow = sameFlags(granted, previous.autoAllow) ? previous.autoAllow : granted;
     const shownAt: Record<string, number> = {};
     const t = now();
     // Every ask a session holds settles on its own, the ones behind the first too (#269).
@@ -352,6 +355,11 @@ export const useSessions = create<SessionsState>()((set, get) => ({
     return ok;
   },
 }));
+
+function sameFlags(a: Record<string, boolean>, b: Record<string, boolean>) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
 
 // Includes explicit cancellation and failed approvals, which update the store
 // directly. Never persist a blanket setting for future tasks.
