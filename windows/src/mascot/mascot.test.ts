@@ -583,56 +583,64 @@ describe("tracks", () => {
     }
   });
 
-  it("opens a wing that keeps all of it, and its sign, clear of the ear, the corner and the camera", () => {
-    for (const notchHeight of [20, 24, 32, 40, 64]) {
-      for (const contour of [
-        { shoulderWidth: 0, shoulderHeight: 0, roundness: 0 },
-        { shoulderWidth: 100, shoulderHeight: 100, roundness: 100 },
-        { shoulderWidth: 300, shoulderHeight: 300, roundness: 200 },
-      ]) {
-        for (const devicePixelRatio of [1, 1.25, 1.5, 2]) {
-          const geometry = makeGeometry({
-            screen: { width: 1920, height: 1080 },
-            devicePixelRatio,
-            silhouette: "notch",
-            layout: "spacious",
-            notchHeight,
-            ...contour,
-          });
-          const wing = restingWingWidth(geometry);
-          const outline = hangingOutline(geometry, wing);
-          // Never wider than it needs: its reach with its sign (33 cells) and the room kept, past the ear and corner.
-          const cell = restingTrack(geometry, 0, "left").cell;
-          expect(wing).toBeLessThanOrEqual(
-            Math.max(44, Math.ceil(outline.s + outline.b + 33 * cell + 2 * OUTLINE_CLEAR + 1)),
-          );
-          for (const side of ["left", "right"] as const) {
-            const track = restingTrack(geometry, 0, side);
-            expect(track.signSide).not.toBe(0);
-            for (const row of reachRows(track)) {
-              const [top, bottom, left, right] = row;
-              const inset = hangingInset(outline, top, bottom);
-              const description = `${notchHeight} ${JSON.stringify(contour)} @${devicePixelRatio} ${side}`;
-              // In every direction, round the corners too, not only straight across.
-              expect(outlineGap(outline, row), description).toBeGreaterThanOrEqual(OUTLINE_CLEAR - 0.02);
-              expect(top, description).toBeGreaterThanOrEqual(EDGE_CLEAR - 1e-6);
-              expect(bottom, description).toBeLessThanOrEqual(notchHeight - OUTLINE_CLEAR + 1e-6);
-              if (side === "left") {
-                expect(left, description).toBeGreaterThanOrEqual(inset + OUTLINE_CLEAR - 1e-6);
-                expect(right, description).toBeLessThanOrEqual(wing - OUTLINE_CLEAR + 1e-6);
-              } else {
-                expect(left, description).toBeGreaterThanOrEqual(wing + geometry.cameraWidth + OUTLINE_CLEAR - 1e-6);
-                expect(right, description).toBeLessThanOrEqual(outline.width - inset - OUTLINE_CLEAR + 1e-6);
+  // Draws every case pixel by pixel: seconds on CI, past the 5 s default on a
+  // busy 4-core laptop. A slow machine shouldn't fail it; a wrong pixel does.
+  it(
+    "opens a wing that keeps all of it, and its sign, clear of the ear, the corner and the camera",
+    { timeout: 60_000 },
+    () => {
+      for (const notchHeight of [20, 24, 32, 40, 64]) {
+        for (const contour of [
+          { shoulderWidth: 0, shoulderHeight: 0, roundness: 0 },
+          { shoulderWidth: 100, shoulderHeight: 100, roundness: 100 },
+          { shoulderWidth: 300, shoulderHeight: 300, roundness: 200 },
+        ]) {
+          for (const devicePixelRatio of [1, 1.25, 1.5, 2]) {
+            const geometry = makeGeometry({
+              screen: { width: 1920, height: 1080 },
+              devicePixelRatio,
+              silhouette: "notch",
+              layout: "spacious",
+              notchHeight,
+              ...contour,
+            });
+            const wing = restingWingWidth(geometry);
+            const outline = hangingOutline(geometry, wing);
+            // Never wider than it needs: its reach with its sign (33 cells) and the room kept, past the ear and corner.
+            const cell = restingTrack(geometry, 0, "left").cell;
+            expect(wing).toBeLessThanOrEqual(
+              Math.max(44, Math.ceil(outline.s + outline.b + 33 * cell + 2 * OUTLINE_CLEAR + 1)),
+            );
+            for (const side of ["left", "right"] as const) {
+              const track = restingTrack(geometry, 0, side);
+              expect(track.signSide).not.toBe(0);
+              for (const row of reachRows(track)) {
+                const [top, bottom, left, right] = row;
+                const inset = hangingInset(outline, top, bottom);
+                const description = `${notchHeight} ${JSON.stringify(contour)} @${devicePixelRatio} ${side}`;
+                // In every direction, round the corners too, not only straight across.
+                expect(outlineGap(outline, row), description).toBeGreaterThanOrEqual(OUTLINE_CLEAR - 0.02);
+                expect(top, description).toBeGreaterThanOrEqual(EDGE_CLEAR - 1e-6);
+                expect(bottom, description).toBeLessThanOrEqual(notchHeight - OUTLINE_CLEAR + 1e-6);
+                if (side === "left") {
+                  expect(left, description).toBeGreaterThanOrEqual(inset + OUTLINE_CLEAR - 1e-6);
+                  expect(right, description).toBeLessThanOrEqual(wing - OUTLINE_CLEAR + 1e-6);
+                } else {
+                  expect(left, description).toBeGreaterThanOrEqual(wing + geometry.cameraWidth + OUTLINE_CLEAR - 1e-6);
+                  expect(right, description).toBeLessThanOrEqual(outline.width - inset - OUTLINE_CLEAR + 1e-6);
+                }
               }
             }
+            expect(notchMetrics(outline.width, notchHeight, geometry.input).s).toBeLessThan(wing);
           }
-          expect(notchMetrics(outline.width, notchHeight, geometry.input).s).toBeLessThan(wing);
         }
       }
-    }
-  });
+    },
+  );
 
-  it("comes out over an activity's wing clear of its outline, sign and all, or not at all", () => {
+  // Draws every case pixel by pixel: seconds on CI, past the 5 s default on a
+  // busy 4-core laptop. A slow machine shouldn't fail it; a wrong pixel does.
+  it("comes out over an activity's wing clear of its outline, sign and all, or not at all", { timeout: 60_000 }, () => {
     for (const notchHeight of [20, 24, 32, 40]) {
       for (const roundness of [0, 100, 200]) {
         for (const devicePixelRatio of [1, 1.25, 2]) {

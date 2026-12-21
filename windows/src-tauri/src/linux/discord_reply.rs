@@ -22,7 +22,7 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
 
-use super::{LIMIT, is_blank, matches_target, target};
+use super::{LIMIT, Placement, is_blank, matches_target, target};
 use crate::linux::x11;
 
 /// The window class Discord's stable client gives its windows. A stand-in can
@@ -298,7 +298,9 @@ pub fn send(app_id: &str, title: &str, text: &str) -> Result<(), String> {
         .and_then(|pid| accessibility.application(pid))
         .ok_or("accessibilityOff")?;
     let (editor, editor_name) = accessibility
-        .composer(&app, |name| matches_target(&target, name, &window_title))
+        .composer(&app, |name| {
+            matches_target(&target, name, &window_title, &Placement::default())
+        })
         .ok_or("wrongChat")?;
     // Enter would send a half-written message there together with the reply.
     let existing = accessibility.text(&editor).ok_or("inspectFailed")?;

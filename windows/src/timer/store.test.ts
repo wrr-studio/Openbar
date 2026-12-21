@@ -19,10 +19,16 @@ vi.mock("../shared/bridge", () => ({
 import { useIsland } from "../island/store";
 import { DEFAULT_SETTINGS } from "../island/settings";
 import * as model from "./model";
+import { clock } from "./clock";
 import { timer, useTimer } from "./store";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
+  // The clock took its last reading from the real clocks when it loaded. The
+  // fake performance.now() starts at 0 while the fake Date starts at the real
+  // time, so a worker that took over 2 s to load would read the swap as a
+  // sleep, resync on a promise and stop the ticks. Read both fakes once first.
+  clock.jumped();
   calls.alarm.length = 0;
   calls.wake.length = 0;
 });

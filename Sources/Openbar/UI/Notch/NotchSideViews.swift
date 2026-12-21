@@ -534,35 +534,63 @@ struct NotchSidePicker: View {
     }
 }
 
-/// A notice on a side edge as a card (NotchSideNotice): its mark, then the
-/// title and the detail on up to two lines each, a level's meter beneath.
+/// A notice on a side edge (NotchSideNotice), as Settings › Dynamic Island ›
+/// Position › Notices on the side has it: a slim column, its mark over a line
+/// of title and two of detail (compact), or a card, its mark beside the title
+/// and the detail on up to two lines each. A level's meter goes beneath.
 struct NotchSideNoticeCard: View {
     let notice: NotchNotice
     let geometry: NotchGeometry
     @AppStorage(DefaultsKey.notchSessionsBuddies) private var buddies = true
+    @AppStorage(DefaultsKey.notchSideNotices) private var styleValue = NotchSideNoticeStyle.compact.rawValue
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// What the card reads: a banner's sender and message, or the notice's title and detail.
-    static func text(_ notice: NotchNotice) -> (title: String, detail: String) {
-        if let content = notice.notification { return (content.compactTitle, content.compactDetail) }
+    private var style: NotchSideNoticeStyle { NotchSideNoticeStyle(rawValue: styleValue) ?? .compact }
+
+    /// What the notice reads: a banner's sender and message, or the notice's
+    /// title and detail. The column leaves a banner's subtitle out when it
+    /// has a message, for the two lines it has.
+    static func text(_ notice: NotchNotice, style: NotchSideNoticeStyle = .current()) -> (title: String, detail: String) {
+        if let content = notice.notification {
+            guard style == .compact else { return (content.compactTitle, content.compactDetail) }
+            return (content.compactTitle, content.body.isEmpty ? content.subtitle : content.body)
+        }
         if notice.level != nil, notice.title.isEmpty { return (notice.detail, "") }
         return (notice.title, notice.detail)
     }
 
-    /// The mark's box beside the text, or nil for none.
-    static func mark(_ notice: NotchNotice) -> CGSize? {
-        if notice.notification != nil { return CGSize(width: 26, height: 26) }
-        if NotchMascotSupport.isEnabled(), notice.mascot != nil { return CGSize(width: 26, height: 26) }
-        if notice.event == .track { return CGSize(width: NotchSideNotice.art, height: NotchSideNotice.art) }
+    /// The mark's box beside (card) or over (column) the text, or nil for none.
+    static func mark(_ notice: NotchNotice, style: NotchSideNoticeStyle = .current()) -> CGSize? {
+        let column = style == .compact
+        if notice.notification != nil {
+            let side = column ? NotchSideNotice.Column.mark : 26
+            return CGSize(width: side, height: side)
+        }
+        if NotchMascotSupport.isEnabled(), notice.mascot != nil {
+            return column ? CGSize(width: 22, height: 22) : CGSize(width: 26, height: 26)
+        }
+        if notice.event == .track {
+            let side = column ? NotchSideNotice.Column.art : NotchSideNotice.art
+            return CGSize(width: side, height: side)
+        }
         if notice.event == .sessions, notice.sessionID != nil { return CGSize(width: 24, height: 24) }
         if let voice = notice.voice { return CGSize(width: voice.deafened ? 38 : 18, height: 18) }
-        return notice.symbol.isEmpty ? nil : CGSize(width: 18, height: 18)
+        guard !notice.symbol.isEmpty else { return nil }
+        return column ? CGSize(width: 16, height: 16) : CGSize(width: 18, height: 18)
     }
 
-    static func layout(_ notice: NotchNotice, geometry: NotchGeometry) -> NotchSideNotice.Layout {
-        let words = text(notice)
-        return NotchSideNotice.layout(title: words.title, detail: words.detail, mark: mark(notice),
-                                      level: notice.level != nil && notice.notification == nil, geometry: geometry)
+    static func layout(_ notice: NotchNotice, geometry: NotchGeometry,
+                       style: NotchSideNoticeStyle = .current()) -> NotchSideNotice.Layout {
+        let words = text(notice, style: style)
+        let level = notice.level != nil && notice.notification == nil
+        switch style {
+        case .compact:
+            return NotchSideNotice.column(title: words.title, detail: words.detail, mark: mark(notice, style: style),
+                                          level: level, geometry: geometry)
+        case .card:
+            return NotchSideNotice.layout(title: words.title, detail: words.detail, mark: mark(notice, style: style),
+                                          level: level, geometry: geometry)
+        }
     }
 
     private var tint: Color {
@@ -577,57 +605,96 @@ struct NotchSideNoticeCard: View {
     }
 
     var body: some View {
-        let layout = Self.layout(notice, geometry: geometry)
-        let words = Self.text(notice)
+        let style = style
+        let layout = Self.layout(notice, geometry: geometry, style: style)
+        let words = Self.text(notice, style: style)
         let floatGap = geometry.floatingGap ?? 0
-        HStack(alignment: .center, spacing: NotchSideNotice.gap) {
-            if let mark = Self.mark(notice) {
-                markView.frame(width: mark.width, height: mark.height)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(words.title)
-                    .font(Font(NotchSideNotice.titleFont))
-                    .foregroundStyle(notice.event == .timer ? .orange : .white)
-                    .lineLimit(NotchSideNotice.lines)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !words.detail.isEmpty {
-                    Text(words.detail)
-                        .font(Font(NotchSideNotice.detailFont))
-                        .foregroundStyle(notice.voice?.muted == true ? NotchVoiceMarks.mutedTint : .white.opacity(0.75))
-                        .lineLimit(NotchSideNotice.lines)
-                        .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if style == .compact {
+                VStack(spacing: NotchSideNotice.Column.gap) {
+                    if let mark = Self.mark(notice, style: style) {
+                        markView(mark).frame(width: mark.width, height: mark.height)
+                    }
+                    VStack(spacing: 2) {
+                        if !words.title.isEmpty {
+                            Text(words.title)
+                                .font(Font(NotchSideNotice.Column.titleFont))
+                                .foregroundStyle(notice.event == .timer ? .orange : .white)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        if !words.detail.isEmpty {
+                            Text(words.detail)
+                                .font(Font(NotchSideNotice.Column.detailFont))
+                                .foregroundStyle(notice.voice?.muted == true ? NotchVoiceMarks.mutedTint : .white.opacity(0.62))
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let level = notice.level, notice.notification == nil {
+                            NotchMeter(value: level, height: 4, tint: tint)
+                                .padding(.top, 3)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: level)
+                        }
+                    }
+                    // Measured as drawn (NotchSideNotice.column): proportional digits.
+                    .frame(width: layout.textWidth)
                 }
-                if let level = notice.level, notice.notification == nil {
-                    NotchMeter(value: level, height: 5, tint: tint)
-                        .padding(.top, 4)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: level)
+                .padding(.vertical, NotchSideNotice.Column.padBlock)
+                .padding(.horizontal, NotchSideNotice.Column.padInline + floatGap)
+            } else {
+                HStack(alignment: .center, spacing: NotchSideNotice.gap) {
+                    if let mark = Self.mark(notice, style: style) {
+                        markView(mark).frame(width: mark.width, height: mark.height)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(words.title)
+                            .font(Font(NotchSideNotice.titleFont))
+                            .foregroundStyle(notice.event == .timer ? .orange : .white)
+                            .lineLimit(NotchSideNotice.lines)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !words.detail.isEmpty {
+                            Text(words.detail)
+                                .font(Font(NotchSideNotice.detailFont))
+                                .foregroundStyle(notice.voice?.muted == true ? NotchVoiceMarks.mutedTint : .white.opacity(0.75))
+                                .lineLimit(NotchSideNotice.lines)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let level = notice.level, notice.notification == nil {
+                            NotchMeter(value: level, height: 5, tint: tint)
+                                .padding(.top, 4)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: level)
+                        }
+                    }
+                    .monospacedDigit()
+                    .frame(width: layout.textWidth, alignment: .leading)
                 }
+                .padding(.vertical, NotchSideNotice.padBlock)
+                .padding(.horizontal, NotchSideNotice.padInline + floatGap)
             }
-            .monospacedDigit()
-            .frame(width: layout.textWidth, alignment: .leading)
         }
-        .padding(.vertical, NotchSideNotice.padBlock)
-        .padding(.horizontal, NotchSideNotice.padInline + floatGap)
         .frame(width: layout.size.width, height: layout.size.height)
         .id(notice.event)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(notice.accessibilityText)
     }
 
-    @ViewBuilder private var markView: some View {
+    /// The mark drawn in its box `box` (Self.mark), as large as the box allows.
+    @ViewBuilder private func markView(_ box: CGSize) -> some View {
         if let content = notice.notification {
-            NotchNotificationAppIcon(app: content.app, size: 26)
+            NotchNotificationAppIcon(app: content.app, size: box.height)
         } else if NotchMascotSupport.isEnabled(), let reaction = notice.mascot {
             // Its whole figure and its hops inside its mark's box, clear of its edges.
-            let face = NotchMascotSupport.face(slot: 26, band: (NotchMascotPixel.outlineClear, 26 - NotchMascotPixel.outlineClear),
-                                               height: 26, scale: geometry.scale)
+            let slot = box.height
+            let face = NotchMascotSupport.face(slot: slot, band: (NotchMascotPixel.outlineClear, slot - NotchMascotPixel.outlineClear),
+                                               height: slot, scale: geometry.scale)
             NotchMascotView(look: NotchMascotSupport.look(), mood: NotchService.shared.mascotRestingMood,
                             size: face.size, reaction: NotchMascotSupport.reacts() ? reaction : nil,
                             headroom: face.headroom)
-                .frame(width: 26, height: 26)
+                .frame(width: slot, height: slot)
                 .offset(y: face.offset)
         } else if notice.event == .track {
-            NotchArtwork(image: NotchMusicService.shared.artwork, size: NotchSideNotice.art,
+            NotchArtwork(image: NotchMusicService.shared.artwork, size: box.height,
                          source: NotchMusicService.shared.playback?.track)
         } else if notice.event == .sessions, let id = notice.sessionID, buddies {
             NotchClaudeNoticeClawd(sessionID: id, agent: notice.agent, symbol: notice.symbol, size: CGSize(width: 24, height: 24))
@@ -636,7 +703,7 @@ struct NotchSideNoticeCard: View {
         } else if notice.event == .agents, let agent = notice.agent, notice.symbol == agent.symbol {
             NotchAgentMark(provider: agent, size: 16)
         } else {
-            Image(systemName: notice.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(tint)
+            Image(systemName: notice.symbol).font(.system(size: box.height - 3, weight: .medium)).foregroundStyle(tint)
         }
     }
 }

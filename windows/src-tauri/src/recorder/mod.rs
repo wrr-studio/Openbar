@@ -28,11 +28,15 @@ use crate::linux::recorder as engine;
 pub const STARTED: &str = "recorder://started";
 pub const ENDED: &str = "recorder://ended";
 
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const SAMPLE_RATE: u32 = 48_000;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const CHANNELS: usize = 2;
 /// What the sound waits for, so a late packet still lands in its place.
+#[cfg_attr(not(windows), allow(dead_code))]
 const MIX_DELAY_SECONDS: f64 = 0.1;
 /// A source further behind than this drops its oldest sound.
+#[cfg_attr(not(windows), allow(dead_code))]
 const MAX_QUEUE_SECONDS: usize = 1;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -72,6 +76,7 @@ pub fn even_area(area: Rect) -> Option<Rect> {
 }
 
 /// BGRA rows `pitch` bytes apart into NV12, by BT.709 limited range.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn bgra_to_nv12(bgra: &[u8], pitch: usize, width: usize, height: usize, out: &mut [u8]) {
     let (luma, chroma) = out.split_at_mut(width * height);
     for y in 0..height {
@@ -97,8 +102,10 @@ pub fn bgra_to_nv12(bgra: &[u8], pitch: usize, width: usize, height: usize, out:
 
 /// Sound from one source, interleaved stereo, waiting to be mixed.
 #[derive(Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Queue(pub Mutex<VecDeque<f32>>);
 
+#[cfg_attr(not(windows), allow(dead_code))]
 impl Queue {
     pub fn push(&self, samples: &[f32]) {
         let mut queue = self.0.lock().unwrap();
@@ -112,10 +119,12 @@ impl Queue {
 /// Puts the sound on the recording's clock: silence is real time too, and
 /// loopback sends nothing while nothing plays.
 #[derive(Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub struct Mixer {
     written: u64,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 impl Mixer {
     /// The next stereo block due at `elapsed` seconds, or none yet.
     pub fn next(

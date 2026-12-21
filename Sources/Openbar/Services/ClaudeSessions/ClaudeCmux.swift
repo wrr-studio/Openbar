@@ -276,18 +276,30 @@ enum ClaudeCmux {
             }
             switch answer {
             case .done: first = false
-            case .failed: return .unreachable
+            case .failed:
+                DiagnosticsLog.warn("sessions", "cmux took a reply step and failed it")
+                return .unreachable
             // Turned away before anything was typed: AppleScript types it all.
-            case .closed: return first ? script(steps, target) : .unreachable
+            case .closed:
+                DiagnosticsLog.info("sessions", first ? "cmux socket turned the reply away; typing it through AppleScript"
+                                                      : "cmux socket closed in the middle of a reply")
+                return first ? script(steps, target) : .unreachable
             }
         }
         return nil
     }
 
     static func sendWithScript(_ steps: [ClaudeTypingStep], to target: ClaudeCmuxSurface) -> ClaudeReplyFailure? {
-        guard AppleScriptRunner.consentToAutomate(bundleID: target.bundle) else { return .unreachable }
-        let result = AppleScriptRunner.run(Scripts.type(steps, target: target))
-        return result.ok && result.output == "sent" ? nil : .unreachable
+        guard AppleScriptRunner.consentToAutomate(bundleID: target.bundle) else {
+            DiagnosticsLog.warn("sessions", "Automation of \(target.bundle) not allowed: the reply was not typed")
+            return .unreachable
+        }
+        let result = AppleScriptRunner.runDetailed(Scripts.type(steps, target: target))
+        guard result.ok, result.output == "sent" else {
+            DiagnosticsLog.warn("sessions", "AppleScript reply to \(target.bundle) failed (\(result.errorNumber.map(String.init) ?? "no error number"))")
+            return .unreachable
+        }
+        return nil
     }
 
     // MARK: Open

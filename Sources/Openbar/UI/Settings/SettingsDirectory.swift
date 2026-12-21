@@ -379,7 +379,10 @@ enum SettingsDirectory {
                 SettingsDirectoryItem(page: .notch,
                                       title: FeatureStrings.notch(language).title,
                                       icon: "macbook",
-                                      keywords: [FeatureStrings.notch(language).description, "notch"],
+                                      // The side edges' choices live in the Position card, which has no anchor.
+                                      keywords: [FeatureStrings.notch(language).description, "notch",
+                                                 FeatureStrings.notchSide(language).figures,
+                                                 FeatureStrings.notchSide(language).notices],
                                       anchoredKeywords: [
                                         (.notchDestinations, [FeatureStrings.notchEditor(language).hideMenuBarIcon]),
                                         (.notchKeepAwakeActivity,

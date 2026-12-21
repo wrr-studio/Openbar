@@ -13,7 +13,7 @@ import { ArrowUp, Check, Globe, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { useLocale } from "../i18n";
+import { t, useLocale } from "../i18n";
 import { LANGUAGES } from "../i18n/languages";
 import { initializeLocalization } from "../i18n/start";
 import { inTauri } from "../shared/bridge";
@@ -226,13 +226,13 @@ function Welcome() {
         <Globe size={15} aria-hidden />
         <select
           value={language}
-          aria-label="Language"
+          aria-label={t("s.obLanguageLabel")}
           onChange={(e) => {
             setLanguage(e.target.value);
             void setPrefs({ island: { language: e.target.value as never } });
           }}
         >
-          <option value="auto">Auto</option>
+          <option value="auto">{t("notch.automatic")}</option>
           {LANGUAGES.map((l) => (
             <option key={l.value} value={l.value}>
               {l.label}

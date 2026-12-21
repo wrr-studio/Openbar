@@ -1080,6 +1080,32 @@ enum NotchClawdSprite {
             return Stamp(x: 0, y: 1, rows: ["K.KKKK.KKKK.K",
                                             "KKWWWKKKWWWKK",
                                             ".KKWKK.KKWKK."])
+        case .heartGlasses:
+            return Stamp(x: 0, y: 1, rows: [".RR.RRKRR.RR.",
+                                            ".R...RKR...R.",
+                                            "..R.R...R.R..",
+                                            "...R.....R..."])
+        case .catEyeGlasses:
+            return Stamp(x: 0, y: 0, rows: ["PP.........PP",
+                                            ".PPPPP.PPPPP.",
+                                            ".P...PPP...P.",
+                                            ".P...P.P...P.",
+                                            "..PPP...PPP.."])
+        case .pixelShades:
+            return Stamp(x: 0, y: 1, rows: ["KKKKKKKKKKKKK",
+                                            ".KWKKKKKWKKK.",
+                                            ".KKWKK.KKWKK.",
+                                            "..KKK...KKK.."])
+        case .skiGoggles:
+            return Stamp(x: 0, y: 1, rows: [".SSSSSSSSSSS.",
+                                            "STWTTTSTWTTTS",
+                                            "STTTTTSTTTTTS",
+                                            ".SSSS...SSSS."])
+        case .eyePatch:
+            return Stamp(x: 0, y: 1, rows: ["DKKKKKDDDDDDD",
+                                            ".KKKKK.......",
+                                            ".KKKKK.......",
+                                            "..KKK........"])
         }
     }
 
@@ -1187,6 +1213,47 @@ enum NotchClawdSprite {
                                             "..BBBBBBYBB..",
                                             ".BBBBBBBBBBB.",
                                             "YYYYYYYYYYYYY"])]
+        case .santaHat:
+            return [Stamp(x: 0, y: -6, rows: ["..........WW.",
+                                              "........RRWW.",
+                                              "......RRRR...",
+                                              "....RRRRRR...",
+                                              "..RRRRRRRRR..",
+                                              "WWWWWWWWWWWWW",
+                                              "wWWWWWWWWWWWw"])]
+        case .pirateHat:
+            return [Stamp(x: -1, y: -6, rows: ["....dDDDDDd....",
+                                               "..dDDDWWWDDDd..",
+                                               ".dDDDDWDWDDDDd.",
+                                               "dDDDDDDWDDDDDDd",
+                                               "DDDDDDDDDDDDDDD",
+                                               ".YYYYYYYYYYYYY."])]
+        case .cowboyHat:
+            return [Stamp(x: -1, y: -6, rows: ["....NNN.NNN....",
+                                               "...NNNNNNNNN...",
+                                               "...NNNNNNNNN...",
+                                               "N..KKKKKKKKK..N",
+                                               "NNNNNNNNNNNNNNN",
+                                               ".NNNNNNNNNNNNN."])]
+        case .graduationCap:
+            return [Stamp(x: -1, y: -5, rows: ["......ddd......",
+                                               "...ddDDDDDdd...",
+                                               "dDDDDDDDDDDDDDd",
+                                               "...dDDDDDDDdY..",
+                                               "....DDDDDDD.Y..",
+                                               "............Y..",
+                                               "...........YY.."])]
+        case .halo:
+            return [Stamp(x: 1, y: -6, rows: ["..YYYYYYY..",
+                                              ".Y.......Y.",
+                                              "..YYYYYYY.."])]
+        case .bunnyEars:
+            return [Stamp(x: 0, y: -6, rows: ["..WW.....WW..",
+                                              ".WwwW...WwwW.",
+                                              ".WwwW...WwwW.",
+                                              ".WwwW...WwwW.",
+                                              "..WwW...WwW..",
+                                              "..WWW...WWW.."])]
         }
     }
 
@@ -1401,6 +1468,33 @@ enum NotchClawdSprite {
         case .magicLamp:
             let hand = rightHand(arms, character: character)
             return [Stamp(x: hand.x - 3, y: hand.y - 2, rows: ["...Y..", "..YYY.", "yYYYYY", "y.YYY.", "..yy.."])]
+        case .balloon:
+            // It floats beside the head on its string, whatever the hand does.
+            return [Stamp(x: 12, y: -7, rows: [".PPP.",
+                                               "PWPPP",
+                                               "PPPPP",
+                                               "PPPPP",
+                                               ".PPP.",
+                                               "..w..",
+                                               "..w..",
+                                               "...w.",
+                                               "...w.",
+                                               "...w."])]
+        case .iceCream:
+            let hand = rightHand(arms, character: character)
+            return [Stamp(x: hand.x - 1, y: hand.y - 4, rows: [".R.", "WWW", "WWW", "YyY", ".Y."])]
+        case .candyCane:
+            let hand = rightHand(arms, character: character)
+            return [Stamp(x: hand.x - 2, y: hand.y - 3, rows: ["RWR", "W.W", "..R", "..W", "..R", "..W"])]
+        case .lollipop:
+            let hand = rightHand(arms, character: character)
+            return [Stamp(x: hand.x - 2, y: hand.y - 3, rows: [".RRR.", "RWWRR", "RRWWR", ".RRR.", "..W..", "..W.."])]
+        case .giftBox:
+            let hand = rightHand(arms, character: character)
+            return [Stamp(x: hand.x - 2, y: hand.y - 3, rows: [".Y.Y.", "..Y..", "BBYBB", "YYYYY", "BBYBB", "BBYBB"])]
+        case .pizza:
+            let hand = rightHand(arms, character: character)
+            return [Stamp(x: hand.x - 2, y: hand.y - 3, rows: ["NNNNN", "YRYYY", ".YYR.", "..Y.."])]
         }
     }
 

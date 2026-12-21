@@ -1177,6 +1177,8 @@ enum DefaultsKey {
     static let notchSideOffset = "notchSideOffset"
     /// moving, still or off (NotchSideFigures): the sessions' figures on a side edge.
     static let notchSideFigures = "notchSideFigures"
+    /// compact or card (NotchSideNoticeStyle): how a notice shows on a side edge.
+    static let notchSideNotices = "notchSideNotices"
     /// classic or glass (NotchIslandStyle): the section tile style of the island's section gallery.
     static let notchIslandStyle = "notchIslandStyle"
     /// The section gallery's tiles show their names and shortcuts under the icon.
@@ -1889,6 +1891,7 @@ enum Defaults {
         DefaultsKey.notchEdge: NotchEdge.top.rawValue,
         DefaultsKey.notchSideOffset: 0.5,
         DefaultsKey.notchSideFigures: NotchSideFigures.moving.rawValue,
+        DefaultsKey.notchSideNotices: NotchSideNoticeStyle.compact.rawValue,
         DefaultsKey.notchIslandStyle: NotchIslandStyle.standard.rawValue,
         DefaultsKey.notchShowSectionTileLabels: false,
         DefaultsKey.notchOpenOnHover: false,

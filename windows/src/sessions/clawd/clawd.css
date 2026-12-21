@@ -169,7 +169,16 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-bottom: 8px;
+  /* Room at both ends for a focused tile's outline (2 px + 1 px offset), and
+     the swatches' up to 1 px past their columns, which the column would clip;
+     the negative margin keeps the tiles where they were. */
+  padding: 0 4px 8px;
+  margin: 0 -4px;
+  /* The swatch and tile grids fit the column's width, so the parts only ever
+     scroll down. Without this, overflow-y: auto turns overflow-x to auto too,
+     and in the bottom and side positions WebView2 showed a horizontal bar
+     under the tiles. */
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;

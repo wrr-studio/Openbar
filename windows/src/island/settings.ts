@@ -32,6 +32,9 @@ export type IdleContent = "none" | "battery" | "music" | "agents";
 /** How the agents' figures show on a side edge: moving, standing still, or the agents' marks instead. */
 export type SideFigures = "moving" | "still" | "off";
 export const SIDE_FIGURES: readonly SideFigures[] = ["moving", "still", "off"];
+/** How a notice shows on a side edge: a slim column along the strip, or a card reaching into the screen. */
+export type SideNotices = "compact" | "card";
+export const SIDE_NOTICES: readonly SideNotices[] = ["compact", "card"];
 export type DisplayChoice = "primary" | "cursor" | "all";
 export type ShellMode = "island" | "taskbar";
 export type TaskbarSide = "left" | "right";
@@ -116,6 +119,8 @@ export interface IslandSettings {
   idleContent: IdleContent;
   /** On a left or right edge, each session's figure stands in the strip (Windows and Linux only). */
   sideFigures: SideFigures;
+  /** On a left or right edge, a notice is a slim column (compact) or a card (macOS notchSideNotices). */
+  sideNotices: SideNotices;
   lowBatteryTint: boolean;
   lowBatteryThreshold: number;
   lowBatteryEarly: boolean;
@@ -344,6 +349,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   includeOtherPlayers: true,
   idleContent: "music",
   sideFigures: "moving",
+  sideNotices: "compact",
   lowBatteryTint: false,
   lowBatteryThreshold: 10,
   lowBatteryEarly: false,

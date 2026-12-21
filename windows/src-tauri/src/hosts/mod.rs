@@ -25,6 +25,7 @@ pub mod zellij;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Host {
+    #[cfg_attr(not(windows), allow(dead_code))]
     WindowsTerminal {
         terminal_pid: u32,
     },
@@ -39,6 +40,7 @@ pub enum Host {
         ide: String,
         ide_pid: u32,
     },
+    #[cfg_attr(not(windows), allow(dead_code))]
     Conhost,
     /// A pane of WezTerm, by the id and socket WezTerm put in the pane's
     /// environment.
@@ -162,6 +164,7 @@ impl Host {
 
 /// Terminals the island can only bring forward, by their program's name.
 /// WezTerm is here too: without the variables of its pane it is one of them.
+#[cfg_attr(not(windows), allow(dead_code))]
 const TERMINALS: [(&str, &str); 9] = [
     ("wezterm-gui.exe", "WezTerm"),
     // Without its terminal's handle (#570).
@@ -290,6 +293,7 @@ pub struct Located {
     pub ancestors: Vec<u32>,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 const IDES: [(&str, &str); 6] = [
     ("code.exe", "vscode"),
     ("code - insiders.exe", "vscode"),
@@ -302,9 +306,11 @@ const IDES: [(&str, &str); 6] = [
 /// Apps that run an agent themselves and show it in their own window:
 /// ZCode's desktop app (#245). A session under one is the app's, whatever
 /// terminal the app was started from.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const AGENT_APPS: [(&str, &str); 1] = [("zcode.exe", "ZCode")];
 
 /// Classifies by the first ancestor whose image is a terminal or an IDE.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn classify(chain: &[process::Entry]) -> Located {
     let ancestors: Vec<u32> = chain
         .iter()
@@ -386,6 +392,7 @@ pub fn classify(chain: &[process::Entry]) -> Located {
 pub fn locate(pid: u32) -> Option<Located> {
     let chain = process::ancestors(pid)?;
     let mut located = classify(&chain);
+    located.host = orphan_host(located.host, &chain, || process::owns_console(pid));
     // WezTerm is reached by the pane the session's environment names.
     if located.host
         == (Host::App {
@@ -424,6 +431,19 @@ pub fn locate(pid: u32) -> Option<Located> {
     }
     named_jetbrains(&mut located);
     Some(located)
+}
+
+/// A session whose starter is gone still types into its own console. Openbar
+/// starts a phone's `/new` session in a console of its own, as its child; once
+/// Openbar restarts, that session has no parent left, and without this it
+/// was Unknown and every reply came back "Couldn't reach".
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+fn orphan_host(host: Host, chain: &[process::Entry], owns_console: impl FnOnce() -> bool) -> Host {
+    if host == Host::Unknown && chain.len() == 1 && cfg!(windows) && owns_console() {
+        Host::Conhost
+    } else {
+        host
+    }
 }
 
 /// A Warp pane (#325), when the session's terminal is Warp and its
@@ -2557,5 +2577,32 @@ mod tests {
         assert_eq!(l.host, Host::Conhost);
         assert!(l.host.accepts_replies());
         assert_eq!(classify(&chain(&["claude.exe"])).host, Host::Unknown);
+    }
+
+    #[test]
+    fn a_session_whose_starter_is_gone_keeps_its_console() {
+        // Started by Openbar from the phone, then Openbar restarted.
+        let alone = chain(&["claude.exe"]);
+        let host = orphan_host(classify(&alone).host, &alone, || true);
+        assert_eq!(
+            host,
+            if cfg!(windows) {
+                Host::Conhost
+            } else {
+                Host::Unknown
+            }
+        );
+        // No console of its own: nothing to type into.
+        assert_eq!(orphan_host(Host::Unknown, &alone, || false), Host::Unknown);
+        // A parent still there decides, and the console isn't looked at.
+        let shell = chain(&["claude.exe", "cmd.exe"]);
+        let found = classify(&shell).host;
+        assert_eq!(
+            orphan_host(found.clone(), &shell, || panic!("not asked")),
+            found
+        );
+        assert!(process::is_console_host("OpenConsole.exe"));
+        assert!(process::is_console_host("CONHOST.EXE"));
+        assert!(!process::is_console_host("cmd.exe"));
     }
 }

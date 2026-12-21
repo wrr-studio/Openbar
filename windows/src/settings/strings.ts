@@ -331,6 +331,18 @@ export const T = {
     get sideFiguresOff() {
       return t("windows.settings.layout.sideFiguresOff");
     },
+    get sideNotices() {
+      return t("windows.settings.layout.sideNotices");
+    },
+    get sideNoticesCaption() {
+      return t("windows.settings.layout.sideNoticesCaption");
+    },
+    get sideNoticesCompact() {
+      return t("windows.settings.layout.sideNoticesCompact");
+    },
+    get sideNoticesCard() {
+      return t("windows.settings.layout.sideNoticesCard");
+    },
     get notch() {
       return t("notch.notchShape");
     },
@@ -777,7 +789,7 @@ export const T = {
       return t("notchEditor.watchSummary");
     },
     get weather() {
-      return "Current conditions and forecast from Open-Meteo";
+      return t("windows.weather.settings.summary");
     },
     get rss() {
       return t("windows.rss.summary");

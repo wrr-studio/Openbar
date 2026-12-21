@@ -17,6 +17,7 @@ static APP: OnceLock<AppHandle<Wry>> = OnceLock::new();
 pub fn start(app: AppHandle<Wry>) {
     let _ = APP.set(app);
 }
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn changed() {
     if let Some(app) = APP.get() {
         let _ = crate::tray::refresh(app);

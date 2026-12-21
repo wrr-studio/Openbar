@@ -43,6 +43,7 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchSilhouette) private var silhouette = NotchSilhouette.capsule.rawValue
     @AppStorage(DefaultsKey.notchEdge) private var islandEdge = NotchEdge.top.rawValue
     @AppStorage(DefaultsKey.notchSideFigures) private var sideFigures = NotchSideFigures.moving.rawValue
+    @AppStorage(DefaultsKey.notchSideNotices) private var sideNotices = NotchSideNoticeStyle.compact.rawValue
     @AppStorage(DefaultsKey.notchOpenOnHover) private var hover = false
     @AppStorage(DefaultsKey.notchShortcutEnabled) private var shortcutEnabled = false
     @AppStorage(DefaultsKey.notchHideInFullscreen) private var hideInFullscreen = false
@@ -135,7 +136,7 @@ struct NotchSettings: View {
          String(capsuleFitWidth), String(capsuleFitHeight), String(capsuleFitDrop), String(hapticFeedback),
          String(shelfWindow), String(dragReveal), String(captureControls), String(quickPanel), String(appPanel),
          String(hoverExpand), String(hideUntilHover), String(hiddenShowsActivity), String(hideInFullscreen), String(coversMenus),
-         display, silhouette, islandEdge, sideFigures, String(hover), hidden, order, String(volume), String(inputSource),
+         display, silhouette, islandEdge, sideFigures, sideNotices, String(hover), hidden, order, String(volume), String(inputSource),
          String(brightness), String(keyboardLight),
          String(microphone), String(battery), String(clipboard), String(clipboardWindow), clipboardCardSize,
          String(capture), String(trackChange), captureAction, String(showInCaptures),
@@ -278,6 +279,18 @@ struct NotchSettings: View {
                     .fixedSize()
                 }
                 Text(sideText.figuresHint).font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Label(sideText.notices, systemImage: "bell.badge")
+                    Spacer(minLength: 8)
+                    Picker(sideText.notices, selection: $sideNotices) {
+                        Text(sideText.compact).tag(NotchSideNoticeStyle.compact.rawValue)
+                        Text(sideText.card).tag(NotchSideNoticeStyle.card.rawValue)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                Text(sideText.noticesHint).font(.caption).foregroundStyle(.secondary)
             }
             SettingsCard(title: text.size) {
                 HStack(spacing: 10) {

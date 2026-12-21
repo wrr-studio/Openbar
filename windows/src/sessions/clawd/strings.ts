@@ -124,6 +124,24 @@ export const clawdStrings = {
     get sorcererHat() {
       return t("notchClaudeSessions.hats.sorcererHat");
     },
+    get santaHat() {
+      return t("notchClaudeSessions.hats.santaHat");
+    },
+    get pirateHat() {
+      return t("notchClaudeSessions.hats.pirateHat");
+    },
+    get cowboyHat() {
+      return t("notchClaudeSessions.hats.cowboyHat");
+    },
+    get graduationCap() {
+      return t("notchClaudeSessions.hats.graduationCap");
+    },
+    get halo() {
+      return t("notchClaudeSessions.hats.halo");
+    },
+    get bunnyEars() {
+      return t("notchClaudeSessions.hats.bunnyEars");
+    },
   } as Record<Exclude<ClawdHat, "none">, string>,
   eyewears: {
     get glasses() {
@@ -182,6 +200,21 @@ export const clawdStrings = {
     },
     get robinMask() {
       return t("notchClaudeSessions.eyewears.robinMask");
+    },
+    get heartGlasses() {
+      return t("notchClaudeSessions.eyewears.heartGlasses");
+    },
+    get catEyeGlasses() {
+      return t("notchClaudeSessions.eyewears.catEyeGlasses");
+    },
+    get pixelShades() {
+      return t("notchClaudeSessions.eyewears.pixelShades");
+    },
+    get skiGoggles() {
+      return t("notchClaudeSessions.eyewears.skiGoggles");
+    },
+    get eyePatch() {
+      return t("notchClaudeSessions.eyewears.eyePatch");
     },
   } as Record<Exclude<ClawdEyewear, "none">, string>,
   extras: {
@@ -262,6 +295,24 @@ export const clawdStrings = {
     },
     get magicLamp() {
       return t("notchClaudeSessions.extras.magicLamp");
+    },
+    get balloon() {
+      return t("notchClaudeSessions.extras.balloon");
+    },
+    get iceCream() {
+      return t("notchClaudeSessions.extras.iceCream");
+    },
+    get candyCane() {
+      return t("notchClaudeSessions.extras.candyCane");
+    },
+    get lollipop() {
+      return t("notchClaudeSessions.extras.lollipop");
+    },
+    get giftBox() {
+      return t("notchClaudeSessions.extras.giftBox");
+    },
+    get pizza() {
+      return t("notchClaudeSessions.extras.pizza");
     },
   } as Record<Exclude<ClawdExtra, "none">, string>,
 };

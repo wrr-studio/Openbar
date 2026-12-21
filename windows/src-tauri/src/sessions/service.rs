@@ -4367,8 +4367,39 @@ impl Service {
 
     /// `reply`, with the hint about pictures when `phone` (#497): Codex's
     /// server takes it with the words, for a thread the island runs with no
-    /// terminal.
+    /// terminal. Where it went and how it ended goes in the diagnostics log,
+    /// never its words.
     fn reply_from(
+        &self,
+        session: &str,
+        text: &str,
+        images: &[String],
+        phone: bool,
+    ) -> Option<&'static str> {
+        let refusal = self.deliver_reply(session, text, images, phone);
+        let route = self.reply_route(session);
+        crate::diagnostics::log::info("sessions", &reply_log_line(&route, refusal));
+        refusal
+    }
+
+    /// The kind of host a session's replies go to, for the diagnostics log:
+    /// "remote" for one on another host, "none" when none is known.
+    fn reply_route(&self, session: &str) -> String {
+        let inner = self.inner.lock().unwrap();
+        let Some(current) = inner.sessions.iter().find(|s| s.id == session) else {
+            return "none".into();
+        };
+        if current.remote.is_some() {
+            return "remote".into();
+        }
+        inner
+            .hosts
+            .get(&current.pid)
+            .map(|located| host_route(&located.host))
+            .unwrap_or_else(|| "none".into())
+    }
+
+    fn deliver_reply(
         &self,
         session: &str,
         text: &str,
@@ -8207,6 +8238,20 @@ fn codex_compact(
     }
 }
 
+/// A host's kind as the island names it (`windowsTerminal`, `tmux`, …):
+/// never its process, pane, socket or device.
+fn host_route(host: &hosts::Host) -> String {
+    serde_json::to_value(host)
+        .ok()
+        .and_then(|v| v.get("kind").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_else(|| "none".into())
+}
+
+/// The diagnostics line for a reply: its route and outcome, never its words.
+fn reply_log_line(route: &str, refusal: Option<&str>) -> String {
+    format!("reply via {route}: {}", refusal.unwrap_or("sent"))
+}
+
 /// Why a reply's Return mustn't go now, Ok when it may (#497): a request the
 /// hooks hold for the session, its registry saying it waits (a dialog that
 /// opened while the words went in, which would take the Return for its first
@@ -8256,6 +8301,25 @@ mod return_tests {
             Err(hosts::DeliveryError::Unreachable)
         );
         assert_eq!(hosts::DeliveryError::Asked.code(), "asked");
+    }
+
+    #[test]
+    fn a_reply_log_line_says_route_and_outcome_only() {
+        let tmux = hosts::Host::Tmux {
+            socket: "/tmp/tmux-1000/default".into(),
+            pane: "%7".into(),
+        };
+        assert_eq!(host_route(&tmux), "tmux");
+        assert_eq!(
+            host_route(&hosts::Host::WindowsTerminal { terminal_pid: 4242 }),
+            "windowsTerminal"
+        );
+        assert_eq!(host_route(&hosts::Host::Unknown), "unknown");
+        assert_eq!(reply_log_line("tmux", None), "reply via tmux: sent");
+        assert_eq!(
+            reply_log_line("remote", Some("waiting")),
+            "reply via remote: waiting"
+        );
     }
 }
 
