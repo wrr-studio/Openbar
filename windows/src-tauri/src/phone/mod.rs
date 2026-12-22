@@ -487,26 +487,16 @@ mod host {
             folder: &RecentFolder,
             agent: Provider,
             prompt: &str,
+            images: &[String],
             model: Option<&str>,
             effort: Option<&str>,
         ) -> Option<String> {
             let Some(service) = self.app.try_state::<Shared>() else {
                 return Some("unavailable".into());
             };
-            tauri::async_runtime::block_on(crate::sessions::service::sessions_start(
-                service,
-                folder.path.clone(),
-                folder.config_home.clone(),
-                prompt.to_owned(),
-                false,
-                Some(agent.key().to_owned()),
-                model.map(str::to_owned),
-                effort.map(str::to_owned),
-                None,
-                None,
-                None,
-            ))
-            .unwrap_or_else(|_| Some("unavailable".into()))
+            crate::sessions::service::phone_start(
+                &service, folder, agent, prompt, images, model, effort,
+            )
         }
         fn models(&self, agent: Provider, config_home: Option<&str>) -> Vec<NewSessionModel> {
             crate::sessions::service::phone_models(agent, config_home.map(str::to_owned))
@@ -598,19 +588,30 @@ mod host {
                 sessions["recentClearedAt"].as_f64(),
             )
         }
-        fn resume(&self, key: &str, background: bool, prompt: Option<&str>) -> Option<String> {
+        fn resume(
+            &self,
+            key: &str,
+            background: bool,
+            prompt: Option<&str>,
+            images: &[String],
+        ) -> Option<String> {
+            use crate::sessions::recent::Mode;
             let Some(service) = self.app.try_state::<Shared>() else {
                 return Some("unavailable".into());
             };
-            let mode = if background { "background" } else { "terminal" };
-            tauri::async_runtime::block_on(crate::sessions::service::sessions_recent_resume(
-                service,
-                key.to_owned(),
-                mode.to_owned(),
+            let mode = if background {
+                Mode::Background
+            } else {
+                Mode::Terminal
+            };
+            crate::sessions::service::resume_recent(
+                &service,
+                key,
+                mode,
                 None,
                 prompt.map(str::to_owned),
-            ))
-            .unwrap_or_else(|_| Some("unavailable".into()))
+                images,
+            )
         }
     }
 

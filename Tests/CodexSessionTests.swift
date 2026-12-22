@@ -99,7 +99,10 @@ enum CodexSessionTests {
                      "without the hint, which its terminal would show: \(json(input(typed)))")
 
         let started = Counter()
-        suite.expect(client.startThread(cwd: "/Users/me/code/api", model: nil, prompt: "go") { error in
+        // Its first prompt carries the picture the phone sent with it (#597).
+        let shot = URL(fileURLWithPath: "/tmp/openbar-images/shot.png")
+        suite.expect(!client.startThread(cwd: "/Users/me/code/api", model: nil, prompt: " ", done: { _ in }), "nothing to say starts nothing")
+        suite.expect(client.startThread(cwd: "/Users/me/code/api", model: nil, prompt: "go", images: [shot]) { error in
             if error == nil { started.add() }
         }, "a thread with no terminal starts")
         let start = daemon.message()
@@ -107,6 +110,9 @@ enum CodexSessionTests {
         daemon.send(["id": start?["id"] ?? 0, "result": ["thread": ["id": "bg", "cwd": "/Users/me/code/api"]]])
         let first = daemon.message()
         suite.expect(first?["method"] as? String == "turn/start" && eventually { started.count == 1 }, "and its first turn")
+        suite.expect(input(first).count == 2 && input(first).first?["text"] as? String == "go"
+                         && input(first).last?["type"] as? String == "localImage" && input(first).last?["path"] as? String == shot.path,
+                     "with its picture: \(json(input(first)))")
         daemon.send(["method": "thread/status/changed", "params": ["threadId": "bg", "status": ["type": "idle"]]])
         let readBack = daemon.message()
         suite.expect(readBack?["method"] as? String == "thread/read", "the new thread is read")

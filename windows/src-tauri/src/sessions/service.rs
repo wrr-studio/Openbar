@@ -2362,7 +2362,7 @@ impl Service {
             .collect();
         thread::spawn(move || {
             for (id, request) in starts {
-                let failure = start_session(&service, request);
+                let failure = start_session(&service, request, &[]);
                 crate::diagnostics::log::info(
                     "sessions",
                     &format!(
@@ -7368,14 +7368,45 @@ pub async fn sessions_start(
         worktree_name,
         safe_commands: safe_commands.unwrap_or_default(),
     };
-    tauri::async_runtime::spawn_blocking(move || start_session(&service, request))
+    tauri::async_runtime::spawn_blocking(move || start_session(&service, request, &[]))
         .await
         .map_err(|_| ())
 }
 
+/// Starts a session from the phone, in a terminal, its first prompt with the
+/// pictures sent with it (#597): None once started, else why not.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub(crate) fn phone_start(
+    service: &Shared,
+    folder: &background::RecentFolder,
+    agent: models::Provider,
+    prompt: &str,
+    images: &[String],
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Option<String> {
+    let request = super::scheduled::StartRequest {
+        folder: folder.path.clone(),
+        config_home: folder.config_home.clone(),
+        prompt: prompt.to_owned(),
+        background: false,
+        agent: Some(agent.key().to_owned()),
+        model: model.map(str::to_owned),
+        effort: effort.map(str::to_owned),
+        worktree: false,
+        worktree_name: None,
+        safe_commands: Vec::new(),
+    };
+    start_session(service, request, images)
+}
+
 /// Starts a session as New session asked, now or at its scheduled time
-/// (#512): None once started, else why not.
-fn start_session(service: &Shared, request: super::scheduled::StartRequest) -> Option<String> {
+/// (#512), with the phone's pictures (#597): None once started, else why not.
+fn start_session(
+    service: &Shared,
+    request: super::scheduled::StartRequest,
+    images: &[String],
+) -> Option<String> {
     let super::scheduled::StartRequest {
         folder,
         config_home,
@@ -7403,7 +7434,7 @@ fn start_session(service: &Shared, request: super::scheduled::StartRequest) -> O
             .filter(|p| p.reports_through_hooks());
         let codex = agent.as_deref() == Some("codex");
         // A background session has nobody to type to it.
-        if background && hook_agent.is_none() && prompt.trim().is_empty() {
+        if background && hook_agent.is_none() && prompt.trim().is_empty() && images.is_empty() {
             return Some("needsPrompt".to_owned());
         }
         let mut folder = folder;
@@ -7429,6 +7460,7 @@ fn start_session(service: &Shared, request: super::scheduled::StartRequest) -> O
                 service,
                 &folder,
                 &prompt,
+                images,
                 background,
                 model,
                 effort,
@@ -7438,6 +7470,8 @@ fn start_session(service: &Shared, request: super::scheduled::StartRequest) -> O
         // Gemini CLI, Copilot CLI, OpenCode and cursor-agent run only in a
         // console, where their hooks or plugin report them.
         if let Some(provider) = hook_agent {
+            // They take text only: the pictures' paths, to open themselves.
+            let prompt = first_prompt_with_paths(&prompt, images);
             let started = hook_agents::command_name(provider)
                 .and_then(crate::agent_usage::agent_executable)
                 .is_some_and(|exe| {
@@ -7464,7 +7498,7 @@ fn start_session(service: &Shared, request: super::scheduled::StartRequest) -> O
             return (!started).then(|| "unavailable".to_owned());
         }
         let arguments = self::background::start_arguments(
-            &prompt,
+            &self::background::with_pictures(&prompt, images),
             background,
             model,
             effort,
@@ -7700,14 +7734,34 @@ pub async fn sessions_recent_resume(
     folder: Option<String>,
     prompt: Option<String>,
 ) -> Result<Option<String>, ()> {
-    use super::recent::{Agent, Mode};
     let service = service.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let (Some(row), Some(mode)) = (recent_row(&key), Mode::from_key(&mode)) else {
+        let Some(mode) = super::recent::Mode::from_key(&mode) else {
+            return Some("unavailable".to_owned());
+        };
+        resume_recent(&service, &key, mode, folder.as_deref(), prompt, &[])
+    })
+    .await
+    .map_err(|_| ())
+}
+
+/// What `sessions_recent_resume` does, with the pictures the phone sent with
+/// the prompt (#597).
+pub(crate) fn resume_recent(
+    service: &Shared,
+    key: &str,
+    mode: super::recent::Mode,
+    folder: Option<&str>,
+    prompt: Option<String>,
+    images: &[String],
+) -> Option<String> {
+    use super::recent::{Agent, Mode};
+    {
+        let Some(row) = recent_row(key) else {
             return Some("unavailable".to_owned());
         };
         let mut place = row.cwd.clone();
-        match folder.as_deref() {
+        match folder {
             Some("recreate") => {
                 if let Err(said) = super::worktree::recreate(&row.cwd, row.branch.as_deref()) {
                     return Some(if said.is_empty() {
@@ -7725,12 +7779,14 @@ pub async fn sessions_recent_resume(
         }
         let failure = match (row.provider, mode) {
             (Agent::Claude, Mode::Background) => {
+                let prompt =
+                    self::background::with_pictures(prompt.as_deref().unwrap_or(""), images);
                 let arguments = super::recent::arguments(
                     Agent::Claude,
                     &row.id,
                     Mode::Background,
                     None,
-                    prompt.as_deref(),
+                    Some(&prompt),
                 );
                 let output = self::background::claude(
                     &arguments,
@@ -7746,7 +7802,7 @@ pub async fn sessions_recent_resume(
                 } else {
                     command_failure(output)
                 };
-                Service::list_background_jobs(&service, true);
+                Service::list_background_jobs(service, true);
                 failure
             }
             (Agent::Codex, Mode::Background) => {
@@ -7754,10 +7810,10 @@ pub async fn sessions_recent_resume(
                     return Some("unavailable".to_owned());
                 }
                 let prompt = prompt.unwrap_or_default();
-                if prompt.trim().is_empty() {
+                if prompt.trim().is_empty() && images.is_empty() {
                     return Some("needsPrompt".to_owned());
                 }
-                revive_codex(&service, &row.id, &prompt)
+                revive_codex(service, &row.id, &prompt, images)
             }
             (Agent::Claude, mode) => {
                 // A fork of a session in its own worktree gets one of its own.
@@ -7794,9 +7850,7 @@ pub async fn sessions_recent_resume(
             RECENT_ROWS.lock().unwrap().retain(|r| r.key != key);
         }
         failure
-    })
-    .await
-    .map_err(|_| ())
+    }
 }
 
 /// Starts Codex's app server when it isn't running and waits for the island to join it.
@@ -7818,11 +7872,11 @@ fn codex_ready(service: &Shared) -> Option<Arc<CodexClient>> {
 }
 
 /// A Codex thread the island ran, loaded back into Codex's app server with a prompt.
-fn revive_codex(service: &Shared, thread: &str, prompt: &str) -> Option<String> {
+fn revive_codex(service: &Shared, thread: &str, prompt: &str, images: &[String]) -> Option<String> {
     let Some(client) = codex_ready(service) else {
         return Some("codexNotStarted".to_owned());
     };
-    let Some(answer) = client.revive_thread(thread, prompt) else {
+    let Some(answer) = client.revive_thread(thread, prompt, images) else {
         return Some("codexNotStarted".to_owned());
     };
     match answer.recv_timeout(Duration::from_secs(30)) {
@@ -7873,10 +7927,12 @@ pub async fn sessions_recent_command(key: String) -> Result<Option<String>, ()> 
 
 /// Codex in a console, or as a thread its shared app-server runs with no
 /// terminal, started first when it isn't running.
+#[allow(clippy::too_many_arguments)]
 fn start_codex(
     service: &Shared,
     folder: &str,
     prompt: &str,
+    images: &[String],
     background: bool,
     model: Option<&str>,
     effort: Option<&str>,
@@ -7889,18 +7945,19 @@ fn start_codex(
         {
             client.expect_safe_commands(folder, safe_commands);
         }
-        let arguments = self::background::codex_start_arguments(prompt, model, effort);
+        let arguments = self::background::codex_start_arguments(prompt, images, model, effort);
         return (!self::background::codex_in_terminal(&arguments, Some(folder)))
             .then(|| "unavailable".to_owned());
     }
-    if prompt.trim().is_empty() {
+    if prompt.trim().is_empty() && images.is_empty() {
         return Some("needsPrompt".to_owned());
     }
     service.codex()?;
     let Some(client) = codex_ready(service) else {
         return Some("codexNotStarted".to_owned());
     };
-    let Some(answer) = client.start_thread(folder, model, effort, prompt.trim(), safe_commands)
+    let Some(answer) =
+        client.start_thread(folder, model, effort, prompt.trim(), images, safe_commands)
     else {
         return Some("codexNotStarted".to_owned());
     };
@@ -8013,7 +8070,7 @@ pub async fn sessions_schedule_start_now(
         let Some(request) = request else {
             return Some("missing".to_owned());
         };
-        let failure = start_session(&service, request);
+        let failure = start_session(&service, request, &[]);
         let mut inner = service.inner.lock().unwrap();
         inner.schedule.started(&id, failure.clone());
         service.publish(&mut inner, now());
@@ -8255,6 +8312,16 @@ fn with_picture_paths(text: &str, images: &[String]) -> String {
     } else {
         format!("{text}\n\n{paths}")
     }
+}
+
+/// The same for the prompt an agent starts with, but with spaces: with a line
+/// break in an argument, Rust refuses to start the `.cmd` npm installs on Windows.
+fn first_prompt_with_paths(prompt: &str, images: &[String]) -> String {
+    std::iter::once(prompt.trim())
+        .chain(images.iter().map(String::as_str))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub(super) fn image_format(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
@@ -8623,6 +8690,14 @@ mod tests {
             "look\n\n/tmp/a.jpg\n/tmp/b.png"
         );
         assert_eq!(with_picture_paths("", &images[..1]), "/tmp/a.jpg");
+        assert_eq!(
+            first_prompt_with_paths(" look ", &images),
+            images
+                .iter()
+                .fold("look".to_owned(), |line, path| format!("{line} {path}"))
+        );
+        assert_eq!(first_prompt_with_paths("", &images[..1]), "/tmp/a.jpg");
+        assert_eq!(first_prompt_with_paths("look", &[]), "look");
     }
 
     #[test]

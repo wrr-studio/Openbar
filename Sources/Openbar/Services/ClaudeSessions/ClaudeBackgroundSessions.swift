@@ -349,6 +349,14 @@ enum ClaudeCLI {
         if let prompt, !prompt.isEmpty { arguments += ["--", prompt] }
         return arguments
     }
+
+    /// A first prompt with pictures as Claude Code takes them on its command
+    /// line: a path alone is only words to it, `@path` puts the picture itself
+    /// in the prompt, quoted when it holds a space.
+    static func prompt(_ words: String, images: [String]) -> String {
+        let named = images.map { $0.contains(where: \.isWhitespace) ? "@\"\($0)\"" : "@\($0)" }
+        return ([words.trimmingCharacters(in: .whitespacesAndNewlines)] + named).filter { !$0.isEmpty }.joined(separator: " ")
+    }
 }
 
 /// Reads what `claude logs` prints: the last stretch of a terminal's stream,
@@ -1116,10 +1124,11 @@ enum CodexCLI {
     /// only as a setting, which `-c` overrides for this run alone; nothing
     /// is written to `config.toml`. A bare word isn't TOML, so Codex reads it
     /// as the string itself (`codex --help`).
-    static func startArguments(prompt: String?, model: String?, effort: String? = nil) -> [String] {
+    static func startArguments(prompt: String?, images: [String] = [], model: String?, effort: String? = nil) -> [String] {
         var arguments: [String] = []
         if let model, !model.isEmpty { arguments += ["-m", model] }
         if let effort, NewSessionEffort.isValid(effort) { arguments += ["-c", "model_reasoning_effort=\(effort)"] }
+        for image in images { arguments += ["-i", image] }
         if let prompt, !prompt.isEmpty { arguments += ["--", prompt] }
         return arguments
     }
@@ -1216,6 +1225,12 @@ enum AgentCLI {
         let ownGrok = home.appending(path: ".grok/bin/grok").path
         if provider == .grok, found.contains(ownGrok) { return ownGrok }
         return found.first
+    }
+
+    /// A first prompt for an agent that takes text only: its pictures' paths
+    /// after the words, to open themselves.
+    static func prompt(_ words: String, images: [String]) -> String {
+        ([words] + images).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// The arguments that open the agent's terminal UI with a first prompt

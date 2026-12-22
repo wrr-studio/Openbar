@@ -278,6 +278,17 @@ enum ClaudeBackgroundSessionTests {
         let home = URL(fileURLWithPath: "/Users/me")
         suite.expect(CodexCLI.startArguments(prompt: "-x", model: "gpt-a") == ["-m", "gpt-a", "--", "-x"], "Codex's model and a dashed prompt")
         suite.expect(CodexCLI.startArguments(prompt: "", model: nil) == [], "Codex with nothing")
+        // A first prompt with pictures, from the phone (#597)
+        suite.expect(CodexCLI.startArguments(prompt: "go", images: ["/t/a.png", "/t/b.jpg"], model: "gpt-a")
+                         == ["-m", "gpt-a", "-i", "/t/a.png", "-i", "/t/b.jpg", "--", "go"], "Codex has a flag for each picture")
+        suite.expect(CodexCLI.startArguments(prompt: "", images: ["/t/a.png"], model: nil) == ["-i", "/t/a.png"],
+                     "and starts with a picture alone")
+        suite.expect(ClaudeCLI.prompt(" what’s this? ", images: ["/t/a.png", "/t/b.jpg"]) == "what’s this? @/t/a.png @/t/b.jpg",
+                     "Claude Code takes a picture as @path")
+        suite.expect(ClaudeCLI.prompt("", images: ["/t/my dir/a.png"]) == "@\"/t/my dir/a.png\"", "quoted around a space, with no words")
+        suite.expect(ClaudeCLI.prompt("go", images: []) == "go" && ClaudeCLI.prompt("", images: []).isEmpty, "words alone are as before")
+        suite.expect(AgentCLI.prompt("look", images: ["/t/a.png"]) == "look /t/a.png" && AgentCLI.prompt("", images: ["/t/a.png"]) == "/t/a.png"
+                         && AgentCLI.prompt("look", images: []) == "look", "an agent that takes text only gets the paths")
         suite.expect(CodexCLI.line(executable: "/b/codex", arguments: ["--", "a 'b'"], folder: "/t/my dir")
                      == #"cd '/t/my dir' && '/b/codex' '--' 'a '\''b'\'''"#, "nothing in a Codex prompt runs")
         suite.expect(CodexCLI.locate(path: "/x:/y", home: home) { $0 == "/y/codex" } == "/y/codex", "codex on the PATH")

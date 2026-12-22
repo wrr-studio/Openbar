@@ -1521,7 +1521,9 @@ enum PhoneMessages {
     static let wrongCode = "That code doesn’t match. Check the code Openbar shows in Settings."
     static let earlierRun = "This button is from before Openbar restarted. Look at the request on the computer."
     static let settled = "Already settled."
-    static let whichSession = "Reply to a session’s message so Openbar knows where this goes."
+    /// A reply to a message about no session Openbar knows: a question of its
+    /// own that is over (a prompt it no longer waits for), or one from an earlier run.
+    static let unknownReply = "Openbar can’t tell which session that message is about. Write in a session’s thread, reply to one of its messages, or send /new to start one."
     static let noSession = "No session can take a reply right now."
 
     static func sent(to name: String) -> String { "Sent to \(PhoneHTML.escape(name))." }

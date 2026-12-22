@@ -102,7 +102,8 @@ answer the new one.
 - `/sessions` lists what runs, with Write and Stop.
 - `/new` starts a session: pick a folder you started sessions in before, then
   the agent, then, for Claude Code and Codex, the model and its effort, then
-  send the prompt. The model and effort it last started with come first,
+  send the prompt: words, up to five pictures, or both. The model and effort
+  it last started with come first,
   marked ✓; a model that takes no effort skips that step. On the Mac it starts
   the way the island's New session would in that folder, with its last
   account and background choice, and the model and effort picked become the
@@ -166,7 +167,8 @@ answer the new one.
 - `/resume` lists what Recent offers, up to eight sessions, as buttons. Pick
   one, then where it goes on: in the background, when that session can, or
   in a terminal on the computer. A Codex session going on in the background
-  asks for its prompt first. Its thread shows up once it runs, and buttons of
+  asks for its prompt first, which can be pictures too. Its thread shows up
+  once it runs, and buttons of
   an earlier step pick nothing.
 - `/stop`, written in a session's thread, stops that session's turn, as Escape
   would: Claude Code in a terminal the island can stop. Other agents answer
@@ -266,7 +268,9 @@ thread, the next message about that session starts a new one.
 - Send the bot a photo in a session's thread, or as a reply to one of its
   messages, and it goes to that session as an attached picture, with the
   photo's caption as the message. Several photos sent together (up to five)
-  go as one message. Agents that read only text (Gemini CLI, Copilot CLI, OpenCode and
+  go as one message. A photo can be `/new`'s prompt as well, with a caption or
+  alone, and the session starts with it; one that can't be fetched starts
+  nothing, and you can send it again. Agents that read only text (Gemini CLI, Copilot CLI, OpenCode and
   others heard through hooks) get the picture's file path instead. A session
   on another host can't take pictures. Files that aren't photos or voice
   notes stay in Telegram, and the bot says so.

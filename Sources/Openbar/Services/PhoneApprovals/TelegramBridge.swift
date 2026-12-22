@@ -878,18 +878,19 @@ final class TelegramBridge: ObservableObject {
             return
         }
         let service = ClaudeSessionService.shared
-        // The prompt of a session being started from the phone.
-        if pictures.isEmpty, var starting, starting.provider != nil, let prompt = starting.prompt,
+        // The prompt of a session being started from the phone: words,
+        // pictures, or both (#597).
+        if var starting, starting.provider != nil, let prompt = starting.prompt,
            replyTo == prompt || (replyTo == nil && thread == starting.thread && Date().timeIntervalSince(starting.since) < 600) {
             starting.prompt = nil
             self.starting = nil
-            return start(starting, prompt: text)
+            return start(starting, prompt: text, pictures: pictures)
         }
         // The prompt a session resumed from the phone goes on with (#497).
-        if pictures.isEmpty, let resuming, let row = resuming.row, let prompt = resuming.prompt,
+        if let resuming, let row = resuming.row, let prompt = resuming.prompt,
            replyTo == prompt || (replyTo == nil && thread == resuming.thread && Date().timeIntervalSince(resuming.since) < 600) {
             self.resuming = nil
-            return resume(row, background: resuming.background, prompt: text)
+            return resume(row, background: resuming.background, prompt: text, pictures: pictures)
         }
         if pictures.isEmpty, let replyTo, let key = sent.first(where: { $0.value.message == replyTo })?.key, var entry = sent[key],
            !entry.settled, !entry.answering,
@@ -913,9 +914,9 @@ final class TelegramBridge: ObservableObject {
             // Written in a session's thread: it goes to that session, or nowhere once it's gone.
             guard service.sessions.contains(where: { $0.id == owner }) else { return say(PhoneMessages.noSession, to: link.chat) }
             target = PhoneReplyTarget.session(replyingTo: owner, sessions: service.sessions)
-        } else if let replyTo {
-            guard let session = messageSessions[replyTo] else { return say(PhoneMessages.earlierRun, to: link.chat) }
-            target = PhoneReplyTarget.session(replyingTo: session, sessions: service.sessions)
+        } else if replyTo != nil {
+            // A reply to a message about no session, such as a prompt no longer waited for.
+            return say(PhoneMessages.unknownReply, to: link.chat)
         } else if let writeTarget, service.sessions.contains(where: { $0.id == writeTarget }) {
             target = writeTarget
         } else {
@@ -1232,8 +1233,9 @@ final class TelegramBridge: ObservableObject {
 
     /// Starts the session the way the island's New session would in that
     /// folder: its last account, model, effort and background choice, or
-    /// the model and effort picked on the phone, kept as the folder's last.
-    private func start(_ starting: Starting, prompt: String) {
+    /// the model and effort picked on the phone, kept as the folder's last,
+    /// and with the pictures sent with its prompt (#597).
+    private func start(_ starting: Starting, prompt: String, pictures: [URL] = []) {
         guard let link, let provider = starting.provider else { return }
         let service = ClaudeSessionService.shared
         let folder = starting.folder
@@ -1250,7 +1252,8 @@ final class TelegramBridge: ObservableObject {
         let configHome = provider == .claude ? (choices?.account ?? folder.configHome) : folder.configHome
         let thread = hereThread
         let picked = pickedModel.map { model in (key: model.key, effort: model.efforts.isEmpty ? nil : pickedEffort ?? "") }
-        service.startSession(in: folder.path, configHome: configHome, prompt: prompt, background: background,
+        service.startSession(in: folder.path, configHome: configHome, prompt: prompt,
+                             images: Array(pictures.prefix(ClaudeImageAttachments.limit)), background: background,
                              provider: provider, model: model, effort: effort) { [weak self] problem in
             MainActor.assumeIsolated {
                 if problem == nil, let picked {
@@ -1580,12 +1583,12 @@ final class TelegramBridge: ObservableObject {
         return true
     }
 
-    private func resume(_ row: RecentSessions.Row, background: Bool, prompt: String?) {
+    private func resume(_ row: RecentSessions.Row, background: Bool, prompt: String?, pictures: [URL] = []) {
         guard let link else { return }
         let thread = hereThread
         let name = RecentSessions.name(row, custom: nil, now: Date())
         ClaudeSessionService.shared.resumeRecent(row, mode: background ? .background : .terminal, place: .keep,
-                                                 prompt: prompt) { [weak self] problem in
+                                                 prompt: prompt, images: Array(pictures.prefix(ClaudeImageAttachments.limit))) { [weak self] problem in
             MainActor.assumeIsolated {
                 self?.say(problem.map(PhoneMessages.resumeFailed) ?? PhoneMessages.resumed(name, background: background),
                           to: link.chat, thread: thread)

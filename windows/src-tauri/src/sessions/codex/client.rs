@@ -496,20 +496,22 @@ impl CodexClient {
 
     /// Starts a thread in a folder with no terminal, and its first turn. The
     /// receiver gets None once Codex has the thread, or Codex's words. None
-    /// when not connected or there is no prompt.
+    /// when not connected or there is neither a prompt nor a picture.
     pub fn start_thread(
         &self,
         cwd: &str,
         model: Option<&str>,
         effort: Option<&str>,
         prompt: &str,
+        images: &[String],
         safe_commands: Vec<String>,
     ) -> Option<Receiver<Option<String>>> {
         let mut s = self.shared.lock().unwrap();
-        if !s.connected || prompt.trim().is_empty() {
+        let input = turn_input(prompt, images);
+        if !s.connected || input.is_empty() {
             return None;
         }
-        let input = json!([{"type": "text", "text": prompt, "text_elements": []}]);
+        let input = json!(input);
         let (done, receiver) = channel();
         s.call(
             "thread/start",
@@ -521,12 +523,18 @@ impl CodexClient {
 
     /// Loads a thread that ended back into Codex's app server and goes on
     /// with `prompt` (Recent, #332). No overrides: it runs as it did.
-    pub fn revive_thread(&self, thread: &str, prompt: &str) -> Option<Receiver<Option<String>>> {
+    pub fn revive_thread(
+        &self,
+        thread: &str,
+        prompt: &str,
+        images: &[String],
+    ) -> Option<Receiver<Option<String>>> {
         let mut s = self.shared.lock().unwrap();
-        if !s.connected || prompt.trim().is_empty() {
+        let input = turn_input(prompt.trim(), images);
+        if !s.connected || input.is_empty() {
             return None;
         }
-        let input = json!([{"type": "text", "text": prompt.trim(), "text_elements": []}]);
+        let input = json!(input);
         let (done, receiver) = channel();
         let previews = s.state.previews;
         s.call(
@@ -554,6 +562,18 @@ impl CodexClient {
     pub fn version(&self) -> Option<String> {
         self.shared.lock().unwrap().version.clone()
     }
+}
+
+/// What a turn gives Codex: its words, unless there are none, then each
+/// picture (five at most) as the file Codex reads it from.
+fn turn_input(text: &str, images: &[String]) -> Vec<Value> {
+    let words = (!text.trim().is_empty())
+        .then(|| json!({"type": "text", "text": text, "text_elements": []}));
+    let pictures = images
+        .iter()
+        .take(5)
+        .map(|path| json!({"type": "localImage", "path": path}));
+    words.into_iter().chain(pictures).collect()
 }
 
 impl Shared {
@@ -759,22 +779,13 @@ impl Shared {
             return false;
         };
         let active = thread.status.as_ref().is_some_and(|st| st.is_active());
-        let mut input = Vec::new();
-        if !text.trim().is_empty() {
-            input.push(json!({"type": "text", "text": text, "text_elements": []}));
-        }
         // Images are files on this PC, which a host's Codex can't open.
         let images = if self.remote.is_some() {
             &[][..]
         } else {
             images
         };
-        input.extend(
-            images
-                .iter()
-                .take(5)
-                .map(|path| json!({"type": "localImage", "path": path})),
-        );
+        let mut input = turn_input(text, images);
         if input.is_empty() {
             return false;
         }
