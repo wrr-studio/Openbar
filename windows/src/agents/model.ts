@@ -221,10 +221,16 @@ export function pace(window: LimitWindow, now: number): number | null {
 
 export const usedFraction = (w: LimitWindow) => Math.min(1, Math.max(0, w.usedPercent / 100));
 
-/** The window that stops work first: the most spent, and on a tie the one renewing last. */
+/**
+ * The window that stops work first: the most spent, and on a tie the one
+ * renewing last. A limit in money counts only for an agent with no plan
+ * window, as an xAI API team alone (#602).
+ */
 export function binding(limits: Limits | undefined, now: number): LimitWindow | null {
   let best: LimitWindow | null = null;
-  for (const raw of limits?.windows ?? []) {
+  const all = limits?.windows ?? [];
+  const shares = all.filter((w) => !w.spend);
+  for (const raw of shares.length > 0 ? shares : all) {
     const w = current(raw, now);
     if (
       !best ||

@@ -190,6 +190,7 @@ export function NewSession() {
   const [lastModels, setLastModels] = useState(() => ({
     claude: remembered(REMEMBER.claude),
     codex: remembered(REMEMBER.codex),
+    grok: remembered(REMEMBER.grok),
   }));
   const [noWorktree, setNoWorktree] = useState(() => remembered(REMEMBER.noWorktree));
   const [lastAccount, setLastAccount] = useState(() => remembered(REMEMBER.account));
@@ -230,11 +231,13 @@ export function NewSession() {
   // View; the agents after it run only in a console.
   const canRunInBackground = agent === "codex" || (agent === "claude" && backgroundOn);
   const background = inBackground && canRunInBackground;
-  const list = agent === "codex" ? models.codex : agent === "claude" ? models.claude : [];
-  const key = modelChoices[agent] ?? (agent === "codex" ? lastModels.codex : lastModels.claude);
+  // Claude Code, Codex and Grok CLI say which models they take.
+  const lists = agent === "claude" || agent === "codex" || agent === "grok" ? agent : null;
+  const list = lists ? (models[lists] ?? []) : [];
+  const key = modelChoices[agent] ?? lastModels[lists ?? "claude"];
   const model = list.find((m) => modelKey(m) === key) ?? list[0];
   // The levels the model picked takes; none hides the Effort menu (#289).
-  const efforts = agent === "claude" || agent === "codex" ? (model?.efforts ?? []) : [];
+  const efforts = lists ? (model?.efforts ?? []) : [];
   const effortSlot = effortKey(agent, model ? modelKey(model) : "");
   // A level the model doesn't take is its default.
   const effort = pickedEffort(model, effortChoices[effortSlot] ?? lastEfforts[effortSlot]);
@@ -283,9 +286,18 @@ export function NewSession() {
 
   useEffect(() => {
     void bridge.sessions.newModels(configHome).then((found) => {
-      if (found) setModels(found);
+      if (found) setModels((now) => ({ ...now, ...found }));
     });
   }, [configHome]);
+
+  // Grok CLI is asked itself, which takes it a second the first time.
+  const offersGrok = agents.includes("grok");
+  useEffect(() => {
+    if (!offersGrok) return;
+    void bridge.sessions.grokModels().then((grok) => {
+      if (grok) setModels((now) => ({ ...now, grok }));
+    });
+  }, [offersGrok]);
 
   // One highlight, sliding to the folder picked.
   useLayoutEffect(() => {
@@ -410,9 +422,9 @@ export function NewSession() {
       // The last choices of all projects, for one started for the first time.
       remember(REMEMBER.agent, agent);
       setLastAgent(agent);
-      if (agent === "claude" || agent === "codex") {
-        remember(REMEMBER[agent], modelValue);
-        setLastModels({ ...lastModels, [agent]: modelValue });
+      if (lists && list.length > 0) {
+        remember(REMEMBER[lists], modelValue);
+        setLastModels({ ...lastModels, [lists]: modelValue });
       }
       if (keepsEffort) {
         rememberEffort(effortSlot, effortValue);

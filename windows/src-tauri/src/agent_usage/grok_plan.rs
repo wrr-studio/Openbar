@@ -15,7 +15,8 @@ use super::model::{LimitWindow, Time, WindowKind};
 use super::parse::{timestamp, window_kind};
 use serde_json::{Value, json};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 const SERVER_ARGS: [&str; 2] = ["agent", "stdio"];
@@ -238,6 +239,55 @@ pub fn response(next: &mut dyn FnMut() -> Option<Value>, id: i64) -> Result<Valu
     Err(Failure::Unreachable)
 }
 
+/// The models `initialize` listed (`_meta.modelState`), and when, for New
+/// session: a check of the plan keeps them, so most often nothing more is asked.
+static MODELS: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
+const MODELS_FRESH: Duration = Duration::from_secs(6 * 60 * 60);
+
+fn keep_models(hello: &Value) {
+    if let Some(state) = hello.pointer("/_meta/modelState").filter(|s| s.is_object()) {
+        *MODELS.lock().unwrap() = Some((Instant::now(), state.clone()));
+    }
+}
+
+/// Grok's models as it last listed them, asked for when that was long ago.
+pub fn models() -> Option<Value> {
+    let kept = MODELS.lock().unwrap().clone();
+    if let Some((at, state)) = &kept
+        && at.elapsed() < MODELS_FRESH
+    {
+        return Some(state.clone());
+    }
+    if let Some(executable) = super::grok::executable()
+        && let Some(mut channel) = open(&executable)
+    {
+        let hello = initialize(&mut channel);
+        channel.end(Duration::from_secs(2));
+        if let Ok(hello) = hello {
+            keep_models(&hello);
+        }
+    }
+    MODELS.lock().unwrap().as_ref().map(|(_, s)| s.clone())
+}
+
+fn open(executable: &Path) -> Option<Conversation> {
+    let env = vec![("PATH".to_string(), cli::child_path(executable))];
+    Conversation::start(executable, &SERVER_ARGS, &env, &[], CHECK_TIMEOUT)
+}
+
+fn initialize(channel: &mut Conversation) -> Result<Value, Failure> {
+    ask(
+        channel,
+        1,
+        "initialize",
+        json!({
+            "protocolVersion": PROTOCOL_VERSION,
+            "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
+            "clientInfo": {"name": "openbar", "title": "Openbar", "version": env!("CARGO_PKG_VERSION")},
+        }),
+    )
+}
+
 fn ask(channel: &mut Conversation, id: i64, method: &str, params: Value) -> Result<Value, Failure> {
     if !channel.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})) {
         return Err(Failure::Unreachable);
@@ -252,21 +302,11 @@ pub fn check(now: &dyn Fn() -> Time) -> Result<Reading, Failure> {
 }
 
 pub fn check_with(executable: &Path, now: &dyn Fn() -> Time) -> Result<Reading, Failure> {
-    let env = vec![("PATH".to_string(), cli::child_path(executable))];
-    let mut channel = Conversation::start(executable, &SERVER_ARGS, &env, &[], CHECK_TIMEOUT)
-        .ok_or(Failure::Unreachable)?;
-    let result = ask(
-        &mut channel,
-        1,
-        "initialize",
-        json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
-            "clientInfo": {"name": "openbar", "title": "Openbar", "version": env!("CARGO_PKG_VERSION")},
-        }),
-    )
-    .and_then(|_| ask(&mut channel, 2, BILLING, json!({})))
-    .and_then(|answer| reading(&answer, now()));
+    let mut channel = open(executable).ok_or(Failure::Unreachable)?;
+    let result = initialize(&mut channel)
+        .inspect(keep_models)
+        .and_then(|_| ask(&mut channel, 2, BILLING, json!({})))
+        .and_then(|answer| reading(&answer, now()));
     channel.end(Duration::from_secs(2));
     result
 }

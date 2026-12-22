@@ -441,7 +441,7 @@
         "name": "nothing read",
         "used": true,
         "entries": [],
-        "message": "No plan limits read yet. They come once Claude Code or Codex is signed in, or with a Codex turn."
+        "message": "No plan limits read yet. They come once Claude Code, Codex or Grok CLI is signed in, or with a Codex turn."
       },
       {
         "name": "not read at all",

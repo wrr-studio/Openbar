@@ -121,6 +121,29 @@ describe("when my limit resets", () => {
     expect(accountReset("claude", null, snapshot, now)).toBe(now + 7200);
   });
 
+  it("waits for Grok's week or month, never for a limit in money", () => {
+    const grok = (used: number) =>
+      agents({
+        limits: {
+          grok: {
+            provider: "grok",
+            windows: [
+              window({ id: "grok.weekly", kind: "weekly", usedPercent: used, resetsAt: ms(now + 90_000) }),
+              window({
+                id: "grok.spending",
+                kind: "other",
+                usedPercent: 100,
+                resetsAt: ms(now + 900_000),
+                spend: { used: 50, limit: 50 },
+              }),
+            ],
+          },
+        } as AgentSnapshot["limits"],
+      });
+    expect(accountReset("grok", null, grok(100), now)).toBe(now + 90_000);
+    expect(accountReset("grok", null, grok(10), now)).toBe(now + 90_000);
+  });
+
   it("with nothing spent, takes the session window's next reset", () => {
     const snapshot = agents({
       limits: {

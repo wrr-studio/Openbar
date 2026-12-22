@@ -447,6 +447,8 @@ export const bridge = {
     /** The safe commands a folder suggests for New session (#270). */
     safeCommands: (folder: string) =>
       call<import("../sessions/newSessionChoices").SafeEntry[]>("sessions_safe_commands", { folder }),
+    /** Grok CLI's models, as it lists them; empty while it doesn't say (#602). */
+    grokModels: () => call<import("../sessions/types").NewSessionModel[]>("sessions_grok_models"),
     newModels: (configHome: string | undefined) =>
       call<import("../sessions/types").NewSessionModels>("sessions_new_models", { configHome: configHome ?? null }),
   },

@@ -7,7 +7,9 @@
 //! Claude Code keeps a transcript per session in
 //! `<config folder>/projects/<folder>/<session id>.jsonl`; Codex a rollout in
 //! `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-…-<thread id>.jsonl` and thread
-//! names in `$CODEX_HOME/session_index.jsonl`. Only the start and the end of
+//! names in `$CODEX_HOME/session_index.jsonl`. Grok CLI keeps a folder per
+//! session in `~/.grok/sessions/<folder>/<session id>/`, whose `summary.json`
+//! says it all (#602). Only the start and the end of
 //! each file are read (transcripts reach hundreds of megabytes), and nothing
 //! in those folders is ever written: the island only opens them to read.
 //!
@@ -44,6 +46,7 @@ pub const ISLAND_ORIGINATOR: &str = "openbar";
 pub enum Agent {
     Claude,
     Codex,
+    Grok,
 }
 
 impl Agent {
@@ -51,6 +54,7 @@ impl Agent {
         match self {
             Agent::Claude => "claude",
             Agent::Codex => "codex",
+            Agent::Grok => "grok",
         }
     }
 }
@@ -487,6 +491,8 @@ pub fn row(
     let can_background = match agent {
         Agent::Claude => true,
         Agent::Codex => facts.originator.as_deref() == Some(ISLAND_ORIGINATOR),
+        // Grok goes on in a terminal only.
+        Agent::Grok => false,
     };
     Some(Recent {
         key: format!("{}:{}", agent.key(), facts.id),
@@ -512,7 +518,8 @@ pub fn row(
 pub fn settle(rows: Vec<Recent>, live: &HashSet<String>) -> Vec<Recent> {
     let mut best: HashMap<String, Recent> = HashMap::new();
     for row in rows {
-        if live.contains(&row.id) {
+        // A hook agent's session is listed by its agent and id together.
+        if live.contains(&row.id) || live.contains(&row.key) {
             continue;
         }
         match best.get(&row.key) {
@@ -715,11 +722,131 @@ pub fn scan_codex(
     rows
 }
 
+/// What a Grok CLI session's `summary.json` says (user guide, "Session
+/// Metadata"). It keeps no first prompt and not how the session ended.
+pub fn grok_facts(id: &str, data: &[u8], previews: bool) -> Facts {
+    let json: Value = serde_json::from_slice(data).unwrap_or_default();
+    let string = |key: &str| text(json.get(key)).map(one_line).filter(|t| !t.is_empty());
+    let time = |key: &str| {
+        text(json.get(key))
+            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+            .map(|t| t.timestamp_millis() as f64 / 1000.0)
+    };
+    let count = |key: &str| json.get(key).and_then(Value::as_i64);
+    let named = json.get("title_is_manual") == Some(&Value::Bool(true));
+    let title = string("generated_title");
+    Facts {
+        id: id.to_owned(),
+        cwd: json
+            .get("info")
+            .and_then(|info| text(info.get("cwd")))
+            .map(str::to_owned),
+        started: time("created_at"),
+        ended: time("updated_at"),
+        user_title: title.clone().filter(|_| named),
+        agent_title: title
+            .or_else(|| string("session_summary"))
+            .filter(|_| previews && !named),
+        prompted: count("num_chat_messages")
+            .or_else(|| count("num_messages"))
+            .is_some_and(|n| n > 0),
+        interactive: true,
+        ..Default::default()
+    }
+}
+
+/// The sessions a Grok session's subagents ran as, which sit beside it in the
+/// same tree: each has a folder or file of its id in its `subagents` folder.
+fn grok_children(session: &Path, out: &mut HashSet<String>) {
+    for entry in std::fs::read_dir(session.join("subagents"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let path = entry.path();
+        let meta = if path.is_dir() {
+            path.join("meta.json")
+        } else {
+            path.clone()
+        };
+        if let Some(name) = path.file_stem().and_then(|n| n.to_str()) {
+            out.insert(name.to_owned());
+        }
+        let small = std::fs::metadata(&meta).is_ok_and(|m| m.len() <= TAIL_BYTES);
+        let json: Option<Value> = small
+            .then(|| std::fs::read(&meta).ok())
+            .flatten()
+            .and_then(|data| serde_json::from_slice(&data).ok());
+        for key in ["child_session_id", "session_id", "subagent_id", "id"] {
+            if let Some(id) = json.as_ref().and_then(|j| text(j.get(key))) {
+                out.insert(id.to_owned());
+            }
+        }
+    }
+}
+
+/// Every Grok CLI session in this folder that changed since `since`.
+pub fn scan_grok(
+    home: &Path,
+    since: SystemTime,
+    previews: bool,
+    cache: &mut Cache,
+    seen: &mut HashSet<PathBuf>,
+) -> Vec<Recent> {
+    let mut rows = Vec::new();
+    let mut children = HashSet::new();
+    let folders = |path: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(path)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .map(|e| e.path())
+            .collect()
+    };
+    for project in folders(&home.join("sessions")) {
+        for session in folders(&project) {
+            let summary = session.join("summary.json");
+            let changed = std::fs::metadata(&summary).and_then(|m| m.modified());
+            if !changed.is_ok_and(|m| m >= since) {
+                continue;
+            }
+            let Some(id) = session.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            grok_children(&session, &mut children);
+            seen.insert(summary.clone());
+            // Small enough to be the head whole; a longer one is not read.
+            let read = |head: &[u8], tail: &[u8]| {
+                if tail.is_empty() {
+                    grok_facts(id, head, previews)
+                } else {
+                    Facts::default()
+                }
+            };
+            let Some((facts, modified)) = cache.facts(&summary, previews, read) else {
+                continue;
+            };
+            rows.extend(row(
+                Agent::Grok,
+                facts,
+                &home.to_string_lossy(),
+                seconds(modified),
+                None,
+                |p| p.is_dir(),
+            ));
+        }
+    }
+    rows.retain(|row| !children.contains(&row.id));
+    rows
+}
+
 /// Everything Recent lists: sessions of these folders that ended in the last
 /// `days` days and aren't running now (`live`).
 pub fn scan(
     claude_homes: &[PathBuf],
     codex_homes: &[PathBuf],
+    grok_home: &Path,
     days: u32,
     previews: bool,
     live: &HashSet<String>,
@@ -731,6 +858,7 @@ pub fn scan(
     let mut seen = HashSet::new();
     let mut rows = scan_claude(claude_homes, since, previews, cache, &mut seen);
     rows.extend(scan_codex(codex_homes, since, previews, cache, &mut seen));
+    rows.extend(scan_grok(grok_home, since, previews, cache, &mut seen));
     cache.keep_only(&seen);
     let floor = seconds(since);
     settle(
@@ -793,6 +921,11 @@ pub fn arguments(
         (Agent::Codex, Mode::Fork) => list.extend(["fork".into(), id.into()]),
         // Codex's background goes through its app server, not a command line.
         (Agent::Codex, Mode::Background) => {}
+        (Agent::Grok, Mode::Terminal) => list.push(format!("--resume={id}")),
+        (Agent::Grok, Mode::Fork) => {
+            list.extend([format!("--resume={id}"), "--fork-session".into()]);
+        }
+        (Agent::Grok, Mode::Background) => {}
     }
     list
 }

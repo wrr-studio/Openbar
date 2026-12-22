@@ -1711,18 +1711,43 @@ impl Service {
                     event.kind,
                     hook_agents::Kind::Prompt(_) | hook_agents::Kind::Stopped { .. }
                 )
-                && inner
-                    .hook_agents
-                    .entry(&event.id())
-                    .is_none_or(|e| e.model().is_none())
-                && let Some(model) = decoded
+                && let Some(summary) = decoded
                     .transcript
                     .as_deref()
-                    .and_then(|path| hook_agents::grok_model(Path::new(path)))
+                    .and_then(|path| hook_agents::grok_summary(Path::new(path)))
             {
-                let mut named = event.clone();
-                named.kind = hook_agents::Kind::Model(model);
-                inner.hook_agents.ingest(named, t);
+                let known = inner.hook_agents.entry(&event.id());
+                let model = known
+                    .is_none_or(|e| e.model().is_none())
+                    .then(|| hook_agents::grok_model_in(&summary))
+                    .flatten();
+                // Its title settles over the first turns, and `/rename` changes it.
+                let title = previews
+                    .then(|| hook_agents::grok_title_in(&summary))
+                    .flatten()
+                    .filter(|title| known.and_then(|e| e.title()) != Some(title));
+                for kind in model
+                    .map(hook_agents::Kind::Model)
+                    .into_iter()
+                    .chain(title.map(hook_agents::Kind::Title))
+                {
+                    let mut named = event.clone();
+                    named.kind = kind;
+                    inner.hook_agents.ingest(named, t);
+                }
+            }
+            // What the session used so far, once a turn ended; a limit it ran
+            // into is looked up in the plan (#602).
+            if provider == models::Provider::Grok {
+                match event.kind {
+                    hook_agents::Kind::Stopped { .. } => self.read_grok_usage(&event),
+                    hook_agents::Kind::Failed { rate_limited: true } => {
+                        if let Some(usage) = self.app.try_state::<crate::agent_usage::State>() {
+                            crate::agent_usage::check_grok(&usage);
+                        }
+                    }
+                    _ => {}
+                }
             }
             // Vibe's hooks carry no reply: with previews on, its session's log tells the last one.
             if provider == models::Provider::Vibe
@@ -2020,6 +2045,14 @@ impl Service {
                     .map(|(b, _)| b.clone());
                 fresh.unwrap_or_else(|| hook_agents::read_branch(folder))
             };
+            if hook_agents.awaits_grok_limit()
+                && let Some(reset) = self
+                    .app
+                    .try_state::<crate::agent_usage::State>()
+                    .and_then(|usage| crate::agent_usage::grok_spent_until(&usage, t))
+            {
+                hook_agents.grok_plan_spent(reset);
+            }
             let (sessions, events) = hook_agents.snapshot(
                 t,
                 policy,
@@ -2306,8 +2339,48 @@ impl Service {
             }
         }
         crate::usage_stats::note_sessions(&sessions);
+        // The AI page shows Grok's turns as these hooks tell them: its own
+        // files say only what a turn that ended used (#602).
+        if let Some(usage) = self.app.try_state::<crate::agent_usage::State>() {
+            crate::agent_usage::follow_grok_turns(&usage, &sessions);
+        }
         inner.sessions = sessions;
         busy
+    }
+
+    /// Asks Grok CLI what a session used, on a thread of its own: `grok usage`
+    /// reads the session's own ledger and tells nobody (#602).
+    fn read_grok_usage(&self, event: &hook_agents::AgentEvent) {
+        let Some(service) = self.app.try_state::<Shared>().map(|s| s.inner().clone()) else {
+            return;
+        };
+        let mut told = event.clone();
+        thread::spawn(move || {
+            // The CLI writes the turn into the ledger as it ends.
+            thread::sleep(Duration::from_millis(700));
+            let Some((tokens, cost)) = crate::agent_usage::grok_session(&told.session_id) else {
+                return;
+            };
+            told.kind = hook_agents::Kind::Usage {
+                key: "grok".to_owned(),
+                tokens: models::Tokens {
+                    input: tokens.input,
+                    output: tokens.output,
+                    cache_read: tokens.cache_read,
+                    cache_write: tokens.cache_write,
+                    reasoning: tokens.reasoning,
+                },
+                cost,
+            };
+            let mut inner = service.inner.lock().unwrap();
+            // Closed meanwhile: nothing brings it back.
+            if inner.hook_agents.entry(&told.id()).is_none() {
+                return;
+            }
+            let t = now();
+            inner.hook_agents.ingest(told, t);
+            service.publish(&mut inner, t);
+        });
     }
 
     /// Plans each continue after a limit and sends the ones due (#511). The
@@ -7280,6 +7353,19 @@ pub async fn sessions_new_models(config_home: Option<String>) -> Result<NewSessi
         .map_err(|_| ())
 }
 
+/// The models Grok CLI can start with, as it lists them itself; empty while
+/// it isn't here or doesn't say (#602).
+#[tauri::command]
+pub async fn sessions_grok_models() -> Result<Vec<background::NewSessionModel>, ()> {
+    tauri::async_runtime::spawn_blocking(|| {
+        crate::agent_usage::grok_models()
+            .map(|state| background::grok_models(&state))
+            .unwrap_or_default()
+    })
+    .await
+    .map_err(|_| ())
+}
+
 /// The models one agent can start with, for the phone (#497): New
 /// session's list, empty for an agent it offers no models for.
 pub(crate) fn phone_models(
@@ -7455,11 +7541,12 @@ fn start_session(service: &Shared, request: super::scheduled::StartRequest) -> O
                             Some(&folder),
                         );
                     }
-                    self::background::agent_in_terminal(
-                        &exe,
-                        &hook_agents::start_arguments(provider, &prompt),
-                        Some(&folder),
-                    )
+                    let arguments = if provider == models::Provider::Grok {
+                        hook_agents::grok_start_arguments(&prompt, model, effort)
+                    } else {
+                        hook_agents::start_arguments(provider, &prompt)
+                    };
+                    self::background::agent_in_terminal(&exe, &arguments, Some(&folder))
                 });
             return (!started).then(|| "unavailable".to_owned());
         }
@@ -7632,11 +7719,13 @@ pub async fn sessions_recent(
         };
         let claude = registry::homes(&user);
         let codex = recent_codex_homes(&prefs);
+        let grok = hook_agents::installer::grok_folder(&user);
         let mut rows = {
             let mut cache = RECENT_CACHE.lock().unwrap();
             super::recent::scan(
                 &claude,
                 &codex,
+                &grok,
                 super::recent::clamp_days(days),
                 previews,
                 &live,
@@ -7782,6 +7871,15 @@ pub async fn sessions_recent_resume(
                 (!self::background::in_terminal(&arguments, Some(&row.home), Some(&place)))
                     .then(|| "unavailable".to_owned())
             }
+            (Agent::Grok, Mode::Background) => Some("unavailable".to_owned()),
+            (Agent::Grok, mode) => {
+                let arguments = super::recent::arguments(Agent::Grok, &row.id, mode, None, None);
+                let started =
+                    crate::agent_usage::agent_executable("grok").is_some_and(|executable| {
+                        self::background::agent_in_terminal(&executable, &arguments, Some(&place))
+                    });
+                (!started).then(|| "unavailable".to_owned())
+            }
             (Agent::Codex, mode) => {
                 let arguments = super::recent::arguments(Agent::Codex, &row.id, mode, None, None);
                 let variables: Vec<(String, String)> =
@@ -7858,6 +7956,7 @@ pub async fn sessions_recent_command(key: String) -> Result<Option<String>, ()> 
                     .map(|v| (registry::CONFIG_VARIABLE.to_owned(), v))
             }
             super::recent::Agent::Codex => codex_variable(&row.home),
+            super::recent::Agent::Grok => None,
         };
         Some(super::recent::command_line(
             row.provider,

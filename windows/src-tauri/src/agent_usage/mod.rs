@@ -115,6 +115,8 @@ pub struct Shared {
     snapshot: Mutex<Value>,
     control: Mutex<Control>,
     wake: Condvar,
+    /// The turns `follow_grok_turns` last handed over.
+    grok_turns: Mutex<Vec<GrokTurn>>,
 }
 
 #[derive(Default)]
@@ -130,6 +132,20 @@ struct Control {
     /// Settings asked to check Grok's plan and the xAI team now (#602).
     grok: bool,
     team: Option<TeamChange>,
+    /// Grok's turns as Sessions last told them.
+    grok_turns: Option<Vec<GrokTurn>>,
+}
+
+/// A Grok CLI turn, as its hooks tell Sessions.
+#[derive(Clone, Debug, PartialEq)]
+struct GrokTurn {
+    session: String,
+    project: String,
+    model: String,
+    started: Time,
+    /// None while Grok works or waits.
+    ended: Option<Time>,
+    completed: bool,
 }
 
 /// What Settings did with the xAI management key (#602).
@@ -147,6 +163,66 @@ type Emit = Box<dyn Fn(&str, Value) + Send>;
 fn poke(state: &Shared, change: impl FnOnce(&mut Control)) {
     change(&mut state.control.lock().unwrap());
     state.wake.notify_all();
+}
+
+/// Checks Grok's plan now: a turn just ended on a rate limit.
+pub(crate) fn check_grok(state: &State) {
+    poke(state, |c| c.grok = true);
+}
+
+/// When Grok's plan lets it work again, in seconds: the latest reset among
+/// its spent windows, as the last reading has them. None while none is spent;
+/// a limit in money stops no plan.
+pub(crate) fn grok_spent_until(state: &State, now: Time) -> Option<Time> {
+    let snapshot = state.snapshot.lock().unwrap();
+    snapshot
+        .pointer("/limits/grok/windows")?
+        .as_array()?
+        .iter()
+        .filter(|w| !w["spend"].is_object() && w["usedPercent"].as_f64() >= Some(99.5))
+        .filter_map(|w| w["resetsAt"].as_f64())
+        .map(|ms| ms / 1000.0)
+        .filter(|at| *at > now)
+        .reduce(f64::max)
+}
+
+/// Grok's turns, as its hooks tell Sessions (#602): its own ledger lists a
+/// turn only once it ended. Woken only when one began, ended or changed.
+pub(crate) fn follow_grok_turns(state: &State, sessions: &[crate::sessions::models::Session]) {
+    use crate::sessions::models::Provider as Agent;
+    let turns: Vec<GrokTurn> = sessions
+        .iter()
+        .filter(|s| s.provider == Agent::Grok)
+        .filter_map(|s| {
+            let open = s.phase.is_active() || s.phase.is_waiting();
+            let ended = if open { None } else { Some(s.turn_ended_at?) };
+            Some(GrokTurn {
+                session: s.id.clone(),
+                project: s.project.clone(),
+                model: s.model.clone().unwrap_or_default(),
+                started: s.turn_started?,
+                ended,
+                completed: !open && s.failed_at.is_none() && s.turn_completed,
+            })
+        })
+        .collect();
+    let mut last = state.grok_turns.lock().unwrap();
+    if *last == turns {
+        return;
+    }
+    last.clone_from(&turns);
+    drop(last);
+    poke(state, |c| c.grok_turns = Some(turns));
+}
+
+/// The models Grok CLI lists (`grok_plan::models`).
+pub(crate) fn grok_models() -> Option<Value> {
+    grok_plan::models()
+}
+
+/// What a Grok session used so far (`grok::session_total`).
+pub(crate) fn grok_session(session: &str) -> Option<(model::Tokens, f64)> {
+    grok::session_total(session)
 }
 
 #[tauri::command]
@@ -661,6 +737,7 @@ struct Service {
     claude_attempted: Time,
     claude_checking: bool,
     grok: GrokPlan,
+    grok_turns: Vec<GrokTurn>,
     team: GrokTeam,
     /// The app's identifier, which names its secrets; None for the probe and
     /// tests, which have none.
@@ -731,6 +808,7 @@ impl Service {
             claude_attempted: f64::NEG_INFINITY,
             claude_checking: false,
             grok: GrokPlan::default(),
+            grok_turns: Vec::new(),
             team: GrokTeam::new(0),
             identifier: None,
             read_limits_only: false,
@@ -788,6 +866,10 @@ impl Service {
         self.settings = Some(settings);
         while let Ok(job) = self.jobs.1.try_recv() {
             self.finish(job, now);
+        }
+        let turns = self.state.control.lock().unwrap().grok_turns.take();
+        if let Some(turns) = turns {
+            self.follow_turns(turns);
         }
         self.poll(now);
         if now - self.last_tick >= TICK {
@@ -1859,6 +1941,54 @@ impl Service {
         (self.emit)("agents://event", payload);
     }
 
+    // MARK: Grok's turns
+
+    /// Takes the turns Sessions tells, and says which finished.
+    fn follow_turns(&mut self, turns: Vec<GrokTurn>) {
+        let finished: Vec<Event> = turns
+            .iter()
+            .filter(|turn| {
+                turn.completed
+                    && self.grok_turns.iter().any(|was| {
+                        was.ended.is_none()
+                            && was.session == turn.session
+                            && (was.started - turn.started).abs() < 1.0
+                    })
+            })
+            .filter_map(|turn| {
+                Some(Event::Finished {
+                    provider: Provider::Grok,
+                    duration: (turn.ended? - turn.started).max(0.0),
+                    // Grok tells what the turn used a moment later.
+                    cost: 0.0,
+                    tokens: 0,
+                    project: turn.project.clone(),
+                })
+            })
+            .collect();
+        self.grok_turns = turns;
+        self.dirty = true;
+        for event in finished {
+            self.report(event);
+        }
+    }
+
+    fn grok_live(&self, now: Time) -> impl Iterator<Item = model::LiveSession> + '_ {
+        self.grok_turns
+            .iter()
+            .filter(|turn| turn.ended.is_none())
+            .map(move |turn| model::LiveSession {
+                id: turn.session.clone(),
+                provider: Provider::Grok,
+                started: turn.started,
+                last_activity: now,
+                model: turn.model.clone(),
+                project: turn.project.clone(),
+                tokens: model::Tokens::default(),
+                cost: 0.0,
+            })
+    }
+
     // MARK: Publishing
 
     fn snapshot(&self, now: Time) -> summary::Snapshot {
@@ -1892,7 +2022,9 @@ impl Service {
             live: if limits_only {
                 Vec::new()
             } else {
-                self.store.live()
+                let mut live = self.store.live();
+                live.extend(self.grok_live(now));
+                live
             },
             plans: &plans,
             providers: self.providers(),
@@ -2338,6 +2470,79 @@ mod tests {
             "{}",
             snapshot["plans"]
         );
+    }
+
+    fn turn(started: Time, ended: Option<Time>, completed: bool) -> GrokTurn {
+        GrokTurn {
+            session: "grok:s".into(),
+            project: "shop".into(),
+            model: "grok-4.6".into(),
+            started,
+            ended,
+            completed,
+        }
+    }
+
+    #[test]
+    fn grok_turns_from_sessions_are_live_and_say_when_they_finish() {
+        let now = model::now();
+        let mut h =
+            harness(json!({"island": {"agentsPriceUpdates": false, "agentsFinishMinimum": 0}}));
+        h.service.settings = Some(settings(&(h.service.prefs)()));
+        h.service.running = Some(vec![Provider::Grok]);
+        // One that had already ended when it was first told says nothing.
+        h.service
+            .follow_turns(vec![turn(now - 90.0, Some(now - 60.0), true)]);
+        assert!(h.events.lock().unwrap().is_empty());
+        h.service.follow_turns(vec![turn(now - 30.0, None, false)]);
+        let live = serde_json::to_value(h.service.snapshot(now)).unwrap()["live"].clone();
+        assert_eq!(live.as_array().unwrap().len(), 1);
+        assert_eq!(live[0]["provider"], "grok");
+        assert_eq!(live[0]["project"], "shop");
+        h.service
+            .follow_turns(vec![turn(now - 30.0, Some(now), true)]);
+        let (name, event) = h.events.lock().unwrap().remove(0);
+        assert_eq!(name, "agents://event");
+        assert_eq!(
+            (event["kind"].as_str(), event["provider"].as_str()),
+            (Some("finished"), Some("grok"))
+        );
+        assert!((event["duration"].as_f64().unwrap() - 30.0).abs() < 0.01);
+        assert!(
+            serde_json::to_value(h.service.snapshot(now)).unwrap()["live"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        // A turn that failed, or left with its session, finishes nothing.
+        h.service.follow_turns(vec![turn(now, None, false)]);
+        h.service
+            .follow_turns(vec![turn(now, Some(now + 1.0), false)]);
+        h.service.follow_turns(vec![turn(now + 2.0, None, false)]);
+        h.service.follow_turns(vec![]);
+        assert!(h.events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn grok_waits_for_the_latest_spent_window_of_its_plan() {
+        let state = State::default();
+        let now = 1_000.0;
+        let window = |used: f64, resets: Value| json!({"usedPercent": used, "resetsAt": resets});
+        let put = |windows: Value| {
+            *state.snapshot.lock().unwrap() = json!({"limits": {"grok": {"windows": windows}}});
+        };
+        assert_eq!(grok_spent_until(&state, now), None);
+        put(json!([
+            window(80.0, json!(5_000_000)),
+            window(100.0, json!(500_000)),
+            window(100.0, Value::Null)
+        ]));
+        assert_eq!(grok_spent_until(&state, now), None);
+        put(
+            json!([window(99.6, json!(2_000_000)), window(100.0, json!(3_000_000)),
+            {"usedPercent": 100.0, "resetsAt": 9_000_000, "spend": {"used": 5.0, "limit": 5.0}}]),
+        );
+        assert_eq!(grok_spent_until(&state, now), Some(3_000.0));
     }
 
     #[test]

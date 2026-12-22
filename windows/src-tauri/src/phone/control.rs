@@ -258,6 +258,8 @@ pub struct UsageWindow {
     pub used_percent: f64,
     /// Seconds since 1970.
     pub resets_at: Option<f64>,
+    /// What a limit in money is for, which has no length of its own (#602).
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -273,7 +275,7 @@ pub struct UsageEntry {
 /// A reading older than this may no longer hold.
 pub const STALE_AFTER: f64 = 30.0 * 60.0;
 
-pub const USAGE_NONE: &str = "No plan limits read yet. They come once Claude Code or Codex is signed in, or with a Codex turn.";
+pub const USAGE_NONE: &str = "No plan limits read yet. They come once Claude Code, Codex or Grok CLI is signed in, or with a Codex turn.";
 /// Nothing reads plan limits: the island is off, or the AI section and
 /// Sessions' plan limits both are (the same rule on the Mac).
 pub const USAGE_OFF: &str = "Plan limits aren’t read on the computer now: they need the island on, with its AI section or Sessions’ plan limits, in Settings.";
@@ -355,6 +357,9 @@ fn usage_block(entry: &UsageEntry, now: f64, used: bool, offset: i64) -> String 
 
 /// "5 h", "Week", "Week · Opus".
 pub fn window_label(window: &UsageWindow) -> String {
+    if let Some(name) = &window.name {
+        return name.clone();
+    }
     let base = match window.kind.as_str() {
         "session" => span(window.minutes.unwrap_or(300)),
         "weekly" => "Week".to_owned(),
@@ -455,6 +460,14 @@ pub fn usage_entries(snapshot: &Value) -> Vec<UsageEntry> {
                     .as_f64()
                     .or_else(|| w["estimatedResetsAt"].as_f64())
                     .map(|ms| ms / 1000.0),
+                name: w["spend"].is_object().then(|| {
+                    if w["id"] == "grok.payg" {
+                        "Pay as you go"
+                    } else {
+                        "API spending limit"
+                    }
+                    .to_owned()
+                }),
             })
             .collect()
     }
@@ -910,6 +923,7 @@ mod tests {
             scope: Some("A rather long scope name for the window".into()),
             used_percent: 40.0,
             resets_at: Some(2_000_000_000.0),
+            name: None,
         };
         let entries: Vec<UsageEntry> = (0..40)
             .map(|i| UsageEntry {
@@ -1012,6 +1026,19 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_in_money_has_a_name_of_its_own() {
+        let entries = usage_entries(
+            &json!({"limits": {"grok": {"observedAt": 1_000_000.0, "windows": [
+                {"id": "grok.weekly", "kind": "weekly", "minutes": 10080, "usedPercent": 40.0},
+                {"id": "grok.payg", "kind": "other", "usedPercent": 10.0, "spend": {"used": 5.0, "limit": 50.0}},
+                {"id": "grok.spending", "kind": "other", "usedPercent": 7.0, "spend": {"used": 7.0, "limit": 100.0}},
+            ]}}}),
+        );
+        let labels: Vec<String> = entries[0].windows.iter().map(window_label).collect();
+        assert_eq!(labels, ["Week", "Pay as you go", "API spending limit"]);
+    }
+
+    #[test]
     fn usage_reads_as_on_the_mac() {
         let cases = cases();
         let usage = &cases["usage"];
@@ -1037,6 +1064,7 @@ mod tests {
                             scope: w["scope"].as_str().map(str::to_owned),
                             used_percent: w["usedPercent"].as_f64().unwrap(),
                             resets_at: w["resetsAt"].as_f64(),
+                            name: None,
                         })
                         .collect(),
                 })

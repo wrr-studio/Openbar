@@ -22,9 +22,9 @@ use serde_json::{Map, Value, json};
 
 use super::file_diff;
 use super::models::{
-    ChatMessage, ChatRole, ContentPolicy, HostKind, Permission, Provider, Question, QuestionOption,
-    Session, SessionEvent, SessionPhase, Time, Tokens, ToolUse, preview, project_name, str_of,
-    tool_summary,
+    ChatMessage, ChatRole, ContentPolicy, HostKind, LimitStop, Permission, Provider, Question,
+    QuestionOption, Session, SessionEvent, SessionPhase, Time, Tokens, ToolUse, preview,
+    project_name, str_of, tool_summary,
 };
 use super::transcript::REPLY_LIMIT;
 
@@ -349,6 +349,11 @@ pub enum Kind {
     Stopped {
         last_text: Option<String>,
         failed: bool,
+    },
+    /// The turn that just stopped ended on an error, not on the person
+    /// (Grok CLI's `StopFailure`); `rate_limited` when a limit was why.
+    Failed {
+        rate_limited: bool,
     },
     Model(String),
     /// What a permission would ask of the tool about to run, kept until the
@@ -2826,10 +2831,18 @@ fn grok(
             failed: false,
         }),
         // Interrupted, refused or failed: the turn ends, with nothing done.
-        "stop_failure" | "StopFailure" | "stop_cancelled" | "StopCancelled" => add(Kind::Stopped {
-            last_text: None,
-            failed: true,
-        }),
+        "stop_failure" | "StopFailure" | "stop_cancelled" | "StopCancelled" => {
+            add(Kind::Stopped {
+                last_text: None,
+                failed: true,
+            });
+            // Only an error is a failure; a turn the person cancelled is not.
+            if matches!(event.as_str(), "stop_failure" | "StopFailure") {
+                add(Kind::Failed {
+                    rate_limited: text(json, "error").as_deref() == Some("rate_limit"),
+                });
+            }
+        }
         _ => {}
     }
     events
@@ -3134,14 +3147,25 @@ pub fn grok_session_pid_in(data: &[u8], session: &str) -> Option<i32> {
         .filter(|p| *p > 0)
 }
 
-/// The model of a Grok CLI session, from the summary Grok keeps beside the
-/// conversation its hooks name (`…/sessions/<folder>/<id>/updates.jsonl`).
-pub fn grok_model(transcript: &Path) -> Option<String> {
+/// The summary Grok keeps beside the conversation its hooks name
+/// (`…/sessions/<folder>/<id>/updates.jsonl`), with the session's model and title.
+pub fn grok_summary(transcript: &Path) -> Option<Vec<u8>> {
     let summary = transcript.parent()?.join("summary.json");
     if std::fs::metadata(&summary).ok()?.len() > 1024 * 1024 {
         return None;
     }
-    grok_model_in(&std::fs::read(summary).ok()?)
+    std::fs::read(summary).ok()
+}
+
+/// The title of a Grok CLI session, as its `/resume` lists it: the one Grok
+/// made or the person gave with `/rename`, else its summary.
+pub fn grok_title_in(data: &[u8]) -> Option<String> {
+    let json: Value = serde_json::from_slice(data).ok()?;
+    ["generated_title", "session_summary"]
+        .iter()
+        .filter_map(|key| json.get(key).and_then(Value::as_str))
+        .map(super::recent::one_line)
+        .find(|title| !title.is_empty())
 }
 
 pub fn grok_model_in(data: &[u8]) -> Option<String> {
@@ -4143,6 +4167,12 @@ pub struct Entry {
     pub in_dialog: bool,
     /// What its turns changed and checked (#404).
     handoff: super::handoff::Ledgers,
+    /// When its last turn ended on an error; none once another began.
+    failed_at: Option<Time>,
+    /// That error was a rate limit: the plan's, once its reading says so.
+    rate_limited: bool,
+    /// The plan's limit that stopped its last turn (Grok CLI, #602).
+    limit: Option<LimitStop>,
 }
 
 impl Entry {
@@ -4176,7 +4206,17 @@ impl Entry {
             client: None,
             in_dialog: false,
             handoff: Default::default(),
+            failed_at: None,
+            rate_limited: false,
+            limit: None,
         }
+    }
+
+    /// A new turn leaves the last one's failure behind.
+    fn clear_failure(&mut self) {
+        self.failed_at = None;
+        self.rate_limited = false;
+        self.limit = None;
     }
 
     pub fn model(&self) -> Option<&str> {
@@ -4223,6 +4263,7 @@ impl Entry {
         }
         self.turn_ended = None;
         self.completed = false;
+        self.clear_failure();
         self.handoff.begin();
     }
 
@@ -4315,6 +4356,7 @@ impl Tracker {
                 entry.turn_started = Some(date);
                 entry.turn_ended = None;
                 entry.completed = false;
+                entry.clear_failure();
                 entry.handoff.begin();
                 entry.clear_wait();
                 if let Some(text) = text {
@@ -4327,6 +4369,7 @@ impl Tracker {
                     entry.turn_started = Some(date);
                     entry.turn_ended = None;
                     entry.completed = false;
+                    entry.clear_failure();
                     entry.handoff.begin();
                 }
             }
@@ -4499,6 +4542,12 @@ impl Tracker {
                     }
                 }
             }
+            Kind::Failed { rate_limited } => {
+                if !entry.turn_open {
+                    entry.failed_at = Some(date);
+                    entry.rate_limited = rate_limited;
+                }
+            }
             Kind::Model(model) => entry.model = Some(model),
             Kind::MayAsk(permission) => entry.next_ask = Some(permission),
             Kind::Title(title) => entry.title = Some(title),
@@ -4547,6 +4596,33 @@ impl Tracker {
             .filter(|p| p.request_id == request)
         {
             permission.offers_always = true;
+        }
+    }
+
+    /// Whether a Grok session's last turn ended on a rate limit not known
+    /// yet to be its plan's.
+    pub fn awaits_grok_limit(&self) -> bool {
+        self.entries
+            .values()
+            .any(|e| e.provider == Provider::Grok && e.rate_limited && e.limit.is_none())
+    }
+
+    /// The reset of Grok's spent plan window, from the limits reading: a turn
+    /// its rate limit ended waits for it. Grok says `rate_limit` for a busy
+    /// server too, so without a spent window the turn only failed (#602).
+    pub fn grok_plan_spent(&mut self, resets_at: Time) {
+        for entry in self.entries.values_mut() {
+            if entry.provider == Provider::Grok
+                && entry.rate_limited
+                && entry.limit.is_none()
+                && let Some(at) = entry.failed_at.filter(|at| *at < resets_at)
+            {
+                entry.limit = Some(LimitStop {
+                    at,
+                    resets_at: Some(resets_at),
+                    kind: None,
+                });
+            }
         }
     }
 
@@ -4648,6 +4724,9 @@ impl Tracker {
             && entry.acknowledged.unwrap_or(f64::MIN) < ended
         {
             return SessionPhase::Finished;
+        }
+        if entry.limit.is_some_and(|limit| limit.holds(now)) {
+            return SessionPhase::Limited;
         }
         SessionPhase::Idle
     }
@@ -4863,7 +4942,7 @@ fn session(
         edits: None,
         handoff,
         session_handoff,
-        failed_at: None,
+        failed_at: entry.failed_at,
         started_at: None,
         turn_ended_at: entry.turn_ended,
         turn_completed: phase == SessionPhase::Finished,
@@ -4922,7 +5001,7 @@ fn session(
         running: Vec::new(),
         ended: None,
         background: None,
-        limit_stop: None,
+        limit_stop: entry.limit.filter(|_| phase == SessionPhase::Limited),
         account: None,
         account_label: None,
         account_id: None,
@@ -5069,6 +5148,24 @@ pub fn starts_with_prompt(provider: Provider) -> bool {
         provider,
         Provider::Zcode | Provider::Kimi | Provider::Aider | Provider::Amp | Provider::Deepseek
     )
+}
+
+/// Grok CLI's: its model and effort for this session alone, before the prompt (#602).
+pub fn grok_start_arguments(
+    prompt: &str,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Vec<String> {
+    let mut arguments = Vec::new();
+    // As one word each, so no value reads as another option.
+    if let Some(model) = model.filter(|m| !m.is_empty()) {
+        arguments.push(format!("--model={model}"));
+    }
+    if let Some(effort) = effort.filter(|e| super::background::is_effort(e)) {
+        arguments.push(format!("--reasoning-effort={effort}"));
+    }
+    arguments.extend(start_arguments(Provider::Grok, prompt));
+    arguments
 }
 
 /// The arguments that open the agent's terminal UI with a first prompt
@@ -12783,6 +12880,107 @@ mod tests {
             ON,
         );
         assert_eq!(snap(&mut t, NOW, true).0[0].phase, SessionPhase::Idle);
+    }
+
+    /// A Grok turn that ended with this hook.
+    fn grok_turn(t: &mut Tracker, hook: &str, event: &str, extra: Value) {
+        feed(
+            t,
+            &grok("UserPromptSubmit", "user_prompt_submit", json!({})),
+            ON,
+        );
+        feed(t, &grok(hook, event, extra), ON);
+    }
+
+    #[test]
+    fn a_failed_grok_turn_says_so_and_a_cancelled_one_does_not() {
+        let mut t = Tracker::default();
+        grok_turn(
+            &mut t,
+            "StopFailure",
+            "stop_failure",
+            json!({ "error": "server_error" }),
+        );
+        let row = &snap(&mut t, NOW, true).0[0];
+        assert_eq!(row.phase, SessionPhase::Idle);
+        assert_eq!(row.failed_at, Some(NOW));
+        assert!(!row.turn_completed && row.limit_stop.is_none());
+        assert!(!t.awaits_grok_limit(), "only a rate limit is looked up");
+        // The next prompt leaves it behind.
+        grok_turn(
+            &mut t,
+            "StopCancelled",
+            "stop_cancelled",
+            json!({ "reason": "user_interrupt", "error": "rate_limit" }),
+        );
+        assert_eq!(snap(&mut t, NOW, true).0[0].failed_at, None);
+        assert!(!t.awaits_grok_limit());
+    }
+
+    #[test]
+    fn a_rate_limited_grok_turn_waits_for_its_plan_only_once_it_is_spent() {
+        let mut t = Tracker::default();
+        let limited = json!({ "error": "rate_limit" });
+        grok_turn(&mut t, "StopFailure", "stop_failure", limited.clone());
+        // A busy server says rate_limit too: failed, nothing more.
+        assert_eq!(snap(&mut t, NOW, true).0[0].phase, SessionPhase::Idle);
+        assert!(t.awaits_grok_limit());
+        // A window that renewed before the turn failed did not stop it.
+        t.grok_plan_spent(NOW - 1.0);
+        assert!(t.awaits_grok_limit());
+        t.grok_plan_spent(NOW + 600.0);
+        assert!(!t.awaits_grok_limit());
+        let row = &snap(&mut t, NOW, true).0[0];
+        assert_eq!(row.phase, SessionPhase::Limited);
+        assert_eq!(row.limit_stop.and_then(|s| s.resets_at), Some(NOW + 600.0));
+        // It lifts at the reset, and at once when a turn begins.
+        assert_eq!(
+            snap(&mut t, NOW + 601.0, true).0[0].phase,
+            SessionPhase::Idle
+        );
+        feed(
+            &mut t,
+            &grok("UserPromptSubmit", "user_prompt_submit", json!({})),
+            ON,
+        );
+        let row = &snap(&mut t, NOW, true).0[0];
+        assert_eq!(row.phase, SessionPhase::Generating);
+        assert!(row.limit_stop.is_none() && row.failed_at.is_none());
+    }
+
+    #[test]
+    fn a_grok_title_is_the_one_its_resume_lists() {
+        let title = |json: Value| grok_title_in(json.to_string().as_bytes());
+        assert_eq!(
+            title(json!({"generated_title": " Cart\n totals ", "session_summary": "x"})).as_deref(),
+            Some("Cart totals")
+        );
+        assert_eq!(
+            title(json!({"generated_title": "", "session_summary": "Fix it"})).as_deref(),
+            Some("Fix it")
+        );
+        assert_eq!(title(json!({"generated_title": null})), None);
+        assert_eq!(grok_title_in(b"{"), None);
+    }
+
+    #[test]
+    fn grok_starts_with_the_model_and_effort_picked() {
+        let start = |model, effort| grok_start_arguments(" -v fix ", model, effort);
+        assert_eq!(start(None, None), ["--", "-v fix"]);
+        assert_eq!(
+            start(Some("grok-4.6"), Some("high")),
+            [
+                "--model=grok-4.6",
+                "--reasoning-effort=high",
+                "--",
+                "-v fix"
+            ]
+        );
+        assert_eq!(start(Some(""), Some("--yolo x")), ["--", "-v fix"]);
+        assert_eq!(
+            grok_start_arguments("", Some("grok-4.6"), None),
+            ["--model=grok-4.6"]
+        );
     }
 
     #[test]

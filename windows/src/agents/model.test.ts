@@ -33,6 +33,10 @@ import {
   ACCOUNT_STALENESS,
   pageProviders,
   showsCodexAccounts,
+  shownBalances,
+  limitsProviders,
+  spendText,
+  restingLimit,
 } from "./model";
 import { A } from "./strings";
 import { emptySnapshot, emptyTotals } from "./store";
@@ -186,6 +190,34 @@ describe("limit windows (AgentLimitSupport)", () => {
     expect(list.map((w) => w.id)).toEqual(["s", "o"]);
   });
 
+  const money = (id: string, used: number, limit: number) =>
+    window({ id, kind: "other", minutes: null, usedPercent: (used / limit) * 100, spend: { used, limit } });
+
+  it("gives Grok's second row to the limit in money closest to running out", () => {
+    const week = window({ id: "grok.weekly", kind: "weekly", usedPercent: 20 });
+    const payg = money("grok.payg", 5, 50);
+    const team = money("grok.spending", 90, 100);
+    const shown = (list: LimitWindow[]) => cardWindows(limits(list), now).map((w) => w.id);
+    expect(shown([week, payg, team])).toEqual(["grok.weekly", "grok.spending"]);
+    expect(shown([payg])).toEqual(["grok.payg"]);
+    // Where a session and a longer window fill both rows, money waits.
+    expect(shown([window({ id: "s" }), week, team])).toEqual(["s", "grok.weekly"]);
+    expect(windowLabel(payg)).toBe("Pay as you go");
+    expect(windowLabel(team)).toBe("API spending limit");
+    expect(spendText({ used: 3.55, limit: 50 })).toBe("$3.55 / $50.00");
+  });
+
+  it("never lets a limit in money stand for a plan that has its own", () => {
+    const week = window({ id: "grok.weekly", kind: "weekly", usedPercent: 20 });
+    const team = money("grok.spending", 90, 100);
+    expect(binding(limits([week, team]), now)?.id).toBe("grok.weekly");
+    expect(focusedLimit(limits([week, team]), "session", now)?.id).toBe("grok.weekly");
+    // Someone with only an API team still sees how close its limit is.
+    expect(binding(limits([team]), now)?.id).toBe("grok.spending");
+    const snapshot = { ...emptySnapshot(), limits: { grok: { ...limits([week, team]), provider: "grok" as const } } };
+    expect(restingLimit(snapshot, "mostUsed", now)?.window.id).toBe("grok.weekly");
+  });
+
   it("names windows and reads their share", () => {
     expect(windowLabel(window({}))).toBe("Session");
     expect(windowLabel(window({ kind: "weekly", scope: "Opus" }))).toBe("Week · Opus");
@@ -274,5 +306,43 @@ describe("activity streak and limit freshness", () => {
     expect(limitsAreStale(limits, "codex", 1_000 + ACCOUNT_STALENESS - 1, true)).toBe(false);
     expect(limitsAreStale(limits, "codex", 1_000 + ACCOUNT_STALENESS, true)).toBe(true);
     expect(limitsAreStale(null, "codex", 1e12, true)).toBe(false);
+  });
+});
+
+describe("an agent's money (#602)", () => {
+  const credit = { id: "grok.plan" as const, provider: "grok" as const, amount: 12.4, estimated: false };
+  const grok = (failure: "missing" | "noPlan" | null, added: boolean) => ({
+    checkedAt: null,
+    failure,
+    team: { added, checking: false, checkedAt: null, failure: null },
+  });
+
+  it("shows a balance only while its agent is on", () => {
+    const snapshot = { ...emptySnapshot(), balances: [credit] };
+    expect(shownBalances(snapshot, ["claude", "grok"])).toEqual([credit]);
+    expect(shownBalances(snapshot, ["claude"])).toEqual([]);
+    expect(shownBalances(emptySnapshot(), ["grok"])).toEqual([]);
+  });
+
+  it("makes the Spend card taller by a line per balance", () => {
+    const height = (balances: number) => {
+      const list = tiles(["spend"], ["grok"], [], [], balances);
+      return rowHeight(list);
+    };
+    expect(height(1) - height(0)).toBe(20);
+    expect(height(2) - height(0)).toBe(40);
+  });
+
+  it("gives an API team alone a Grok card only once it has a limit", () => {
+    const alone = { ...emptySnapshot(), grok: grok("missing", true) } as ReturnType<typeof emptySnapshot>;
+    expect(limitsProviders(alone, ["claude", "copilot", "grok"])).toEqual(["claude"]);
+    const limited = {
+      ...alone,
+      limits: { grok: { ...limits([]), provider: "grok" as const } },
+    } as ReturnType<typeof emptySnapshot>;
+    expect(limitsProviders(limited, ["claude", "grok"])).toEqual(["claude", "grok"]);
+    // Without a team, a missing CLI still says so on its card.
+    const missing = { ...emptySnapshot(), grok: grok("missing", false) } as ReturnType<typeof emptySnapshot>;
+    expect(limitsProviders(missing, ["grok"])).toEqual(["grok"]);
   });
 });

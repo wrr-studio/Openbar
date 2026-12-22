@@ -72,7 +72,8 @@ export function limitReset(session: Session, snapshot: AgentSnapshot, nowSeconds
     ? (other.limits?.windows ?? [])
     : ((agent in snapshot.limits ? snapshot.limits[agent]?.windows : undefined) ?? []);
   const resets = windows
-    .filter((w) => w.usedPercent >= SPENT_PERCENT && (stop.kind === undefined || w.kind === stop.kind))
+    // The plan stopped it, never a limit in money (#602).
+    .filter((w) => !w.spend && w.usedPercent >= SPENT_PERCENT && (stop.kind === undefined || w.kind === stop.kind))
     .map((w) => displayedReset(w, nowSeconds * 1000))
     .filter((r): r is number => r !== null);
   return resets.length ? Math.max(...resets) / 1000 : null;

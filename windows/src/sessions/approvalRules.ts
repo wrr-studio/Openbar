@@ -43,6 +43,7 @@ export const RULE_AGENTS: Provider[] = [
   "droid",
   "qwen",
   "kiro",
+  "grok",
 ];
 
 /** Suggested rules, all off until turned on; the same list on every platform. */

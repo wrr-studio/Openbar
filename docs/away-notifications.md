@@ -160,8 +160,9 @@ answer the new one.
   for each agent and account it knows: how much of each window is used (or
   left, when the island shows what's left) and when it resets. A reading
   older than half an hour is marked as old. Limits are read while the
-  island is on with its AI section, or Sessions' plan limits, on; they come once Claude Code or
-  Codex is signed in, or with a Codex turn. With none to show, it says
+  island is on with its AI section, or Sessions' plan limits, on; they come once Claude Code,
+  Codex or Grok CLI is signed in, or with a Codex turn. A limit in money
+  (Grok's pay as you go, an xAI API team's spending limit) goes by its name. With none to show, it says
   which of the two holds.
 - `/resume` lists what Recent offers, up to eight sessions, as buttons. Pick
   one, then where it goes on: in the background, when that session can, or

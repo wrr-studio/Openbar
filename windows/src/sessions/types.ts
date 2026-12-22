@@ -846,6 +846,8 @@ export interface NewSessionEffort {
 export interface NewSessionModels {
   claude: NewSessionModel[];
   codex: NewSessionModel[];
+  /** Grok CLI's, which it tells itself, a moment later (#602). */
+  grok?: NewSessionModel[];
 }
 
 /** How many of one agent's sessions work: Claude's are the ones no other agent claims. */

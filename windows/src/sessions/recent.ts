@@ -18,7 +18,7 @@ export interface RecentSession {
   /** `<provider>:<session id>`, the key hiding goes by. */
   key: string;
   id: string;
-  provider: Extract<Provider, "claude" | "codex">;
+  provider: Extract<Provider, "claude" | "codex" | "grok">;
   /** The Claude Code config folder or `CODEX_HOME` it ran under. */
   home: string;
   /** The account's name when more than one is in use (#216). */

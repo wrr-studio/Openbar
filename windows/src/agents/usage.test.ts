@@ -45,6 +45,10 @@ describe("usage cards", () => {
     expect(resetTime(later, now)).toMatch(/1:35|13:35/);
     expect(resetTime(monday, now)).toMatch(/^Mon/);
     expect(resetTime(monday, now, true)).not.toMatch(/Mon/);
+    // From a week on a weekday would name the wrong one: Grok's month.
+    expect(resetTime(new Date(2026, 11, 10, 23, 0).getTime(), now)).toMatch(/^Thu/);
+    expect(resetTime(new Date(2026, 11, 11, 0, 5).getTime(), now)).toBe("Dec 11");
+    expect(resetTime(new Date(2027, 0, 1).getTime(), now, true)).toBe("Jan 1");
   });
 
   it("spreads the sphere's dots over its whole surface", () => {

@@ -402,6 +402,7 @@ fn scanning_changes_nothing() {
     let rows = scan(
         std::slice::from_ref(&claude),
         std::slice::from_ref(&codex),
+        Path::new("/none"),
         30,
         true,
         &live,
@@ -419,6 +420,7 @@ fn scanning_changes_nothing() {
         scan(
             &[claude],
             &[codex],
+            Path::new("/none"),
             30,
             true,
             &live,
@@ -475,11 +477,33 @@ fn the_window_goes_by_when_a_session_ended() {
     let homes = [home.path().to_owned()];
     // Ended 2026-11-20 10:02: inside a 2-day window from the 21st, outside 1 day from the 22nd.
     assert_eq!(
-        scan(&homes, &[], 2, false, &live, &mut cache, fixture_now()).len(),
+        scan(
+            &homes,
+            &[],
+            Path::new("/none"),
+            2,
+            false,
+            &live,
+            &mut cache,
+            fixture_now()
+        )
+        .len(),
         1
     );
     let later = fixture_now() + std::time::Duration::from_secs(86_400);
-    assert!(scan(&homes, &[], 1, false, &live, &mut cache, later).is_empty());
+    assert!(
+        scan(
+            &homes,
+            &[],
+            Path::new("/none"),
+            1,
+            false,
+            &live,
+            &mut cache,
+            later
+        )
+        .is_empty()
+    );
     // A file whose time is older than the window isn't even opened.
     let old = fixture_now() - std::time::Duration::from_secs(5 * 86_400);
     File::options()
@@ -492,6 +516,7 @@ fn the_window_goes_by_when_a_session_ended() {
         scan(
             &homes,
             &[],
+            Path::new("/none"),
             2,
             false,
             &live,
@@ -508,5 +533,137 @@ fn the_window_goes_by_when_a_session_ended() {
         .unwrap()
         .set_modified(fixture_now())
         .unwrap();
-    assert!(scan(&homes, &[], 2, false, &running, &mut cache, fixture_now()).is_empty());
+    assert!(
+        scan(
+            &homes,
+            &[],
+            Path::new("/none"),
+            2,
+            false,
+            &running,
+            &mut cache,
+            fixture_now()
+        )
+        .is_empty()
+    );
+}
+
+/// A Grok CLI session as it keeps one: a folder with its `summary.json`.
+fn grok_session(home: &Path, id: &str, summary: serde_json::Value) -> PathBuf {
+    let folder = home.join("sessions").join("%2Fwork%2Fshop").join(id);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("summary.json"), summary.to_string()).unwrap();
+    folder
+}
+
+#[test]
+fn grok_sessions_are_listed_from_their_summaries() {
+    let home = TempDir::new();
+    let work = home.path().join("shop");
+    std::fs::create_dir_all(&work).unwrap();
+    let now = SystemTime::now();
+    let at = |back: i64| (chrono::Utc::now() - chrono::Duration::seconds(back)).to_rfc3339();
+    let summary = |id: &str, extra: serde_json::Value| {
+        let mut json = serde_json::json!({
+            "info": {"id": id, "cwd": work.to_string_lossy()},
+            "session_summary": "Fix the cart",
+            "generated_title": "Cart totals",
+            "created_at": at(900),
+            "updated_at": at(300),
+            "num_chat_messages": 6,
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            json[key] = value.clone();
+        }
+        json
+    };
+    let main = grok_session(home.path(), "s-1", summary("s-1", serde_json::json!({})));
+    grok_session(
+        home.path(),
+        "s-2",
+        summary(
+            "s-2",
+            serde_json::json!({"title_is_manual": true, "generated_title": "Mine"}),
+        ),
+    );
+    // Opened and closed again, a subagent's, one at work now, and one no longer readable.
+    grok_session(
+        home.path(),
+        "empty",
+        summary("empty", serde_json::json!({"num_chat_messages": 0})),
+    );
+    grok_session(
+        home.path(),
+        "child",
+        summary("child", serde_json::json!({})),
+    );
+    std::fs::create_dir_all(main.join("subagents").join("task-1")).unwrap();
+    std::fs::write(
+        main.join("subagents").join("task-1").join("meta.json"),
+        r#"{"child_session_id":"child"}"#,
+    )
+    .unwrap();
+    grok_session(home.path(), "live", summary("live", serde_json::json!({})));
+    let broken = grok_session(home.path(), "broken", serde_json::json!({}));
+    std::fs::write(broken.join("summary.json"), "{").unwrap();
+    let live = HashSet::from(["grok:live".to_owned()]);
+    let list = |previews: bool| {
+        let mut rows = scan(
+            &[],
+            &[],
+            home.path(),
+            14,
+            previews,
+            &live,
+            &mut Cache::default(),
+            now + std::time::Duration::from_secs(1),
+        );
+        rows.sort_by(|a, b| a.id.cmp(&b.id));
+        rows
+    };
+    let rows = list(true);
+    assert_eq!(
+        rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),
+        ["grok:s-1", "grok:s-2"]
+    );
+    assert_eq!(rows[0].title.as_deref(), Some("Cart totals"));
+    assert_eq!(rows[0].project, "shop");
+    assert_eq!(rows[0].folder, Folder::Ok);
+    assert!((rows[0].ended_at - rows[0].started_at - 600.0).abs() < 1.0);
+    assert!(rows[0].can_fork && !rows[0].can_background);
+    // Without previews only a name the person gave shows.
+    let rows = list(false);
+    assert_eq!(rows[0].title, None);
+    assert_eq!(rows[1].title.as_deref(), Some("Mine"));
+    // A session untouched for longer than the window is left out.
+    assert!(
+        scan(
+            &[],
+            &[],
+            home.path(),
+            1,
+            true,
+            &live,
+            &mut Cache::default(),
+            now + std::time::Duration::from_secs(3 * 86_400),
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn grok_goes_on_in_a_terminal() {
+    assert_eq!(
+        arguments(Agent::Grok, "s-1", Mode::Terminal, None, None),
+        ["--resume=s-1"]
+    );
+    assert_eq!(
+        arguments(Agent::Grok, "s-1", Mode::Fork, None, None),
+        ["--resume=s-1", "--fork-session"]
+    );
+    assert!(arguments(Agent::Grok, "s-1", Mode::Background, None, Some("go")).is_empty());
+    assert_eq!(
+        command_line(Agent::Grok, "s-1", "/work/shop", None, false),
+        "cd /work/shop && grok --resume=s-1"
+    );
 }
