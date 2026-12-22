@@ -70,10 +70,21 @@ fn answer_keys(
                 .filter(|i| *i < 9)
                 .map(|i| Key::Digit(i as u8 + 1))
         };
+        // What the person wrote, on the row under the choices.
+        let typed = |text: &str| {
+            [
+                Step::Key(Key::Letter('z')),
+                Step::Wait(200),
+                Step::Text(text.to_owned()),
+            ]
+        };
+        // A tenth choice has no number.
+        let listed = |label: &str| question.options.iter().any(|o| o.label == label);
         if question.multi_select {
-            // Only its choices: ticks and a typed answer don't go together.
+            let (picks, own): (Vec<&String>, Vec<&String>) =
+                picked.into_iter().partition(|label| listed(label));
             let mut ticks: Vec<u8> = Vec::new();
-            for label in picked {
+            for label in picks {
                 let Some(Key::Digit(n)) = number(label) else {
                     return None;
                 };
@@ -81,23 +92,23 @@ fn answer_keys(
                     ticks.push(n);
                 }
             }
-            if ticks.is_empty() {
-                return None;
-            }
             ticks.sort_unstable();
+            let ticked = !ticks.is_empty();
             steps.extend(ticks.into_iter().map(|n| Step::Key(Key::Digit(n))));
-            steps.push(Step::Key(Key::Enter));
+            match own[..] {
+                [] if ticked => steps.push(Step::Key(Key::Enter)),
+                // Beside the ticks, if any; its return sends both.
+                [text] => steps.extend(typed(text)),
+                _ => return None,
+            }
         } else {
             let [label] = picked[..] else { return None };
             if let Some(key) = number(label) {
                 steps.push(Step::Key(key));
-            } else if question.options.iter().any(|o| &o.label == label) {
-                // A tenth choice has no number.
+            } else if listed(label) {
                 return None;
             } else {
-                steps.push(Step::Key(Key::Letter('z')));
-                steps.push(Step::Wait(200));
-                steps.push(Step::Text(label.clone()));
+                steps.extend(typed(label));
             }
         }
     }
@@ -197,6 +208,32 @@ mod tests {
                 Step::Text("Half up".into()),
             ])
         );
+        // A multiple choice takes one too, alone or beside its ticks.
+        let tests = &two()[1..];
+        let typed = [
+            Step::Key(Key::Letter('z')),
+            Step::Wait(200),
+            Step::Text("Smoke".into()),
+        ];
+        assert_eq!(
+            question_keys(&answer(&[("Which tests?", &["Smoke"])]), tests),
+            Some(typed.to_vec())
+        );
+        let mut both = vec![Step::Key(Key::Digit(1)), Step::Key(Key::Digit(3))];
+        both.extend(typed);
+        assert_eq!(
+            question_keys(
+                &answer(&[("Which tests?", &["Unit", "Lint", "Smoke"])]),
+                tests
+            ),
+            Some(both)
+        );
+        for none in [&["Smoke", "Load"][..], &[" "], &[]] {
+            assert_eq!(
+                question_keys(&answer(&[("Which tests?", none)]), tests),
+                None
+            );
+        }
         let many: Vec<Value> = (1..=10)
             .map(|n| json!({ "label": format!("Choice {n}") }))
             .collect();
