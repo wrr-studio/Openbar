@@ -170,9 +170,12 @@ final class NotchService: ObservableObject {
     @Published var pinned = false
     @Published private(set) var selected: NotchModule = .controls
     @Published private(set) var showingAppPanel = false
-    @Published private(set) var showingSections = false
+    @Published private(set) var showingSections = false {
+        didSet { if !showingSections, sectionKeyboard.marks { sectionKeyboard = NotchSectionKeyboard() } }
+    }
     @Published private(set) var sectionQuery = ""
     @Published var highlightedSection: NotchModule? { didSet { revealHighlightedSection() } }
+    @Published private var sectionKeyboard = NotchSectionKeyboard()
     /// The gallery's first visible row; the rows above it have stepped away.
     @Published private(set) var sectionRow = 0
     @Published private(set) var modules: [NotchModule] = []
@@ -1911,6 +1914,8 @@ final class NotchService: ObservableObject {
         guard sectionQuery != query else { return }
         mutatePresentation {
             sectionQuery = query
+            // A search marks its own first result; clearing it leaves nothing marked.
+            sectionKeyboard = NotchSectionKeyboard()
             highlightedSection = filteredSections.first
         }
     }
@@ -1955,18 +1960,43 @@ final class NotchService: ObservableObject {
 
     func scrollSections(by rows: Int) { showSectionRow(sectionRow + rows) }
 
+    /// Whether the gallery shows `highlightedSection` as marked: while the
+    /// keyboard drives it, or a search whose first result Return opens.
+    var marksHighlightedSection: Bool {
+        sectionKeyboard.marks || !sectionQuery.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    func pointerMovedOverSections() {
+        guard sectionKeyboard.marks else { return }
+        var keyboard = sectionKeyboard
+        keyboard.pointerMoved(to: NSEvent.mouseLocation)
+        if keyboard != sectionKeyboard { sectionKeyboard = keyboard }
+    }
+
+    /// The first key shows where the keyboard stands, on the open section,
+    /// instead of moving from a tile nobody saw marked.
+    private func startMarkingSections() -> Bool {
+        guard !marksHighlightedSection else { return false }
+        sectionKeyboard.press(pointerAt: NSEvent.mouseLocation)
+        highlightedSection = filteredSections.contains(selected) ? selected : filteredSections.first
+        return true
+    }
+
     private func handleSectionKey(_ event: NSEvent) -> Bool {
         guard showingSections,
               (panel?.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if event.keyCode == 48, modifiers.isEmpty || modifiers == .shift {
+            if startMarkingSections() { return true }
             highlightedSection = NotchSupport.adjacentModule(to: highlightedSection, modules: filteredSections,
                                                              backwards: modifiers == .shift)
             return true
         }
         guard modifiers.isEmpty else { return false }
         if event.keyCode == 36 || event.keyCode == 76 {
-            if let target = highlightedSection, filteredSections.contains(target) { select(target) }
+            // With no tile marked, Return goes back to the open section.
+            if let target = marksHighlightedSection ? highlightedSection : selected,
+               filteredSections.contains(target) { select(target) }
             return true
         }
         let direction: QuickToolsSupport.GridDirection
@@ -1979,6 +2009,7 @@ final class NotchService: ObservableObject {
         }
         let sections = filteredSections
         guard !sections.isEmpty else { return true }
+        if startMarkingSections() { return true }
         // While typing, the side arrows keep editing the query and the
         // vertical pair steps through the matches in order.
         guard sectionQuery.isEmpty else {

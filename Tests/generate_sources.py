@@ -1133,6 +1133,12 @@ def main():
           + "}\n}\n")
     write("NotchKeyMonitor.swift", "import Foundation\nextension NotchKeyMonitorTests {\nfinal class Service: State {\n"
           + declaration(notch, "    private func installEventMonitors()").replace("private func", "func", 1)
+          + "}\nfinal class Gallery: GalleryState {\n"
+          + declaration(notch, "    var marksHighlightedSection:")
+          + declaration(notch, "    func pointerMovedOverSections()")
+          + declaration(notch, "    private func startMarkingSections()")
+          + declaration(notch, "    func searchSections(")
+          + declaration(notch, "    private func handleSectionKey(").replace("private func", "func", 1)
           + "}\n}\n")
     write("NotchCommandBarHeight.swift", "import Foundation\nextension NotchCommandBarHeightTests {\nfinal class Service: State {\n"
           + declaration(notch, "    fileprivate func commandBarDidClose()").replace("fileprivate func", "func", 1)

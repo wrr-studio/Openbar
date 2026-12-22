@@ -333,7 +333,7 @@ Note: migrated pre-existing users get `notchOpenOnHover = true` (`Defaults.swift
 | ⌥⌘ + `shortcutKey` | Ctrl+Alt + key | jump to section (`NotchSupport.swift:39-59`): controls c, mixer v, music m, clipboard b, captures s, files f, system i, tools t, calendar a, notifications n, timer r, camera w, downloads d, scratchpad p, agents g, sessions l, watch o |
 | ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab | next / previous section (wraps, `NotchSupport.swift:1700-1704`) |
 | Esc | Esc | gallery open → close gallery; else `stepBack`. Ignored while an IME composes, in the Command Bar, mixer % field, scratchpad find bar |
-| Gallery: Tab/⇧Tab, arrows, Return | same | move highlight (grid flow by `sectionColumns`; with a query ←/→ edit text, ↑/↓ step results), open highlighted |
+| Gallery: Tab/⇧Tab, arrows, Return | same | move highlight (grid flow by `sectionColumns`; with a query ←/→ edit text, ↑/↓ step results), open highlighted. Nothing is lit as the gallery opens: the first key lights the open section, moving the pointer puts the light out, and Return with nothing lit goes back to the open section |
 | Clipboard page: ⌘1…⌘9 | Ctrl+1…9 | paste nth visible entry |
 | Sessions page: ⌘Y / ⌘N | Ctrl+Y / Ctrl+N | allow / deny permission |
 | Scratchpad: ⌘T, ⌘W, ⌘F, ⌘G, ⇧⌘G | Ctrl+… | pad tabs / find |
@@ -349,7 +349,7 @@ All island shortcuts above are skipped while capture controls are up (`NotchServ
 - **Vertical ≥ 16**: positive & closed → open; negative & open → close (`:23`, `:150-156`). Vertical allowed: closed always; expanded only over the header row (or the music surface outside scroll views) (`:52-55`, `NotchSupport.swift:1821-1824`).
 - **Horizontal ≥ 40** over music: next (negative) / previous track (`:133-136`).
 - One action per scroll sequence; a phaseless sequence expires after a 0.35 s gap; momentum may finish an open/close flick only (`:74-87`).
-- Gallery wheel paging (`NotchSectionScroll`, `NotchSectionPaging.swift:37-79`): first step 24, then a row pitch of 94 (86 + 8); a discrete wheel notch = 1 row; momentum ignored.
+- Gallery wheel paging (`NotchSectionScroll`, `NotchSectionPaging.swift:51-97`): first step 24, then a row pitch of 94 (86 + 8); a discrete wheel notch = 1 row; momentum ignored.
 
 ### 2.8 Context menu (secondary click on the open island, `NotchView.swift:437-461`)
 
@@ -468,7 +468,7 @@ Blur/scale are removed when the transition ends. A reversed transition resumes b
 
 - Module list = stored order (`notchModuleOrder`, comma list) then remaining `NotchModule.allCases` (`NotchSupport.swift:9-10`, `:1846-1862`): controls, mixer, music, clipboard, captures, files, system, tools, calendar, notifications, timer, camera, downloads, scratchpad, agents, sessions, watch; minus `notchHiddenModules`, unavailable features, and per-section enable keys (timer, camera, calendar, notifications, agents, sessions, watch).
 - Opening destination (`reopeningDestination`, `NotchService.swift:1369-1387`): a held banner → Notifications; else visible compact activity's page if `notchOpensActivity` (default on); else if `notchReturnHome` → `notchHomeModule` (a module, `appPanel`, or `explore` = gallery); else last page.
-- **Gallery** (`NotchSectionsView.swift`): tiles min 92 × **86**, spacing 8, radius 16, columns = `railCapacity(contentWidth − 12, 92, 8)` (spacious: 5), visible rows `≤ floor((320 + 8)/94)` = 3, rows step whole with a dot indicator (6 pt dots in 12 pt targets, spacing 5, α0.9 current / α0.28) on the right in a 12 pt column. Tile: SF symbol 22 medium (music pink, calendar red, timer orange, others white α0.85), title 11 medium ≤ 2 lines, shortcut label "⌥⌘X" 10 rounded α0.6 (Windows: "Ctrl+Alt+X"), current section has a checkmark (10 pt, α0.7, top-right inset 7). Search lives in the top row (magnifier that unfolds on hover or typing; typing filters immediately).
+- **Gallery** (`NotchSectionsView.swift`): tiles min 92 × **86**, spacing 8, radius 16, columns = `railCapacity(contentWidth − 12, 92, 8)` (spacious: 5), visible rows `≤ floor((320 + 8)/94)` = 3, rows step whole with a dot indicator (6 pt dots in 12 pt targets, spacing 5, α0.9 current / α0.28) on the right in a 12 pt column. Tile: SF symbol 22 medium (music pink, calendar red, timer orange, others white α0.85), title 11 medium ≤ 2 lines, shortcut label "⌥⌘X" 10 rounded α0.6 (Windows: "Ctrl+Alt+X"), current section has a checkmark (10 pt, α0.7, top-right inset 7). That is the Classic style; the default, Edge Light (stored as `glass`), draws every icon in one light under a 1 px rim that fades out downwards, lights the rim within 70 px of the pointer (all of it for the keyboard) and marks the current section with a 14 × 3 bar (`section-tiles.css`, `NotchGlassStyle.swift`). Search lives in the top row (magnifier that unfolds on hover or typing; typing filters immediately).
 - Gallery is reached by: Explore bubble (default left), the grid button in the row (only if no Explore bubble), ⌘K, context menu, peek's navigation button.
 - Settings gear: there is **no gear in the island**; Settings is a default **right bubble**, the context menu, and ⌘, (`NotchView.swift:275-279`).
 - Detail pages (metric, app panel) show "‹ Title" back in the row; Escape/back return to the page if entered from it (`detailHasPage`).

@@ -1617,7 +1617,7 @@ export type CatalogKey =
   | "notchGestures.hint"
   | "notchGestures.title"
   | "notchIslandStyle.classic"
-  | "notchIslandStyle.glassIcons"
+  | "notchIslandStyle.edgeLight"
   | "notchIslandStyle.hint"
   | "notchIslandStyle.sectionTileStyle"
   | "notchIslandStyle.showSectionLabels"

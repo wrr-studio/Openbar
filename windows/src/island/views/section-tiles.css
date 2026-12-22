@@ -35,12 +35,10 @@
     box-shadow 240ms ease-out;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  button.n-tile .n-tile-face {
-    /* Keep the same paint layer when the face returns to full size. */
-    will-change: scale;
-  }
-}
+/* No will-change here: at 125% a face on its own compositing layer is
+   rastered once and then placed on a fractional device pixel, which smears
+   every icon stroke over two pixels. Painted with the page, the icons stay
+   as sharp as the display allows. */
 
 .n-tile.is-glass .n-tile-face::before,
 .n-tile.is-glass .n-tile-face::after {
@@ -51,19 +49,73 @@
   pointer-events: none;
 }
 
-.n-tile-face::before {
-  z-index: -2;
-  background: var(--n-card-fill);
-  box-shadow: 0 3px 6px #0005;
+/* Glass, named Edge Light in Settings, is lit from above: a 1 px rim,
+   brightest along the top edge and faded out halfway down, over the island's
+   black. Under the pointer the rim lights up only near it: a second, brighter
+   rim masked to a soft circle that follows the pointer (Sections.tsx sets
+   --n-ring-x and --n-ring-y), and the icon brightens. The keyboard's
+   highlight and focus light the whole rim instead, since there is no pointer
+   to follow. The Mac draws the same (NotchGlassStyle.swift).
+
+   Everything here is drawn on whole device pixels, or it reads as blurred:
+   - Both rims are borders. Chromium snaps a border to whole device pixels,
+     so 1 px is one clean row at 125% too; a 1 px inset shadow is 1.25
+     device pixels there, a full row with a quarter-lit one beside it.
+   - Nothing on the face is scaled or moved: a scaled face or icon is redrawn
+     from a stretched bitmap and goes soft.
+   - Masks fade the rims by alpha only (a ring cut out with mask-composite
+     comes out stair-stepped). */
+.n-tile.is-glass {
+  --n-glass-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --n-glass-motion: 240ms;
+  --n-ring-x: 50%;
+  --n-ring-y: 50%;
 }
 
+/* The rim at rest. */
 .n-tile-face::after {
+  z-index: -2;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.35) 30%, rgba(0, 0, 0, 0.08) 52%, transparent 66%);
+  opacity: 0.5;
+}
+
+/* The rim that follows the pointer. */
+.n-tile-face::before {
   z-index: -1;
-  box-shadow:
-    inset 0 0 2px #f8f5f580,
-    inset 0 0 8px #f8f5f54d;
-  mask-image: linear-gradient(150deg, #000 18%, #000a 34%, #0004 65%, #0003 82%);
-  opacity: 0.9;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  mask-image: radial-gradient(70px circle at var(--n-ring-x) var(--n-ring-y), #000, transparent 75%);
+  opacity: 0;
+  transition: opacity var(--n-glass-motion, 240ms) var(--n-glass-ease, ease-out);
+}
+
+button.n-tile.is-glass:hover .n-tile-face::before {
+  opacity: 1;
+}
+
+.n-tile.is-glass:is(.is-highlighted, :focus-visible) .n-tile-face::before {
+  /* 75% white all round reads well over 3:1 against the tile and the island. */
+  mask-image: none;
+  opacity: 1;
+}
+
+.n-tile.is-glass .n-tile-icon {
+  color: rgba(248, 245, 245, 0.78);
+  transition: color var(--n-glass-motion) var(--n-glass-ease);
+}
+
+button.n-tile.is-glass:hover .n-tile-icon,
+.n-tile.is-glass:is(.is-highlighted, :focus-visible, [aria-current="true"]) .n-tile-icon {
+  color: #fff;
+}
+
+/* Glass keeps its size under the pointer (see above); a press still dips. */
+button.n-tile.is-glass:hover {
+  --n-tile-scale: 1;
+}
+
+button.n-tile.is-glass:active {
+  --n-tile-scale: 0.959;
 }
 
 .n-tile-icon {
@@ -88,7 +140,8 @@
   bottom: 8px;
   width: 14px;
   height: 3px;
-  border-radius: 2px;
+  /* Square-ish ends: a 2 px radius on a 3 px bar blurs both ends. */
+  border-radius: 1px;
   background: rgba(248, 245, 245, 0.85);
   pointer-events: none;
 }
@@ -116,16 +169,6 @@ button.n-tile:hover {
   --n-tile-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.n-tile.is-glass:is(.is-highlighted, :focus-visible) .n-tile-face::before {
-  /* 50% white reads at least 3:1 against the tile and the island. */
-  outline: 1px solid #f8f5f580;
-  outline-offset: -1px;
-}
-
-.n-tile.is-glass:focus-visible .n-tile-face::before {
-  outline-color: #f8f5f5a0;
-}
-
 button.n-tile:active {
   --n-tile-scale: 0.959;
   --n-tile-motion: 150ms;
@@ -151,9 +194,15 @@ button.n-tile.is-classic:hover .n-tile-face,
 }
 
 @media (prefers-contrast: more) {
+  .n-tile.is-glass .n-tile-face::after {
+    border-color: rgba(255, 255, 255, 0.5);
+    mask-image: none;
+    opacity: 1;
+  }
+
   .n-tile.is-glass:is(.is-highlighted, :focus-visible) .n-tile-face::before {
-    outline-color: #f8f5f5a0;
-    outline-width: 1.5px;
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.85);
   }
 }
 
@@ -162,6 +211,11 @@ button.n-tile.is-classic:hover .n-tile-face,
   .n-tile.is-glass .n-tile-face::before {
     outline: 1px solid ButtonText;
     outline-offset: -1px;
+  }
+
+  .n-tile.is-glass .n-tile-face::before {
+    mask-image: none;
+    opacity: 1;
   }
 
   .n-tile.is-classic:is(.is-highlighted, :focus-visible) .n-tile-face,

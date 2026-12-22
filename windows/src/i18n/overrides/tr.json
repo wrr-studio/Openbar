@@ -1419,7 +1419,7 @@
   "windows.sessions.externalQuestion": "Soru",
   "windows.settings.layout.sectionTileStyle": "Bölüm kutucuğu stili",
   "windows.settings.layout.classicSectionTiles": "Klasik",
-  "windows.settings.layout.glassSectionTiles": "Cam simgeler",
+  "windows.settings.layout.glassSectionTiles": "Işıklı kenar",
   "windows.settings.sessions.phoneTitle": "Bilgisayardan uzaktayken bildirimler",
   "windows.settings.sessions.phoneCaption": "Uzaklaştığınızda size ihtiyaç duyan oturumlar Telegram veya Discord üzerinden telefonunuza gelir. Oradan yanıt da verebilirsiniz: izin vermek, reddetmek, yazmak veya oturum başlatmak. Siz ayarlayana kadar hepsi kapalıdır.",
   "windows.settings.sessions.phonePrivacy": "Bu mesajlar bilgisayarınızdan çıkar. Her biri ajanı, projeyi ve isteği (komut, dosya adları ve kısa bir diff, bir soru, bir plan) içerir ve seçtiğiniz kanalın sunucularından geçer: Telegram veya Discord. /diff ve /screen istediğinizde daha fazlasını gönderir; bir ajan da bağlantısını verdiği bir PDF'yi veya metin dosyasını gönderebilir. \"Kod gönderme\" açıkken bir mesaj yalnızca ajanı, projeyi ve isteğin türünü içerir ve yalnızca bir PDF gelebilir. Gönderdiğiniz sesli mesajlar bu bilgisayarda tanınır.",

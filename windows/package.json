@@ -40,6 +40,7 @@
     "test:gestures": "node scripts/check-island-layout.mjs --gestures",
     "test:timer-seconds": "node scripts/check-island-layout.mjs --timer-seconds",
     "test:scheduled": "node scripts/check-island-layout.mjs --scheduled",
+    "test:section-gallery": "node scripts/check-island-layout.mjs --section-gallery",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.node.json",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

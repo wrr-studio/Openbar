@@ -30,6 +30,24 @@ enum NotchSectionPaging {
     }
 }
 
+/// Whether the keyboard marks a tile in the gallery. As it opens nothing is
+/// marked but the open section's own sign: a marked tile beside it reads as a
+/// second open one. The first key marks, and the pointer takes the mark away
+/// once it really moves, not when a row steps in under it.
+struct NotchSectionKeyboard: Equatable {
+    private(set) var marks = false
+    private var pointer = CGPoint.zero
+
+    mutating func press(pointerAt point: CGPoint) {
+        marks = true
+        pointer = point
+    }
+
+    mutating func pointerMoved(to point: CGPoint) {
+        if point != pointer { marks = false }
+    }
+}
+
 /// Wheel and trackpad input becomes whole rows. A flick moves one row: the
 /// first step needs the same small distance as the island's own gestures,
 /// later steps of one continuous drag follow the row pitch, and momentum

@@ -15,14 +15,17 @@ const titles = (query: string) => searchSettings(query, pages).map((result) => `
 
 describe("settings search: section tile style", () => {
   it("finds the tile style by its name and by either style", () => {
+    // "glass" is the style's earlier name, still found by search.
     for (const query of ["tile style", "glass", "classic"]) {
       expect(titles(query)[0]).toBe(`layout: ${T.layout.sectionTileStyle}`);
     }
+    // Its name now, Edge Light, shares both words with the outline's caption.
+    expect(titles("edge light")).toContain(`layout: ${T.layout.sectionTileStyle}`);
   });
 
   it("finds the section names switch on the Layout page, next to the style", () => {
     expect(titles("section names")).toEqual([`layout: ${T.content.showSectionTileLabels}`]);
-    expect(titles("glass")).toContain(`layout: ${T.content.showSectionTileLabels}`);
+    expect(titles("edge light")).toContain(`layout: ${T.content.showSectionTileLabels}`);
   });
 
   it("points a result at the title it reveals", () => {

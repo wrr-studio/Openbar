@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { resolve } from "../shared/prefs";
 
 describe("section tile style preference", () => {
-  it("defaults to Glass Icons and keeps Classic", () => {
+  it("defaults to Edge Light and keeps Classic", () => {
     expect(resolve({}).island.sectionTileStyle).toBe("glass");
     expect(resolve({ island: { sectionTileStyle: "classic" } }).island.sectionTileStyle).toBe("classic");
   });

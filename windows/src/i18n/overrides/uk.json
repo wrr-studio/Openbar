@@ -1419,7 +1419,7 @@
   "windows.sessions.externalQuestion": "Питання",
   "windows.settings.layout.sectionTileStyle": "Стиль плиток розділів",
   "windows.settings.layout.classicSectionTiles": "Класичний",
-  "windows.settings.layout.glassSectionTiles": "Скляні значки",
+  "windows.settings.layout.glassSectionTiles": "Світлий контур",
   "windows.settings.sessions.phoneTitle": "Сповіщення, коли ви не за комп'ютером",
   "windows.settings.sessions.phoneCaption": "Коли ви відходите, сесії, яким ви потрібні, приходять на телефон у Telegram або Discord. Звідти можна й відповісти: дозволити, відхилити, написати чи почати сесію. Усе це вимкнено, доки ви не налаштуєте.",
   "windows.settings.sessions.phonePrivacy": "Ці повідомлення залишають ваш комп'ютер. У кожному — агент, проєкт і запит (команда, імена файлів і короткий diff, питання, план), і воно проходить через сервери обраного каналу: Telegram або Discord. /diff і /screen надсилають більше, коли ви просите, а агент може надіслати PDF або текстовий файл, на який дає посилання. Із «Не надсилати код» у повідомленні лише агент, проєкт і вид запиту, і прийти може лише PDF. Голосові повідомлення, які ви надсилаєте, розпізнаються на цьому комп'ютері.",

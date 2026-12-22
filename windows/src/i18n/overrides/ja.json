@@ -1419,7 +1419,7 @@
   "windows.sessions.externalQuestion": "質問",
   "windows.settings.layout.sectionTileStyle": "セクションタイルのスタイル",
   "windows.settings.layout.classicSectionTiles": "クラシック",
-  "windows.settings.layout.glassSectionTiles": "ガラスアイコン",
+  "windows.settings.layout.glassSectionTiles": "エッジライト",
   "windows.settings.sessions.phoneTitle": "パソコンから離れているときの通知",
   "windows.settings.sessions.phoneCaption": "席を離れている間、対応が必要なセッションが Telegram または Discord でスマートフォンに届きます。そこから許可、拒否、返信、セッションの開始もできます。設定するまではすべてオフです。",
   "windows.settings.sessions.phonePrivacy": "これらのメッセージはパソコンの外に送られます。各メッセージにはエージェント、プロジェクト、リクエスト（コマンド、ファイル名と短い差分、質問、プラン）が含まれ、選んだチャネルのサーバーを通ります：Telegram または Discord。/diff と /screen は頼んだときにさらに送り、エージェントはリンクした PDF やテキストファイルを送れます。「コードを送らない」をオンにすると、メッセージはエージェント、プロジェクト、リクエストの種類だけになり、届くのは PDF だけです。送ったボイスメッセージはこのパソコンで認識されます。",
