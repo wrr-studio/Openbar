@@ -484,6 +484,8 @@ enum MediaFeatureTests {
                "Media OCR language defaults include the app language and English")
         suite.expect(MediaSupport.recognitionLanguages(for: "tr") == ["tr-TR", "en-US"],
                "Media OCR language defaults include Turkish and English")
+        suite.expect(MediaSupport.recognitionLanguages(for: "pl") == ["pl-PL", "en-US"],
+               "Polish text is read as Polish")
         suite.expect(MediaSupport.recognitionLanguages(for: "ko") == ["ko-KR", "en-US"],
                "Media OCR language defaults include Korean and English")
         suite.expect(MediaSupport.recognitionLanguages(for: "zh-Hans") == ["zh-Hans", "en-US"],

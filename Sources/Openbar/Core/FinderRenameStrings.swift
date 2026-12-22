@@ -30,6 +30,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -167,5 +168,13 @@ extension FinderRenameFeatureStrings {
         enableLabel: "Використовувати клавіатурне скорочення для перейменування",
         caption: "Клавіатурне скорочення діє лише у Finder та не чіпає текстові поля. F2 працює як звичайна клавіша; на клавіатурах, де вона керує яскравістю, використовуйте Fn-F2 або оберіть інше клавіатурне скорочення.",
         shortcutLabel: "Перейменувати"
+    )
+    static let pl = FinderRenameFeatureStrings(
+        pageTitle: "Skróty Findera",
+        hubTitle: "Skrót zmiany nazwy",
+        hubDescription: "Zmieniaj nazwę zaznaczonego pliku lub folderu wybranym skrótem.",
+        enableLabel: "Zmieniaj nazwę skrótem",
+        caption: "Skrót działa tylko w Finderze i nie wpływa na pola tekstowe. F2 działa jako zwykły klawisz; na klawiaturach, gdzie steruje jasnością, użyj Fn-F2 lub wybierz inny skrót.",
+        shortcutLabel: "Zmień nazwę"
     )
 }

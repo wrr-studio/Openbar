@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Mac, Windows and Linux: Openbar in Polish. Pick **Polski** in Settings › General › Language. A Polish system gets it by itself: on the Mac at the first launch, on Windows and Linux with the language on automatic.
+
 ### Changed
 
 - Mac, Windows and Linux: on a left or right edge, a notice is now a slim column about as wide as the strip, so a long Discord message no longer pushes a 240 px card into the screen. It shows the app's icon, the sender's name on one line and the start of the message on two, and hovering it still opens the whole message with Reply and Open. Songs, copies, downloads, sessions and levels use the same column. The wider card is still there: **Notices on the side** › **Card** in Settings › Layout (Windows, Linux) and Dynamic Island › Position (Mac).
@@ -14,6 +18,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Windows and Linux: the tile names under Settings › Content › Controls follow the app's language instead of staying in English, and the screen recording tile has its name.
+- Windows and Linux: in languages other than English, pinned and selected clipboard cards show their mark again, the music bars glide between heights, and a session working in the background has its color.
 - Linux: the island opens smoothly. On modest graphics (an Intel HD 520 laptop) nearly every opening dropped frames, the longest gap 50 to 150 ms; now 2 openings in 30 drop any. The content comes in without a blur on Linux, and the pointer is read from the X server rather than on the thread that draws the island. With long sessions open, Openbar at rest uses about a third less CPU.
 - Windows and Linux: a sessions reading that comes in while the island opens, closes or changes shape waits until it settles, up to 600 ms, instead of redrawing the open page mid-animation.
 - Windows and Linux: a sessions reading carries a session's conversation only while a page has that session open, instead of every session's whole chat with every reading, every second or three (1 to 2.7 MB a reading with a few long Claude sessions).

@@ -25,6 +25,7 @@ extension FeatureStrings {
         case .ja: return .ja
         case .ko: return .ko
         case .uk: return .uk
+        case .pl: return .pl
         case .zhHans: return .zhHans
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
@@ -113,6 +114,12 @@ extension WindowMaximizerExclusionStrings {
         addButton: "Додати програму…",
         removeButton: "Видалити",
         caption: "У цих програмах зелена кнопка працює як у macOS, тож ігри, емулятори й відеопрогравачі можуть і далі переходити в повноекранний режим."
+    )
+    static let pl = WindowMaximizerExclusionStrings(
+        listTitle: "Zachowaj pełny ekran w tych aplikacjach",
+        addButton: "Dodaj aplikację…",
+        removeButton: "Usuń",
+        caption: "W tych aplikacjach zielony przycisk działa jak w macOS, dzięki czemu gry, emulatory i odtwarzacze wideo nadal mogą przejść na pełny ekran."
     )
 
     static let zhHans = WindowMaximizerExclusionStrings(

@@ -34,6 +34,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -231,5 +232,17 @@ extension MenuBarAppearanceStrings {
         highColor: "Високий колір",
         mediumFrom: "Середній від",
         highFrom: "Високий від"
+    )
+    static let pl = MenuBarAppearanceStrings(
+        label: "Wyświetlanie użycia",
+        values: "Wartości",
+        bars: "Paski",
+        caption: "Paski dotyczą użycia CPU, GPU, pamięci i dysku. Pozostałe odczyty są liczbowe.",
+        customize: "Kolory i progi pasków",
+        normalColor: "Kolor normalnego użycia",
+        mediumColor: "Kolor średniego użycia",
+        highColor: "Kolor wysokiego użycia",
+        mediumFrom: "Średnie od",
+        highFrom: "Wysokie od"
     )
 }

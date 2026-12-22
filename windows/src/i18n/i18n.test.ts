@@ -22,10 +22,11 @@ beforeEach(async () => {
   await applyLanguage("en-US");
 });
 
-it("ships exactly the Mac's 15 native-named languages", () => {
-  expect(LANGUAGES).toHaveLength(15);
-  expect(new Set(LANGUAGES.map((l) => l.value)).size).toBe(15);
+it("ships exactly the Mac's 16 native-named languages", () => {
+  expect(LANGUAGES).toHaveLength(16);
+  expect(new Set(LANGUAGES.map((l) => l.value)).size).toBe(16);
   expect(LANGUAGES.find((l) => l.value === "uk")?.label).toBe("Українська");
+  expect(LANGUAGES.find((l) => l.value === "pl")?.label).toBe("Polski");
 });
 it.each([
   ["en-GB", "en-US"],
@@ -36,7 +37,8 @@ it.each([
   ["zh-Hant", "zh-TW"],
   ["zh-CN", "zh-Hans"],
   ["ja-JP", "ja"],
-  ["pl-PL", "en-US"],
+  ["pl-PL", "pl"],
+  ["cs-CZ", "en-US"],
   ["DE-de", "de"],
 ])("maps system language %s to %s", (input, expected) => expect(systemLanguage(input)).toBe(expected));
 
@@ -105,6 +107,26 @@ describe("Swift formatting and count agreement", () => {
       ]);
     }
     expect([1, 2, 4, 5, 21, 22].map((n) => pluralForm("sk", n))).toEqual(["one", "few", "few", "many", "many", "many"]);
+    expect([0, 1, 2, 4, 5, 12, 14, 21, 22, 25, 112, 122].map((n) => pluralForm("pl", n))).toEqual([
+      "many",
+      "one",
+      "few",
+      "few",
+      "many",
+      "many",
+      "many",
+      "many",
+      "few",
+      "many",
+      "many",
+      "few",
+    ]);
+  });
+  it("counts in Polish from whole sentences to a pile's parts", async () => {
+    await applyLanguage("pl");
+    expect(formatSwift(t("s.shelfTooltipFileFew"), 3)).toBe("3 pliki");
+    expect(tf("windows.sessions.trayWaitingMany", 21)).toBe("21 sesji czeka na Ciebie");
+    expect(t("windows.settings.general.login")).toBe("Uruchamiaj z systemem Windows");
   });
 });
 

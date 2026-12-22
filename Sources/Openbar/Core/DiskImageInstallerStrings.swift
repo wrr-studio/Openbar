@@ -44,6 +44,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -391,5 +392,27 @@ extension DiskImageInstallerStrings {
         revealAppOption: "Показати встановлену програму у Finder",
         installedKeptDownloadBodyFormat: "%@ встановлено в %@. Образ диска вийнято, а завантаження збережено.",
         installingFormat: "Встановлення %@…"
+    )
+    static let pl = DiskImageInstallerStrings(
+        title: "Instalator obrazów dysków",
+        hubDescription: "Instaluj pojedynczą aplikację z obrazu dysku i sprzątaj pobrany plik",
+        useUserApplications: "Instaluj w folderze Aplikacje w folderze domowym",
+        applicationsFolder: "folder Aplikacje",
+        userApplicationsFolder: "folder Aplikacje w Twoim folderze domowym",
+        promptTitle: "Zainstalować tę aplikację?",
+        promptBodyFormat: "%@ zostanie skopiowana, a obraz dysku wysunięty. Miejsce docelowe: %@.",
+        installButton: "Zainstaluj",
+        installedTitle: "Zainstalowano aplikację",
+        installedBodyFormat: "%@ jest gotowa. Miejsce: %@. Obraz dysku został wysunięty, a pobrany plik trafił do Kosza.",
+        installedKeepingMountBodyFormat: "%@ jest zainstalowana. Miejsce: %@. Obrazu dysku nie udało się wysunąć, więc pobrany plik został zachowany.",
+        installedKeepingDownloadBodyFormat: "%@ jest zainstalowana. Miejsce: %@. Obraz dysku został wysunięty, ale pobranego pliku nie udało się przenieść do Kosza.",
+        failedTitle: "Nie udało się zainstalować",
+        failedBody: "Nic się nie zmieniło. Nadal możesz przeciągnąć aplikację do folderu Aplikacje.",
+        verificationFailedBody: "Ten Mac nie mógł zweryfikować aplikacji, więc nic nie zainstalowano.",
+        alreadyInstalledBodyFormat: "%@ jest już w folderze Aplikacje.",
+        trashDownloadOption: "Przenieś pobrany plik do Kosza",
+        revealAppOption: "Pokaż zainstalowaną aplikację w Finderze",
+        installedKeptDownloadBodyFormat: "%@ jest gotowa. Miejsce: %@. Obraz dysku został wysunięty, a pobrany plik zachowany.",
+        installingFormat: "Instalowanie: %@…"
     )
 }

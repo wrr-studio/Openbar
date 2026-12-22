@@ -33,6 +33,7 @@ extension FeatureStrings {
         case .ja: return .ja
         case .ko: return .ko
         case .uk: return .uk
+        case .pl: return .pl
         case .zhHans: return .zhHans
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
@@ -52,6 +53,18 @@ extension SettingsPageStrings {
         switcherLayoutWindowsCaption: "По одній мініатюрі для кожного вікна, включно зі згорнутими.",
         switcherLayoutIcons: "Великі значки",
         switcherLayoutSimple: "Простий список"
+    )
+    static let pl = SettingsPageStrings(
+        energyDescription: "Nie pozwalaj Macowi zasnąć, steruj ekranami i oszczędzaj baterię.",
+        monitorDescription: "Co pasek menu i panel pokazują o Twoim Macu i kiedy ostrzegać.",
+        mouseDescription: "Przypisz nowe zadania kółku, przyciskom bocznym i gładzikowi.",
+        switcherDescription: "Przełączaj aplikacje i okna po swojemu.",
+        dockTitle: "Dock",
+        dockDescription: "Oglądaj okna aplikacji z jej ikony w Docku i wybierz, co robi kliknięcie.",
+        switcherLayoutWindows: "Podglądy okien",
+        switcherLayoutWindowsCaption: "Jeden podgląd na okno, także zminimalizowane.",
+        switcherLayoutIcons: "Duże ikony",
+        switcherLayoutSimple: "Prosta lista"
     )
 
     static let enUS = SettingsPageStrings(

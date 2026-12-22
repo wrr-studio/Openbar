@@ -27,6 +27,9 @@ struct ShelfFolderStrings {
             format = magnitude == 1 ? itemsOne : itemsMany
         case .byWholeNumber:
             format = magnitude == 1 ? itemsOne : (2...4).contains(magnitude) ? itemsFew : itemsMany
+        case .oneThenLastDigits:
+            let takesFew = (2...4).contains(magnitude % 10) && !(12...14).contains(magnitude % 100)
+            format = magnitude == 1 ? itemsOne : takesFew ? itemsFew : itemsMany
         case .byLastDigits:
             if (11...14).contains(magnitude % 100) {
                 format = itemsMany
@@ -240,6 +243,19 @@ extension FeatureStrings {
             itemsOne: "%d елемент",
             itemsFew: "%d елементи",
             itemsMany: "%d елементів")
+        case .pl: return ShelfFolderStrings(
+            newFolder: "Nowy folder",
+            folderName: "Nazwa folderu",
+            create: "Utwórz",
+            emptyFolder: "Ten folder jest pusty",
+            folderFailed: "Nie udało się utworzyć folderu. Sprawdź nazwę lub zwolnij miejsce na półce.",
+            moveToFolder: "Przenieś do folderu",
+            moveOutOfFolder: "Wyjmij z folderu",
+            dissolveFolder: "Rozgrupuj folder",
+            back: "Wstecz",
+            itemsOne: "%d element",
+            itemsFew: "%d elementy",
+            itemsMany: "%d elementów")
         }
     }
 }

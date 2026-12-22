@@ -35,7 +35,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 
-LANGS = ["enUS", "ptBR", "tr", "ru", "es", "sk", "de", "fr", "it", "ja", "ko", "uk", "zhHans", "zhTW", "zhHK"]
+LANGS = ["enUS", "ptBR", "tr", "ru", "es", "sk", "de", "fr", "it", "ja", "ko", "uk", "pl", "zhHans", "zhTW", "zhHK"]
 BCP47 = {"enUS": "en-US", "ptBR": "pt-BR", "zhHans": "zh-Hans", "zhTW": "zh-TW", "zhHK": "zh-HK"}
 
 

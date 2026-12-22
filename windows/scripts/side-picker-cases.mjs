@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 /** Room every choice keeps from the outline, rounded corners and ears included, in CSS px. */
 const MARGIN = 12;
 /** The languages with the longest names for the choices, and English. */
-const LANGUAGES = ["en-US", "de", "ru", "fr", "pt-BR", "uk", "sk", "ja"];
+const LANGUAGES = ["en-US", "de", "ru", "fr", "pt-BR", "uk", "sk", "pl", "ja"];
 
 function configs() {
   const list = [];

@@ -195,6 +195,20 @@ extension FeatureStrings {
                 skipPreviewCheckbox: "Не показувати зміни перед оновленням",
                 showPreviewToggle: "Показувати зміни перед оновленням",
                 showPreviewCaption: "Зміни у ваших функціях і далі показуватимуться після кожного оновлення.")
+        case .pl:
+            return WhatsNewStrings(
+                updatedFromFormat: "Zaktualizowano z %@",
+                newFeatures: "Nowe funkcje",
+                yourFeatures: "Twoje funkcje",
+                notInstalled: "Nie zainstalowano",
+                kindNew: "Nowe",
+                kindChanged: "Zmienione",
+                kindFixed: "Naprawione",
+                updated: "Zaktualizowano",
+                chooseFeatureHint: "Wybierz funkcję, aby zobaczyć, co się w niej zmieniło.",
+                skipPreviewCheckbox: "Nie pokazuj nowości przed aktualizacją",
+                showPreviewToggle: "Pokazuj nowości przed aktualizacją",
+                showPreviewCaption: "Po każdej aktualizacji nadal zobaczysz, co zmieniło się w Twoich funkcjach.")
         case .zhHans:
             return WhatsNewStrings(
                 updatedFromFormat: "已从版本 %@ 更新",

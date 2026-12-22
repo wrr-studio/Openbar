@@ -115,6 +115,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -1529,6 +1530,99 @@ extension NotchStrings {
         translucentBackgroundHint: "Відкритий Dynamic Island розмиває вміст позаду за допомогою системного матеріалу.",
         translucentBackgroundGlassHint: "Liquid Glass увімкнено, тому Dynamic Island використовує його."
     )
+    static let pl = NotchStrings(
+        title: "Dynamic Island",
+        combineActivities: "Łącz",
+        enable: "Włącz Dynamic Island",
+        description: "Muzyka, sterowanie i codzienne narzędzia razem u góry ekranu. Opcjonalne. Wyłącz, aby nadal używać osobnych paneli.",
+        menuBarAccessHint: "Zezwól na Dostępność, aby Dynamic Island mogła pojawiać się na tym ekranie bez zasłaniania menu.",
+        display: "Ekran",
+        automatic: "Automatycznie",
+        builtIn: "Wbudowany ekran",
+        mainDisplay: "Główny ekran",
+        followPointer: "Podążaj za wskaźnikiem",
+        allDisplays: "Wszystkie ekrany",
+        hover: "Otwieraj, gdy wskaźnik zatrzyma się na Dynamic Island",
+        modules: "Co się pojawia",
+        events: "Więcej opcji",
+        clipboardActivity: "Powiadamiaj o skopiowaniu",
+        captureActivity: "Pokazuj tu podglądy zrzutów ekranu",
+        privacy: "Skopiowana treść pozostaje ukryta, dopóki nie otworzysz schowka. Te opcje są zgodne z ustawieniami pierwotnej funkcji.",
+        open: "Otwórz Dynamic Island",
+        collapse: "Zwiń",
+        pin: "Nie zamykaj",
+        unpin: "Pozwól na automatyczne zamykanie",
+        panel: "Otwórz panel aplikacji",
+        dropHint: "Upuść pliki tutaj",
+        empty: "Wybierz, co ma się tu pojawiać, w ustawieniach Dynamic Island.",
+        volume: "Głośność",
+        inputSource: "Źródło wprowadzania",
+        brightness: "Jasność",
+        battery: "Bateria",
+        onBattery: "Na baterii",
+        charging: "Ładowanie",
+        charged: "W pełni naładowana",
+        lowBattery: "Niski poziom baterii",
+        controls: "Sterowanie",
+        system: "System",
+        disabled: "Włącz odpowiednią funkcję, aby używać jej tutaj.",
+        files: "Pliki",
+        hideInFullscreen: "Ukrywaj zawartość na pełnym ekranie",
+        showInCaptures: "Pokazuj na zrzutach i nagraniach ekranu",
+        clipboardWindow: "Otwieraj historię schowka w Dynamic Island",
+        tools: "Narzędzia",
+        size: "Rozmiar",
+        showOutline: "Pokazuj obrys",
+        compact: "Zwarty",
+        spacious: "Przestronny",
+        hoverExpand: "Rozwijaj całkowicie po najechaniu",
+        shelfWindow: "Otwieraj półkę na pliki w Dynamic Island",
+        dragReveal: "Pokazuj miejsce upuszczenia podczas przeciągania",
+        captureControls: "Pokazuj przyciski przechwytywania ekranu w Dynamic Island",
+        quickPanel: "Otwieraj szybki panel w Dynamic Island",
+        appPanel: "Otwieraj panel aplikacji w Dynamic Island",
+        idleContent: "Podczas bezczynności",
+        idleNone: "Nic",
+        coverMenus: "Pokazuj nad menu",
+        coverMenusHint: "Utrzymuje minutnik, muzykę i inne kompaktowe aktywności na ekranie, gdy na pasku menu brakuje miejsca, zasłaniając menu obok kamery.",
+        controlShortcuts: "Sterowanie i skróty",
+        activity: "Aktywność",
+        playingMusic: "Pokazuj odtwarzaną muzykę",
+        custom: "Własny",
+        width: "Szerokość",
+        maximumHeight: "Maksymalna wysokość",
+        sizeHint: "Elementy sterujące pozostają zwarte. Dłuższe listy zajmują najwyżej tę wysokość.",
+        cameraFit: "Dopasowanie wycięcia",
+        height: "Wysokość",
+        cameraFitHint: "Jeśli wokół Dynamic Island widać krawędź wycięcia, zmieniaj te wartości, aż zniknie.",
+        hideMenuBarGap: "Ukryj szczelinę pod wycięciem",
+        hideMenuBarGapHint: "Rozciąga Dynamic Island do dołu paska menu, aby ukryć cienki pasek pod wycięciem.",
+        withoutNotch: "Ekrany bez wycięcia",
+        capsuleShape: "Kapsuła",
+        notchShape: "Wycięcie",
+        withoutNotchUnreached: "Przy ekranie wybranym na karcie Zachowanie Dynamic Island nie pojawia się na tych ekranach.",
+        showOnAllDisplays: "Pokazuj na wszystkich ekranach",
+        capsuleFit: "Dopasowanie kapsuły",
+        fromTop: "Odległość od góry",
+        capsuleFitHint: "Zmienia rozmiar kapsuły i odsuwa ją od górnej krawędzi na ekranach bez wycięcia.",
+        hapticFeedback: "Reakcja haptyczna",
+        hapticHint: "Delikatne stuknięcia przy otwieraniu, zmianie sekcji lub ustawianiu minut na zgodnym gładziku.",
+        playbackPosition: "Pozycja odtwarzania",
+        musicHint: "Tutaj pojawią się muzyka i sterowanie odtwarzaniem.",
+        music: "Muzyka",
+        captures: "Zrzuty",
+        newTrack: "Nowy utwór",
+        customizeTools: "Dostosuj narzędzia",
+        switchSection: "Zmień sekcję",
+        sectionsTitle: "Odkrywaj",
+        searchSections: "Znajdź sekcję",
+        sectionKeyboardHint: "Użyj klawiszy strzałek, a potem naciśnij Return",
+        quickAccessLeft: "Lewa",
+        quickAccessRight: "Prawa",
+        translucentBackground: "Półprzezroczyste tło",
+        translucentBackgroundHint: "Otwarta Dynamic Island rozmywa to, co jest pod nią, za pomocą materiału systemowego.",
+        translucentBackgroundGlassHint: "Liquid Glass jest włączone, więc Dynamic Island używa tego efektu."
+    )
 
 }
 
@@ -1560,6 +1654,7 @@ extension FeatureStrings {
         case .ja: words = ["形状の調整", "側面カーブの幅", "側面カーブの高さ", "角の丸み", "形状をリセット", "ノッチのないディスプレイに適用されます。カメラの物理的な切り欠きの調整は保持されます。", "プレーヤーの音量", "利用不可"]
         case .ko: words = ["모양 조정", "측면 곡선 너비", "측면 곡선 높이", "모서리 둥글기", "모양 재설정", "노치가 없는 디스플레이에 적용됩니다. 실제 카메라 노치의 조정은 유지됩니다.", "플레이어 음량", "사용할 수 없음"]
         case .uk: words = ["Налаштування форми", "Ширина бічної кривої", "Висота бічної кривої", "Заокруглення кутів", "Скинути форму", "Для екранів без вирізу. Налаштування фізичного вирізу камери зберігається.", "Гучність програвача", "Недоступно"]
+        case .pl: words = ["Dopasowanie kształtu", "Szerokość bocznej krzywizny", "Wysokość bocznej krzywizny", "Zaokrąglenie rogów", "Resetuj kształt", "Dotyczy ekranów bez wycięcia. Fizyczne wycięcie na kamerę zachowuje własne dopasowanie.", "Głośność odtwarzacza", "Niedostępne"]
         case .zhHans: words = ["形状调整", "侧边曲线宽度", "侧边曲线高度", "圆角程度", "重置形状", "适用于无刘海显示器。摄像头实体缺口保留原有调整。", "播放器音量", "不可用"]
         case .zhTW: words = ["形狀調整", "側邊曲線寬度", "側邊曲線高度", "圓角程度", "重設形狀", "適用於無瀏海顯示器。攝影機實體缺口保留原有調整。", "播放器音量", "無法使用"]
         case .zhHK: words = ["形狀調整", "側邊曲線闊度", "側邊曲線高度", "圓角程度", "重設形狀", "適用於沒有瀏海的顯示器。相機實體缺口保留原有調整。", "播放器音量", "無法使用"]
@@ -1606,6 +1701,7 @@ extension FeatureStrings {
         case .ja: words = ["位置", "上", "左", "右", "左右の端ではアイランドが縦向きになります。上下にドラッグできます。上ではカメラの下にとどまります。", "エージェントのキャラクター", "左右の端では、各セッションがエージェントのキャラクターで表示されます。", "動く", "静止", "オフ", "端での通知", "左右の端では、通知をストリップ沿いの細い列、または幅の広いカードで表示します。", "コンパクト", "カード"]
         case .ko: words = ["위치", "위", "왼쪽", "오른쪽", "왼쪽이나 오른쪽 가장자리에서는 아일랜드가 세로로 섭니다. 위아래로 끌 수 있으며, 위에서는 카메라 아래에 머뭅니다.", "에이전트 캐릭터", "왼쪽이나 오른쪽 가장자리에서는 각 세션이 에이전트 캐릭터로 표시됩니다.", "움직임", "정지", "끔", "가장자리 알림", "왼쪽이나 오른쪽 가장자리에서는 알림이 스트립 옆의 좁은 열이나 더 넓은 카드로 표시됩니다.", "컴팩트", "카드"]
         case .uk: words = ["Положення", "Зверху", "Ліворуч", "Праворуч", "Біля лівого чи правого краю острів стоїть вертикально. Перетягніть його вгору чи вниз; зверху він лишається під камерою.", "Фігурки агентів", "Біля лівого чи правого краю кожен сеанс показано фігуркою його агента.", "Рухаються", "Нерухомі", "Вимк.", "Сповіщення збоку", "Біля лівого чи правого краю сповіщення показано вузькою колонкою біля смуги або ширшою карткою.", "Компактно", "Картка"]
+        case .pl: words = ["Położenie", "Góra", "Lewa", "Prawa", "Na lewej lub prawej krawędzi wyspa stoi pionowo. Przeciągnij ją w górę lub w dół; na górze pozostaje pod kamerą.", "Figurki agentów", "Na lewej lub prawej krawędzi każda sesja jest pokazywana jako figurka swojego agenta.", "Ruchome", "Nieruchome", "Wyłączone", "Komunikaty z boku", "Przy lewej lub prawej krawędzi komunikaty są wąską kolumną obok paska albo szerszą kartą.", "Zwarte", "Karta"]
         case .zhHans: words = ["位置", "顶部", "左侧", "右侧", "在左侧或右侧边缘，灵动岛会竖立显示。可上下拖动；在顶部时保持在摄像头下方。", "智能体形象", "在左侧或右侧边缘，每个会话显示为其智能体的形象。", "动态", "静止", "关闭", "侧边通知", "在左侧或右侧边缘，通知显示为贴着长条的窄列，或更宽的卡片。", "紧凑", "卡片"]
         case .zhTW: words = ["位置", "頂部", "左側", "右側", "在左側或右側邊緣，動態島會直立顯示。可上下拖曳；在頂部時保持在攝影機下方。", "代理角色", "在左側或右側邊緣，每個工作階段會顯示為其代理的角色。", "動態", "靜止", "關閉", "側邊通知", "在左側或右側邊緣，通知會顯示為貼著長條的窄欄，或較寬的卡片。", "精簡", "卡片"]
         case .zhHK: words = ["位置", "頂部", "左側", "右側", "在左側或右側邊緣，動態島會直立顯示。可上下拖曳；在頂部時保持在相機下方。", "代理角色", "在左側或右側邊緣，每個工作階段會顯示為其代理的角色。", "動態", "靜止", "關閉", "側邊通知", "在左側或右側邊緣，通知會顯示為貼著長條的窄欄，或較寬的卡片。", "精簡", "卡片"]
@@ -1646,6 +1742,7 @@ extension FeatureStrings {
         case .zhTW: words = ["區塊磚樣式", "經典", "光邊", "變更區塊總覽中磚塊的外觀。", "顯示區塊名稱與快速鍵"]
         case .zhHK: words = ["區塊磚樣式", "經典", "光邊", "更改區塊總覽中磚塊的外觀。", "顯示區塊名稱及快捷鍵"]
         case .uk: words = ["Стиль плиток розділів", "Класичний", "Світлий контур", "Змінює вигляд плиток у галереї розділів.", "Показувати назви та сполучення клавіш розділів"]
+        case .pl: words = ["Styl kafelków sekcji", "Klasyczny", "Świetlna krawędź", "Zmienia wygląd kafelków w galerii sekcji.", "Pokazuj nazwy i skróty sekcji"]
         }
         return NotchIslandStyleStrings(sectionTileStyle: words[0], classic: words[1], edgeLight: words[2],
                                        hint: words[3], showSectionLabels: words[4])

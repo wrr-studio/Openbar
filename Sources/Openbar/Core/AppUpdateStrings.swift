@@ -76,6 +76,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -888,5 +889,58 @@ extension AppUpdateStrings {
         noVisibleUpdates: "Немає оновлень поза вашими правилами",
         uncomparableVersions: "Не вдалося порівняти версії",
         uncomparableVersionsNote: "Оновлення не показується, якщо версію, яку повідомляє програма, не можна порівняти з каталогом. Перевірте оновлення в самій програмі."
+    )
+    static let pl = AppUpdateStrings(
+        pageTitle: "Aktualizacje aplikacji",
+        hubDescription: "Znajduj i instaluj aktualizacje swoich aplikacji",
+        caption: "Szuka nowszych wersji aplikacji na tym Macu i pomaga dokończyć każdą aktualizację z jej pierwotnego źródła.",
+        panelCaption: "Zobacz, które aplikacje mają nowszą wersję",
+        checkNow: "Sprawdź teraz",
+        checking: "Sprawdzanie",
+        lastCheckFormat: "Ostatnie sprawdzenie: %@",
+        neverChecked: "Jeszcze nie sprawdzano",
+        upToDate: "Nie znaleziono aktualizacji",
+        partialUpToDate: "To częściowe sprawdzenie nie znalazło aktualizacji",
+        coverageNote: "Sprawdza oryginalne źródła zainstalowanych aplikacji i publiczny katalog. Aktualizacje instalują się przez pierwotne źródło.",
+        selectAll: "Zaznacz wszystko",
+        clearSelection: "Wyczyść",
+        updateSelectedFormat: "Aktualizuj %d",
+        updateOne: "Aktualizuj",
+        openAppStore: "Otwórz App Store",
+        appStoreBadge: "App Store",
+        storeHint: "Otwiera App Store, gdzie instaluje się tę aktualizację",
+        frequencyLabel: "Sprawdzaj w tle",
+        frequencyOff: "Wyłączone",
+        frequencyDaily: "Codziennie",
+        frequencyWeekly: "Co tydzień",
+        nextCheckFormat: "Następne sprawdzenie: %@",
+        notifyToggle: "Powiadamiaj, gdy aplikacja ma aktualizację",
+        includeStoreToggle: "Uwzględniaj aplikacje z App Store",
+        includeStoreCaption: "Sprawdza wersje w sklepie dla regionu tego Maca. Te aktualizacje instaluje Apple.",
+        packageMissing: "Homebrew nie jest zainstalowany, więc na razie nie można stąd aktualizować aplikacji.",
+        notificationBodyFormat: "Aplikacje z nowszą wersją: %@.",
+        notificationBodyOne: "Jedna aplikacja ma nowszą wersję.",
+        showInPanel: "Pokazuj w panelu",
+        homebrewBadge: "Homebrew",
+        sourcesTitle: "Źródła",
+        includeHomebrewToggle: "Uwzględniaj aplikacje z Homebrew",
+        onlineBadge: "Online",
+        openApp: "Otwórz",
+        openAppHint: "Otwiera aplikację, aby jej własny mechanizm dokończył aktualizację",
+        includeOnlineToggle: "Uwzględniaj inne zainstalowane aplikacje",
+        includeOnlineCaption: "Sprawdza bezpośrednio u twórców aplikacji, jeśli to możliwe, a potem w publicznym katalogu. Aktualizację instaluje mechanizm samej aplikacji.",
+        incompleteCheck: "Sprawdzanie niepełne",
+        onlineUnavailable: "Nie udało się dokończyć sprawdzania online. Pozostałe wyniki są nadal widoczne.",
+        skipVersionFormat: "Pomiń wersję %@",
+        excludeApp: "Nie sprawdzaj tej aplikacji",
+        rulesTitle: "Wyjątki od aktualizacji",
+        addException: "Dodaj aplikację, której nie należy sprawdzać",
+        skippedVersionFormat: "Pominięta wersja %@",
+        excludedApp: "Nie będzie sprawdzana, dopóki nie usuniesz tej reguły",
+        removeRule: "Usuń",
+        rulesHint: "Pominięcie wersji nie blokuje nowszych wydań. Po usunięciu wykluczenia aplikacji użyj „Sprawdź teraz”, aby odświeżyć jej stan.",
+        noVisibleUpdates: "Brak aktualizacji poza Twoimi regułami",
+        uncomparableVersions: "Nieporównane wersje",
+        uncomparableVersionsNote: "Aktualizacja nie jest pokazywana, gdy wersji aplikacji nie da się porównać z katalogiem. Sprawdź aktualizacje w samej aplikacji."
     )
 }

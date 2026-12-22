@@ -72,6 +72,11 @@ struct NotchLowBatteryStrings {
                          threshold: "Червоний рівень", early: "Спершу бурштиновий",
                          earlyCaption: "Показує заряд бурштиновим на вищому рівні або нижче як раннє попередження.",
                          earlyThreshold: "Бурштиновий рівень", menuBar: "Також у рядку меню")
+        case .pl:
+            return .init(title: "Czerwony przy niskim poziomie", caption: "Pokazuje poziom naładowania na czerwono, gdy na baterii spadnie do tej wartości lub niżej.",
+                         threshold: "Poziom czerwony", early: "Najpierw na bursztynowo",
+                         earlyCaption: "Pokazuje poziom naładowania na bursztynowo już przy wyższej wartości, jako wczesne ostrzeżenie.",
+                         earlyThreshold: "Poziom bursztynowy", menuBar: "Także na pasku menu")
         case .zhHans:
             return .init(title: "电量低时显示为红色", caption: "使用电池时，电量达到或低于此水平会显示为红色。",
                          threshold: "红色电量", early: "先显示为琥珀色",

@@ -79,6 +79,7 @@ struct MediaImageConverterStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -980,6 +981,65 @@ extension MediaImageConverterStrings {
         batchSavedFormat: "Збережено зображень: %d",
         batchPartialFormat: "Збережено: %d, не вдалося: %d",
         batchSummaryHeaderFormat: "Збережено: %d, не вдалося: %d",
+        batchSummaryItemFormat: "%@ -> %@"
+    )
+    static let pl = MediaImageConverterStrings(
+        filesSelectedFormat: "Wybrane pliki: %d",
+        profile: "Profil",
+        noProfile: "Bez profilu",
+        profileName: "Nazwa profilu",
+        saveAsNew: "Zapisz jako nowy",
+        updateProfile: "Aktualizuj",
+        deleteProfile: "Usuń profil",
+        profileModified: "Zmieniony",
+        profileDefaultNameFormat: "Profil %d",
+        presetWeb: "Internet",
+        presetSocial: "Społeczności",
+        presetDocs: "Dokumenty",
+        resize: "Zmień rozmiar",
+        resizeNone: "Bez zmian",
+        resizeMax: "Dłuższy bok",
+        resizeWidth: "Szerokość",
+        resizeHeight: "Wysokość",
+        resizeExact: "Własny",
+        exactStretch: "Rozciągnij",
+        exactFit: "Dopasuj",
+        exactFill: "Wypełnij",
+        height: "Wysokość",
+        watermark: "Znak wodny",
+        watermarkOff: "Wyłączony",
+        watermarkText: "Tekst",
+        watermarkLogo: "Logo",
+        watermarkBoth: "Tekst + logo",
+        watermarkTextPlaceholder: "Tekst znaku wodnego",
+        noLogo: "Bez logo",
+        chooseLogo: "Wybierz logo",
+        position: "Położenie",
+        topLeft: "Lewy górny róg",
+        topRight: "Prawy górny róg",
+        center: "Środek",
+        bottomLeft: "Lewy dolny róg",
+        bottomRight: "Prawy dolny róg",
+        opacity: "Krycie",
+        margin: "Margines",
+        scale: "Skala",
+        rename: "Zmień nazwę",
+        preview: "Podgląd",
+        outputName: "Wyjście",
+        background: "Tło",
+        backgroundTransparent: "Przezroczyste",
+        backgroundWhite: "Białe",
+        backgroundBlack: "Czarne",
+        preserveDate: "Zachowaj pierwotną datę modyfikacji",
+        saveInSubfolder: "Zapisuj w podfolderze „Przekonwertowane”",
+        moreOptions: "Więcej opcji",
+        tooLarge: "Te wymiary są zbyt duże, aby bezpiecznie je przetworzyć. Wybierz mniejszy rozmiar.",
+        copySummary: "Kopiuj podsumowanie",
+        savedBytesFormat: "Oszczędność: %@",
+        grewBytesFormat: "większy o %@",
+        batchSavedFormat: "Zapisane obrazy: %d",
+        batchPartialFormat: "Zapisane: %d, nieudane: %d",
+        batchSummaryHeaderFormat: "Zapisane: %d, nieudane: %d",
         batchSummaryItemFormat: "%@ -> %@"
     )
 }

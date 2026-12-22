@@ -28,6 +28,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -135,5 +136,11 @@ extension ClipboardIgnoredAppsStrings {
         addButton: "Додати програму…",
         removeButton: "Видалити",
         caption: "Все, що ви копіюєте в цих програмах, не зберігається в історії."
+    )
+    static let pl = ClipboardIgnoredAppsStrings(
+        listTitle: "Aplikacje do pominięcia",
+        addButton: "Dodaj aplikację…",
+        removeButton: "Usuń",
+        caption: "Nic, co skopiujesz w tych aplikacjach, nie trafi do historii."
     )
 }

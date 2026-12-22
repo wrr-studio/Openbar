@@ -1,21 +1,21 @@
 {
-  "files": 118,
+  "files": 120,
   "structs": 94,
   "accessors": 92,
   "fields": 3797,
-  "values": 56555,
+  "values": 60352,
   "unresolved": 0,
   "format_specifiers": {
-    "%@": 2295,
-    "%d": 1313,
-    "%1$d": 81,
-    "%2$d": 66,
-    "%1$@": 45,
-    "%%": 45,
-    "%2$@": 45,
-    "%3$d": 35,
-    "%.2f": 15,
-    "%s": 30
+    "%@": 2450,
+    "%d": 1404,
+    "%1$d": 88,
+    "%2$d": 70,
+    "%1$@": 48,
+    "%%": 48,
+    "%2$@": 50,
+    "%3$d": 38,
+    "%.2f": 16,
+    "%s": 32
   },
   "excluded": "whatsAppDownloads builder table (not used by the island)",
   "languages": [
@@ -31,6 +31,7 @@
     "ja",
     "ko",
     "uk",
+    "pl",
     "zh-Hans",
     "zh-TW",
     "zh-HK"

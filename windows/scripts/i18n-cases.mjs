@@ -14,10 +14,10 @@ export async function checkI18n({ send, evaluate, base }) {
   await send("Page.navigate", { url: `${base}settings.html#general` });
   await wait(`!!document.querySelector('.st-language [role="combobox"]')`);
   const languages = await evaluate(`(async()=> (await import('/src/i18n/index.ts')).LANGUAGES)()`);
-  assert.equal(languages.length, 15);
+  assert.equal(languages.length, 16);
   for (const { value, label } of languages) {
     await evaluate(`document.querySelector('.st-language [role="combobox"]').click()`);
-    await wait(`document.querySelectorAll('[role="option"]').length===16`);
+    await wait(`document.querySelectorAll('[role="option"]').length===17`);
     const options = await evaluate(`[...document.querySelectorAll('[role="option"]')].map(e=>e.textContent.trim())`);
     for (const lang of languages) assert(options.includes(lang.label), `Missing native name ${lang.label}`);
     await evaluate(
@@ -38,7 +38,7 @@ export async function checkI18n({ send, evaluate, base }) {
       `(()=>{const e=document.querySelector('.st-language'),r=e.getBoundingClientRect();return {right:r.right,width:innerWidth,scroll:document.documentElement.scrollWidth}})()`,
     );
     assert(bounds.right <= bounds.width + 1 && bounds.scroll <= bounds.width + 1, `Settings overflow ${value}`);
-    if (value === "de" || value === "ja") {
+    if (value === "de" || value === "ja" || value === "pl") {
       const screenshot = await send("Page.captureScreenshot", { format: "png" });
       await mkdir(resolve("build/i18n"), { recursive: true });
       await writeFile(resolve(`build/i18n/settings-${value}.png`), Buffer.from(screenshot.data, "base64"));
@@ -75,6 +75,6 @@ export async function checkI18n({ send, evaluate, base }) {
     );
   }
   console.log(
-    "i18n browser checks passed: all 15 native language choices, live Settings title, saved preference, Settings fit, and live island switches preserving the rename input/draft. Screenshots: windows/build/i18n.",
+    "i18n browser checks passed: all 16 native language choices, live Settings title, saved preference, Settings fit, and live island switches preserving the rename input/draft. Screenshots: windows/build/i18n.",
   );
 }

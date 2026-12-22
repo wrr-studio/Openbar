@@ -25,7 +25,7 @@ func write(_ all: [String: [String: [String: String]]]) {
 mkdir -p "$WORK/a"
 cat > "$WORK/a/main.swift" <<EOF
 import Foundation
-enum AppLanguage: String, CaseIterable { case enUS = "en-US", ptBR = "pt-BR", tr, ru, es, sk, de, fr, it, ja, ko, uk, zhHans = "zh-Hans", zhTW = "zh-TW", zhHK = "zh-HK" }
+enum AppLanguage: String, CaseIterable { case enUS = "en-US", ptBR = "pt-BR", tr, ru, es, sk, de, fr, it, ja, ko, uk, pl, zhHans = "zh-Hans", zhTW = "zh-TW", zhHK = "zh-HK" }
 enum FeatureStrings {}
 $DUMP
 var all: [String: [String: [String: String]]] = [:]

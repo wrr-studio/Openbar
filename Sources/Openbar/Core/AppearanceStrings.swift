@@ -29,6 +29,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -150,6 +151,13 @@ extension AppearanceStrings {
         system: "Система",
         light: "Світлий",
         dark: "Темний",
+        liquidGlass: "Liquid Glass"
+    )
+    static let pl = AppearanceStrings(
+        label: "Wygląd",
+        system: "Systemowy",
+        light: "Jasny",
+        dark: "Ciemny",
         liquidGlass: "Liquid Glass"
     )
 }

@@ -29,6 +29,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -151,5 +152,12 @@ extension MouseClickDebounceStrings {
         moreOptions: "Більше опцій",
         windowLabel: "Фільтрувати вікно",
         windowCaption: "Повторний клац усередині цього інтервалу вважається випадковим дублікатом."
+    )
+    static let pl = MouseClickDebounceStrings(
+        title: "Filtr dodatkowych kliknięć",
+        caption: "Ignoruje szybkie dodatkowe kliknięcia zużytych przycisków myszy, nie spowalniając zwykłych.",
+        moreOptions: "Więcej opcji",
+        windowLabel: "Czas filtra",
+        windowCaption: "Kliknięcie powtórzone w tym czasie jest traktowane jako przypadkowe."
     )
 }

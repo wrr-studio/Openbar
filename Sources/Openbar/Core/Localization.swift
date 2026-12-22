@@ -15,6 +15,10 @@ enum CountAgreement {
     /// and only two through four the middle one, so 21 and 22 read
     /// "21 súborov" and "22 súborov" the same way 25 does.
     case byWholeNumber
+    /// Polish: only one itself takes the first form, then the last digits
+    /// decide. 22 takes the middle one like 2, while 21 and 12 through 14
+    /// take the last.
+    case oneThenLastDigits
 }
 
 /// Languages the interface can use. The first launch defaults to the system
@@ -32,6 +36,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     case ja = "ja"
     case ko = "ko"
     case uk = "uk"
+    case pl = "pl"
     case zhHans = "zh-Hans"
     case zhTW = "zh-TW"
     case zhHK = "zh-HK"
@@ -39,13 +44,14 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// How this language agrees a counted noun with the number in front of
-    /// it. Three of the fifteen put a distinct form between one and many, and
+    /// it. Four of the sixteen put a distinct form between one and many, and
     /// they disagree on which numbers take it, so the count itself is not
     /// enough to pick a form without knowing the language's rule.
     var countAgreement: CountAgreement {
         switch self {
         case .ru, .uk: return .byLastDigits
         case .sk: return .byWholeNumber
+        case .pl: return .oneThenLastDigits
         default: return .oneAndMany
         }
     }
@@ -68,6 +74,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         case .zhHK: return "繁體中文（香港）"
         case .zhTW: return "繁體中文（台灣）"
         case .uk: return "Українська"
+        case .pl: return "Polski"
         }
     }
 
@@ -96,7 +103,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
         let matches: [(String, AppLanguage)] = [
             ("pt", .ptBR), ("tr", .tr), ("ru", .ru), ("es", .es), ("sk", .sk), ("de", .de),
-            ("fr", .fr), ("it", .it), ("ja", .ja), ("ko", .ko), ("uk", .uk), ("zh", .zhHans),
+            ("fr", .fr), ("it", .it), ("ja", .ja), ("ko", .ko), ("uk", .uk), ("pl", .pl), ("zh", .zhHans),
         ]
         for (prefix, language) in matches where preferred.hasPrefix(prefix) { return language }
         return .enUS
@@ -144,6 +151,7 @@ extension Strings {
         case .zhHK: return .zhHK
         case .zhTW: return .zhTW
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }

@@ -52,6 +52,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -474,5 +475,32 @@ extension QuickToggleFeatureStrings {
         screenSaverTitle: "Запустити зберігач екрана",
         screenSaverCaption: "Запускається одразу, на кожному дисплеї.",
         actionFailed: "Не вдалося завершити."
+    )
+    static let pl = QuickToggleFeatureStrings(
+        pageTitle: "Szybkie przełączniki",
+        hubDescription: "Działania jednym kliknięciem, jak tryb ciemny czy Kosz",
+        panelCaption: "Działania systemowe jednym kliknięciem w panelu na pasku menu i w szybkim panelu.",
+        darkModeToDark: "Przełącz na tryb ciemny",
+        darkModeToLight: "Przełącz na tryb jasny",
+        darkModeCaption: "Zmienia wygląd całego systemu.",
+        emptyTrashTitle: "Opróżnij Kosz",
+        emptyTrashCaption: "Usuwa wszystko z Kosza.",
+        emptyTrashConfirmTitle: "Opróżnić Kosz?",
+        emptyTrashConfirmMessage: "Wszystkie elementy w Koszu zostaną usunięte. Tej operacji nie można cofnąć.",
+        emptyTrashConfirmButton: "Opróżnij Kosz",
+        ejectTitle: "Wysuń wszystkie dyski",
+        ejectCaption: "Bezpiecznie wysuwa wszystkie dyski zewnętrzne.",
+        hiddenFilesShow: "Pokaż ukryte pliki",
+        hiddenFilesHide: "Ukryj ukryte pliki",
+        desktopIconsHide: "Ukryj ikony pulpitu",
+        desktopIconsShow: "Pokaż ikony pulpitu",
+        finderRestartCaption: "Finder uruchomi się ponownie, aby zastosować zmianę.",
+        lockScreenTitle: "Zablokuj ekran",
+        lockScreenCaption: "Powrót wymaga hasła.",
+        displayOffTitle: "Wyłącz ekran",
+        displayOffCaption: "Mac działa dalej przy wyłączonym ekranie.",
+        screenSaverTitle: "Uruchom wygaszacz ekranu",
+        screenSaverCaption: "Uruchamia się od razu na wszystkich ekranach.",
+        actionFailed: "Nie udało się wykonać."
     )
 }

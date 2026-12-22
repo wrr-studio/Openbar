@@ -1248,18 +1248,6 @@
     "source": null
   },
   {
-    "file": "src/clipboard/Cards.tsx",
-    "key": "windows.clipboard.isPinned",
-    "english": " is-pinned",
-    "source": null
-  },
-  {
-    "file": "src/clipboard/Cards.tsx",
-    "key": "windows.clipboard.isHighlighted",
-    "english": " is-highlighted",
-    "source": null
-  },
-  {
     "file": "src/clipboard/strings.ts",
     "key": "clipboard.title",
     "english": "Clipboard",
@@ -2284,12 +2272,6 @@
     "key": "s.mixerOutputCurrent",
     "english": "current",
     "source": "s.mixerOutputCurrent"
-  },
-  {
-    "file": "src/music/EqualizerBars.tsx",
-    "key": "windows.music.heightValueMsEaseOut",
-    "english": "height %@ms ease-out",
-    "source": null
   },
   {
     "file": "src/music/EqualizerBars.tsx",
@@ -3598,12 +3580,6 @@
     "key": "notchClaudeSessions.extras.lanternEmblem",
     "english": "Green Lantern emblem",
     "source": "notchClaudeSessions.extras.lanternEmblem"
-  },
-  {
-    "file": "src/sessions/format.ts",
-    "key": "windows.sessions.colorMixInSrgbValue75Transparent",
-    "english": "color-mix(in srgb, %@ 75%, transparent)",
-    "source": null
   },
   {
     "file": "src/sessions/format.ts",
