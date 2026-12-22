@@ -287,7 +287,7 @@ enum ClaudeBackgroundSessionTests {
                      "Claude Code takes a picture as @path")
         suite.expect(ClaudeCLI.prompt("", images: ["/t/my dir/a.png"]) == "@\"/t/my dir/a.png\"", "quoted around a space, with no words")
         suite.expect(ClaudeCLI.prompt("go", images: []) == "go" && ClaudeCLI.prompt("", images: []).isEmpty, "words alone are as before")
-        suite.expect(AgentCLI.prompt("look", images: ["/t/a.png"]) == "look /t/a.png" && AgentCLI.prompt("", images: ["/t/a.png"]) == "/t/a.png"
+        suite.expect(AgentCLI.prompt("look", images: ["/t/a.png"]) == "look /t/a.png" && AgentCLI.prompt("", images: ["/t/a.png"]) == "Look at this picture: /t/a.png"
                          && AgentCLI.prompt("look", images: []) == "look", "an agent that takes text only gets the paths")
         suite.expect(CodexCLI.line(executable: "/b/codex", arguments: ["--", "a 'b'"], folder: "/t/my dir")
                      == #"cd '/t/my dir' && '/b/codex' '--' 'a '\''b'\'''"#, "nothing in a Codex prompt runs")

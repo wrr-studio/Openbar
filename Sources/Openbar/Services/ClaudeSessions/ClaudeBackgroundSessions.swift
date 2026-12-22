@@ -1228,9 +1228,12 @@ enum AgentCLI {
     }
 
     /// A first prompt for an agent that takes text only: its pictures' paths
-    /// after the words, to open themselves.
+    /// after the words, to open themselves. Never a path first: Gemini CLI
+    /// takes a prompt that starts with `/` for a command.
     static func prompt(_ words: String, images: [String]) -> String {
-        ([words] + images).filter { !$0.isEmpty }.joined(separator: " ")
+        var words = words
+        if words.isEmpty, !images.isEmpty { words = images.count == 1 ? "Look at this picture:" : "Look at these pictures:" }
+        return ([words] + images).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// The arguments that open the agent's terminal UI with a first prompt

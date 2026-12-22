@@ -270,8 +270,14 @@ enum RecentSessions {
                 if let cwd = text(payload?["cwd"]) { facts.cwd = cwd }
             case "response_item":
                 guard let item = payload, text(item["type"]) == "message", text(item["role"]) == "user" else { continue }
+                let content = item["content"] as? [[String: Any]] ?? []
+                // Pictures alone are a prompt too (#597), one with no words for a title.
+                if content.contains(where: { text($0["type"]) == "input_image" }) {
+                    facts.prompted = true
+                    facts.ending = .unknown
+                }
                 // The hint about pictures (#497) is Openbar's, never the person's words.
-                let prompt = (item["content"] as? [[String: Any]] ?? [])
+                let prompt = content
                     .compactMap { $0["text"] as? String }
                     .first { typed($0) && !$0.drop(while: \.isWhitespace).hasPrefix("# AGENTS.md") && !PhoneHint.isHint($0) }
                 if let prompt {
@@ -282,6 +288,11 @@ enum RecentSessions {
             case "event_msg":
                 guard let event = payload else { continue }
                 switch text(event["type"]) ?? "" {
+                // The prompt again, its pictures by path: the line above can be
+                // too long to read, with a photo in it.
+                case "item_completed" where text((event["item"] as? [String: Any])?["type"]) == "UserMessage":
+                    facts.prompted = true
+                    facts.ending = .unknown
                 case "task_complete":
                     let error = event["error"].flatMap { $0 is NSNull ? nil : $0 as? [String: Any] }
                     if text(error?["codex_error_info"]) == "usage_limit_exceeded" {

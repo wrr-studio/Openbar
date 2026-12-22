@@ -116,15 +116,17 @@ final class TelegramBridge: ObservableObject {
     private var waitingTexts: [Int: String] = [:]
     /// Photos that wait with their caption for the person to pick a session.
     private var waitingPictures: [Int: [URL]] = [:]
-    /// An album the phone is still sending: its photos arrive one update each.
-    private struct Album {
-        var pictures: [URL] = []
+    /// Photos on their way, as Telegram's file ids, with where they go.
+    private struct Photos {
+        var files: [String]
         var caption = ""
-        var replyTo: Int64?
-        var thread: Int64?
+        let replyTo: Int64?
+        let thread: Int64?
         var ids: [Int64] = []
+        var isBare: Bool { caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
-    private var albums: [String: Album] = [:]
+    /// An album the phone is still sending: its photos arrive one update each.
+    private var albums: [String: Photos] = [:]
     private var albumFlush: [String: DispatchWorkItem] = [:]
     /// Threads made this run, and when: one gone right after it was made
     /// means the bot can't keep threads, so no more are made this run.
@@ -139,7 +141,7 @@ final class TelegramBridge: ObservableObject {
         var prompt: Int64?
         /// The thread the prompt was asked for in: a plain message there is the prompt.
         var thread: Int64?
-        let since = Date()
+        var since = Date()
         /// The model and effort were offered (#497): they start it. An agent
         /// that offers none starts as New session last did.
         var picked = false
@@ -214,18 +216,17 @@ final class TelegramBridge: ObservableObject {
     private var placing: Set<String> = []
     /// A photo sent without words waits a moment for the words that come after it.
     private struct Held {
-        let first: Int64
-        let thread: Int64?
-        let replyTo: Int64?
-        var ids: [Int64]
-        var pictures: [URL]?
-        var text: String?
-        /// Its moment passed while it was still downloading: it goes alone once it's here.
-        var expired = false
-        /// What came while it was still downloading: handled, in order, once it went.
-        var queued: [[String: Any]] = []
+        let mark: UUID
+        let photos: Photos
     }
     private var held: Held?
+    /// Photos being fetched: what came after them waits, in order, so
+    /// nothing overtakes them.
+    private struct Fetching {
+        let mark: UUID
+        var queued: [() -> Void] = []
+    }
+    private var fetching: Fetching?
     /// A voice note being fetched and heard: what came after it waits, in
     /// order, so nothing overtakes its words. Commands don't wait: they
     /// carry nothing for a session.
@@ -481,6 +482,7 @@ final class TelegramBridge: ObservableObject {
         writeTarget = nil
         waitingTexts = [:]
         starting = nil
+        resuming = nil
         newSteps.reset()
         choosing = nil
         modelSteps.reset()
@@ -504,6 +506,7 @@ final class TelegramBridge: ObservableObject {
         typingTimer = nil
         placing = []
         held = nil
+        fetching = nil
         hearing = nil
     }
 
@@ -685,36 +688,47 @@ final class TelegramBridge: ObservableObject {
             hearing?.queued.append(message)
             return
         }
-        if var waiting = held {
-            if picture == nil, message["text"] is String, waiting.thread == thread, !trimmed.isEmpty, !trimmed.hasPrefix("/"),
-               waiting.text == nil {
-                // The words for the photo just before: they go together.
-                waiting.text = text
-                if let id { waiting.ids.append(id) }
-                held = waiting
-                if waiting.pictures != nil { releaseHeld() }
-                return
+        if fetching != nil {
+            fetching?.queued.append { [weak self] in self?.handleMessage(message) }
+            return
+        }
+        // Only words on their own: a file's caption is about the file.
+        let typedWords = picture == nil && message["text"] is String && !trimmed.isEmpty && !trimmed.hasPrefix("/")
+        let note = picture == nil ? message["voice"] as? [String: Any] : nil
+        let album = message["media_group_id"] as? String
+        // Photos waiting for their words: these are them, or they go alone first.
+        var photos: Photos?
+        if picture == nil || album.map({ albums[$0] == nil }) ?? true {
+            for waiting in waitingPhotos() {
+                if photos == nil, waiting.isBare, waiting.thread == thread, typedWords || note != nil {
+                    photos = waiting
+                } else {
+                    send(waiting)
+                }
             }
-            if waiting.pictures == nil {
-                // The photo is still on its way: this waits behind it, so nothing overtakes it.
-                waiting.queued.append(message)
-                waiting.expired = true
-                held = waiting
-                return
+        }
+        if fetching != nil {
+            // Those first: this waits behind them, about the photos before it or on its own.
+            fetching?.queued.append { [weak self] in
+                guard let self else { return }
+                if let photos { self.hold(photos) }
+                self.handleMessage(message)
             }
-            // Something else came first: the photo goes alone.
-            releaseHeld(alone: true)
+            return
+        }
+        if typedWords, var photos {
+            photos.caption = text
+            if let id { photos.ids.append(id) }
+            return send(photos)
         }
         if let picture {
             let caption = message["caption"] as? String ?? ""
-            let album = message["media_group_id"] as? String
-            if album == nil, caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let id {
-                hold(id, thread: thread, replyTo: replyTo)
-            }
-            return received(picture, caption: caption, replyTo: replyTo, thread: thread, album: album, id: id)
+            let photo = Photos(files: [picture], caption: caption, replyTo: replyTo, thread: thread, ids: id.map { [$0] } ?? [])
+            if let album { return collect(photo, album: album) }
+            return photo.isBare && id != nil ? hold(photo) : send(photo)
         }
-        if let note = message["voice"] as? [String: Any] {
-            return heard(note, replyTo: replyTo, thread: thread, id: id)
+        if let note {
+            return heard(note, replyTo: replyTo, thread: thread, id: id, photos: photos)
         }
         if ["document", "video", "animation", "audio", "voice", "video_note"].contains(where: { message[$0] != nil }) {
             return say(PhoneMessages.notPicture, to: link.chat)
@@ -751,23 +765,26 @@ final class TelegramBridge: ObservableObject {
 
     /// A voice note: fetched, heard on this Mac, its words shown back where
     /// it was sent and on their way as if typed there.
-    private func heard(_ note: [String: Any], replyTo: Int64?, thread: Int64?, id: Int64?) {
+    private func heard(_ note: [String: Any], replyTo: Int64?, thread: Int64?, id: Int64?, photos: Photos?) {
         guard let link, let api else { return }
+        // With no words to come, the photos before it go without.
+        func refuse(_ why: String) {
+            say(why, to: link.chat, thread: thread)
+            if let photos { send(photos) }
+        }
         switch PhoneVoice.gate(note) {
-        case .tooLong: return say(PhoneMessages.voiceTooLong, to: link.chat, thread: thread)
-        case .notOgg: return say(PhoneMessages.voiceUnreadable, to: link.chat, thread: thread)
+        case .tooLong: return refuse(PhoneMessages.voiceTooLong)
+        case .notOgg: return refuse(PhoneMessages.voiceUnreadable)
         case .fetch: break
         }
-        guard let fileID = note["file_id"] as? String else {
-            return say(PhoneMessages.voiceUnreadable, to: link.chat, thread: thread)
-        }
+        guard let fileID = note["file_id"] as? String else { return refuse(PhoneMessages.voiceUnreadable) }
         let language = PhoneVoiceHearing.localeIdentifier()
         let mark = UUID()
         hearing = Hearing(mark: mark)
         // Should fetching hang past the recognizer's own limit, what waits behind it goes anyway.
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.hearingLimit) { [weak self] in
             MainActor.assumeIsolated {
-                self?.finishHearing(mark) { self?.say(PhoneMessages.voiceFailed, to: link.chat, thread: thread) }
+                self?.finishHearing(mark) { refuse(PhoneMessages.voiceFailed) }
             }
         }
         Task { [weak self] in
@@ -789,10 +806,16 @@ final class TelegramBridge: ObservableObject {
             self.finishHearing(mark) {
                 // Unlinked, or linked elsewhere, meanwhile: nothing goes.
                 guard self.active, let now = self.link, now.chat == link.chat else { return }
-                if let said { return self.say(said, to: link.chat, thread: thread) }
+                if let said { return refuse(said) }
                 let (text, cut) = PhoneVoice.spoken(words)
-                guard !text.isEmpty else { return self.say(PhoneMessages.voiceEmpty, to: link.chat, thread: thread) }
+                guard !text.isEmpty else { return refuse(PhoneMessages.voiceEmpty) }
                 self.say(PhoneVoice.echo(text, cut: cut), to: link.chat, thread: thread)
+                if var photos {
+                    // Said about the photos sent just before it: one message.
+                    photos.caption = text
+                    if let id { photos.ids.append(id) }
+                    return self.send(photos, spoken: true)
+                }
                 self.hereThread = thread
                 defer { self.hereThread = nil }
                 self.typed(text, replyTo: replyTo == thread ? nil : replyTo, thread: thread, ids: id.map { [$0] } ?? [],
@@ -826,12 +849,13 @@ final class TelegramBridge: ObservableObject {
     }
 
     /// Text the linked person typed: their own answer to a question, or a
-    /// reply into a session. A voice note's words (`spoken`) are never a command.
+    /// reply into a session. A voice note's words (`spoken`) and a photo's
+    /// (`caption`) are never a command.
     private func typed(_ raw: String, replyTo: Int64?, thread: Int64? = nil, pictures: [URL] = [], ids: [Int64] = [],
-                       spoken: Bool = false) {
+                       spoken: Bool = false, caption: Bool = false) {
         let text = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(spoken ? PhoneVoice.spokenLimit : 4000))
         guard !text.isEmpty || !pictures.isEmpty, let link else { return }
-        if pictures.isEmpty, !spoken, text.hasPrefix("/") {
+        if pictures.isEmpty, !spoken, !caption, text.hasPrefix("/") {
             let command = text.dropFirst().prefix { !$0.isWhitespace && $0 != "@" }.lowercased()
             switch command {
             case "start": say(PhoneMessages.linked(computer: Self.computerName), to: link.chat)
@@ -1134,6 +1158,8 @@ final class TelegramBridge: ObservableObject {
         let agents = startableAgents(for: folder)
         guard !agents.isEmpty else { return say(PhoneMessages.newNoAgents, to: link.chat) }
         starting = Starting(folder: folder)
+        // An earlier /resume's prompt isn't waited for any more.
+        resuming = nil
         newSteps.reset()
         let rows = stride(from: 0, to: agents.count, by: 2).map { at in
             agents[at..<min(at + 2, agents.count)].map { PhoneButton(title: $0.displayName, action: .newWith($0)) }
@@ -3016,90 +3042,91 @@ final class TelegramBridge: ObservableObject {
         return nil
     }
 
-    /// A photo the person sent: fetched, kept as a private file and given to
-    /// the session the text would go to, with the caption as the message.
-    private func received(_ fileID: String, caption: String, replyTo: Int64?, thread: Int64?, album: String?, id: Int64?) {
-        guard let link, let api else { return }
-        Task { [weak self] in
-            var url: URL?
-            if let file = try? await api.call("getFile", ["file_id": fileID]) as? [String: Any],
-               let path = file["file_path"] as? String, let data = try? await api.download(path) {
-                url = ClaudeImageAttachments.save(data: data)
-            }
-            guard let self else { return }
-            // A photo waiting for its words: it's here now.
-            if let id, var waiting = self.held, waiting.first == id {
-                guard let url else {
-                    self.held = nil
-                    self.say(PhoneMessages.pictureFailed, to: link.chat, thread: thread)
-                    // Words that came for it still go, alone, then what waited behind it.
-                    if let text = waiting.text {
-                        self.hand([], caption: text, replyTo: waiting.replyTo, thread: waiting.thread, ids: Array(waiting.ids.dropFirst()))
-                    }
-                    waiting.queued.forEach { self.handleMessage($0) }
-                    return
-                }
-                waiting.pictures = [url]
-                self.held = waiting
-                if waiting.text != nil || waiting.expired { self.releaseHeld() }
-                return
-            }
-            guard let url else { return self.say(PhoneMessages.pictureFailed, to: link.chat, thread: thread) }
-            guard let album else {
-                return self.hand([url], caption: caption, replyTo: replyTo, thread: thread, ids: id.map { [$0] } ?? [])
-            }
-            // An album's photos come one update each: they go together, a
-            // moment after the last one, where the first one would go.
-            var gathered = self.albums[album] ?? Album(replyTo: replyTo, thread: thread)
-            gathered.pictures.append(url)
-            if let id { gathered.ids.append(id) }
-            if gathered.caption.isEmpty { gathered.caption = caption }
-            self.albums[album] = gathered
-            self.albumFlush[album]?.cancel()
-            let flush = DispatchWorkItem { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, let done = self.albums.removeValue(forKey: album) else { return }
-                    self.albumFlush[album] = nil
-                    self.hand(done.pictures, caption: done.caption, replyTo: done.replyTo, thread: done.thread, ids: done.ids)
-                }
-            }
-            self.albumFlush[album] = flush
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: flush)
-        }
+    /// The photos that wait, for more of them or for their words, taken.
+    private func waitingPhotos() -> [Photos] {
+        albumFlush.values.forEach { $0.cancel() }
+        albumFlush = [:]
+        // An album with a caption has its words: it goes before what came after it.
+        let waiting = albums.values.filter { !$0.isBare } + (held.map { [$0.photos] } ?? []) + albums.values.filter(\.isBare)
+        albums = [:]
+        held = nil
+        return waiting
     }
 
-    /// Photos (with their caption) on their way to the session they're for.
-    private func hand(_ pictures: [URL], caption: String, replyTo: Int64?, thread: Int64?, ids: [Int64] = []) {
-        hereThread = thread
-        defer { hereThread = nil }
-        typed(caption, replyTo: replyTo == thread ? nil : replyTo, thread: thread, pictures: pictures, ids: ids)
-    }
-
-    /// A photo sent without words waits 4 s for words that follow it.
-    private func hold(_ id: Int64, thread: Int64?, replyTo: Int64?) {
-        held = Held(first: id, thread: thread, replyTo: replyTo, ids: [id])
+    /// Photos sent without words wait 4 s for words, typed or spoken, that follow them.
+    private func hold(_ photos: Photos) {
+        let mark = UUID()
+        held = Held(mark: mark, photos: photos)
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.held?.first == id else { return }
-                self.releaseHeld(alone: true)
+                guard let self, let held = self.held, held.mark == mark else { return }
+                self.held = nil
+                self.send(held.photos)
             }
         }
     }
 
-    /// The held photo goes: with its words when they came, else alone. One
-    /// still downloading goes when it's here.
-    private func releaseHeld(alone: Bool = false) {
-        guard var waiting = held else { return }
-        guard let pictures = waiting.pictures else {
-            if alone {
-                waiting.expired = true
-                held = waiting
+    /// An album's photos come one update each: they go together, a moment
+    /// after the last one, where the first one would go. With no caption, the
+    /// words may come next, as for a single photo.
+    private func collect(_ photo: Photos, album: String) {
+        var gathered = albums[album] ?? Photos(files: [], replyTo: photo.replyTo, thread: photo.thread)
+        if gathered.files.count < ClaudeImageAttachments.limit { gathered.files += photo.files }
+        gathered.ids += photo.ids
+        if gathered.isBare { gathered.caption = photo.caption }
+        albums[album] = gathered
+        albumFlush[album]?.cancel()
+        let flush = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let done = self.albums.removeValue(forKey: album) else { return }
+                self.albumFlush[album] = nil
+                self.send(done)
             }
+        }
+        albumFlush[album] = flush
+        DispatchQueue.main.asyncAfter(deadline: .now() + (gathered.isBare ? 4 : 1.5), execute: flush)
+    }
+
+    /// Photos the person sent: fetched, kept as private files and given to
+    /// the session the text would go to, with the caption as the message.
+    /// One that can't be fetched stays out, and the person hears so; when
+    /// none could, the caption still goes, alone.
+    private func send(_ photos: Photos, spoken: Bool = false) {
+        guard let link, let api else { return }
+        if fetching != nil {
+            fetching?.queued.append { [weak self] in self?.send(photos, spoken: spoken) }
             return
         }
-        held = nil
-        hand(pictures, caption: waiting.text ?? "", replyTo: waiting.replyTo, thread: waiting.thread, ids: waiting.ids)
-        waiting.queued.forEach { handleMessage($0) }
+        let mark = UUID()
+        fetching = Fetching(mark: mark)
+        Task { [weak self] in
+            var pictures: [URL] = []
+            for fileID in photos.files {
+                if let file = try? await api.call("getFile", ["file_id": fileID]) as? [String: Any],
+                   let path = file["file_path"] as? String, let data = try? await api.download(path),
+                   let url = ClaudeImageAttachments.save(data: data) {
+                    pictures.append(url)
+                }
+            }
+            // Unlinked meanwhile: nothing goes.
+            guard let self, let done = self.fetching, done.mark == mark else { return }
+            self.fetching = nil
+            if pictures.isEmpty {
+                self.say(PhoneMessages.pictureFailed, to: link.chat, thread: photos.thread)
+                // Another try at the picture is the prompt asked for.
+                if photos.isBare {
+                    self.starting?.since = Date()
+                    self.resuming?.since = Date()
+                }
+            } else if pictures.count < photos.files.count {
+                self.say(PhoneMessages.picturesMissing, to: link.chat, thread: photos.thread)
+            }
+            self.hereThread = photos.thread
+            self.typed(photos.caption, replyTo: photos.replyTo == photos.thread ? nil : photos.replyTo, thread: photos.thread,
+                       pictures: pictures, ids: photos.ids, spoken: spoken, caption: true)
+            self.hereThread = nil
+            done.queued.forEach { $0() }
+        }
     }
 
     // MARK: Helpers

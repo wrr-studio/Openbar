@@ -8316,8 +8316,14 @@ fn with_picture_paths(text: &str, images: &[String]) -> String {
 
 /// The same for the prompt an agent starts with, but with spaces: with a line
 /// break in an argument, Rust refuses to start the `.cmd` npm installs on Windows.
+/// Never a path first: Gemini CLI takes a prompt that starts with `/` for a command.
 fn first_prompt_with_paths(prompt: &str, images: &[String]) -> String {
-    std::iter::once(prompt.trim())
+    let words = match (prompt.trim(), images.len()) {
+        ("", 1) => "Look at this picture:",
+        ("", 2..) => "Look at these pictures:",
+        (words, _) => words,
+    };
+    std::iter::once(words)
         .chain(images.iter().map(String::as_str))
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
@@ -8696,7 +8702,12 @@ mod tests {
                 .iter()
                 .fold("look".to_owned(), |line, path| format!("{line} {path}"))
         );
-        assert_eq!(first_prompt_with_paths("", &images[..1]), "/tmp/a.jpg");
+        assert_eq!(
+            first_prompt_with_paths("", &images[..1]),
+            "Look at this picture: /tmp/a.jpg"
+        );
+        assert!(first_prompt_with_paths(" ", &images).starts_with("Look at these pictures: /"));
+        assert_eq!(first_prompt_with_paths("", &[]), "");
         assert_eq!(first_prompt_with_paths("look", &[]), "look");
     }
 

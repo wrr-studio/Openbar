@@ -269,8 +269,10 @@ thread, the next message about that session starts a new one.
   messages, and it goes to that session as an attached picture, with the
   photo's caption as the message. Several photos sent together (up to five)
   go as one message. A photo can be `/new`'s prompt as well, with a caption or
-  alone, and the session starts with it; one that can't be fetched starts
-  nothing, and you can send it again. Agents that read only text (Gemini CLI, Copilot CLI, OpenCode and
+  alone, and the session starts with it. Words or a voice note sent within a
+  few seconds of photos without a caption go with them. When a photo can't be fetched, the bot
+  says so and the caption goes alone; with no caption nothing is sent or
+  started, and you can send the photo again. Agents that read only text (Gemini CLI, Copilot CLI, OpenCode and
   others heard through hooks) get the picture's file path instead. A session
   on another host can't take pictures. Files that aren't photos or voice
   notes stay in Telegram, and the bot says so.

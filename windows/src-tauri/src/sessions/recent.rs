@@ -380,10 +380,18 @@ pub fn codex_facts(head: &[u8], tail: &[u8], previews: bool) -> Facts {
                 {
                     continue;
                 }
+                let content = item.get("content").and_then(Value::as_array);
+                // Pictures alone are a prompt too (#597), one with no words for a title.
+                if content
+                    .into_iter()
+                    .flatten()
+                    .any(|c| text(c.get("type")) == Some("input_image"))
+                {
+                    facts.prompted = true;
+                    facts.ending = Ending::Unknown;
+                }
                 // The hint about pictures (#497) is Openbar's, never the person's words.
-                let prompt = item
-                    .get("content")
-                    .and_then(Value::as_array)
+                let prompt = content
                     .into_iter()
                     .flatten()
                     .filter_map(|c| c.get("text").and_then(Value::as_str))
@@ -403,6 +411,15 @@ pub fn codex_facts(head: &[u8], tail: &[u8], previews: bool) -> Facts {
             "event_msg" => {
                 let Some(event) = payload else { continue };
                 match text(event.get("type")).unwrap_or("") {
+                    // The prompt again, its pictures by path: the line above can be
+                    // too long to read, with a photo in it.
+                    "item_completed"
+                        if event.get("item").and_then(|item| text(item.get("type")))
+                            == Some("UserMessage") =>
+                    {
+                        facts.prompted = true;
+                        facts.ending = Ending::Unknown;
+                    }
                     "task_complete" => {
                         let error = event.get("error").filter(|e| !e.is_null());
                         let limit = error

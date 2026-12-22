@@ -1546,6 +1546,8 @@ enum PhoneMessages {
         "Voice notes in \(PhoneHTML.escape(name)) can’t be heard on this Mac. Pick another language for voice replies in Settings."
     }
     static let screenHidden = "Screenshots from the phone are off while Don’t send code is on."
+    /// Some of the pictures sent together didn't come; the others go.
+    static let picturesMissing = "Couldn’t get all of those pictures. The rest are on their way."
     static let pictureFailed = "Couldn’t get that picture from Telegram."
     static let screenOff = "Screenshots from the phone are off. Turn on Screenshots on request in Settings on the computer."
     static let screenNoPermission = "Openbar needs Screen Recording permission on the computer to take a screenshot."
