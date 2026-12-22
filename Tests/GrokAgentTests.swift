@@ -162,12 +162,12 @@ enum GrokAgentTests {
         let tracker = AgentHookSessions()
         send(tracker, "UserPromptSubmit", "user_prompt_submit", ["prompt": "ask me"])
         send(tracker, "PreToolUse", "pre_tool_use", ["toolName": "ask_user_question", "toolUseId": "q1",
-                                                     "toolInput": ["questions": [["question": "Which colour?"]]]])
+                                                     "toolInput": ["questions": [["header": "Colour"]]]])
         send(tracker, "Notification", "notification", ["notificationType": "elicitation_dialog"])
         var listed = T.snapshot(tracker).sessions
         suite.expect(listed[0].phase == .waitingInput && listed[0].waitingFor == CodexSessionState.answerInTerminal
                      && listed[0].permission == nil && listed[0].timeline.isEmpty,
-                     "a question waits in Grok, not as a tool: \(listed[0].phase)")
+                     "one that can't be read waits in Grok, not as a tool: \(listed[0].phase)")
         send(tracker, "PostToolUse", "post_tool_use", ["toolName": "ask_user_question", "toolUseId": "q1"])
         listed = T.snapshot(tracker).sessions
         suite.expect(listed[0].phase == .generating, "its answer moves the turn on")

@@ -270,7 +270,7 @@ extension FeatureStrings {
             outdated: "Mettez Grok CLI à jour pour vérifier les limites.",
             unreachable: "Grok CLI n’a pas pu vérifier votre forfait. Il réessaiera plus tard.",
             limitsPrivacy: "Grok CLI vérifie votre forfait avec sa propre connexion, qu’Openbar ne lit jamais. Aucune requête n’est envoyée au modèle.",
-            teamExplanation: "Vous utilisez l’API xAI ? Ajoutez une clé de gestion pour voir le crédit prépayé de votre équipe et la part utilisée de son plafond de dépenses mensuel.",
+            teamExplanation: "Vous utilisez l’API xAI\u{00A0}? Ajoutez une clé de gestion pour voir le crédit prépayé de votre équipe et la part utilisée de son plafond de dépenses mensuel.",
             getKey: "Obtenir une clé",
             key: "Clé de gestion",
             addKey: "Ajouter la clé",
@@ -285,7 +285,7 @@ extension FeatureStrings {
             teamUnreachable: "Impossible de joindre xAI. Vérifiez votre connexion.",
             noKeyring: "Aucun trousseau n’est en cours d’exécution. Openbar conserve la clé dans GNOME Keyring ou KWallet.",
             notStored: "Le coffre de mots de passe du système n’a pas accepté la clé.",
-            locked: "Le coffre de mots de passe du système ne s’est pas ouvert : Openbar ne peut pas lire la clé. Cliquez sur Vérifier maintenant pour réessayer.",
+            locked: "Le coffre de mots de passe du système ne s’est pas ouvert\u{00A0}: Openbar ne peut pas lire la clé. Cliquez sur Vérifier maintenant pour réessayer.",
             notRemoved: "Le coffre de mots de passe du système n’a pas supprimé la clé. Réessayez.")
         case .it: return GrokAccountStrings(
             payAsYouGo: "A consumo",
