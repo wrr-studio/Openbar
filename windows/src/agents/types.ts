@@ -125,7 +125,16 @@ export interface ClaudeStatus {
 export type GrokFailure = "missing" | "needsSignIn" | "noPlan" | "outdated" | "refused" | "unreachable";
 /** Why an xAI API team's money can't be read, or its key kept (agent_usage/xai_team.rs Failure). */
 export type GrokTeamFailure =
-  "noKey" | "invalidKey" | "notAllowed" | "organization" | "refused" | "unreachable" | "noKeyring" | "notStored";
+  | "noKey"
+  | "invalidKey"
+  | "notAllowed"
+  | "organization"
+  | "refused"
+  | "unreachable"
+  | "noKeyring"
+  | "notStored"
+  | "locked"
+  | "notRemoved";
 
 /** "Grok plan limits" and "xAI API credit" in Settings (#602). */
 export interface GrokStatus {
@@ -133,6 +142,7 @@ export interface GrokStatus {
   checkedAt: number | null;
   /** The last plan check's failure, until one succeeds. */
   failure: GrokFailure | null;
+  checking: boolean;
   /** The xAI API team whose management key the person added. */
   team: { added: boolean; checking: boolean; checkedAt: number | null; failure: GrokTeamFailure | null };
 }

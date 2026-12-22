@@ -8,7 +8,7 @@ import { useLocale, t, tf } from "../i18n";
 
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { CircleAlert, CircleCheck, CircleMinus, Info } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { grokFailureText, middleTruncate } from "../agents/Cards";
 import { cost, duration, percent, PROVIDER_NAMES, PROVIDER_TINTS, relative, utcDay } from "../agents/format";
 import { CLAUDE_FRESHNESS, orderedCards } from "../agents/model";
@@ -525,6 +525,10 @@ function grokTeamFailureText(failure: GrokTeamFailure): string {
       return t("grokAccount.noKeyring");
     case "notStored":
       return t("grokAccount.notStored");
+    case "locked":
+      return t("grokAccount.locked");
+    case "notRemoved":
+      return t("grokAccount.notRemoved");
   }
 }
 
@@ -548,12 +552,22 @@ function CheckStatus({ checkedAt, failure }: { checkedAt: number | null; failure
 /** Where Grok's plan limits stand, and an xAI API team's credit (#602). */
 function GrokAccount({ snapshot }: { snapshot: AgentSnapshot }) {
   useLocale();
-  const { checkedAt, failure } = snapshot.grok;
+  const { checkedAt, failure, checking } = snapshot.grok;
+  const title = useId();
   return (
     <div className="ag-st-claude">
-      <h3 className="ag-st-heading">{t("grokAccount.limitsTitle")}</h3>
-      <CheckStatus checkedAt={checkedAt} failure={failure ? grokFailureText(failure) : null} />
-      <p className="st-note ag-st-note">{t("grokAccount.limitsPrivacy")}</p>
+      <div role="group" aria-labelledby={title}>
+        <h3 className="ag-st-heading" id={title}>
+          {t("grokAccount.limitsTitle")}
+        </h3>
+        <CheckStatus checkedAt={checkedAt} failure={failure ? grokFailureText(failure) : null} />
+        <div className="ag-st-key">
+          <Button busy={checking} onClick={() => void bridge.agents.refreshGrok()}>
+            {t("grokAccount.checkNow")}
+          </Button>
+        </div>
+        <p className="st-note ag-st-note">{t("grokAccount.limitsPrivacy")}</p>
+      </div>
       <GrokTeam snapshot={snapshot} />
     </div>
   );
@@ -563,44 +577,74 @@ function GrokAccount({ snapshot }: { snapshot: AgentSnapshot }) {
 function GrokTeam({ snapshot }: { snapshot: AgentSnapshot }) {
   useLocale();
   const { team } = snapshot.grok;
+  // The service says nothing of a key while neither AI Agents nor Sessions reads limits.
+  const kept = useSettings((s) => s.prefs.island.agentsGrokTeam);
+  const added = team.added || kept;
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<GrokTeamFailure | null>(null);
   const title = useId();
   const issue = useId();
+  const controls = useRef<HTMLDivElement>(null);
+  /** The button just pressed leaves with its row: focus goes on to the next one. */
+  const moves = useRef(false);
+  useEffect(() => {
+    if (!moves.current) return;
+    moves.current = false;
+    controls.current?.querySelector<HTMLElement>("input, button")?.focus();
+  }, [added]);
 
+  const stays = (failed: GrokTeamFailure) => {
+    moves.current = false;
+    setProblem(failed);
+  };
   const add = async () => {
     const key = draft.trim();
     if (!key || busy) return;
     setBusy(true);
     setProblem(null);
+    moves.current = true;
     try {
       const failed = await bridge.agents.addXaiKey(key);
-      if (failed) setProblem(failed);
+      if (failed) stays(failed);
       else setDraft("");
+    } catch {
+      stays("notStored");
     } finally {
       setBusy(false);
     }
   };
   const remove = async () => {
     setBusy(true);
+    setProblem(null);
+    moves.current = true;
     try {
-      await bridge.agents.removeXaiKey();
-      setProblem(null);
+      const failed = await bridge.agents.removeXaiKey();
+      if (failed) stays(failed);
+    } catch {
+      stays("notRemoved");
     } finally {
       setBusy(false);
     }
   };
+  const trouble = problem ? (
+    <div className="ag-st-status is-warn" role="alert" id={issue}>
+      <CircleAlert size={16} aria-hidden />
+      <div className="ag-st-status-text">
+        <span>{grokTeamFailureText(problem)}</span>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div role="group" aria-labelledby={title}>
       <h3 className="ag-st-heading" id={title}>
         {A.teamCredit}
       </h3>
-      {team.added ? (
+      {added ? (
         <>
           <CheckStatus checkedAt={team.checkedAt} failure={team.failure ? grokTeamFailureText(team.failure) : null} />
-          <div className="ag-st-key">
+          <div className="ag-st-key" ref={controls}>
             <Button busy={team.checking} onClick={() => void bridge.agents.refreshGrok()}>
               {t("grokAccount.checkNow")}
             </Button>
@@ -608,6 +652,7 @@ function GrokTeam({ snapshot }: { snapshot: AgentSnapshot }) {
               {t("grokAccount.removeKey")}
             </Button>
           </div>
+          {trouble}
         </>
       ) : (
         <>
@@ -621,7 +666,7 @@ function GrokTeam({ snapshot }: { snapshot: AgentSnapshot }) {
               {t("grokAccount.getKey")}
             </button>
           </p>
-          <div className="ag-st-key">
+          <div className="ag-st-key" ref={controls}>
             <input
               className="ag-st-input"
               type="password"
@@ -642,14 +687,7 @@ function GrokTeam({ snapshot }: { snapshot: AgentSnapshot }) {
               {t("grokAccount.addKey")}
             </Button>
           </div>
-          {problem ? (
-            <div className="ag-st-status is-warn" role="alert" id={issue}>
-              <CircleAlert size={16} aria-hidden />
-              <div className="ag-st-status-text">
-                <span>{grokTeamFailureText(problem)}</span>
-              </div>
-            </div>
-          ) : null}
+          {trouble}
         </>
       )}
       <p className="st-note ag-st-note">{t("grokAccount.keyPrivacy")}</p>

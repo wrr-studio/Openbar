@@ -21,8 +21,8 @@ Settings → Sessions has a switch for Recent and how far back it goes: 1, 3, 7,
 Recent follows **Show previews** like the rest of Sessions:
 
 1. A name you gave the session in Openbar.
-2. A name you gave it in Claude Code (`claude -n`, `/rename`).
-3. With previews on only: Claude Code's own title for the conversation, Codex's thread name (Codex writes it from your first prompt) or the first prompt itself.
+2. A name you gave it in Claude Code (`claude -n`, `/rename`) or Grok CLI (`/rename`).
+3. With previews on only: Claude Code's own title for the conversation, Codex's thread name (Codex writes it from your first prompt), Grok CLI's title or the first prompt itself.
 4. Otherwise the agent and the time it started, such as `Claude Code · 16:33`. The project is in the group's header.
 
 Search only finds what a row shows. With previews off, a word that is only in a prompt matches nothing.
@@ -45,7 +45,7 @@ Left out on purpose: sessions still running, `claude -p` and `codex exec` runs (
 
 ### What we found while checking
 
-- Grok says in `summary.json` what made a session (`session_kind`). Recent leaves out `headless` (`grok -p`), `subagent…` and `hidden` ones, as Grok's own picker does, and those with `num_messages` 0: one only opened and closed again already has two chat messages of Grok's own. The file doesn't say how the last turn ended, so a Grok row shows no ending.
+- Grok says in `summary.json` what made a session (`session_kind`). Recent leaves out `headless` (`grok -p`), `subagent…` and `hidden` ones, as Grok's own picker does, and those with `num_messages` 0: one only opened and closed again already has two chat messages of Grok's own. The file doesn't say how the last turn ended, so a Grok row shows no ending. Its time is `last_active_at`: `updated_at` also moves when a session is only renamed.
 - `claude --resume <id>` works from any folder and the session moves to that folder. Recent always starts it in the folder the session last worked in.
 - `claude --bg --resume <id>` with no other flag wakes the same session in the background, idle until you reply. With any other flag, a session that ran in the background before starts as a copy with a new id, so Recent passes none.
 - `claude --resume <id> --fork-session --worktree <name>` makes the new worktree and keeps the whole history.

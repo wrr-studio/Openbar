@@ -572,10 +572,10 @@ pub fn visible_recent(
                 .filter(|t| !t.is_empty())
                 .map(str::to_owned)
                 .unwrap_or_else(|| row.project.clone()),
-            agent: if row.provider == Agent::Codex {
-                Provider::Codex
-            } else {
-                Provider::Claude
+            agent: match row.provider {
+                Agent::Claude => Provider::Claude,
+                Agent::Codex => Provider::Codex,
+                Agent::Grok => Provider::Grok,
             },
             project: row.project,
             background: row.can_background,

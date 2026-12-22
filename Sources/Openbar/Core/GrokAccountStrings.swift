@@ -39,6 +39,9 @@ struct GrokAccountStrings {
     /// Linux without a Secret Service.
     let noKeyring: String
     let notStored: String
+    /// The system's store did not open, so whether it has the key is unknown.
+    let locked: String
+    let notRemoved: String
 }
 
 extension FeatureStrings {
@@ -71,7 +74,9 @@ extension FeatureStrings {
             teamRefused: "xAI did not give the balance. Try again later.",
             teamUnreachable: "Could not reach xAI. Check your connection.",
             noKeyring: "No keyring is running. Openbar keeps the key in GNOME Keyring or KWallet.",
-            notStored: "The system’s password store did not take the key.")
+            notStored: "The system’s password store did not take the key.",
+            locked: "The system’s password store did not open, so Openbar can’t read the key. Press Check now to try again.",
+            notRemoved: "The system’s password store did not remove the key. Try again.")
         case .ptBR: return GrokAccountStrings(
             payAsYouGo: "Pagamento por uso",
             spendingLimit: "Limite de gastos da API",
@@ -99,7 +104,9 @@ extension FeatureStrings {
             teamRefused: "A xAI não informou o saldo. Tente de novo mais tarde.",
             teamUnreachable: "Não foi possível acessar a xAI. Verifique sua conexão.",
             noKeyring: "Nenhum chaveiro está em execução. O Openbar guarda a chave no GNOME Keyring ou no KWallet.",
-            notStored: "O cofre de senhas do sistema não aceitou a chave.")
+            notStored: "O cofre de senhas do sistema não aceitou a chave.",
+            locked: "O cofre de senhas do sistema não abriu, então o Openbar não consegue ler a chave. Clique em Verificar agora para tentar de novo.",
+            notRemoved: "O cofre de senhas do sistema não removeu a chave. Tente de novo.")
         case .tr: return GrokAccountStrings(
             payAsYouGo: "Kullandıkça öde",
             spendingLimit: "API harcama sınırı",
@@ -127,7 +134,9 @@ extension FeatureStrings {
             teamRefused: "xAI bakiyeyi vermedi. Daha sonra yeniden deneyin.",
             teamUnreachable: "xAI’a ulaşılamadı. Bağlantınızı denetleyin.",
             noKeyring: "Çalışan bir anahtarlık yok. Openbar anahtarı GNOME Keyring veya KWallet içinde saklar.",
-            notStored: "Sistemin parola deposu anahtarı kabul etmedi.")
+            notStored: "Sistemin parola deposu anahtarı kabul etmedi.",
+            locked: "Sistemin parola deposu açılmadı, bu yüzden Openbar anahtarı okuyamıyor. Yeniden denemek için Şimdi denetle’ye basın.",
+            notRemoved: "Sistemin parola deposu anahtarı kaldırmadı. Yeniden deneyin.")
         case .ru: return GrokAccountStrings(
             payAsYouGo: "Оплата по факту",
             spendingLimit: "Лимит расходов API",
@@ -155,7 +164,9 @@ extension FeatureStrings {
             teamRefused: "xAI не сообщил баланс. Попробуйте позже.",
             teamUnreachable: "Не удалось связаться с xAI. Проверьте подключение.",
             noKeyring: "Хранилище ключей не запущено. Openbar хранит ключ в GNOME Keyring или KWallet.",
-            notStored: "Системное хранилище паролей не приняло ключ.")
+            notStored: "Системное хранилище паролей не приняло ключ.",
+            locked: "Системное хранилище паролей не открылось, поэтому Openbar не может прочитать ключ. Нажмите «Проверить сейчас», чтобы попробовать снова.",
+            notRemoved: "Системное хранилище паролей не удалило ключ. Попробуйте ещё раз.")
         case .es: return GrokAccountStrings(
             payAsYouGo: "Pago por uso",
             spendingLimit: "Límite de gasto de la API",
@@ -183,7 +194,9 @@ extension FeatureStrings {
             teamRefused: "xAI no dio el saldo. Inténtalo más tarde.",
             teamUnreachable: "No se pudo conectar con xAI. Comprueba tu conexión.",
             noKeyring: "No hay ningún llavero en ejecución. Openbar guarda la clave en GNOME Keyring o KWallet.",
-            notStored: "El almacén de contraseñas del sistema no aceptó la clave.")
+            notStored: "El almacén de contraseñas del sistema no aceptó la clave.",
+            locked: "El almacén de contraseñas del sistema no se abrió y Openbar no puede leer la clave. Pulsa Comprobar ahora para intentarlo de nuevo.",
+            notRemoved: "El almacén de contraseñas del sistema no eliminó la clave. Inténtalo de nuevo.")
         case .sk: return GrokAccountStrings(
             payAsYouGo: "Platba podľa spotreby",
             spendingLimit: "Limit výdavkov API",
@@ -211,7 +224,9 @@ extension FeatureStrings {
             teamRefused: "xAI neposlalo zostatok. Skúste to neskôr.",
             teamUnreachable: "S xAI sa nepodarilo spojiť. Skontrolujte pripojenie.",
             noKeyring: "Nebeží žiadna kľúčenka. Openbar uchováva kľúč v GNOME Keyring alebo KWallet.",
-            notStored: "Systémové úložisko hesiel kľúč neprijalo.")
+            notStored: "Systémové úložisko hesiel kľúč neprijalo.",
+            locked: "Systémové úložisko hesiel sa neotvorilo, takže Openbar nemôže prečítať kľúč. Skúste to znova tlačidlom Skontrolovať teraz.",
+            notRemoved: "Systémové úložisko hesiel kľúč neodstránilo. Skúste to znova.")
         case .de: return GrokAccountStrings(
             payAsYouGo: "Nach Verbrauch",
             spendingLimit: "API-Ausgabenlimit",
@@ -239,7 +254,9 @@ extension FeatureStrings {
             teamRefused: "xAI hat das Guthaben nicht genannt. Versuche es später erneut.",
             teamUnreachable: "xAI ist nicht erreichbar. Prüfe deine Verbindung.",
             noKeyring: "Es läuft kein Schlüsselbund. Openbar bewahrt den Schlüssel in GNOME Keyring oder KWallet auf.",
-            notStored: "Der Passwortspeicher des Systems hat den Schlüssel nicht angenommen.")
+            notStored: "Der Passwortspeicher des Systems hat den Schlüssel nicht angenommen.",
+            locked: "Der Passwortspeicher des Systems ließ sich nicht öffnen, daher kann Openbar den Schlüssel nicht lesen. Versuche es mit „Jetzt prüfen“ erneut.",
+            notRemoved: "Der Passwortspeicher des Systems hat den Schlüssel nicht entfernt. Versuche es erneut.")
         case .fr: return GrokAccountStrings(
             payAsYouGo: "Paiement à l’usage",
             spendingLimit: "Plafond de dépenses de l’API",
@@ -267,7 +284,9 @@ extension FeatureStrings {
             teamRefused: "xAI n’a pas donné le solde. Réessayez plus tard.",
             teamUnreachable: "Impossible de joindre xAI. Vérifiez votre connexion.",
             noKeyring: "Aucun trousseau n’est en cours d’exécution. Openbar conserve la clé dans GNOME Keyring ou KWallet.",
-            notStored: "Le coffre de mots de passe du système n’a pas accepté la clé.")
+            notStored: "Le coffre de mots de passe du système n’a pas accepté la clé.",
+            locked: "Le coffre de mots de passe du système ne s’est pas ouvert : Openbar ne peut pas lire la clé. Cliquez sur Vérifier maintenant pour réessayer.",
+            notRemoved: "Le coffre de mots de passe du système n’a pas supprimé la clé. Réessayez.")
         case .it: return GrokAccountStrings(
             payAsYouGo: "A consumo",
             spendingLimit: "Limite di spesa API",
@@ -295,7 +314,9 @@ extension FeatureStrings {
             teamRefused: "xAI non ha fornito il saldo. Riprova più tardi.",
             teamUnreachable: "Impossibile raggiungere xAI. Controlla la connessione.",
             noKeyring: "Nessun portachiavi è in esecuzione. Openbar conserva la chiave in GNOME Keyring o KWallet.",
-            notStored: "L’archivio delle password del sistema non ha accettato la chiave.")
+            notStored: "L’archivio delle password del sistema non ha accettato la chiave.",
+            locked: "L’archivio delle password del sistema non si è aperto, quindi Openbar non può leggere la chiave. Premi Controlla ora per riprovare.",
+            notRemoved: "L’archivio delle password del sistema non ha rimosso la chiave. Riprova.")
         case .ja: return GrokAccountStrings(
             payAsYouGo: "従量課金",
             spendingLimit: "API の利用上限額",
@@ -323,7 +344,9 @@ extension FeatureStrings {
             teamRefused: "xAI から残高を取得できませんでした。後でもう一度お試しください。",
             teamUnreachable: "xAI に接続できませんでした。接続を確認してください。",
             noKeyring: "キーリングが動作していません。Openbar はキーを GNOME Keyring または KWallet に保存します。",
-            notStored: "システムのパスワード保管庫にキーを保存できませんでした。")
+            notStored: "システムのパスワード保管庫にキーを保存できませんでした。",
+            locked: "システムのパスワード保管庫を開けなかったため、キーを読み取れません。「今すぐ確認」を押すともう一度試します。",
+            notRemoved: "システムのパスワード保管庫からキーを削除できませんでした。もう一度お試しください。")
         case .ko: return GrokAccountStrings(
             payAsYouGo: "종량제",
             spendingLimit: "API 지출 한도",
@@ -351,7 +374,9 @@ extension FeatureStrings {
             teamRefused: "xAI에서 잔액을 받지 못했습니다. 나중에 다시 시도하세요.",
             teamUnreachable: "xAI에 연결할 수 없습니다. 연결 상태를 확인하세요.",
             noKeyring: "실행 중인 키링이 없습니다. Openbar는 키를 GNOME Keyring 또는 KWallet에 보관합니다.",
-            notStored: "시스템의 암호 저장소가 키를 저장하지 못했습니다.")
+            notStored: "시스템의 암호 저장소가 키를 저장하지 못했습니다.",
+            locked: "시스템의 암호 저장소가 열리지 않아 Openbar가 키를 읽을 수 없습니다. 지금 확인을 눌러 다시 시도하세요.",
+            notRemoved: "시스템의 암호 저장소에서 키를 제거하지 못했습니다. 다시 시도하세요.")
         case .uk: return GrokAccountStrings(
             payAsYouGo: "Оплата за фактом",
             spendingLimit: "Ліміт витрат API",
@@ -379,7 +404,9 @@ extension FeatureStrings {
             teamRefused: "xAI не повідомив баланс. Спробуйте пізніше.",
             teamUnreachable: "Не вдалося зв’язатися з xAI. Перевірте з’єднання.",
             noKeyring: "Сховище ключів не запущено. Openbar зберігає ключ у GNOME Keyring або KWallet.",
-            notStored: "Системне сховище паролів не прийняло ключ.")
+            notStored: "Системне сховище паролів не прийняло ключ.",
+            locked: "Системне сховище паролів не відкрилося, тому Openbar не може прочитати ключ. Натисніть «Перевірити зараз», щоб спробувати ще раз.",
+            notRemoved: "Системне сховище паролів не вилучило ключ. Спробуйте ще раз.")
         case .zhHans: return GrokAccountStrings(
             payAsYouGo: "按量付费",
             spendingLimit: "API 支出上限",
@@ -407,7 +434,9 @@ extension FeatureStrings {
             teamRefused: "xAI 未返回余额，请稍后重试。",
             teamUnreachable: "无法连接 xAI，请检查网络连接。",
             noKeyring: "没有正在运行的密钥环。Openbar 将密钥保存在 GNOME Keyring 或 KWallet 中。",
-            notStored: "系统的密码存储未能保存密钥。")
+            notStored: "系统的密码存储未能保存密钥。",
+            locked: "系统的密码存储未能打开，Openbar 无法读取密钥。点按“立即检查”重试。",
+            notRemoved: "系统的密码存储未能移除密钥，请重试。")
         case .zhTW: return GrokAccountStrings(
             payAsYouGo: "按量付費",
             spendingLimit: "API 支出上限",
@@ -435,7 +464,9 @@ extension FeatureStrings {
             teamRefused: "xAI 未提供餘額，請稍後再試。",
             teamUnreachable: "無法連線到 xAI，請檢查網路連線。",
             noKeyring: "沒有正在執行的金鑰圈。Openbar 將金鑰保存在 GNOME Keyring 或 KWallet 中。",
-            notStored: "系統的密碼儲存區未能保存金鑰。")
+            notStored: "系統的密碼儲存區未能保存金鑰。",
+            locked: "系統的密碼儲存區未能開啟，Openbar 無法讀取金鑰。按「立即檢查」再試一次。",
+            notRemoved: "系統的密碼儲存區未能移除金鑰，請再試一次。")
         case .zhHK: return GrokAccountStrings(
             payAsYouGo: "按量付費",
             spendingLimit: "API 支出上限",
@@ -463,7 +494,9 @@ extension FeatureStrings {
             teamRefused: "xAI 未提供餘額，請稍後再試。",
             teamUnreachable: "無法連線到 xAI，請檢查網絡連線。",
             noKeyring: "沒有正在執行的金鑰圈。Openbar 將金鑰保存在 GNOME Keyring 或 KWallet 中。",
-            notStored: "系統的密碼儲存庫未能保存金鑰。")
+            notStored: "系統的密碼儲存庫未能保存金鑰。",
+            locked: "系統的密碼儲存庫未能開啟，Openbar 無法讀取金鑰。按「立即檢查」再試一次。",
+            notRemoved: "系統的密碼儲存庫未能移除金鑰，請再試一次。")
         }
     }
 }

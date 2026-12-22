@@ -17,12 +17,14 @@ type Key = keyof SessionPrefs;
 const AUTO_RUN: [Provider, Key][] = [
   ["claude", "autoRunClaude"],
   ["codex", "autoRunCodex"],
+  ["grok", "autoRunGrok"],
 ];
 const ALWAYS: [Provider, Key][] = [
   ["claude", "alwaysProceedClaude"],
   ["codex", "alwaysProceedCodex"],
   ["opencode", "alwaysProceedOpencode"],
   ["vibe", "alwaysProceedVibe"],
+  ["grok", "alwaysProceedGrok"],
 ];
 
 export function SessionAutoMode({

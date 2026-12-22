@@ -28,6 +28,7 @@ pub mod droid;
 pub mod engine;
 pub mod file_diff;
 pub mod goose;
+pub mod grok;
 pub mod handoff;
 pub mod hermes;
 pub mod hook_agents;

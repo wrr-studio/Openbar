@@ -29,11 +29,11 @@ pub enum Failure {
     Failed,
 }
 
-pub use imp::{delete, read_all, write};
+pub use imp::{delete, look, read_all, write};
 
 #[cfg(windows)]
 mod imp {
-    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::Foundation::{ERROR_NOT_FOUND, FILETIME};
     use windows::Win32::Security::Credentials::{
         CRED_FLAGS, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW,
         CredFree, CredReadW, CredWriteW,
@@ -57,10 +57,20 @@ mod imp {
     }
 
     fn read(identifier: &str, item: &Item) -> Option<String> {
+        look(identifier, item, true).ok().flatten()
+    }
+
+    /// Reads one, a store that would not open told apart from one without
+    /// it. Windows never asks the person.
+    pub fn look(identifier: &str, item: &Item, _ask: bool) -> Result<Option<String>, Failure> {
         let target = HSTRING::from(target(identifier, item));
         unsafe {
             let mut found: *mut CREDENTIALW = std::ptr::null_mut();
-            CredReadW(&target, CRED_TYPE_GENERIC, None, &mut found).ok()?;
+            match CredReadW(&target, CRED_TYPE_GENERIC, None, &mut found) {
+                Ok(()) => {}
+                Err(error) if error.code() == ERROR_NOT_FOUND.to_hresult() => return Ok(None),
+                Err(_) => return Err(Failure::Failed),
+            }
             let credential = &*found;
             let bytes = std::slice::from_raw_parts(
                 credential.CredentialBlob,
@@ -68,7 +78,7 @@ mod imp {
             );
             let text = String::from_utf8(bytes.to_vec()).ok();
             CredFree(found as *const _);
-            text
+            Ok(text)
         }
     }
 
@@ -144,6 +154,15 @@ mod imp {
                 .collect(),
             None => items.iter().map(|_| None).collect(),
         }
+    }
+
+    /// Reads one, a keyring that would not open told apart from one without
+    /// it. Without `ask` no window of the keyring's comes up: what is locked
+    /// stays so.
+    pub fn look(identifier: &str, item: &Item, ask: bool) -> Result<Option<String>, Failure> {
+        let keyring = Keyring::open(connect().ok_or(Failure::NoKeyring)?)?;
+        keyring.declined.set(!ask);
+        keyring.look(identifier, item)
     }
 
     pub fn write(identifier: &str, item: &Item, value: &str) -> Result<(), Failure> {
@@ -253,23 +272,52 @@ mod imp {
         }
 
         fn read(&self, identifier: &str, item: &Item) -> Option<String> {
-            let (unlocked, locked) = self.search(identifier, item).ok()?;
-            let path = match unlocked.into_iter().next() {
-                Some(path) => path,
-                None => {
-                    let path = locked.into_iter().next()?;
-                    if !self.unlock(vec![path.clone()]).ok()? {
-                        return None;
+            self.look(identifier, item).ok().flatten()
+        }
+
+        fn look(&self, identifier: &str, item: &Item) -> Result<Option<String>, Failure> {
+            let failed = |_| Failure::Failed;
+            let (mut unlocked, mut locked) = self.search(identifier, item).map_err(failed)?;
+            // A locked wallet may not say what it holds.
+            if unlocked.is_empty()
+                && locked.is_empty()
+                && let Some(collection) = self.locked_default()
+            {
+                if !self.unlock(vec![collection]).map_err(failed)? {
+                    return Err(Failure::Failed);
+                }
+                (unlocked, locked) = self.search(identifier, item).map_err(failed)?;
+            }
+            let path = match (unlocked.into_iter().next(), locked.into_iter().next()) {
+                (Some(path), _) => path,
+                (None, Some(path)) => {
+                    if !self.unlock(vec![path.clone()]).map_err(failed)? {
+                        return Err(Failure::Failed);
                     }
                     path
                 }
+                (None, None) => return Ok(None),
             };
             let (_, _, value, _): Secret = self
                 .proxy(&path, "org.freedesktop.Secret.Item")
+                .and_then(|item| item.call("GetSecret", &(&self.session,)))
+                .map_err(failed)?;
+            String::from_utf8(value)
+                .map(Some)
+                .map_err(|_| Failure::Failed)
+        }
+
+        /// The default collection, while it is locked.
+        fn locked_default(&self) -> Option<OwnedObjectPath> {
+            let alias: OwnedObjectPath = self.service.call("ReadAlias", &("default",)).ok()?;
+            if alias.as_str() == "/" {
+                return None;
+            }
+            self.proxy(&alias, "org.freedesktop.Secret.Collection")
                 .ok()?
-                .call("GetSecret", &(&self.session,))
-                .ok()?;
-            String::from_utf8(value).ok()
+                .get_property::<bool>("Locked")
+                .is_ok_and(|locked| locked)
+                .then_some(alias)
         }
 
         /// The default collection (the login keyring), made where there is

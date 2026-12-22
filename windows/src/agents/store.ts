@@ -36,6 +36,7 @@ export function emptySnapshot(): AgentSnapshot {
     grok: {
       checkedAt: null,
       failure: null,
+      checking: false,
       team: { added: false, checking: false, checkedAt: null, failure: null },
     },
     balances: [],

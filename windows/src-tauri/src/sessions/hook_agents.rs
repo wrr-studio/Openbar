@@ -23,8 +23,8 @@ use serde_json::{Map, Value, json};
 use super::file_diff;
 use super::models::{
     ChatMessage, ChatRole, ContentPolicy, HostKind, LimitStop, Permission, Provider, Question,
-    QuestionOption, Session, SessionEvent, SessionPhase, Time, Tokens, ToolUse, preview,
-    project_name, str_of, tool_summary,
+    QuestionOption, Session, SessionEvent, SessionPhase, TaskProgress, Time, Tokens, ToolUse,
+    preview, project_name, str_of, tool_summary,
 };
 use super::transcript::REPLY_LIMIT;
 
@@ -33,6 +33,8 @@ pub const KEY: &str = "openbar";
 /// How long after a Grok turn ended on a rate limit its plan's reading may
 /// still say that the plan was why: a few checks' time.
 const GROK_LIMIT_LOOKUP: Time = 900.0;
+/// How long the end of such a turn waits for that reading before it is told.
+const GROK_LIMIT_HOLD: Time = 20.0;
 pub const ANSWER_IN_TERMINAL: &str = super::codex::state::ANSWER_IN_TERMINAL;
 /// How long an unread finished turn stays marked, as for Claude Code.
 pub const FINISHED_FOR: Time = 10.0 * 60.0;
@@ -371,6 +373,13 @@ pub enum Kind {
     /// Where the person sees the session: Hermes's classic terminal UI
     /// (`cli`), its Ink UI (`tui`) or its app (`desktop`).
     Client(String),
+    /// Whether the session runs in its agent's no-ask mode (Grok CLI's
+    /// always-approve, #602).
+    NoAsk(bool),
+    /// How hard the model thinks, as its session keeps it (Grok CLI).
+    Effort(String),
+    /// The agent's to-do list as it stands now (Grok CLI).
+    Tasks(TaskProgress),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2737,7 +2746,8 @@ fn kiro(
 /// with snake_case event names. A permission is told in two steps, the
 /// tool's `PreToolUse` and then a `permission_prompt` notification with no
 /// tool in it; the island answers it with the keys of Grok's prompt. A
-/// question is a tool of its own, answered in Grok. A turn ends with
+/// question is a tool of its own, answered with the keys of its card, or in
+/// Grok when the island can't read it. A turn ends with
 /// `Stop`, or without a done with `StopFailure` or `StopCancelled`; the
 /// `Stop` Grok runs as it shuts down ends nothing.
 fn grok(
@@ -2766,6 +2776,19 @@ fn grok(
     let tool = name(Provider::Grok, raw);
     let input = arguments(json.get("toolInput"));
     let event = text(json, "hookEventName").unwrap_or_else(|| hook.to_owned());
+    // Before the event itself, so an ask is judged by the mode it came in.
+    if matches!(
+        event.as_str(),
+        "session_start"
+            | "SessionStart"
+            | "user_prompt_submit"
+            | "UserPromptSubmit"
+            | "pre_tool_use"
+            | "PreToolUse"
+    ) && let Some(mode) = text(json, "permissionMode")
+    {
+        add(Kind::NoAsk(super::grok::is_auto(Some(&mode))));
+    }
     match event.as_str() {
         "session_start" | "SessionStart" => {
             add(Kind::Started);
@@ -2780,7 +2803,13 @@ fn grok(
                 .then(|| reply_preview(json.get("prompt")))
                 .flatten(),
         )),
-        "pre_tool_use" | "PreToolUse" if raw == "ask_user_question" => add(Kind::Question),
+        "pre_tool_use" | "PreToolUse" if raw == super::grok::QUESTION_TOOL => {
+            let call = text(json, "toolUseId").unwrap_or_else(|| format!("{:x}", rand_id()));
+            add(match super::grok::question(&call, &input, now) {
+                Some(asked) => Kind::Permission(asked),
+                None => Kind::Question,
+            });
+        }
         "pre_tool_use" | "PreToolUse" => {
             let mut use_ = tool_use(&tool, &input, now, policy);
             if let Some(id) = text(json, "toolUseId") {
@@ -2799,7 +2828,12 @@ fn grok(
         "post_tool_use" | "PostToolUse" | "post_tool_use_failure" | "PostToolUseFailure" => {
             // A tool that ran or failed was let through, here or in Grok.
             add(Kind::PermissionSettled(None));
-            if raw != "ask_user_question" {
+            if raw == super::grok::TODO_TOOL
+                && let Some(tasks) = super::grok::tasks(json.get("toolResult"), policy.previews)
+            {
+                add(Kind::Tasks(tasks));
+            }
+            if raw != super::grok::QUESTION_TOOL {
                 add(Kind::ToolFinished {
                     id: text(json, "toolUseId"),
                     input_key: Some(tool_summary::input_key(&tool, &input)),
@@ -3176,6 +3210,15 @@ pub fn grok_model_in(data: &[u8]) -> Option<String> {
     json.get("current_model_id")
         .and_then(Value::as_str)
         .filter(|m| !m.trim().is_empty())
+        .map(str::to_owned)
+}
+
+/// How hard the model thinks, as the session's summary keeps it.
+pub fn grok_effort_in(data: &[u8]) -> Option<String> {
+    let json: Value = serde_json::from_slice(data).ok()?;
+    json.get("reasoning_effort")
+        .and_then(Value::as_str)
+        .filter(|e| super::background::is_effort(e))
         .map(str::to_owned)
 }
 
@@ -4176,6 +4219,12 @@ pub struct Entry {
     rate_limited: bool,
     /// The plan's limit that stopped its last turn (Grok CLI, #602).
     limit: Option<LimitStop>,
+    /// The plan was looked at since that turn, and has room.
+    plan_has_room: bool,
+    /// It runs in its agent's no-ask mode (Grok CLI, #602).
+    no_ask: bool,
+    effort: Option<String>,
+    tasks: Option<TaskProgress>,
 }
 
 impl Entry {
@@ -4212,7 +4261,20 @@ impl Entry {
             failed_at: None,
             rate_limited: false,
             limit: None,
+            plan_has_room: false,
+            no_ask: false,
+            effort: None,
+            tasks: None,
         }
+    }
+
+    /// Its turn just ended on a rate limit, and whether the plan's was it is
+    /// being asked: the turn counts as open meanwhile, so its end is told
+    /// once, as what it was (#602).
+    fn settles(&self, now: Time) -> bool {
+        self.awaits_grok_limit(now)
+            && !self.plan_has_room
+            && self.failed_at.is_some_and(|at| now - at < GROK_LIMIT_HOLD)
     }
 
     /// Its last turn ended on a rate limit, a moment ago. The plan is read right
@@ -4231,6 +4293,7 @@ impl Entry {
         self.failed_at = None;
         self.rate_limited = false;
         self.limit = None;
+        self.plan_has_room = false;
     }
 
     pub fn model(&self) -> Option<&str> {
@@ -4240,6 +4303,14 @@ impl Entry {
     /// Whether the agent waits on a dialog of its own the island shows no card for.
     pub fn is_asking(&self) -> bool {
         self.asking
+    }
+
+    pub fn no_ask(&self) -> bool {
+        self.no_ask
+    }
+
+    pub fn effort(&self) -> Option<&str> {
+        self.effort.as_deref()
     }
 
     pub fn title(&self) -> Option<&str> {
@@ -4373,6 +4444,10 @@ impl Tracker {
                 entry.clear_failure();
                 entry.handoff.begin();
                 entry.clear_wait();
+                // A list run to its end belongs to the turns before (#215).
+                if entry.tasks.as_ref().is_some_and(TaskProgress::finished) {
+                    entry.tasks = None;
+                }
                 if let Some(text) = text {
                     entry.append(ChatRole::User, text, date, &mut message_id);
                 }
@@ -4514,6 +4589,13 @@ impl Tracker {
                     entry.clear_wait();
                 }
             }
+            // The notice that follows Grok's question names the one its card shows.
+            Kind::Question
+                if event.provider == Provider::Grok
+                    && entry
+                        .permission
+                        .as_ref()
+                        .is_some_and(Permission::asks_questions) => {}
             Kind::Question => {
                 entry.open_turn(date);
                 entry.asking = true;
@@ -4569,6 +4651,9 @@ impl Tracker {
                 entry.usage.insert(key, (tokens, cost));
             }
             Kind::Client(name) => entry.client = Some(name),
+            Kind::NoAsk(no_ask) => entry.no_ask = no_ask,
+            Kind::Effort(effort) => entry.effort = Some(effort),
+            Kind::Tasks(tasks) => entry.tasks = (tasks.total > 0).then_some(tasks),
         }
         self.message_id = message_id;
     }
@@ -4619,19 +4704,26 @@ impl Tracker {
         self.entries.values().any(|e| e.awaits_grok_limit(now))
     }
 
-    /// The reset of Grok's spent plan window, from the limits reading: a turn
-    /// its rate limit ended waits for it. Grok says `rate_limit` for a busy
-    /// server too, so without a spent window the turn only failed (#602).
-    pub fn grok_plan_spent(&mut self, resets_at: Time, now: Time) {
+    /// Grok's plan, from the limits reading: when it was read and, when it is
+    /// spent, its reset, which a turn its rate limit ended waits for; None
+    /// while there is no reading. Grok says `rate_limit` for a busy server
+    /// too, so with room left in the plan the turn only failed (#602).
+    pub fn grok_plan_read(&mut self, plan: Option<(Time, Option<Time>)>, now: Time) {
         for entry in self.entries.values_mut() {
-            if entry.awaits_grok_limit(now)
-                && let Some(at) = entry.failed_at.filter(|at| *at < resets_at)
-            {
-                entry.limit = Some(LimitStop {
-                    at,
-                    resets_at: Some(resets_at),
-                    kind: None,
-                });
+            if !entry.awaits_grok_limit(now) {
+                continue;
+            }
+            let Some(at) = entry.failed_at else { continue };
+            match plan {
+                Some((_, Some(resets_at))) if at < resets_at => {
+                    entry.limit = Some(LimitStop {
+                        at,
+                        resets_at: Some(resets_at),
+                        kind: None,
+                    });
+                }
+                Some((read, _)) => entry.plan_has_room |= read > at,
+                None => entry.plan_has_room = true,
             }
         }
     }
@@ -4660,6 +4752,10 @@ impl Tracker {
             entry.chat.clear();
             for tool in &mut entry.tools {
                 tool.summary = None;
+            }
+            if let Some(tasks) = &mut entry.tasks {
+                tasks.current = None;
+                tasks.items.clear();
             }
             entry.handoff.purge();
         }
@@ -4721,7 +4817,7 @@ impl Tracker {
         if entry.asking {
             return SessionPhase::WaitingInput;
         }
-        if entry.turn_open {
+        if entry.turn_open || entry.settles(now) {
             return if entry.open_tool().is_some() {
                 SessionPhase::RunningTool
             } else {
@@ -4785,7 +4881,7 @@ impl Tracker {
                     _ => {}
                 }
             }
-            sessions.push(session(
+            let mut shown = session(
                 id,
                 entry,
                 phase,
@@ -4793,7 +4889,12 @@ impl Tracker {
                 policy,
                 place(entry),
                 branch(&entry.cwd),
-            ));
+            );
+            if entry.settles(now) {
+                shown.failed_at = None;
+                shown.turn_ended_at = None;
+            }
+            sessions.push(shown);
         }
         for session in &sessions {
             self.phases
@@ -4948,7 +5049,7 @@ fn session(
         branch,
         model: entry.model.clone(),
         model_name: entry.model.clone(),
-        effort: None,
+        effort: entry.effort.clone(),
         edits: None,
         handoff,
         session_handoff,
@@ -4989,7 +5090,13 @@ fn session(
         },
         timeline,
         subagents: Vec::new(),
-        tasks: None,
+        tasks: entry.tasks.clone().map(|mut tasks| {
+            if !previews {
+                tasks.current = None;
+                tasks.items.clear();
+            }
+            tasks
+        }),
         tokens,
         cost,
         context: None,
@@ -5015,7 +5122,7 @@ fn session(
         account: None,
         account_label: None,
         account_id: None,
-        auto_mode: false,
+        auto_mode: entry.no_ask,
         let_through: Vec::new(),
         phone_answers: Vec::new(),
         later_asks: Vec::new(),
@@ -5160,11 +5267,14 @@ pub fn starts_with_prompt(provider: Provider) -> bool {
     )
 }
 
-/// Grok CLI's: its model and effort for this session alone, before the prompt (#602).
+/// Grok CLI's: its model and effort for this session alone, and the commands
+/// it may run without asking, before the prompt (#602). Grok reads its allow
+/// rules as Claude Code does, a chained command by its every part.
 pub fn grok_start_arguments(
     prompt: &str,
     model: Option<&str>,
     effort: Option<&str>,
+    allowed: &[String],
 ) -> Vec<String> {
     let mut arguments = Vec::new();
     // As one word each, so no value reads as another option.
@@ -5174,6 +5284,7 @@ pub fn grok_start_arguments(
     if let Some(effort) = effort.filter(|e| super::background::is_effort(e)) {
         arguments.push(format!("--reasoning-effort={effort}"));
     }
+    arguments.extend(allowed.iter().map(|rule| format!("--allow={rule}")));
     arguments.extend(start_arguments(Provider::Grok, prompt));
     arguments
 }
@@ -12932,16 +13043,15 @@ mod tests {
         let mut t = Tracker::default();
         let limited = json!({ "error": "rate_limit" });
         grok_turn(&mut t, "StopFailure", "stop_failure", limited.clone());
-        // A busy server says rate_limit too: failed, nothing more.
-        assert_eq!(snap(&mut t, NOW, true).0[0].phase, SessionPhase::Idle);
         assert!(t.awaits_grok_limit(NOW));
         // A window that renewed before the turn failed did not stop it.
-        t.grok_plan_spent(NOW - 1.0, NOW);
+        let before = NOW - 60.0;
+        t.grok_plan_read(Some((before, Some(NOW - 1.0))), NOW);
         assert!(t.awaits_grok_limit(NOW));
         // Nor did one spent long after it.
-        t.grok_plan_spent(NOW + 9_000.0, NOW + 3_600.0);
+        t.grok_plan_read(Some((before, Some(NOW + 9_000.0))), NOW + 3_600.0);
         assert!(!t.awaits_grok_limit(NOW + 3_600.0) && t.awaits_grok_limit(NOW));
-        t.grok_plan_spent(NOW + 600.0, NOW);
+        t.grok_plan_read(Some((before, Some(NOW + 600.0))), NOW);
         assert!(!t.awaits_grok_limit(NOW));
         let row = &snap(&mut t, NOW, true).0[0];
         assert_eq!(row.phase, SessionPhase::Limited);
@@ -12962,6 +13072,171 @@ mod tests {
     }
 
     #[test]
+    fn a_rate_limited_grok_turns_end_is_told_once_as_what_it_was() {
+        let limited = || {
+            let mut t = Tracker::default();
+            grok_turn(
+                &mut t,
+                "StopFailure",
+                "stop_failure",
+                json!({ "error": "rate_limit" }),
+            );
+            t
+        };
+        let row = |t: &mut Tracker, at: Time| snap(t, at, true).0.remove(0);
+        // Whether the plan is spent is being asked: the turn is not over yet.
+        let mut t = limited();
+        t.grok_plan_read(Some((NOW - 60.0, None)), NOW);
+        let held = row(&mut t, NOW + 1.0);
+        assert!(held.phase.is_working(), "{:?}", held.phase);
+        assert!(held.failed_at.is_none() && held.turn_ended_at.is_none());
+        t.grok_plan_read(Some((NOW + 2.0, Some(NOW + 600.0))), NOW + 2.0);
+        assert_eq!(row(&mut t, NOW + 2.0).phase, SessionPhase::Limited);
+        // Room in a plan read since: the server was busy.
+        let mut t = limited();
+        t.grok_plan_read(Some((NOW + 2.0, None)), NOW + 2.0);
+        let failed = row(&mut t, NOW + 2.0);
+        assert_eq!(failed.phase, SessionPhase::Idle);
+        assert_eq!(failed.failed_at, Some(NOW));
+        // A reading that comes to say otherwise still counts.
+        t.grok_plan_read(Some((NOW + 60.0, Some(NOW + 600.0))), NOW + 60.0);
+        assert_eq!(row(&mut t, NOW + 60.0).phase, SessionPhase::Limited);
+        // No reading at all, or none in time: it failed.
+        let mut t = limited();
+        t.grok_plan_read(None, NOW);
+        assert_eq!(row(&mut t, NOW).failed_at, Some(NOW));
+        let mut t = limited();
+        assert!(row(&mut t, NOW + 19.0).failed_at.is_none());
+        assert_eq!(row(&mut t, NOW + 21.0).failed_at, Some(NOW));
+        // The next turn that fails waits for a reading of its own.
+        let mut t = limited();
+        t.grok_plan_read(Some((NOW + 1.0, None)), NOW + 1.0);
+        grok_turn(
+            &mut t,
+            "StopFailure",
+            "stop_failure",
+            json!({ "error": "rate_limit" }),
+        );
+        assert!(row(&mut t, NOW).failed_at.is_none());
+    }
+
+    fn grok_question(extra: Value) -> Value {
+        let mut json = json!({ "toolName": "ask_user_question", "toolUseId": "call_q",
+            "toolInput": { "questions": [{ "question": "Which rounding?", "options": [
+                { "label": "Per line", "description": "Each line" }, { "label": "Per cart" }] }] } });
+        for (key, value) in extra.as_object().unwrap() {
+            json[key] = value.clone();
+        }
+        json
+    }
+
+    #[test]
+    fn a_grok_question_is_a_card_its_notice_leaves_alone() {
+        let mut t = Tracker::default();
+        let ask = grok("PreToolUse", "pre_tool_use", grok_question(json!({})));
+        feed(&mut t, &ask, OFF);
+        let shown = snap(&mut t, NOW, false).0.remove(0);
+        assert_eq!(shown.phase, SessionPhase::WaitingPermission);
+        let asked = shown.permission.unwrap();
+        assert_eq!(asked.request_id, "call_q");
+        assert_eq!(asked.questions[0].options.len(), 2);
+        feed(
+            &mut t,
+            &grok(
+                "Notification",
+                "notification",
+                json!({ "notificationType": "elicitation_dialog" }),
+            ),
+            OFF,
+        );
+        let still = snap(&mut t, NOW, false).0.remove(0);
+        assert_eq!(still.permission.map(|p| p.questions.len()), Some(1));
+        let done = grok("PostToolUse", "post_tool_use", grok_question(json!({})));
+        feed(&mut t, &done, OFF);
+        let after = snap(&mut t, NOW, false).0.remove(0);
+        assert!(after.permission.is_none() && after.waiting_for.is_none());
+        assert_eq!(after.phase, SessionPhase::Generating);
+    }
+
+    #[test]
+    fn a_groks_to_do_list_effort_and_no_ask_mode_show() {
+        let mut t = Tracker::default();
+        let todos = |status: &str| {
+            json!({ "toolName": "todo_write", "toolUseId": "call_t",
+                "toolInput": { "merge": true, "todos": [{ "id": "2", "status": status }] },
+                "toolResult": { "type": "Todo", "TodosUpdated": { "todos": [
+                    { "content": "Read the cart", "status": "completed" },
+                    { "content": "Round per line", "status": status }] } } })
+        };
+        let prompt = || grok("UserPromptSubmit", "user_prompt_submit", json!({}));
+        let row = |t: &mut Tracker, previews: bool| snap(t, NOW, previews).0.remove(0);
+        feed(&mut t, &prompt(), ON);
+        feed(
+            &mut t,
+            &grok("PostToolUse", "post_tool_use", todos("in_progress")),
+            ON,
+        );
+        let tasks = row(&mut t, true).tasks.unwrap();
+        assert_eq!((tasks.done, tasks.total), (1, 2));
+        assert_eq!(tasks.current.as_deref(), Some("Round per line"));
+        let hidden = row(&mut t, false).tasks.unwrap();
+        assert!(hidden.current.is_none() && hidden.items.is_empty());
+        // One still open stays through the next prompt; a finished one goes with it.
+        feed(&mut t, &prompt(), ON);
+        assert!(row(&mut t, true).tasks.is_some());
+        feed(
+            &mut t,
+            &grok("PostToolUse", "post_tool_use", todos("completed")),
+            ON,
+        );
+        assert!(row(&mut t, true).tasks.unwrap().finished());
+        feed(&mut t, &prompt(), ON);
+        assert!(row(&mut t, true).tasks.is_none());
+
+        assert!(!row(&mut t, true).auto_mode);
+        let always = json!({ "permissionMode": "bypassPermissions" });
+        feed(
+            &mut t,
+            &grok("UserPromptSubmit", "user_prompt_submit", always.clone()),
+            ON,
+        );
+        assert!(row(&mut t, true).auto_mode);
+        feed(&mut t, &prompt(), ON);
+        assert!(!row(&mut t, true).auto_mode, "back to asking");
+        let effort = AgentEvent {
+            provider: Provider::Grok,
+            session_id: "01a1ef72".into(),
+            pid: 0,
+            cwd: None,
+            date: NOW,
+            kind: Kind::Effort("xhigh".into()),
+        };
+        t.ingest(effort, NOW);
+        assert_eq!(row(&mut t, true).effort.as_deref(), Some("xhigh"));
+        // Its last hook brings no session back.
+        let gone = decode(&grok("SessionEnd", "session_end", always), NOW, ON).unwrap();
+        assert_eq!(gone.events.len(), 1);
+        assert_eq!(gone.events[0].kind, Kind::Ended);
+    }
+
+    #[test]
+    fn a_groks_effort_is_the_one_its_summary_keeps() {
+        let effort = |json: Value| grok_effort_in(json.to_string().as_bytes());
+        assert_eq!(
+            effort(json!({ "reasoning_effort": "xhigh" })).as_deref(),
+            Some("xhigh")
+        );
+        for none in [
+            json!({}),
+            json!({ "reasoning_effort": null }),
+            json!({ "reasoning_effort": "--yolo x" }),
+        ] {
+            assert_eq!(effort(none), None);
+        }
+        assert_eq!(grok_effort_in(b"{"), None);
+    }
+
+    #[test]
     fn a_grok_title_is_the_one_its_resume_lists() {
         let title = |json: Value| grok_title_in(json.to_string().as_bytes());
         assert_eq!(
@@ -12978,7 +13253,7 @@ mod tests {
 
     #[test]
     fn grok_starts_with_the_model_and_effort_picked() {
-        let start = |model, effort| grok_start_arguments(" -v fix ", model, effort);
+        let start = |model, effort| grok_start_arguments(" -v fix ", model, effort, &[]);
         assert_eq!(start(None, None), ["--", "-v fix"]);
         assert_eq!(
             start(Some("grok-4.6"), Some("high")),
@@ -12991,8 +13266,19 @@ mod tests {
         );
         assert_eq!(start(Some(""), Some("--yolo x")), ["--", "-v fix"]);
         assert_eq!(
-            grok_start_arguments("", Some("grok-4.6"), None),
+            grok_start_arguments("", Some("grok-4.6"), None, &[]),
             ["--model=grok-4.6"]
+        );
+        let safe = ["Bash(git status:*)".to_owned(), "Bash(bun test:*)".into()];
+        assert_eq!(
+            grok_start_arguments("fix", None, Some("low"), &safe),
+            [
+                "--reasoning-effort=low",
+                "--allow=Bash(git status:*)",
+                "--allow=Bash(bun test:*)",
+                "--",
+                "fix"
+            ]
         );
     }
 
@@ -13047,7 +13333,7 @@ mod tests {
             NOW,
         );
         assert!(!cut.content.unwrap().complete);
-        // A question waits in Grok.
+        // A question the island can't read waits in Grok.
         feed(
             &mut t,
             &grok(

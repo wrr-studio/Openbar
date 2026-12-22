@@ -743,7 +743,8 @@ pub fn grok_facts(id: &str, data: &[u8], previews: bool) -> Facts {
             .map(str::to_owned),
         branch: string("head_branch"),
         started: time("created_at"),
-        ended: time("updated_at"),
+        // As Grok's picker: a rename or another model bumps `updated_at` too.
+        ended: time("last_active_at").or_else(|| time("updated_at")),
         user_title: title.clone().filter(|_| named),
         agent_title: title
             .or_else(|| string("session_summary"))

@@ -584,7 +584,7 @@ fn grok_sessions_are_listed_from_their_summaries() {
         "s-2",
         summary(
             "s-2",
-            serde_json::json!({"title_is_manual": true, "generated_title": "Mine", "session_kind": "fork", "head_branch": "fix/cart"}),
+            serde_json::json!({"title_is_manual": true, "generated_title": "Mine", "session_kind": "fork", "head_branch": "fix/cart", "last_active_at": at(600)}),
         ),
     );
     // Left out: opened and closed again (Grok's own opening messages count as
@@ -633,6 +633,8 @@ fn grok_sessions_are_listed_from_their_summaries() {
     assert_eq!(rows[1].branch.as_deref(), Some("fix/cart"));
     assert_eq!(rows[0].folder, Folder::Ok);
     assert!((rows[0].ended_at - rows[0].started_at - 600.0).abs() < 1.0);
+    // Renamed since, but last at work before that.
+    assert!((rows[1].ended_at - rows[1].started_at - 300.0).abs() < 1.0);
     assert!(rows[0].can_fork && !rows[0].can_background);
     // Without previews only a name the person gave shows.
     let rows = list(false);

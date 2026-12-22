@@ -1033,7 +1033,7 @@
   "windows.sessions.letThroughAlways": "Vždy pokračovať",
   "windows.sessions.moreLetThrough": "Ďalšie: %@",
   "windows.settings.sessions.autoMode": "Relácie v automatickom režime bežia bez ostrova",
-  "windows.settings.sessions.autoModeCaption": "Relácia spustená v režime agenta bez otázok nikdy nečaká na ostrov: Claude Code s bypass permissions, Codex s vypnutým schvaľovaním (yolo). Jej žiadosti prejdú hneď a sú uvedené na jej stránke. Otázky vám stále prichádzajú.",
+  "windows.settings.sessions.autoModeCaption": "Relácia spustená v režime agenta bez otázok nikdy nečaká na ostrov: Claude Code s bypass permissions, Codex s vypnutým schvaľovaním (yolo), Grok CLI v režime always-approve. Jej žiadosti prejdú hneď a sú uvedené na jej stránke. Otázky vám stále prichádzajú.",
   "windows.settings.sessions.alwaysProceed": "Vždy pokračovať",
   "windows.settings.sessions.alwaysProceedCaption": "Ostrov povolí každú žiadosť vybraných agentov v akomkoľvek režime bez pýtania. Otázky vám stále prichádzajú.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "Vždy pokračovať pre %@?",

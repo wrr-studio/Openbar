@@ -1033,7 +1033,7 @@
   "windows.sessions.letThroughAlways": "Toujours continuer",
   "windows.sessions.moreLetThrough": "%@ de plus",
   "windows.settings.sessions.autoMode": "Laisser les sessions en mode auto tourner sans l'île",
-  "windows.settings.sessions.autoModeCaption": "Une session lancée dans le mode sans questions de son agent n'attend jamais l'île : Claude Code avec bypass permissions, Codex sans validations (yolo). Ses demandes passent tout de suite et sont listées sur sa page. Les questions vous parviennent toujours.",
+  "windows.settings.sessions.autoModeCaption": "Une session lancée dans le mode sans questions de son agent n'attend jamais l'île : Claude Code avec bypass permissions, Codex sans validations (yolo), Grok CLI en always-approve. Ses demandes passent tout de suite et sont listées sur sa page. Les questions vous parviennent toujours.",
   "windows.settings.sessions.alwaysProceed": "Toujours continuer",
   "windows.settings.sessions.alwaysProceedCaption": "L'île autorise chaque demande des agents choisis, quel que soit le mode, sans demander. Les questions vous parviennent toujours.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "Toujours continuer pour %@ ?",

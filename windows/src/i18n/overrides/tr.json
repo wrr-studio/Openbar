@@ -1033,7 +1033,7 @@
   "windows.sessions.letThroughAlways": "Her zaman devam et",
   "windows.sessions.moreLetThrough": "%@ tane daha",
   "windows.settings.sessions.autoMode": "Otomatik moddaki oturumlar adayı beklemeden çalışsın",
-  "windows.settings.sessions.autoModeCaption": "Ajanının soru sormayan modunda başlatılan bir oturum adayı hiç beklemez: bypass permissions ile Claude Code, onayları kapalı Codex (yolo). İstekleri hemen ilerler ve sayfasında listelenir. Sorular yine sana gelir.",
+  "windows.settings.sessions.autoModeCaption": "Ajanının soru sormayan modunda başlatılan bir oturum adayı hiç beklemez: bypass permissions ile Claude Code, onayları kapalı Codex (yolo), always-approve modunda Grok CLI. İstekleri hemen ilerler ve sayfasında listelenir. Sorular yine sana gelir.",
   "windows.settings.sessions.alwaysProceed": "Her zaman devam et",
   "windows.settings.sessions.alwaysProceedCaption": "Ada, seçtiğin ajanların her izin isteğine, hangi modda olursa olsun, sormadan izin verir. Sorular yine sana gelir.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "%@ için her zaman devam edilsin mi?",

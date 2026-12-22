@@ -57,6 +57,7 @@ import {
   loadChoices,
   type NewSessionChoices,
   offersSafeCommands,
+  startsWith,
   pickedEffort,
   rememberEffort,
   safeList as listOf,
@@ -238,9 +239,11 @@ export function NewSession() {
   const model = list.find((m) => modelKey(m) === key) ?? list[0];
   // The levels the model picked takes; none hides the Effort menu (#289).
   const efforts = lists ? (model?.efforts ?? []) : [];
-  const effortSlot = effortKey(agent, model ? modelKey(model) : "");
+  const effortSlot = effortKey(agent, model ? modelKey(model) : agent === "grok" ? key : "");
   // A level the model doesn't take is its default.
-  const effort = pickedEffort(model, effortChoices[effortSlot] ?? lastEfforts[effortSlot]);
+  const effortKept = effortChoices[effortSlot] ?? lastEfforts[effortSlot];
+  const effort = pickedEffort(model, effortKept);
+  const starts = startsWith(agent, model, effort, { model: key, effort: effortKept });
   const effortShown = shownEffort(model, effort);
   const needsPrompt = background && prompt.trim() === "";
   const canStart = chosen !== null && !starting;
@@ -453,11 +456,11 @@ export function NewSession() {
       prompt.trim(),
       background,
       agent,
-      model?.id ?? null,
+      starts.model,
       usesWorktree,
       worktreeNameText.trim() || null,
       safe,
-      effort?.id ?? null,
+      starts.effort,
     );
     setStarting(false);
     if (failure === "unavailable" && agent === "codex") setProblem(S.codexFailed);
@@ -485,8 +488,7 @@ export function NewSession() {
         prompt: prompt.trim(),
         background,
         agent,
-        model: model?.id ?? null,
-        effort: effort?.id ?? null,
+        ...starts,
         worktree: usesWorktree,
         worktreeName: worktreeNameText.trim() || null,
         safeCommands: safe,

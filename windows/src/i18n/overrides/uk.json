@@ -1033,7 +1033,7 @@
   "windows.sessions.letThroughAlways": "Завжди продовжувати",
   "windows.sessions.moreLetThrough": "Ще %@",
   "windows.settings.sessions.autoMode": "Сеанси в автоматичному режимі працюють без острова",
-  "windows.settings.sessions.autoModeCaption": "Сеанс, запущений у режимі агента без запитань, ніколи не чекає на острів: Claude Code з bypass permissions, Codex із вимкненими підтвердженнями (yolo). Його запити виконуються одразу й потрапляють до списку на його сторінці. Запитання й далі надходять вам.",
+  "windows.settings.sessions.autoModeCaption": "Сеанс, запущений у режимі агента без запитань, ніколи не чекає на острів: Claude Code з bypass permissions, Codex із вимкненими підтвердженнями (yolo), Grok CLI у режимі always-approve. Його запити виконуються одразу й потрапляють до списку на його сторінці. Запитання й далі надходять вам.",
   "windows.settings.sessions.alwaysProceed": "Завжди продовжувати",
   "windows.settings.sessions.alwaysProceedCaption": "Острів дозволяє кожен запит вибраних агентів у будь-якому режимі, не питаючи вас. Запитання й далі надходять вам.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "Завжди продовжувати для %@?",

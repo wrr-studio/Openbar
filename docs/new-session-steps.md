@@ -65,6 +65,7 @@ Anything that isn't on the list still asks on the island as before.
 
 - **Claude Code**: `--allowedTools "Bash(<command>:*)" …` at start, for `claude --bg` and for a terminal session. These rules hold for that session only and change no settings file.
 - **Codex**: Codex has no per-thread allow list at start, and its execpolicy rules (`~/.codex/rules`) are global. The island answers a matching `commandExecution` approval with `acceptForSession`, Codex's own session cache, so the card never shows. The command is unwrapped from the shell Codex runs it in (`/bin/zsh -lc '…'`, `bash -c`, `powershell -Command '…'`, `cmd /c`) and must start with every word of an entry. A thread started in the background gets the list by its id. A Codex in a terminal gets it when it is the first new thread in that folder within two minutes.
+- **Grok CLI**: `--allow="Bash(<command>:*)"` for each at start, which hold for that session only. Grok asks about a chained command unless a rule allows every part of it.
 - **Other agents**: the option is hidden. Gemini CLI and Copilot CLI have allow flags, but they couldn't be checked on a real install yet.
 
 On Windows, Codex runs commands in PowerShell, so an entry like `mkdir` doesn't cover `New-Item`. `git`, `npm`, `cargo` and other programs work the same everywhere.

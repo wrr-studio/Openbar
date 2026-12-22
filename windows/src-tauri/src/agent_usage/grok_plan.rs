@@ -66,6 +66,25 @@ pub struct Reading {
     pub observed_at: Time,
 }
 
+impl Reading {
+    /// When the plan lets Grok work again: the latest reset among its spent
+    /// windows. None while something else pays: Grok goes on with prepaid
+    /// credit, or as pay as you go up to its limit.
+    pub fn spent_until(&self) -> Option<Time> {
+        const SPENT: f64 = 99.5;
+        let paid = self.credit.is_some_and(|c| c > 0.0)
+            || self
+                .windows
+                .iter()
+                .any(|w| w.spend.is_some() && w.used_percent < SPENT);
+        self.windows
+            .iter()
+            .filter(|w| !paid && w.spend.is_none() && w.used_percent >= SPENT)
+            .filter_map(|w| w.resets_at)
+            .reduce(f64::max)
+    }
+}
+
 /// Every minute while the page shows, every five otherwise, as Claude's; a
 /// failure only the person can fix waits half an hour.
 pub fn interval(failure: Option<Failure>, unreachable_streak: u32, page_visible: bool) -> f64 {
