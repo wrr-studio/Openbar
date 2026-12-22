@@ -1731,7 +1731,7 @@
   },
   "notchIslandStyle": {
     "classic": "Klasyczny",
-    "glassIcons": "Szklane ikony",
+    "edgeLight": "Świetlna krawędź",
     "hint": "Zmienia wygląd kafelków w galerii sekcji.",
     "sectionTileStyle": "Styl kafelków sekcji",
     "showSectionLabels": "Pokazuj nazwy i skróty sekcji"

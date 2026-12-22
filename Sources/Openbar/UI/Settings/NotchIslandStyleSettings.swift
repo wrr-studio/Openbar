@@ -3,7 +3,7 @@
 
 import SwiftUI
 
-/// Section tile style: Classic or Glass Icons, each shown as the section
+/// Section tile style: Classic or Edge Light, each shown as the section
 /// gallery it draws with the person's own sections, and whether the
 /// gallery's tiles carry their names and shortcuts
 /// (windows/src/settings/LayoutSettings.tsx). Only the gallery changes.
@@ -19,7 +19,7 @@ struct NotchIslandStyleSettings: View {
         SettingsCard(title: text.sectionTileStyle) {
             HStack(alignment: .top, spacing: 12) {
                 option(.classic, title: text.classic)
-                option(.glass, title: text.glassIcons)
+                option(.glass, title: text.edgeLight)
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(text.sectionTileStyle)
@@ -65,7 +65,7 @@ struct NotchSectionStylePreview: View {
     let showsLabels: Bool
     let modules: [NotchModule]
     @ObservedObject private var l10n = L10n.shared
-    /// The previews light their tiles as the island would.
+    /// The previews draw their tiles as the island opens: at rest, none lit.
     private let look = NotchIslandLook()
 
     private static let columns = 5
@@ -110,7 +110,7 @@ struct NotchSectionStylePreview: View {
                             ForEach(0..<Self.columns, id: \.self) { column in
                                 let index = row * Self.columns + column
                                 if index < shown.count {
-                                    tile(shown[index], highlighted: index == 0)
+                                    tile(shown[index])
                                 } else {
                                     Color.clear.frame(maxWidth: .infinity)
                                 }
@@ -138,10 +138,10 @@ struct NotchSectionStylePreview: View {
         .allowsHitTesting(false)
     }
 
-    private func tile(_ module: NotchModule, highlighted: Bool) -> some View {
+    private func tile(_ module: NotchModule) -> some View {
         NotchSectionTileFace(module: module, title: module.title(l10n.language),
                              shortcut: "⌥⌘" + module.shortcutKey.uppercased(),
-                             style: style, showsLabels: showsLabels, highlighted: highlighted,
+                             style: style, showsLabels: showsLabels,
                              lit: !look.liquidGlassIsland)
             .frame(maxWidth: .infinity)
             .frame(height: NotchLayout.sectionTileHeight)

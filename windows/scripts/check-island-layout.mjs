@@ -47,6 +47,7 @@ import { checkSidePicker } from "./side-picker-cases.mjs";
 import { checkLimitResume } from "./limit-resume-cases.mjs";
 import { checkScheduled } from "./scheduled-cases.mjs";
 import { checkTimerSeconds } from "./timer-seconds-cases.mjs";
+import { checkSectionGallery } from "./section-gallery-cases.mjs";
 
 const browserPath = [
   process.env.ISLAND_TEST_BROWSER,
@@ -129,6 +130,8 @@ try {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   if (process.argv.includes("--timer-seconds")) {
     await checkTimerSeconds({ send, evaluate, base: server.resolvedUrls.local[0] });
+  } else if (process.argv.includes("--section-gallery")) {
+    await checkSectionGallery({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--limit-resume")) {
     await checkLimitResume({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--scheduled")) {

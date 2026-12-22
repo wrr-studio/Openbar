@@ -58,8 +58,9 @@ function SectionStylePreview({ island, style }: { island: IslandSettings; style:
         </span>
         <span className="st-section-style-gallery">
           <span className="st-section-style-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-            {modules.slice(0, columns * 3).map((id, index) => (
-              <span key={id} className={`n-tile is-${style}${index === 0 ? " is-highlighted" : ""}`}>
+            {/* At rest, as the gallery opens: no tile lit, since nothing points at one. */}
+            {modules.slice(0, columns * 3).map((id) => (
+              <span key={id} className={`n-tile is-${style}`}>
                 <SectionTileFace
                   info={moduleInfo(id)}
                   name={t(`module.${id}`)}

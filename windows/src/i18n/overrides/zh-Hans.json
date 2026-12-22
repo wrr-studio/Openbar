@@ -1419,7 +1419,7 @@
   "windows.sessions.externalQuestion": "问题",
   "windows.settings.layout.sectionTileStyle": "板块磁贴样式",
   "windows.settings.layout.classicSectionTiles": "经典",
-  "windows.settings.layout.glassSectionTiles": "玻璃图标",
+  "windows.settings.layout.glassSectionTiles": "光边",
   "windows.settings.sessions.phoneTitle": "离开电脑时的通知",
   "windows.settings.sessions.phoneCaption": "你离开时，需要你处理的会话会通过 Telegram 或 Discord 发到手机上。在那里还可以直接回复：允许、拒绝、回答或开始新会话。设置之前这些都是关闭的。",
   "windows.settings.sessions.phonePrivacy": "这些消息会离开你的电脑。每条消息包含代理、项目和请求（命令、文件名和简短 diff、问题、计划），并经过你选择的渠道的服务器：Telegram 或 Discord。你要求时，/diff 和 /screen 会发送更多内容，代理也可以发送它链接的 PDF 或文本文件。打开“不发送代码”后，消息只包含代理、项目和请求类型，只有 PDF 还能发来。你发送的语音消息在这台电脑上识别。",

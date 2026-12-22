@@ -1419,7 +1419,7 @@
   "windows.sessions.externalQuestion": "질문",
   "windows.settings.layout.sectionTileStyle": "섹션 타일 스타일",
   "windows.settings.layout.classicSectionTiles": "클래식",
-  "windows.settings.layout.glassSectionTiles": "글래스 아이콘",
+  "windows.settings.layout.glassSectionTiles": "엣지 라이트",
   "windows.settings.sessions.phoneTitle": "컴퓨터를 떠나 있을 때 알림",
   "windows.settings.sessions.phoneCaption": "자리를 비우면 도움이 필요한 세션이 Telegram이나 Discord로 휴대폰에 옵니다. 그곳에서 허용, 거부, 답장, 새 세션 시작도 할 수 있습니다. 설정하기 전까지는 모두 꺼져 있습니다.",
   "windows.settings.sessions.phonePrivacy": "이 메시지는 컴퓨터 밖으로 나갑니다. 각 메시지에는 에이전트, 프로젝트, 요청(명령어, 파일 이름과 짧은 diff, 질문, 계획)이 담기며 선택한 채널의 서버를 거칩니다: Telegram 또는 Discord. /diff와 /screen은 요청하면 더 많은 내용을 보내고, 에이전트는 링크한 PDF나 텍스트 파일을 보낼 수 있습니다. '코드 보내지 않기'를 켜면 메시지에는 에이전트, 프로젝트, 요청 종류만 담기고 PDF만 올 수 있습니다. 보낸 음성 메시지는 이 컴퓨터에서 인식됩니다.",

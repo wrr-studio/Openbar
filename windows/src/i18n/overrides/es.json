@@ -1419,7 +1419,7 @@
   "windows.sessions.externalQuestion": "Pregunta",
   "windows.settings.layout.sectionTileStyle": "Estilo de los mosaicos de sección",
   "windows.settings.layout.classicSectionTiles": "Clásico",
-  "windows.settings.layout.glassSectionTiles": "Iconos de cristal",
+  "windows.settings.layout.glassSectionTiles": "Borde iluminado",
   "windows.settings.sessions.phoneTitle": "Avisos cuando no estás en el ordenador",
   "windows.settings.sessions.phoneCaption": "Cuando te alejas, las sesiones que te necesitan llegan a tu móvil por Telegram o Discord. Desde ahí también puedes responder: permitir, denegar, contestar o iniciar una sesión. Todo esto está desactivado hasta que lo configures.",
   "windows.settings.sessions.phonePrivacy": "Estos mensajes salen de tu ordenador. Cada uno lleva el agente, el proyecto y la solicitud (el comando, nombres de archivo y un diff corto, una pregunta, un plan) y pasa por los servidores del canal que elijas: Telegram o Discord. /diff y /screen envían más cuando lo pides, y un agente puede enviar un PDF o un archivo de texto que enlace. Con «No enviar código» activado, un mensaje solo lleva el agente, el proyecto y el tipo de solicitud, y solo puede llegar un PDF. Las notas de voz que envías se reconocen en este ordenador.",

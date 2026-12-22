@@ -5,7 +5,7 @@ import AppKit
 import SwiftUI
 
 /// The section tile style a preview asks for, ahead of the saved one.
-/// Settings draws the Classic and the Glass Icons gallery side by side
+/// Settings draws the Classic and the Edge Light gallery side by side
 /// whatever is chosen.
 private struct NotchIslandStyleOverrideKey: EnvironmentKey {
     static let defaultValue: NotchIslandStyle? = nil
@@ -28,9 +28,9 @@ struct NotchIslandLook: DynamicProperty {
 
     var style: NotchIslandStyle { override ?? NotchIslandStyle(stored: stored) }
 
-    /// macOS 26's Liquid Glass draws the island and its cards. Glass Icons
-    /// tiles then keep their shape and icons on the cards' own quiet plate
-    /// rather than stacking a lit rim and shadow on top of real glass.
+    /// macOS 26's Liquid Glass draws the island and its cards. Edge Light
+    /// tiles then rest on the cards' own quiet plate, which already has an
+    /// edge, and light up only under the pointer or the keyboard.
     var liquidGlassIsland: Bool {
         if glassSurface { return true }
 #if compiler(>=6.2)
@@ -40,16 +40,25 @@ struct NotchIslandLook: DynamicProperty {
     }
 }
 
-/// The Glass Icons tile recipe shared with Windows and Linux
-/// (windows/src/island/views/section-tiles.css). It dresses the section
-/// gallery's tiles only; the rest of the island keeps its own cards.
+/// The Edge Light tile recipe (stored as "glass"), shared with Windows and
+/// Linux (windows/src/island/views/section-tiles.css): a bare icon under a
+/// thin rim lit from above, which lights up near the pointer. It dresses the
+/// section gallery's tiles only; the rest of the island keeps its own cards.
 enum NotchGlass {
-    /// #f8f5f5, the rim's light and the colour of a Glass tile's icon.
+    /// #f8f5f5, the colour of an Edge Light tile's icon and name.
     static let light = Color(.sRGB, red: 0.973, green: 0.961, blue: 0.961, opacity: 1)
-    static let shadowOpacity = 0.33
-    /// The keyboard's tile: 50 % white keeps a 3:1 contrast against the pane.
-    static let highlightStroke = 0.5
-    static let focusStroke = 0.63
+    /// An icon at rest; under the pointer, the keyboard or open it is white.
+    static let restingIcon = 0.78
+    /// The rim at rest: this white, faded out downwards, at half strength.
+    static let rimStroke = 0.42
+    static let rimOpacity = 0.5
+    /// The rim near the pointer, and all of it under the keyboard.
+    static let lightStroke = 0.75
+    static let contrastStroke = 0.85
+    /// How far from the pointer the rim still catches its light.
+    static let lightRadius: CGFloat = 70
+    static let lightReach = 0.75
+    static let fade = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)
     /// The visible tile sits this far inside its cell, so neighbours read apart.
     static let tileInset = EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4)
     static let labeledTileInset = EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)
@@ -57,7 +66,6 @@ enum NotchGlass {
     static let tileRoundness: CGFloat = 0.36
     /// A tile with names and shortcuts keeps more of its corners for text.
     static let labeledTileRadius: CGFloat = 22
-    static let hoverScale: CGFloat = 0.982
     static let pressScale: CGFloat = 0.959
 }
 
@@ -85,78 +93,65 @@ struct NotchTileShape: InsettableShape {
     }
 }
 
-/// The lit edge of a Glass Icons tile: a thin bright rim and a softer glow just
-/// inside the shape, strongest at the top-left and fading toward the
-/// bottom-right, like light falling on a pane. Reduce Transparency trades the
-/// glow for a plain line; Increase Contrast for a firm one.
-struct NotchGlassRim<S: InsettableShape>: View {
+/// The rim of an Edge Light tile. At rest it is brightest along the top and
+/// gone two thirds of the way down. The pointer lights only the part near it,
+/// and that light follows it; the keyboard has no pointer to follow, so it
+/// lights the whole rim. Increase Contrast draws the resting rim all round
+/// and the keyboard's thicker.
+struct NotchEdgeLight<S: InsettableShape>: View {
     let shape: S
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    /// The pointer in the rim's own points. It stays where it left, so the
+    /// light fades out there instead of jumping.
+    let pointer: CGPoint
+    let pointed: Bool
+    let highlighted: Bool
+    /// Off on a Liquid Glass island, whose plate has an edge of its own.
+    let resting: Bool
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        Group {
-            if contrast == .increased {
-                shape.strokeBorder(.white.opacity(0.5), lineWidth: 0.75)
-            } else if reduceTransparency {
-                shape.strokeBorder(.white.opacity(0.18), lineWidth: 1)
-            } else {
-                ZStack {
-                    shape.stroke(NotchGlass.light.opacity(0.5), lineWidth: 2).blur(radius: 1)
-                    shape.stroke(NotchGlass.light.opacity(0.3), lineWidth: 8).blur(radius: 4)
-                }
-                .clipShape(shape)
-                .mask { GeometryReader { NotchGlassRim.fade(in: $0.size) } }
-                .opacity(0.9)
+        ZStack {
+            if resting { rim }
+            GeometryReader { proxy in
+                shape.strokeBorder(.white.opacity(NotchGlass.lightStroke), lineWidth: 1)
+                    .mask(Self.light(at: pointer, in: proxy.size))
             }
+            // The fade is the opacity's alone: the light itself keeps up with
+            // the pointer and never glides over from where it last was.
+            .animation(NotchGlass.fade) { $0.opacity(pointed && !highlighted ? 1 : 0) }
+            shape.strokeBorder(.white.opacity(contrast == .increased ? NotchGlass.contrastStroke : NotchGlass.lightStroke),
+                               lineWidth: contrast == .increased ? 2 : 1)
+                .animation(NotchGlass.fade) { $0.opacity(highlighted ? 1 : 0) }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    /// CSS's `linear-gradient(150deg, …)`, measured on the real size so a
-    /// wide tile lights its top edge rather than its left side.
-    static func fade(in size: CGSize) -> LinearGradient {
-        let angle = 150.0 * Double.pi / 180
-        let dx = sin(angle), dy = -cos(angle)
-        let width = max(size.width, 1), height = max(size.height, 1)
-        let length = abs(width * dx) + abs(height * dy)
-        let half = CGSize(width: dx * length / 2 / width, height: dy * length / 2 / height)
-        return LinearGradient(stops: [
-            .init(color: .black, location: 0.18),
-            .init(color: .black.opacity(0.667), location: 0.34),
-            .init(color: .black.opacity(0.267), location: 0.65),
-            .init(color: .black.opacity(0.2), location: 0.82),
-        ], startPoint: UnitPoint(x: 0.5 - half.width, y: 0.5 - half.height),
-           endPoint: UnitPoint(x: 0.5 + half.width, y: 0.5 + half.height))
+    @ViewBuilder private var rim: some View {
+        if contrast == .increased {
+            shape.strokeBorder(.white.opacity(0.5), lineWidth: 1)
+        } else {
+            shape.strokeBorder(.white.opacity(NotchGlass.rimStroke), lineWidth: 1)
+                .mask(LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black.opacity(0.35), location: 0.3),
+                    .init(color: .black.opacity(0.08), location: 0.52),
+                    .init(color: .clear, location: 0.66),
+                ], startPoint: .top, endPoint: .bottom))
+                .opacity(NotchGlass.rimOpacity)
+        }
+    }
+
+    private static func light(at point: CGPoint, in size: CGSize) -> RadialGradient {
+        RadialGradient(stops: [.init(color: .black, location: 0), .init(color: .clear, location: NotchGlass.lightReach)],
+                       center: UnitPoint(x: point.x / max(size.width, 1), y: point.y / max(size.height, 1)),
+                       startRadius: 0, endRadius: NotchGlass.lightRadius)
     }
 }
 
-/// A shadow cast only outside its shape, as CSS's `box-shadow` is, so a
-/// nearly clear tile still drops one.
-struct NotchGlassShadow<S: Shape>: View {
-    let shape: S
-    var body: some View {
-        shape.fill(.black)
-            .shadow(color: .black.opacity(NotchGlass.shadowOpacity), radius: 3, x: 0, y: 3)
-            .mask(NotchOutside(shape: shape).fill(style: FillStyle(eoFill: true)))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-/// Everything around a shape, and a little past its frame, for the shadow's mask.
-private struct NotchOutside<S: Shape>: Shape {
-    let shape: S
-    func path(in rect: CGRect) -> Path {
-        var path = Path(rect.insetBy(dx: -16, dy: -16))
-        path.addPath(shape.path(in: rect))
-        return path
-    }
-}
-
-/// A Glass section tile gives under the pointer and settles further when
-/// pressed, without the lift and wash of the island's other buttons.
+/// An Edge Light tile keeps its size under the pointer, where its rim lights
+/// up instead, and dips when pressed, without the lift and wash of the
+/// island's other buttons.
 struct NotchGlassTileButtonStyle: ButtonStyle {
     @State private var hovered = false
     @Environment(\.isEnabled) private var enabled
@@ -164,12 +159,10 @@ struct NotchGlassTileButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(reduceMotion ? 1
-                         : configuration.isPressed ? NotchGlass.pressScale : (hovered && enabled ? NotchGlass.hoverScale : 1))
+            .scaleEffect(configuration.isPressed && !reduceMotion ? NotchGlass.pressScale : 1)
             .opacity(enabled ? 1 : 0.4)
             .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: configuration.isPressed ? 0.15 : 0.26),
                        value: configuration.isPressed)
-            .animation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.26), value: hovered)
             .onHover {
                 hovered = $0
                 if enabled { ($0 ? NSCursor.pointingHand : NSCursor.arrow).set() }

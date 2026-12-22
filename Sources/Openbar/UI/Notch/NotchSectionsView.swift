@@ -73,6 +73,9 @@ struct NotchSectionsView: View {
                 .frame(width: NotchLayout.sectionIndicatorWidth, alignment: .trailing)
         }
         .accessibilityHint(text.sectionKeyboardHint)
+        .onContinuousHover { phase in
+            if case .active = phase { service.pointerMovedOverSections() }
+        }
     }
 
     /// One dot per resting position, the current one lit. Clicking a dot
@@ -106,7 +109,8 @@ struct NotchSectionsView: View {
         return Button { service.select(module) } label: {
             NotchSectionTileFace(module: module, title: title, shortcut: shortcut,
                                  style: look.style, showsLabels: showsLabels,
-                                 highlighted: service.highlightedSection == module, current: current,
+                                 highlighted: service.marksHighlightedSection && service.highlightedSection == module,
+                                 current: current,
                                  lit: !look.liquidGlassIsland)
                 .frame(maxWidth: .infinity)
                 .frame(height: NotchLayout.sectionTileHeight)

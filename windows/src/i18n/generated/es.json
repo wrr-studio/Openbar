@@ -1731,7 +1731,7 @@
   },
   "notchIslandStyle": {
     "classic": "Clásico",
-    "glassIcons": "Iconos de cristal",
+    "edgeLight": "Borde iluminado",
     "hint": "Cambia el aspecto de los mosaicos de la galería de secciones.",
     "sectionTileStyle": "Estilo de los mosaicos de sección",
     "showSectionLabels": "Mostrar nombres y atajos de las secciones"

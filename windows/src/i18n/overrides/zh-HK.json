@@ -1419,7 +1419,7 @@
   "windows.sessions.externalQuestion": "問題",
   "windows.settings.layout.sectionTileStyle": "區段方塊樣式",
   "windows.settings.layout.classicSectionTiles": "經典",
-  "windows.settings.layout.glassSectionTiles": "玻璃圖示",
+  "windows.settings.layout.glassSectionTiles": "光邊",
   "windows.settings.sessions.phoneTitle": "離開電腦時的通知",
   "windows.settings.sessions.phoneCaption": "你離開時，需要你的工作階段會經 Telegram 或 Discord 傳到手機。在那裏還可以回覆：允許、拒絕、回應或開始新的工作階段。設定好之前全部都是關閉的。",
   "windows.settings.sessions.phonePrivacy": "這些訊息會離開你的電腦。每則訊息包含代理程式、專案和請求（指令、檔案名稱和簡短 diff、問題、計畫），並經由你選擇的頻道伺服器傳送：Telegram 或 Discord。你要求時，/diff 和 /screen 會傳送更多內容，代理程式也能傳送它連結的 PDF 或文字檔。開啟「不傳送程式碼」後，訊息只會包含代理程式、專案和請求類型，只有 PDF 仍能傳來。你傳送的語音訊息會在這台電腦上辨識。",

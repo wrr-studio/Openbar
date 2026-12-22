@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - Mac, Windows and Linux: on a left or right edge, a notice is now a slim column about as wide as the strip, so a long Discord message no longer pushes a 240 px card into the screen. It shows the app's icon, the sender's name on one line and the start of the message on two, and hovering it still opens the whole message with Reply and Open. Songs, copies, downloads, sessions and levels use the same column. The wider card is still there: **Notices on the side** › **Card** in Settings › Layout (Windows, Linux) and Dynamic Island › Position (Mac).
+- Mac, Windows and Linux: the section gallery's **Glass Icons** tiles are now **Edge Light** (#604). Each tile is a bare icon under a thin rim lit from above, and only the part of the rim near the pointer lights up and follows it; tiles no longer shrink under the pointer. With Liquid Glass on macOS 26 a tile keeps its glass plate and lights up the same way. Whoever had Glass Icons gets Edge Light without choosing again, and searching Settings for "glass" still finds it.
+- Mac, Windows and Linux: opening the section gallery no longer lights a tile, which read as a second open section beside the open one's short bar (#604). The first arrow or Tab lights the open section, moving the pointer puts that light out, and a search lights its first result. Return with nothing lit goes back to the open section.
 
 ### Fixed
 
@@ -24,6 +26,7 @@ All notable changes to this project are documented here. The format follows
 - Windows and Linux: the Grok, Copilot and OpenCode cards on the AI page show the agent's own logo, as their sessions and the Mac do, instead of a lightning bolt, an infinity sign or a terminal.
 - Linux: the island shows on X11 with the AppImage. Its WebKitGTK 2.50 drew nothing in the island's window there (seen on Intel graphics under Openbox and picom), or only part of it on hover; the AppImage now draws without WebKit's DMABUF renderer on X11, outside NVIDIA. The .deb and .rpm are unchanged.
 - Linux: an island on a side edge keeps its rounded corners on X11. The window was cut to a plain rectangle there, so where WebKit left the corners painted, they showed square after the island opened and closed, and the open panel had none.
+- Windows and Linux: the gallery's tiles were blurred at 125% and other fractional scales, and with the island scaled to fit, with doubled edges and soft icons. Rims and icons now sit on whole pixels of the display (#604). On Linux the AppImage, whose WebKitGTK does not report a fractional text scale, still draws them a little soft at one.
 
 ## [3.18.0] - 2026-12-19
 
