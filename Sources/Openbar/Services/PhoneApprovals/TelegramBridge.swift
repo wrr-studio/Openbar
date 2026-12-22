@@ -709,12 +709,7 @@ final class TelegramBridge: ObservableObject {
         }
         if fetching != nil {
             // Those first: this waits behind them, about the photos before it or on its own.
-            fetching?.queued.append { [weak self] in
-                guard let self else { return }
-                if let photos { self.hold(photos) }
-                self.handleMessage(message)
-            }
-            return
+            return handle(message, after: photos)
         }
         if typedWords, var photos {
             photos.caption = text
@@ -3040,6 +3035,17 @@ final class TelegramBridge: ObservableObject {
             return document["file_id"] as? String
         }
         return nil
+    }
+
+    /// Handles a message once nothing is being fetched, `photos` still
+    /// waiting for its words.
+    private func handle(_ message: [String: Any], after photos: Photos?) {
+        guard fetching == nil else {
+            fetching?.queued.append { [weak self] in self?.handle(message, after: photos) }
+            return
+        }
+        if let photos { hold(photos) }
+        handleMessage(message)
     }
 
     /// The photos that wait, for more of them or for their words, taken.

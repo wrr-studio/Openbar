@@ -103,13 +103,12 @@ answer the new one.
 - `/new` starts a session: pick a folder you started sessions in before, then
   the agent, then, for Claude Code and Codex, the model and its effort, then
   send the prompt: words, up to five pictures, or both. The model and effort
-  it last started with come first,
-  marked ✓; a model that takes no effort skips that step. On the Mac it starts
-  the way the island's New session would in that folder, with its last
-  account and background choice, and the model and effort picked become the
-  folder's last ones there too. On Windows and Linux the phone keeps its own
-  last picks (New session's choices stay in the island) and starts the agent
-  in a terminal.
+  it last started with come first, marked ✓; a model that takes no effort
+  skips that step. On the Mac it starts the way the island's New session would
+  in that folder, with its last account and background choice, and the model
+  and effort picked become the folder's last ones there too. On Windows and
+  Linux the phone keeps its own last picks (New session's choices stay in the
+  island) and starts the agent in a terminal.
 - `/model`, written in a session's thread or as a reply to one of its
   messages, switches that session to another model and effort from its next
   turn. Claude Code on this computer gets its own `/model` and `/effort`
@@ -165,11 +164,10 @@ answer the new one.
   Codex is signed in, or with a Codex turn. With none to show, it says
   which of the two holds.
 - `/resume` lists what Recent offers, up to eight sessions, as buttons. Pick
-  one, then where it goes on: in the background, when that session can, or
-  in a terminal on the computer. A Codex session going on in the background
-  asks for its prompt first, which can be pictures too. Its thread shows up
-  once it runs, and buttons of
-  an earlier step pick nothing.
+  one, then where it goes on: in the background, when that session can, or in
+  a terminal on the computer. A Codex session going on in the background asks
+  for its prompt first, which can be pictures too. Its thread shows up once it
+  runs, and buttons of an earlier step pick nothing.
 - `/stop`, written in a session's thread, stops that session's turn, as Escape
   would: Claude Code in a terminal the island can stop. Other agents answer
   that Openbar can't stop them from here. Stopped before Claude wrote
@@ -267,15 +265,16 @@ thread, the next message about that session starts a new one.
   host.
 - Send the bot a photo in a session's thread, or as a reply to one of its
   messages, and it goes to that session as an attached picture, with the
-  photo's caption as the message. Several photos sent together (up to five)
-  go as one message. A photo can be `/new`'s prompt as well, with a caption or
+  photo's caption as the message. Several photos sent together (up to five) go
+  as one message. A photo can be `/new`'s prompt as well, with a caption or
   alone, and the session starts with it. Words or a voice note sent within a
-  few seconds of photos without a caption go with them. When a photo can't be fetched, the bot
-  says so and the caption goes alone; with no caption nothing is sent or
-  started, and you can send the photo again. Agents that read only text (Gemini CLI, Copilot CLI, OpenCode and
-  others heard through hooks) get the picture's file path instead. A session
-  on another host can't take pictures. Files that aren't photos or voice
-  notes stay in Telegram, and the bot says so.
+  few seconds of photos without a caption go with them. When a photo can't be
+  fetched, the bot says so and the caption goes alone; with no caption nothing
+  is sent or started, and you can send the photo again. Agents that read only
+  text (Gemini CLI, Copilot CLI, OpenCode and others heard through hooks) get
+  the picture's file path instead. A session on another host can't take
+  pictures. Files that aren't photos or voice notes stay in Telegram, and the
+  bot says so.
 - A voice note works like typed words, in a session's thread, as a reply to
   one of its messages, or as `/new`'s prompt. It's heard on this computer,
   in voice replies' language: on the Mac by Apple's recognizer (on macOS 26
