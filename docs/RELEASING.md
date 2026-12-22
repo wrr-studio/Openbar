@@ -19,6 +19,8 @@ Then tag the merged commit. The workflow refuses a tag whose version isn't the o
 
 To check a build before tagging, run the workflow by hand (**Actions › Release › Run workflow**) on main with the tag and **draft** on: it builds main and leaves a draft release that names the commit; publishing the draft creates the tag. Publish a Windows or Linux draft with `gh release edit <tag> --draft=false --latest=false` (or untick **Set as the latest release** on the page), so the Mac release stays Latest. A run by hand for a tag that exists retries it, as long as there is no release for it yet, draft or published. A release that is out is never replaced.
 
+Only admins can create, move or delete the release tags (`v*`, `windows-v*`, `linux-v*`): the repository's "Release tags" ruleset. A tag run reads the signing keys, so whoever can push one can sign a release.
+
 Push tags one or a few at a time: GitHub starts no run at all for a push of more than three tags at once (`git push --tags`).
 
 Anyone can check that a file came from this repository's workflow, and from which commit:
