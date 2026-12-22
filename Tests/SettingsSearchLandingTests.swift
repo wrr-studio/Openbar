@@ -192,6 +192,9 @@ enum SettingsSearchLandingTests {
                 && group("notchSessionBridge").contains("\"VS Code\"")
                 && group("notchSessions").contains("\"Ghostty\""),
                "Discord's mute, hooks, editors and terminals each land on their section")
+        suite.expect(["xAI", "management key", "prepaid", "balance", "billing"].allSatisfy { group("notchAgentsTeam").contains("\"\($0)\"") }
+                && group("notchAgentsTeam").contains("teamCredit"),
+               "an xAI API team's credit is found by its key and its money (#602)")
         let pageLevel = entry.range(of: "keywords: [").map { open -> String in
             let rest = entry[open.upperBound...]
             return String(rest[..<(rest.range(of: "]")?.lowerBound ?? rest.endIndex)])

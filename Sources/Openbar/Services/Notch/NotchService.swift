@@ -949,7 +949,10 @@ final class NotchService: ObservableObject {
         let providers = enabled.filter { usage.seen.contains($0) || ($0 == .codex && !accounts.isEmpty) }
         guard !providers.isEmpty else { return 0 }
         return NotchAgentSupport.contentHeight(NotchAgentSupport.rows(
-            NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts),
+            NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: accounts,
+                                    balances: NotchAgentSupport.shownBalances(usage, providers: providers).count,
+                                    limited: NotchAgentSupport.limitsProviders(
+                                        usage, providers: providers, grok: AgentUsageService.shared.grokStatus)),
             width: width))
     }
     var expandedGeometry: NotchGeometry {
@@ -4286,11 +4289,13 @@ final class NotchService: ObservableObject {
         }
         if modules.contains(.agents) {
             // Only what changes the island's size or strip: a turn starting or
-            // ending, the first read landing, which agents have cards, and
-            // which are working, since each one's mark widens the strip.
+            // ending, the first read landing, which agents have cards, which
+            // are working, since each one's mark widens the strip, and the
+            // credit lines that make the Spend card taller.
             AgentUsageService.shared.$snapshot
-                .map { ($0.loaded, $0.live.isEmpty, $0.seen, Set($0.live.map(\.provider))) }
-                .removeDuplicates(by: ==)
+                .map { [$0.loaded, $0.live.isEmpty, $0.seen, Set($0.live.map(\.provider)), $0.balances.map(\.id),
+                        $0.limits[.grok] == nil] as [AnyHashable] }
+                .removeDuplicates()
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
                     self?.syncMenuSpaceMonitoring()
@@ -4450,6 +4455,7 @@ final class NotchService: ObservableObject {
         let locale = L10n.shared.language.formattingLocale()
         let remaining = NotchAgentSupport.limitDisplay() == .remaining
         func window(_ window: AgentLimitWindow) -> String {
+            if let money = NotchAgentSupport.moneyName(window, language: L10n.shared.language) { return money }
             switch window.kind {
             case .session: return text.session
             case .weekly: return window.scope.map { "\(text.weekly) · \($0)" } ?? text.weekly

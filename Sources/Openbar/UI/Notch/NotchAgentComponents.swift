@@ -12,7 +12,8 @@ extension AgentProvider {
         case .codex: return Color(red: 0.49, green: 0.60, blue: 1.0)
         case .opencode: return Color(red: 0.06, green: 0.73, blue: 0.51)
         case .copilot: return Color(red: 0.30, green: 0.78, blue: 0.68)
-        case .grok: return Color(red: 0.72, green: 0.74, blue: 0.80)
+        // Moss, as its sessions have.
+        case .grok: return Color(red: 0.55, green: 0.80, blue: 0.40)
         }
     }
 }
@@ -410,7 +411,8 @@ struct NotchAgentHeatmap: View {
 /// Each agent's own mark, taken from its maker's app on this Mac: the
 /// monochrome image the app shows in the menu bar, or else the app's icon.
 /// None of that artwork ships with Openbar, so a Mac without the app
-/// keeps a symbol. Looked up once; the strip redraws every second.
+/// keeps a symbol. Grok CLI has no app, so its mark is the one its sessions
+/// wear. Looked up once; the strip redraws every second.
 enum AgentMarks {
     enum Mark {
         /// Drawn in the agent's color, like the symbol it replaces.
@@ -440,7 +442,7 @@ enum AgentMarks {
             }
             return .icon(NSWorkspace.shared.icon(forFile: url.path))
         }
-        return nil
+        return provider == .grok ? NotchHookAgentMarkPaths.template(.grok).map(Mark.template) : nil
     }
 }
 

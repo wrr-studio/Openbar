@@ -250,7 +250,7 @@ struct NotchRecentPage: View {
         let all = RecentSessions.visible(service.recent, hidden: hidden, clearedAt: clearedAt)
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let now = context.date
-            let name = { (row: RecentSessions.Row) in RecentSessions.name(row, custom: service.names[row.id], now: now) }
+            let name = { (row: RecentSessions.Row) in RecentSessions.name(row, custom: RecentSessions.customName(row, in: service.names), now: now) }
             let found = RecentSessions.search(all, model.query, name: name)
             if all.isEmpty {
                 NotchEmptyView(symbol: "clock.arrow.circlepath", message: text.recentEmptyTitle + "\n" + text.recentEmptyDetail)
@@ -335,8 +335,7 @@ private struct NotchRecentGroupHeader: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var tint: Color {
-        agent.map { $0 == .claude ? ClaudeSessionProvider.claude.tint : ClaudeSessionProvider.codex.tint }
-            ?? NotchClaudeProjectTag.color(title)
+        agent?.provider.tint ?? NotchClaudeProjectTag.color(title)
     }
 
     var body: some View {

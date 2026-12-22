@@ -57,9 +57,12 @@ struct NotchAgentsView: View {
     private var rows: [[NotchAgentTile]] {
         // The strings are read here so a change in Settings redraws the page.
         _ = (cardOrder, hiddenCards)
-        return NotchAgentSupport.rows(NotchAgentSupport.tiles(cards: NotchAgentSupport.cards(), providers: providers,
-                                                              codexAccounts: codexAccounts.map(\.id),
-                                                              claudeAccounts: claudeAccounts),
+        let providers = providers
+        return NotchAgentSupport.rows(NotchAgentSupport.tiles(
+            cards: NotchAgentSupport.cards(), providers: providers, codexAccounts: codexAccounts.map(\.id),
+            claudeAccounts: claudeAccounts,
+            balances: NotchAgentSupport.shownBalances(usage.snapshot, providers: providers).count,
+            limited: NotchAgentSupport.limitsProviders(usage.snapshot, providers: providers, grok: usage.grokStatus)),
                                       width: size.width)
     }
 
@@ -142,7 +145,10 @@ struct NotchAgentsView: View {
                 NotchAgentLimitsCard(provider: provider, snapshot: snapshot, now: now,
                                      display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining, text: text,
                                      account: provider == .claude ? claudeAccount(tile, now: now) : account(tile, now: now),
-                                     accountName: provider == .claude ? tile.accountID.map(name(of:)) : nil)
+                                     accountName: provider == .claude ? tile.accountID.map(name(of:)) : nil,
+                                     problem: provider == .grok ? usage.grokStatus.failure.map {
+                                         NotchAgentSupport.grokFailure($0, language: l10n.language)
+                                     } : nil)
             }
         case .spend:
             NotchAgentSpendCard(snapshot: snapshot, providers: providers, period: shown, text: text)
@@ -252,6 +258,8 @@ struct NotchAgentLimitsCard: View {
     var account: NotchAgentAccount? = nil
     /// The Claude account the usual card reads, while others have cards.
     var accountName: String? = nil
+    /// Why there is no reading, once the agent's CLI said (Grok's, #602).
+    var problem: String? = nil
     @Environment(\.locale) private var locale
 
     private var limits: AgentLimits? {
@@ -265,13 +273,7 @@ struct NotchAgentLimitsCard: View {
         NotchAgentSupport.limitsAreStale(limits, provider: provider, account: account != nil, now: now)
     }
 
-    /// Two rows fit: the session and whichever longer window binds first.
-    private var windows: [AgentLimitWindow] {
-        let all = (limits?.windows ?? []).map { AgentLimitSupport.current($0, at: now) }
-        let session = all.first { $0.kind == .session }
-        let longer = all.filter { $0.kind != .session }.max { $0.usedPercent < $1.usedPercent }
-        return [session, longer].compactMap { $0 }
-    }
+    private var windows: [AgentLimitWindow] { NotchAgentSupport.cardWindows(limits, now: now) }
 
     private var usageText: NotchAgentUsageStrings { FeatureStrings.notchAgentUsage(L10n.shared.language) }
 
@@ -404,11 +406,22 @@ struct NotchAgentLimitsCard: View {
         return VStack(alignment: .leading, spacing: 4) {
             resetLine(window)
             NotchAgentUsageBar(value: fraction, pace: pace.map { remaining ? 1 - $0.elapsed : $0.elapsed }, tint: tint)
-            Text(remaining ? text.left(share) : text.usedShare(share))
-                .font(.system(size: 10.5, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(window.usedFraction >= 0.95 ? Color.red : Color.white.opacity(0.78))
-                .lineLimit(1)
+            HStack(spacing: 4) {
+                Text(remaining ? text.left(share) : text.usedShare(share))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(window.usedFraction >= 0.95 ? Color.red : Color.white.opacity(0.78))
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                // A limit in money also says how much of it was spent.
+                if let spend = window.spend {
+                    Text(NotchAgentSupport.spendText(spend, locale: locale))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white.opacity(0.62))
+                        .minimumScaleFactor(0.85)
+                }
+            }
+            .monospacedDigit()
+            .lineLimit(1)
         }
         .help(help(window))
     }
@@ -454,19 +467,15 @@ struct NotchAgentLimitsCard: View {
             .fixedSize(horizontal: fixed, vertical: false)
     }
 
-    /// The time a window renews on the same day, else with the weekday.
     private func resetTime(_ date: Date, short: Bool) -> String {
-        var calendar = Calendar.current
-        calendar.locale = locale
-        let style = Date.FormatStyle(date: .omitted, time: .shortened).locale(locale)
-        if short || calendar.isDate(date, inSameDayAs: now) { return date.formatted(style) }
-        return date.formatted(style.weekday(.abbreviated))
+        NotchAgentSupport.resetTime(date, now: now, short: short, locale: locale)
     }
 
     /// "Current session" and "All models" for Claude, "5-hour limit" and
-    /// "Weekly limit" for Codex, "Weekly limit" for Grok, the window's usual
-    /// name otherwise.
+    /// "Weekly limit" for Codex, "Weekly limit" for Grok, what a limit in
+    /// money is for, the window's usual name otherwise.
     private func usageLabel(_ window: AgentLimitWindow) -> String {
+        if let money = NotchAgentSupport.moneyName(window, language: L10n.shared.language) { return money }
         switch (provider, window.kind) {
         case (.claude, .session): return usageText.currentSession
         case (.codex, .session) where window.minutes == 300: return usageText.fiveHourLimit
@@ -497,7 +506,9 @@ struct NotchAgentLimitsCard: View {
     }
 
     private func help(_ window: AgentLimitWindow) -> String {
-        var parts = [usageLabel(window), text.usedShare(AgentFormat.percent(window.usedFraction)),
+        var parts = [usageLabel(window)]
+        if let spend = window.spend { parts.append(NotchAgentSupport.spendText(spend, locale: locale)) }
+        parts += [text.usedShare(AgentFormat.percent(window.usedFraction)),
                      text.left(AgentFormat.percent(window.remainingFraction))]
         if let resets = AgentLimitSupport.displayedReset(window, now: now) {
             parts.append(resets.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
@@ -576,7 +587,7 @@ struct NotchAgentLimitsCard: View {
             }
         } else {
             // Grok's limit is asked of its CLI, not copied from a reply.
-            Text(provider == .grok ? text.grokWaitingForLimits : text.waitingForLimits)
+            Text(provider == .grok ? problem ?? text.grokWaitingForLimits : text.waitingForLimits)
                 .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(2)
             lastUsed
         }
@@ -656,8 +667,35 @@ struct NotchAgentSpendCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                     .help(text.saved(AgentFormat.cost(usage.total.savings)))
+                ForEach(NotchAgentSupport.shownBalances(snapshot, providers: providers)) { balance($0) }
             }
         }
+    }
+
+    /// Prepaid credit left, under the spending it pays for (#602).
+    private func balance(_ balance: AgentBalance) -> some View {
+        let strings = FeatureStrings.grokAccount(L10n.shared.language)
+        let name = balance.id == AgentBalance.plan ? strings.planCredit : strings.teamCredit
+        let amount = (balance.estimated ? "≈ " : "") + AgentFormat.cost(balance.amount)
+        return HStack(spacing: 5) {
+            NotchAgentMark(provider: balance.provider, size: 9).frame(width: 11, height: 11)
+            Text(name)
+                .foregroundStyle(.secondary)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            Text(amount)
+                .fontWeight(.medium)
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.85))
+                .contentTransition(.numericText())
+                .layoutPriority(1)
+        }
+        .font(.system(size: 10))
+        .lineLimit(1)
+        .frame(height: NotchAgentSupport.balanceHeight - 5)
+        .accessibilityElement(children: .combine)
+        .help([name, text.left(amount), balance.estimated ? strings.estimated : ""]
+            .filter { !$0.isEmpty }.joined(separator: " · "))
     }
 
     /// Thirty days of API value against a plan's monthly price.
@@ -766,7 +804,8 @@ struct NotchAgentLiveCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
-        .help(text.tokens(AgentFormat.tokens(session.tokens.total)) + " · "
+        // Grok's turns tell what they used only once they ended (#602).
+        .help(session.tokens.total == 0 ? "" : text.tokens(AgentFormat.tokens(session.tokens.total)) + " · "
               + text.cached(AgentFormat.percent(session.tokens.cacheHitRate ?? 0)))
     }
 

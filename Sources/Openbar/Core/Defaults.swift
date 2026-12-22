@@ -900,6 +900,7 @@ enum DefaultsKey {
     static let notchAgentsOpenCode = "notchAgentsOpenCode"
     static let notchAgentsCopilot = "notchAgentsCopilot"
     static let notchAgentsGrok = "notchAgentsGrok"
+    static let notchAgentsGrokTeam = "notchAgentsGrokTeam" // an xAI management key was added (#602); the key is in the keychain
     static let notchAgentsCardOrder = "notchAgentsCardOrder"
     static let notchAgentsHiddenCards = "notchAgentsHiddenCards"
     static let notchAgentsPeriod = "notchAgentsPeriod"
@@ -1116,6 +1117,7 @@ enum DefaultsKey {
     static let notchNewSessionAgent = "notchNewSessionAgent"
     static let notchNewSessionClaudeModel = "notchNewSessionClaudeModel"
     static let notchNewSessionCodexModel = "notchNewSessionCodexModel"
+    static let notchNewSessionGrokModel = "notchNewSessionGrokModel"
     /// The effort New session last started each agent's model at (#289),
     /// a dictionary by `NewSessionChoices.effortKey`; "" is the default.
     static let notchNewSessionEfforts = "notchNewSessionEfforts"
@@ -1764,6 +1766,7 @@ enum Defaults {
         DefaultsKey.notchAgentsOpenCode: true,
         DefaultsKey.notchAgentsCopilot: true,
         DefaultsKey.notchAgentsGrok: true,
+        DefaultsKey.notchAgentsGrokTeam: false,
         DefaultsKey.notchAgentsCardOrder: "",
         DefaultsKey.notchAgentsHiddenCards: "",
         DefaultsKey.notchAgentsPeriod: AgentPeriod.today.rawValue,

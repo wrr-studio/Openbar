@@ -180,6 +180,14 @@ struct PhoneUsageWindow: Equatable {
     var scope: String?
     var usedPercent: Double
     var resetsAt: Date?
+    /// What a limit in money is for, which has no length of its own (#602).
+    var name: String? = nil
+
+    /// Its name on the phone, in English as the phone speaks.
+    static func name(_ window: AgentLimitWindow) -> String? {
+        guard window.spend != nil else { return nil }
+        return window.id == AgentGrokServer.payAsYouGo ? "Pay as you go" : "API spending limit"
+    }
 }
 
 struct PhoneUsageEntry: Equatable {
@@ -220,7 +228,7 @@ enum PhoneUsage {
     /// The longest /usage message: Telegram takes 4096 characters.
     static let limit = 3600
 
-    static let none = "No plan limits read yet. They come once Claude Code or Codex is signed in, or with a Codex turn."
+    static let none = "No plan limits read yet. They come once Claude Code, Codex or Grok CLI is signed in, or with a Codex turn."
     /// Nothing reads plan limits: the island is off, or the AI section and
     /// Sessions' plan limits both are (the same rule on Windows and Linux).
     static let off = "Plan limits aren’t read on the computer now: they need the island on, with its AI section or Sessions’ plan limits, in Settings."
@@ -250,6 +258,7 @@ enum PhoneUsage {
 
     /// "5 h", "Week", "Week · Opus".
     static func label(_ window: PhoneUsageWindow) -> String {
+        if let name = window.name { return name }
         let base: String
         switch window.kind {
         case .session: base = span(window.minutes ?? 300)

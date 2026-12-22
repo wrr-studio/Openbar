@@ -30,10 +30,13 @@ struct NotchClaudeNewSessionView: View {
     @State private var problem: String?
     @State private var claudeModels: [NewSessionModel] = []
     @State private var codexModels: [NewSessionModel] = []
+    /// Grok CLI's, which it tells itself, a moment later (#602).
+    @State private var grokModels: [NewSessionModel] = []
     // The last choices of all projects, for a project with none of its own.
     @AppStorage(DefaultsKey.notchNewSessionAgent) private var lastAgent = ClaudeSessionProvider.claude.rawValue
     @AppStorage(DefaultsKey.notchNewSessionClaudeModel) private var lastClaudeModel = ""
     @AppStorage(DefaultsKey.notchNewSessionCodexModel) private var lastCodexModel = ""
+    @AppStorage(DefaultsKey.notchNewSessionGrokModel) private var lastGrokModel = ""
     @AppStorage(DefaultsKey.notchNewSessionNoWorktree) private var noWorktree = ""
     @AppStorage(DefaultsKey.notchSessionsLastAccount) private var lastAccount = ""
     // This project's choices.
@@ -105,12 +108,16 @@ struct NotchClaudeNewSessionView: View {
         switch agent {
         case .codex: return codexModels
         case .claude: return claudeModels
+        case .grok: return grokModels
         default: return []
         }
     }
 
     private var modelKey: Binding<String> {
-        Binding(get: { modelChoices[agent.rawValue] ?? (agent == .codex ? lastCodexModel : lastClaudeModel) },
+        Binding(get: {
+            modelChoices[agent.rawValue]
+                ?? (agent == .codex ? lastCodexModel : agent == .grok ? lastGrokModel : lastClaudeModel)
+        },
                 set: { modelChoices[agent.rawValue] = $0 })
     }
 
@@ -125,9 +132,7 @@ struct NotchClaudeNewSessionView: View {
     }
 
     /// The levels the model picked takes; none hides the Effort menu.
-    private var efforts: [NewSessionEffort] {
-        agent == .claude || agent == .codex ? model?.efforts ?? [] : []
-    }
+    private var efforts: [NewSessionEffort] { model?.efforts ?? [] }
 
     private var effortStoreKey: String {
         NewSessionChoices.effortKey(agent: agent.rawValue, model: model?.key ?? "")
@@ -675,6 +680,8 @@ struct NotchClaudeNewSessionView: View {
             claudeModels = claude
             codexModels = codex
         }
+        guard agents.contains(.grok) else { return }
+        service.grokModels { grokModels = $0 }
     }
 
     // MARK: 3 · Options
@@ -1204,6 +1211,7 @@ struct NotchClaudeNewSessionView: View {
             worktree: wantsWorktree, background: inBackground, safe: safeOn,
             safeOff: safeOff.sorted(), safeCustom: safeCustom)
         let agent = agent
+        let knowsModels = !models.isEmpty
         let picksAccount = picksAccount
         let accountPath = account?.path
         let wantsWorktree = wantsWorktree
@@ -1213,6 +1221,7 @@ struct NotchClaudeNewSessionView: View {
             lastAgent = agent.rawValue
             if agent == .claude { lastClaudeModel = choices.models?[agent.rawValue] ?? lastClaudeModel }
             if agent == .codex { lastCodexModel = choices.models?[agent.rawValue] ?? lastCodexModel }
+            if agent == .grok, knowsModels { lastGrokModel = choices.models?[agent.rawValue] ?? lastGrokModel }
             if keepsEffort { NewSessionChoiceStore.rememberEffort(effortValue, for: effortStoreKey) }
             if picksAccount, let path = accountPath { lastAccount = path }
             var off = Set(noWorktree.split(separator: ",").map(String.init))

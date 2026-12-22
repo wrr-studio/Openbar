@@ -8,7 +8,8 @@ import Foundation
 /// over stdio, and its `x.ai/billing` method is what Grok's own `/usage`
 /// shows: the share of the plan's weekly or monthly allowance used and when
 /// that period ends (`xai-grok-shell/src/extensions/billing.rs` and
-/// `credit_balance_from_config` in `xai-grok-pager` in xai-org/grok-build).
+/// `credit_balance_from_config` in `xai-grok-pager` in xai-org/grok-build),
+/// with what was spent past it and the credit bought beside it (#602).
 /// Grok signs in with its own credentials, which Openbar never reads, and
 /// hears only these questions.
 enum AgentGrokServer {
@@ -28,10 +29,18 @@ enum AgentGrokServer {
     }
 
     struct Reading: Equatable {
-        let limits: AgentLimits
+        /// The plan's allowance, then what was spent past it.
+        let windows: [AgentLimitWindow]
+        /// Credit bought beside the plan and not spent yet, in US dollars;
+        /// nil without any, as Grok's `/usage` leaves it out.
+        var credit: Double? = nil
         /// The plan's name, as Grok shows it ("SuperGrok").
         let plan: String?
+        let observedAt: Date
     }
+
+    /// The window of what is spent past the plan's allowance.
+    static let payAsYouGo = "grok.payg"
 
     static let checkTimeout: TimeInterval = 20
     /// An extension method goes over the wire with a leading underscore.
@@ -62,23 +71,32 @@ enum AgentGrokServer {
         return .refused
     }
 
+    /// An amount in the answer's `config`, in cents. Grok keeps what the
+    /// person has as a negative number, so only its size counts, and leaves
+    /// out a zero.
+    private static func cents(_ config: [String: Any], _ key: String) -> Double {
+        abs(((config[key] as? [String: Any])?["val"] as? NSNumber)?.doubleValue.nonInfinite ?? 0)
+    }
+
+    /// When the answer's period began and ends: the newer `currentPeriod` first.
+    private static func period(_ config: [String: Any]) -> (start: Date?, end: Date?) {
+        let current = config["currentPeriod"] as? [String: Any]
+        return (AgentLogParser.timestamp(current?["start"]) ?? AgentLogParser.timestamp(config["billingPeriodStart"]),
+                AgentLogParser.timestamp(current?["end"]) ?? AgentLogParser.timestamp(config["billingPeriodEnd"]))
+    }
+
     /// The allowance in an `x.ai/billing` answer, read as Grok reads it: the
     /// newer `creditUsagePercent` and `currentPeriod` first, then the older
     /// `used` of `monthlyLimit` and `billingPeriodEnd`. Grok leaves out a
     /// field that is zero, so an allowance with nothing used yet has no percent.
-    static func limits(_ answer: [String: Any], observed: Date) -> AgentLimits? {
-        guard let config = answer["config"] as? [String: Any] else { return nil }
-        func cents(_ key: String) -> Double {
-            abs(((config[key] as? [String: Any])?["val"] as? NSNumber)?.doubleValue ?? 0)
-        }
-        let period = config["currentPeriod"] as? [String: Any]
-        let end = AgentLogParser.timestamp(period?["end"]) ?? AgentLogParser.timestamp(config["billingPeriodEnd"])
-        let start = AgentLogParser.timestamp(period?["start"]) ?? AgentLogParser.timestamp(config["billingPeriodStart"])
-        let limit = cents("monthlyLimit")
+    static func allowance(_ config: [String: Any]) -> AgentLimitWindow? {
+        let current = config["currentPeriod"] as? [String: Any]
+        let (start, end) = period(config)
+        let limit = cents(config, "monthlyLimit")
         let percent = (config["creditUsagePercent"] as? NSNumber)?.doubleValue.nonInfinite
-        guard percent != nil || limit > 0 || period != nil || end != nil else { return nil }
-        let used = percent ?? (limit > 0 ? cents("used") / limit * 100 : 0)
-        let named = period?["type"] as? String ?? ""
+        guard percent != nil || limit > 0 || current != nil || end != nil else { return nil }
+        let used = percent ?? (limit > 0 ? cents(config, "used") / limit * 100 : 0)
+        let named = current?["type"] as? String ?? ""
         let span: Int? = {
             guard let start, let end else { return nil }
             let minutes = Int((end.timeIntervalSince(start) / 60).rounded())
@@ -92,9 +110,19 @@ enum AgentGrokServer {
         } else {
             shape = ("grok.period", AgentLogParser.kind(minutes: span), span)
         }
-        let window = AgentLimitWindow(id: shape.id, kind: shape.kind, minutes: shape.minutes, scope: nil,
-                                      usedPercent: min(100, max(0, used)), resetsAt: end)
-        return AgentLimits(provider: .grok, windows: [window], observedAt: observed, source: .account)
+        return AgentLimitWindow(id: shape.id, kind: shape.kind, minutes: shape.minutes, scope: nil,
+                                usedPercent: min(100, max(0, used)), resetsAt: end)
+    }
+
+    /// What was spent past the allowance, of the limit the person set for it:
+    /// `onDemandUsed` of `onDemandCap`. An older answer has no
+    /// `onDemandUsed`, only a `used` past the `monthlyLimit`. Nil while it is off.
+    static func spentPastAllowance(_ answer: [String: Any], _ config: [String: Any]) -> AgentLimitWindow? {
+        if (answer["on_demand_enabled"] as? NSNumber)?.boolValue == false { return nil }
+        let used = config["onDemandUsed"] is [String: Any] ? cents(config, "onDemandUsed")
+            : max(0, cents(config, "used") - cents(config, "monthlyLimit"))
+        return .spending(id: payAsYouGo, used: used / 100, limit: cents(config, "onDemandCap") / 100,
+                         resetsAt: period(config).end)
     }
 
     /// The plan's name Grok shows beside the allowance.
@@ -105,19 +133,86 @@ enum AgentGrokServer {
     }
 
     static func reading(_ answer: [String: Any], observed: Date) -> Result<Reading, Failure> {
-        guard let limits = limits(answer, observed: observed) else { return .failure(.noPlan) }
-        return .success(Reading(limits: limits, plan: plan(answer)))
+        guard let config = answer["config"] as? [String: Any] else { return .failure(.noPlan) }
+        let windows = [allowance(config), spentPastAllowance(answer, config)].compactMap { $0 }
+        let prepaid = cents(config, "prepaidBalance") / 100
+        let credit = prepaid > 0 ? prepaid : nil
+        guard !windows.isEmpty || credit != nil else { return .failure(.noPlan) }
+        return .success(Reading(windows: windows, credit: credit, plan: plan(answer), observedAt: observed))
     }
 
-    /// `initialize`, then `x.ai/billing`, in one short conversation.
+    /// Grok's limits from windows of one reading, without those that renewed
+    /// since; nil when none is left.
+    static func limits(_ windows: [AgentLimitWindow], observedAt: Date, now: Date) -> AgentLimits? {
+        AgentClaudeServer.current(AgentLimits(provider: .grok, windows: windows, observedAt: observedAt, source: .account),
+                                  now: now)
+    }
+
+    /// Whether a reading still says something after a check that got no
+    /// answer: its windows until they renew, its credit for a day.
+    static func stands(_ reading: Reading, at now: Date) -> Bool {
+        (reading.credit != nil && now.timeIntervalSince(reading.observedAt) < 86_400)
+            || limits(reading.windows, observedAt: reading.observedAt, now: now) != nil
+    }
+
+    /// Grok's limits, from its plan and its xAI API team: each one's last
+    /// reading stands while the other fails. The older of the two says how
+    /// old they are.
+    static func limits(plan: Reading?, team: AgentXAITeam.Reading?, now: Date) -> AgentLimits? {
+        let plan = plan.flatMap { limits($0.windows, observedAt: $0.observedAt, now: now) }
+        let team = team.flatMap { limits($0.spending.map { [$0] } ?? [], observedAt: $0.observedAt, now: now) }
+        guard let plan, let team else { return plan ?? team }
+        return AgentLimits(provider: .grok, windows: plan.windows + team.windows,
+                           observedAt: min(plan.observedAt, team.observedAt), source: .account)
+    }
+
+    /// The credit left beside the plan, then the API team's.
+    static func balances(plan: Reading?, team: AgentXAITeam.Reading?) -> [AgentBalance] {
+        [plan?.credit.map { AgentBalance(id: AgentBalance.plan, provider: .grok, amount: $0, estimated: false) },
+         team.map { AgentBalance(id: AgentBalance.team, provider: .grok, amount: $0.credit, estimated: $0.creditIsPosted) }]
+            .compactMap { $0 }
+    }
+
+    /// The reset of the plan's window that is all spent, the latest of them:
+    /// a session its limit stopped waits for it. Money is not waited for.
+    static func spentUntil(_ limits: AgentLimits?, now: Date) -> Date? {
+        (limits?.windows ?? [])
+            .filter { $0.spend == nil && $0.usedPercent >= 99.5 }
+            .compactMap(\.resetsAt)
+            .filter { $0 > now }
+            .max()
+    }
+
+    /// The models Grok lists as it starts, which it keeps in no file:
+    /// `NewSessionModels.grok` reads them (#602).
+    static func modelState(_ answer: [String: Any]) -> [String: Any]? {
+        (answer["_meta"] as? [String: Any])?["modelState"] as? [String: Any]
+    }
+
+    /// `initialize`, then `x.ai/billing`, in one short conversation. The
+    /// models `initialize` lists go to `models`, whatever billing answers.
     static func check(_ executable: URL, environment: [String: String],
-                      now: @escaping () -> Date = Date.init) -> Result<Reading, Failure> {
+                      now: @escaping () -> Date = Date.init,
+                      models: (([String: Any]) -> Void)? = nil) -> Result<Reading, Failure> {
         guard let conversation = AgentGrokConversation(executable, environment: environment,
                                                        timeout: checkTimeout) else { return .failure(.unreachable) }
         defer { conversation.end() }
         return conversation.start()
-            .flatMap { _ in conversation.ask(billing) }
+            .flatMap { answer in
+                if let state = modelState(answer) { models?(state) }
+                return conversation.ask(billing)
+            }
             .flatMap { reading($0, observed: now()) }
+    }
+
+    /// Only the models, for New session before any plan check ran: the same
+    /// `initialize`, and nothing asked after it.
+    static func models(_ executable: URL, environment: [String: String]) -> [String: Any]? {
+        guard let conversation = AgentGrokConversation(executable, environment: environment,
+                                                       timeout: checkTimeout) else { return nil }
+        defer { conversation.end() }
+        guard case .success(let answer) = conversation.start() else { return nil }
+        return modelState(answer)
     }
 }
 
@@ -132,13 +227,13 @@ final class AgentGrokConversation: AgentCLIConversation {
         super.init(executable, arguments: ["agent", "stdio"], environment: environment, timeout: timeout)
     }
 
-    /// Introduces the app, as every conversation must begin.
-    func start() -> Result<Void, AgentGrokServer.Failure> {
+    /// Introduces the app, as every conversation must begin, and returns what
+    /// Grok says of itself.
+    func start() -> Result<[String: Any], AgentGrokServer.Failure> {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
         let capabilities: [String: Any] = ["fs": ["readTextFile": false, "writeTextFile": false], "terminal": false]
         return ask("initialize", ["protocolVersion": 1, "clientCapabilities": capabilities,
                                   "clientInfo": ["name": "openbar", "title": "Openbar", "version": version]])
-            .map { _ in () }
     }
 
     func ask(_ method: String, _ params: [String: Any] = [:]) -> Result<[String: Any], AgentGrokServer.Failure> {

@@ -435,6 +435,13 @@ enum ApprovalRules {
                     folder: cwd.isEmpty ? nil : cwd, agents: [agent.rawValue])
     }
 
+    /// The agents a rule keeps, in the picker's order. One the picker doesn't
+    /// list stays too: without it, a rule made from that agent's own card
+    /// would hold for every agent.
+    static func agentOrder(_ picked: Set<String>, choices: [String]) -> [String] {
+        choices.filter(picked.contains) + picked.subtracting(choices).sorted()
+    }
+
     /// A path's folder, from the project when it lies in it; a file at the
     /// project's top is a rule for itself.
     static func folder(of path: String, cwd: String) -> String {

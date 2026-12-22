@@ -308,6 +308,7 @@ if (( TEST )); then
         Sources/Openbar/Core/NotchGestureStrings.swift
         Sources/Openbar/Core/NotchAgentStrings.swift
         Sources/Openbar/Core/CodexAccountStrings.swift
+        Sources/Openbar/Core/GrokAccountStrings.swift
         Sources/Openbar/Core/NotchAgentUsageStrings.swift
         Sources/Openbar/Services/Notch/NotchAgentSupport.swift
         Sources/Openbar/Core/NotchClaudeSessionStrings.swift
@@ -459,6 +460,9 @@ if (( TEST )); then
         Sources/Openbar/Services/AgentUsage/AgentOpenCodeReader.swift
         Sources/Openbar/Services/AgentUsage/AgentGrokReader.swift
         Sources/Openbar/Services/AgentUsage/AgentGrokServer.swift
+        Sources/Openbar/Services/AgentUsage/AgentXAITeam.swift
+        Sources/Openbar/Services/AgentUsage/AgentGrokTurns.swift
+        Sources/Openbar/Services/PhoneApprovals/KeychainSecret.swift
         Sources/Openbar/Services/Notch/NotchGestureSupport.swift
         Sources/Openbar/Services/Notch/NotchSectionPaging.swift
         Sources/Openbar/Services/Notch/NotchSliderEditing.swift

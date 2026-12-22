@@ -9,7 +9,9 @@ import Foundation
 /// Claude Code keeps a transcript per session in
 /// `<config folder>/projects/<folder>/<session id>.jsonl`; Codex a rollout in
 /// `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-…-<thread id>.jsonl` and thread
-/// names in `$CODEX_HOME/session_index.jsonl`. Only the start and the end of
+/// names in `$CODEX_HOME/session_index.jsonl`. Grok CLI keeps a folder per
+/// session in `~/.grok/sessions/<folder>/<session id>/`, whose `summary.json`
+/// says it all (#602). Only the start and the end of
 /// each file are read (transcripts reach hundreds of megabytes), and nothing
 /// in those folders is ever written: the island only opens them to read.
 ///
@@ -32,7 +34,17 @@ enum RecentSessions {
     /// How many hidden sessions are remembered; the oldest go first.
     static let hiddenLimit = 500
 
-    enum Agent: String, Equatable { case claude, codex }
+    enum Agent: String, Equatable {
+        case claude, codex, grok
+
+        var provider: ClaudeSessionProvider {
+            switch self {
+            case .claude: return .claude
+            case .codex: return .codex
+            case .grok: return .grok
+            }
+        }
+    }
 
     /// How a session ended, as its own file tells it.
     enum Ending: String, Equatable { case finished, stopped, limit, unknown }
@@ -68,7 +80,7 @@ enum RecentSessions {
         var key: String
         var id: String
         var agent: Agent
-        /// The Claude Code config folder, or `CODEX_HOME`.
+        /// The Claude Code config folder, `CODEX_HOME` or `GROK_HOME`.
         var home: String
         var accountLabel: String?
         var cwd: String
@@ -82,7 +94,7 @@ enum RecentSessions {
         var folder: Folder
         var canBackground: Bool
         var canFork: Bool
-        var provider: ClaudeSessionProvider { agent == .claude ? .claude : .codex }
+        var provider: ClaudeSessionProvider { agent.provider }
     }
 
     // MARK: Reading a file
@@ -318,6 +330,57 @@ enum RecentSessions {
         return id.filter { $0 == "-" }.count == 4 ? id : nil
     }
 
+    // MARK: Grok CLI
+
+    /// What a Grok CLI session's `summary.json` says (`Summary` in
+    /// xai-org/grok-build, `session/persistence.rs`). It keeps no first prompt
+    /// and not how the session ended.
+    static func grokFacts(id: String, summary: Data, previews: Bool) -> Facts {
+        let json = (try? JSONSerialization.jsonObject(with: summary)) as? [String: Any] ?? [:]
+        let title = text(json["generated_title"]).map(oneLine)
+        let named = json["title_is_manual"] as? Bool == true
+        let kind = text(json["session_kind"]) ?? ""
+        var facts = Facts(id: id)
+        facts.cwd = text((json["info"] as? [String: Any])?["cwd"])
+        facts.branch = text(json["head_branch"])
+        facts.started = text(json["created_at"]).flatMap { AgentTimestamp.parse($0) }
+        facts.ended = text(json["updated_at"]).flatMap { AgentTimestamp.parse($0) }
+        if named { facts.userTitle = title }
+        if previews, !named { facts.agentTitle = title ?? text(json["session_summary"]).map(oneLine) }
+        // One only opened and closed has messages in its chat, and none here.
+        facts.prompted = ((json["num_messages"] as? NSNumber)?.intValue ?? 0) > 0
+        // `grok -p` was a script's; what Grok hides from its own list is a
+        // subagent's, unless it says otherwise.
+        facts.interactive = kind != "headless"
+        facts.side = json["hidden"] as? Bool ?? kind.hasPrefix("subagent")
+        return facts
+    }
+
+    /// Every Grok CLI session in this folder that changed since `since`.
+    private static func scanGrok(_ home: URL, since: Date, previews: Bool, cache: Cache, seen: inout Set<String>,
+                                 exists: (String) -> Bool) -> [Row] {
+        func folders(_ url: URL) -> [URL] {
+            ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+        }
+        var rows: [Row] = []
+        // sessions/<folder>/<id>/summary.json
+        for session in folders(home.appending(path: "sessions")).flatMap(folders) {
+            let summary = session.appending(path: "summary.json")
+            guard let changed = try? summary.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  changed >= since else { continue }
+            seen.insert(summary.path)
+            guard let (facts, modified) = cache.facts(summary, previews: previews, read: { head, tail in
+                // Small enough to be the head whole; a longer one is not read.
+                tail.isEmpty ? grokFacts(id: session.lastPathComponent, summary: head, previews: previews) : Facts()
+            }) else { continue }
+            if let row = row(.grok, facts: facts, home: home.path, modified: modified, agentTitle: nil, exists: exists) {
+                rows.append(row)
+            }
+        }
+        return rows
+    }
+
     // MARK: Rows
 
     /// Whether a session's folder is still there, or a worktree that can be made again.
@@ -343,14 +406,16 @@ enum RecentSessions {
             startedAt: started, endedAt: ended, ending: facts.ending,
             resetsAt: facts.ending == .limit ? facts.resetsAt : nil,
             folder: folderState(cwd, exists: exists),
-            canBackground: agent == .claude || facts.originator == islandOriginator,
+            // Grok goes on in a terminal only.
+            canBackground: agent == .claude || (agent == .codex && facts.originator == islandOriginator),
             canFork: true)
     }
 
     /// Rows newest first; a session in two folders (an account's copy) once, the newer.
     static func settle(_ rows: [Row], live: Set<String>) -> [Row] {
         var best: [String: Row] = [:]
-        for row in rows where !live.contains(row.id) {
+        // A hook agent's session is listed by its agent and id together.
+        for row in rows where !live.contains(row.id) && !live.contains(row.key) {
             if let kept = best[row.key], kept.endedAt >= row.endedAt { continue }
             best[row.key] = row
         }
@@ -414,7 +479,7 @@ enum RecentSessions {
 
     /// Everything Recent lists: sessions of these folders that ended in the
     /// last `days` days and aren't running now (`live`).
-    static func scan(claudeHomes: [URL], codexHomes: [URL], days: Int, previews: Bool, live: Set<String>,
+    static func scan(claudeHomes: [URL], codexHomes: [URL], grokHome: URL? = nil, days: Int, previews: Bool, live: Set<String>,
                      cache: Cache, now: Date = Date(), exists: (String) -> Bool = isDirectory) -> [Row] {
         let since = now.addingTimeInterval(-Double(clampDays(days)) * 86_400)
         var seen = Set<String>()
@@ -450,6 +515,9 @@ enum RecentSessions {
                 }
             }
         }
+        if let grokHome {
+            rows += scanGrok(grokHome, since: since, previews: previews, cache: cache, seen: &seen, exists: exists)
+        }
         cache.keepOnly(seen)
         return settle(rows.filter { $0.endedAt >= since }, live: live)
     }
@@ -475,6 +543,9 @@ enum RecentSessions {
         case (.codex, .fork): return ["fork", id]
         // Codex's background goes through its app server, not a command line.
         case (.codex, .background): return []
+        case (.grok, .terminal): return ["--resume=\(id)"]
+        case (.grok, .fork): return ["--resume=\(id)", "--fork-session"]
+        case (.grok, .background): return []
         }
     }
 
@@ -524,6 +595,10 @@ enum RecentSessions {
     }
 
     // MARK: Showing
+
+    /// The name the island was given for a row's session while it ran. A
+    /// session known by its hooks goes there by its agent and id (#602).
+    static func customName(_ row: Row, in names: [String: String]) -> String? { names[row.id] ?? names[row.key] }
 
     /// The row's name: the island's own name for it, the agent's title, or the agent and when it ran.
     static func name(_ row: Row, custom: String?, now: Date, locale: Locale = .current) -> String {

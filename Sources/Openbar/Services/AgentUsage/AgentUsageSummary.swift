@@ -100,6 +100,8 @@ struct AgentUsageSnapshot: Equatable {
     var lastActivity: [AgentProvider: Date] = [:]
     /// Providers with anything on disk: usage, limits or a turn.
     var seen: Set<AgentProvider> = []
+    /// Prepaid credit left, the plan's first; empty without any (#602).
+    var balances: [AgentBalance] = []
 
     func usage(_ period: AgentPeriod) -> AgentPeriodUsage { periods[period] ?? AgentPeriodUsage() }
     func working(_ provider: AgentProvider) -> [AgentLiveSession] { live.filter { $0.provider == provider } }
@@ -408,7 +410,8 @@ enum AgentLimitSupport {
     static func current(_ window: AgentLimitWindow, at now: Date) -> AgentLimitWindow {
         guard let resets = window.resetsAt, resets <= now else { return window }
         return AgentLimitWindow(id: window.id, kind: window.kind, minutes: window.minutes,
-                                scope: window.scope, usedPercent: 0, resetsAt: nil)
+                                scope: window.scope, usedPercent: 0, resetsAt: nil,
+                                spend: window.spend.map { AgentSpend(used: 0, limit: $0.limit) })
     }
 
     /// Once an estimate has passed, the countdown is unknown until another
@@ -428,9 +431,12 @@ enum AgentLimitSupport {
     }
 
     /// The window that will stop work first: the most spent, and on a tie the
-    /// one renewing last.
+    /// one renewing last. A limit in money stands for nothing of the plan, so
+    /// it counts only for an agent with no other window (#602).
     static func binding(_ limits: AgentLimits?, now: Date) -> AgentLimitWindow? {
-        limits?.windows.map { current($0, at: now) }.max {
+        let all = (limits?.windows ?? []).map { current($0, at: now) }
+        let shares = all.filter { $0.spend == nil }
+        return (shares.isEmpty ? all : shares).max {
             $0.usedPercent != $1.usedPercent ? $0.usedPercent < $1.usedPercent
                 : ($0.resetsAt ?? .distantPast) < ($1.resetsAt ?? .distantPast)
         }

@@ -13,6 +13,7 @@ struct NotchAgentsSettingsControls: View {
     @AppStorage(DefaultsKey.notchAgentsOpenCode) private var opencode = true
     @AppStorage(DefaultsKey.notchAgentsCopilot) private var copilot = true
     @AppStorage(DefaultsKey.notchAgentsGrok) private var grok = true
+    @AppStorage(DefaultsKey.notchAgentsGrokTeam) private var grokTeam = false
     @AppStorage(DefaultsKey.notchAgentsCardOrder) private var cardOrder = ""
     @AppStorage(DefaultsKey.notchAgentsHiddenCards) private var hiddenCards = ""
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var limitDisplay = NotchAgentLimitDisplay.remaining.rawValue
@@ -145,6 +146,11 @@ struct NotchAgentsSettingsControls: View {
                 if usage.claudeAccountChecking { ProgressView().controlSize(.small) }
                 Text(text.claudeLimitsPrivacy).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if grok {
+                Divider()
+                GrokAccountSettings(status: usage.grokStatus, teamAdded: grokTeam)
             }
         }
         .toggleStyle(.switch)

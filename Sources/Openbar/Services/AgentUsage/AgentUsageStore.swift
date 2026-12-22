@@ -47,9 +47,10 @@ final class AgentUsageStore {
 
     var live: [AgentLiveSession] { Array(turns.values) }
 
-    func snapshot(plans: [AgentProvider: AgentPlan], providers: Set<AgentProvider>, now: Date,
-                  calendar: Calendar = .current) -> AgentUsageSnapshot {
-        summary.snapshot(records: records, limits: limits, live: live, plans: plans,
+    /// `turns` are those told by something else than a log (Grok's).
+    func snapshot(plans: [AgentProvider: AgentPlan], providers: Set<AgentProvider>, turns: [AgentLiveSession] = [],
+                  now: Date, calendar: Calendar = .current) -> AgentUsageSnapshot {
+        summary.snapshot(records: records, limits: limits, live: live + turns, plans: plans,
                          providers: providers, now: now, calendar: calendar)
     }
 

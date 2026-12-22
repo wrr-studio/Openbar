@@ -257,9 +257,10 @@ struct NotchClaudeSessionsView: View {
         .animation(spring, value: service.listedSessions.map(\.id))
     }
 
-    /// Starts a session from here, where Claude Code is there to start one.
+    /// Starts a session from here, where any agent is there to start one.
     @ViewBuilder private var newSessionButton: some View {
-        if service.canStartSessions || service.canStartCodex, !preview {
+        if NotchClaudeSessionsSupport.startsSessions(claude: service.canStartSessions, codex: service.canStartCodex,
+                                                     others: service.startableAgents), !preview {
             Button {
                 service.composingSession = true
             } label: {

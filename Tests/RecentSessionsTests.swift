@@ -18,6 +18,7 @@ enum RecentSessionsTests {
         suite.run("recent scanning changes nothing") { scanning(suite) }
         suite.run("recent window and live sessions") { window(suite) }
         suite.run("recent arguments and command lines") { commands(suite) }
+        suite.run("recent lists Grok's sessions") { grok(suite) }
         suite.run("recent hiding, names, search, groups") { showing(suite) }
         suite.run("recent folders and a worktree made again") { folders(suite) }
     }
@@ -225,6 +226,11 @@ enum RecentSessionsTests {
             == "cd '/r/it'\\''s' && CLAUDE_CONFIG_DIR='/Users/me/.claude 2' claude --resume abc-1", "a quote and an account")
         suite.expect(R.commandLine(.codex, id: "t1", folder: "/r/zażółć", variable: ("CODEX_HOME", "/h/.codex-work"))
             == "cd '/r/zażółć' && CODEX_HOME=/h/.codex-work codex resume t1", "unicode, and a Codex home")
+        suite.expect(R.arguments(.grok, id: "s-1", mode: .terminal) == ["--resume=s-1"]
+            && R.arguments(.grok, id: "s-1", mode: .fork) == ["--resume=s-1", "--fork-session"]
+            && R.arguments(.grok, id: "s-1", mode: .background).isEmpty, "grok resume and fork, in a terminal only")
+        suite.expect(R.commandLine(.grok, id: "s-1", folder: "/work/shop", variable: nil) == "cd /work/shop && grok --resume=s-1",
+                     "grok's command line")
         let user = URL(fileURLWithPath: "/Users/me")
         suite.expect(R.codexVariable("/Users/me/.codex", user: user) == nil, "the usual Codex home needs nothing")
         suite.expect(R.codexVariable("/Users/me/.codex-work", user: user)?.1 == "/Users/me/.codex-work", "another home is named")
@@ -234,6 +240,58 @@ enum RecentSessionsTests {
         let long = String(repeating: "word ", count: 60)
         suite.expect(R.oneLine("  fix\n the   login\tbug ") == "fix the login bug", "one line")
         suite.expect(R.oneLine(long).count == R.titleLimit && R.oneLine(long).hasSuffix("…"), "a long title is cut")
+    }
+
+    /// Grok CLI's `sessions/<folder>/<id>/summary.json` (#602).
+    static func grok(_ suite: TestSuite) {
+        let manager = FileManager.default
+        let home = manager.temporaryDirectory.appending(path: "openbar-recent-\(UUID().uuidString)")
+        defer { try? manager.removeItem(at: home) }
+        let now = Date(), iso = ISO8601DateFormatter()
+        func write(_ id: String, ended: TimeInterval = 60, _ extra: [String: Any]?) {
+            let folder = home.appending(path: "sessions/work-shop/\(id)")
+            try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
+            var data = Data("{".utf8)
+            if let extra {
+                let common: [String: Any] = [
+                    "info": ["id": id, "cwd": "/work/shop"], "created_at": iso.string(from: now.addingTimeInterval(-3600)),
+                    "updated_at": iso.string(from: now.addingTimeInterval(-ended)), "session_summary": "x",
+                    "generated_title": "Cart\n totals", "num_messages": 3, "num_chat_messages": 5,
+                ]
+                data = (try? JSONSerialization.data(withJSONObject: common.merging(extra) { $1 })) ?? data
+            }
+            try? data.write(to: folder.appending(path: "summary.json"))
+        }
+        write("s-1", [:])
+        write("s-2", ended: 120, ["title_is_manual": true, "generated_title": "Mine", "session_kind": "fork", "head_branch": "fix/cart"])
+        // Left out: opened and closed again (Grok's own opening messages
+        // count as chat), a `grok -p` run, a subagent's, one hidden, one at
+        // work now and one that can't be read.
+        write("empty", ["num_messages": 0, "num_chat_messages": 2])
+        write("script", ["session_kind": "headless"])
+        write("child", ["session_kind": "subagent_fork"])
+        write("hidden", ["hidden": true])
+        write("live", [:])
+        write("broken", nil)
+        let before = snapshot(home)
+        func scan(previews: Bool) -> [RecentSessions.Row] {
+            RecentSessions.scan(claudeHomes: [], codexHomes: [], grokHome: home, days: 7, previews: previews, live: ["grok:live"],
+                                cache: RecentSessions.Cache(), now: now)
+        }
+        let rows = scan(previews: true)
+        suite.expect(rows.map(\.key) == ["grok:s-1", "grok:s-2"], "only what the person ran and ended: \(rows.map(\.key))")
+        guard rows.count == 2 else { return }
+        suite.expect(rows[0].title == "Cart totals" && rows[0].cwd == "/work/shop" && rows[0].project == "shop"
+                     && rows[0].provider == .grok && !rows[0].canBackground && rows[0].canFork && rows[0].ending == .unknown,
+                     "with its title and folder: \(rows[0])")
+        suite.expect(rows[0].branch == nil && rows[1].branch == "fix/cart", "and its branch")
+        suite.expect(abs(now.timeIntervalSince(rows[0].endedAt) - 60) < 2 && abs(now.timeIntervalSince(rows[1].endedAt) - 120) < 2,
+                     "and when it was last used")
+        suite.expect(scan(previews: false).map(\.title) == [nil, "Mine"], "without previews only a name the person gave")
+        suite.expect(RecentSessions.customName(rows[0], in: ["grok:s-1": "Totals"]) == "Totals"
+                     && RecentSessions.customName(rows[1], in: ["grok:s-1": "Totals"]) == nil,
+                     "a name given in the island while it ran stays")
+        suite.expect(snapshot(home) == before, "nothing in Grok's folder changed")
     }
 
     static func showing(_ suite: TestSuite) {

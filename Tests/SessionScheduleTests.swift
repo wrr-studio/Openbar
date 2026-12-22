@@ -37,6 +37,21 @@ enum SessionScheduleTests {
             suite.expect(s.starts.isEmpty, "gone once started")
         }
 
+        suite.run("later: when limits reset is the plan's, Grok's too") {
+            let now = Date(timeIntervalSince1970: 1_000_000)
+            func window(_ id: String, _ kind: AgentLimitWindow.Kind, _ percent: Double, _ resets: TimeInterval) -> AgentLimitWindow {
+                AgentLimitWindow(id: id, kind: kind, minutes: nil, scope: nil, usedPercent: percent, resetsAt: now.addingTimeInterval(resets))
+            }
+            let week = window("grok.weekly", .weekly, 40, 500)
+            let money = AgentLimitWindow.spending(id: AgentGrokServer.payAsYouGo, used: 50, limit: 50, resetsAt: now.addingTimeInterval(900))!
+            suite.expect(S.accountReset([week, money], now: now, anyWindow: true) == now.addingTimeInterval(500),
+                         "Grok's week, never its limit in money")
+            suite.expect(S.accountReset([week], now: now) == nil, "a week not spent is no session's reset")
+            suite.expect(S.accountReset([money], now: now, anyWindow: true) == nil, "money alone resets no plan")
+            suite.expect(S.accountReset([window("s", .session, 10, 100), window("w", .weekly, 100, 700)], now: now)
+                         == now.addingTimeInterval(700), "a spent week is waited for")
+        }
+
         suite.run("later: a start long past its time asks instead") {
             var s = S()
             let late = s.add(request(), at: 100, limitReset: false, now: 0)!

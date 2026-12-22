@@ -77,6 +77,7 @@ enum NewSessionChoiceStore {
         switch agent {
         case ClaudeSessionProvider.claude.rawValue: return defaults.string(forKey: DefaultsKey.notchNewSessionClaudeModel)
         case ClaudeSessionProvider.codex.rawValue: return defaults.string(forKey: DefaultsKey.notchNewSessionCodexModel)
+        case ClaudeSessionProvider.grok.rawValue: return defaults.string(forKey: DefaultsKey.notchNewSessionGrokModel)
         default: return nil
         }
     }
@@ -104,5 +105,6 @@ enum NewSessionChoiceStore {
         defaults.set(agent, forKey: DefaultsKey.notchNewSessionAgent)
         if agent == ClaudeSessionProvider.claude.rawValue { defaults.set(model, forKey: DefaultsKey.notchNewSessionClaudeModel) }
         if agent == ClaudeSessionProvider.codex.rawValue { defaults.set(model, forKey: DefaultsKey.notchNewSessionCodexModel) }
+        if agent == ClaudeSessionProvider.grok.rawValue { defaults.set(model, forKey: DefaultsKey.notchNewSessionGrokModel) }
     }
 }

@@ -38,6 +38,9 @@ struct AgentHookEvent: Equatable {
         case reply(String)
         /// The turn ended; `lastText` is the reply it ended on, with previews.
         case stopped(lastText: String?, failed: Bool)
+        /// The turn that just stopped ended on an error, not on the person
+        /// (Grok CLI's `StopFailure`); `rateLimited` when a limit was why.
+        case failed(rateLimited: Bool)
         case model(String)
         /// What a permission would ask of the tool about to run, kept until
         /// the agent tells it asks (Grok CLI names the tool only before).
@@ -1476,6 +1479,7 @@ enum AgentHookMessage {
             add(.stopped(lastText: policy.previews ? preview(json["lastAssistantMessage"]) : nil, failed: false))
         case "stop_failure", "StopFailure":
             add(.stopped(lastText: nil, failed: true))
+            add(.failed(rateLimited: text(json, "error") == "rate_limit"))
         case "stop_cancelled", "StopCancelled":
             // Interrupted or refused: the turn ends, but nothing was done.
             add(.stopped(lastText: nil, failed: true))

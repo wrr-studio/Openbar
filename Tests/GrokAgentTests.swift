@@ -12,6 +12,8 @@ enum GrokAgentTests {
         suite.run("grok: hooks") { hooks(suite) }
         suite.run("grok: permissions") { permissions(suite) }
         suite.run("grok: questions and ends") { endings(suite) }
+        suite.run("grok: a spent plan") { limit(suite) }
+        suite.run("grok: new session's models") { models(suite) }
         suite.run("grok: keys") { keys(suite) }
         suite.run("grok: installer") { installer(suite) }
         suite.run("grok: claude hooks and summary") { compat(suite) }
@@ -166,16 +168,42 @@ enum GrokAgentTests {
         send(tracker, "PostToolUse", "post_tool_use", ["toolName": "ask_user_question", "toolUseId": "q1"])
         listed = T.snapshot(tracker).sessions
         suite.expect(listed[0].phase == .generating, "its answer moves the turn on")
-        send(tracker, "StopFailure", "stop_failure", ["reason": "rate_limit"], at: now.addingTimeInterval(1))
+        send(tracker, "StopFailure", "stop_failure", ["error": "server_error"], at: now.addingTimeInterval(1))
         listed = T.snapshot(tracker, at: now.addingTimeInterval(1)).sessions
-        suite.expect(listed[0].phase == .idle, "a failed turn ends without a done: \(listed[0].phase)")
+        suite.expect(listed[0].phase == .idle && listed[0].failedAt == now.addingTimeInterval(1) && !listed[0].turnCompleted
+                     && listed[0].limitStop == nil && !tracker.awaitsGrokLimit(now: now),
+                     "a failed turn ends without a done, and says it failed: \(listed[0].phase)")
         send(tracker, "UserPromptSubmit", "user_prompt_submit", ["prompt": "go"], at: now.addingTimeInterval(2))
-        send(tracker, "StopCancelled", "stop_cancelled", ["reason": "user_interrupt"], at: now.addingTimeInterval(3))
-        suite.expect(T.snapshot(tracker, at: now.addingTimeInterval(3)).sessions[0].phase == .idle,
-                     "an interrupted turn ends with no done")
+        send(tracker, "StopCancelled", "stop_cancelled", ["reason": "user_interrupt", "error": "rate_limit"], at: now.addingTimeInterval(3))
+        listed = T.snapshot(tracker, at: now.addingTimeInterval(3)).sessions
+        suite.expect(listed[0].phase == .idle && listed[0].failedAt == nil && !tracker.awaitsGrokLimit(now: now),
+                     "an interrupted turn ends with no done, and no failure")
         send(tracker, "Notification", "notification", ["notificationType": "idle_prompt"], at: now.addingTimeInterval(4))
         suite.expect(T.snapshot(tracker, at: now.addingTimeInterval(4)).sessions[0].phase != .waitingInput,
                      "idle_prompt asks nothing")
+    }
+
+    /// A turn its rate limit ended waits for the plan only once the plan is spent (#602).
+    static func limit(_ suite: TestSuite) {
+        let tracker = AgentHookSessions()
+        send(tracker, "UserPromptSubmit", "user_prompt_submit", ["prompt": "go"])
+        send(tracker, "StopFailure", "stop_failure", ["error": "rate_limit"])
+        suite.expect(T.snapshot(tracker).sessions[0].phase == .idle && tracker.awaitsGrokLimit(now: now),
+                     "a busy server says rate_limit too: failed, nothing more")
+        tracker.grokPlanSpent(resetsAt: now.addingTimeInterval(-1), now: now)
+        suite.expect(tracker.awaitsGrokLimit(now: now), "a window that renewed before the turn failed did not stop it")
+        let late = now.addingTimeInterval(AgentHookSessions.grokLimitLookup + 1)
+        tracker.grokPlanSpent(resetsAt: late.addingTimeInterval(600), now: late)
+        suite.expect(!tracker.awaitsGrokLimit(now: late) && T.snapshot(tracker, at: late).sessions[0].phase == .idle,
+                     "a window spent long after the turn is not what stopped it")
+        tracker.grokPlanSpent(resetsAt: now.addingTimeInterval(600), now: now)
+        var session = T.snapshot(tracker).sessions[0]
+        suite.expect(!tracker.awaitsGrokLimit(now: now) && session.phase == .limited && session.limitStop?.resetsAt == now.addingTimeInterval(600)
+                     && session.limitStop?.at == now, "it waits for the plan's reset")
+        suite.expect(T.snapshot(tracker, at: now.addingTimeInterval(601)).sessions[0].phase == .idle, "and lifts with it")
+        send(tracker, "UserPromptSubmit", "user_prompt_submit", ["prompt": "again"], at: now.addingTimeInterval(5))
+        session = T.snapshot(tracker, at: now.addingTimeInterval(5)).sessions[0]
+        suite.expect(session.phase == .generating && session.limitStop == nil && session.failedAt == nil, "a new turn leaves it behind")
     }
 
     // MARK: Keys
@@ -264,9 +292,39 @@ enum GrokAgentTests {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         try? summary.write(to: folder.appending(path: "summary.json"))
-        suite.expect(AgentGrokLog.model(transcript: folder.appending(path: "updates.jsonl").path) == "grok-code-fast"
-                     && AgentGrokLog.model(transcript: "/nowhere/updates.jsonl") == nil,
+        suite.expect(AgentGrokLog.summary(transcript: folder.appending(path: "updates.jsonl").path) == summary
+                     && AgentGrokLog.summary(transcript: "/nowhere/updates.jsonl") == nil,
                      "read beside the conversation its hooks name")
+        func title(_ json: String) -> String? { AgentGrokLog.title(summary: Data(json.utf8)) }
+        suite.expect(title(#"{"generated_title":" Cart\n totals ","session_summary":"x"}"#) == "Cart totals"
+                     && title(#"{"generated_title":"","session_summary":"Fix it"}"#) == "Fix it"
+                     && title(#"{"generated_title":null}"#) == nil && title("{") == nil,
+                     "the title is the one Grok's /resume lists")
+    }
+
+    // MARK: New session
+
+    static func models(_ suite: TestSuite) {
+        let state = (try? JSONSerialization.jsonObject(with: Data(#"""
+        {"currentModelId":"grok-4.6","availableModels":[
+          {"modelId":"grok-4.6","name":"Grok 4.6","_meta":{"supportsReasoningEffort":true,"reasoningEffort":"high",
+            "reasoningEfforts":[{"value":"xhigh"},{"id":"high","default":true},{"value":"not one"}]}},
+          {"modelId":"local/qwen"},{"modelId":"bad id; rm"},{"name":"no id"}]}
+        """#.utf8))) as? [String: Any] ?? [:]
+        let models = NewSessionModels.grok(state, defaultName: "Default")
+        suite.expect(models.map(\.id) == [nil, "grok-4.6", "local/qwen"], "Grok's models, its default first: \(models)")
+        guard models.count == 3 else { return }
+        suite.expect(models[0].name == "Default" && models[0].detail == "Grok 4.6" && models[0].efforts == models[1].efforts
+                     && models[0].defaultEffort == "high", "the default says what it is now")
+        suite.expect(models[1].efforts.map(\.id) == ["xhigh", "high"] && models[1].efforts.map(\.detail) == [nil, "default"]
+                     && models[2].efforts.isEmpty && models[2].name == "local/qwen", "with the levels each takes")
+        suite.expect(NewSessionModels.grok([:], defaultName: "Default").isEmpty, "none listed, no menu")
+        suite.expect(AgentCLI.grokArguments(prompt: "-go", model: "grok-4.6", effort: "high")
+                        == ["--model=grok-4.6", "--reasoning-effort=high", "--", "-go"]
+                     && AgentCLI.grokArguments(prompt: "go", model: "", effort: "a b") == ["--", "go"]
+                     && AgentCLI.grokArguments(prompt: "go", model: nil, effort: nil) == ["--", "go"],
+                     "the choice goes before the prompt, one word each")
+        suite.expect(ClaudeSessionProvider.grok.agent == .grok, "Grok's sessions show Grok's limit")
     }
 
     // MARK: Presence and names

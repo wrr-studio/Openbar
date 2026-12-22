@@ -22,6 +22,13 @@ enum ApprovalRulesTests {
     }
 
     static func run(_ suite: TestSuite) {
+        suite.run("approval rules: a rule keeps its agents") {
+            let choices = ["claude", "codex", "grok"]
+            suite.expect(ApprovalRules.agentOrder(["grok", "claude"], choices: choices) == ["claude", "grok"], "in the picker's order")
+            suite.expect(ApprovalRules.agentOrder(["qwen", "codex"], choices: choices) == ["codex", "qwen"],
+                         "one the picker doesn't list stays, or the rule would hold for all")
+            suite.expect(ApprovalRules.agentOrder([], choices: choices).isEmpty, "none means every agent")
+        }
         suite.run("approval rules: shared cases") {
             guard let data = FileManager.default.contents(atPath: casesPath),
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],

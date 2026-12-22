@@ -183,6 +183,15 @@ enum PhoneControlTests {
             suite.expect(!few.contains("more") && few.components(separatedBy: "<b>Claude</b>").count == 3, "a few fit whole")
         }
 
+        suite.run("phone control: /usage names Grok's limits in money") {
+            func label(_ id: String) -> String {
+                let window = AgentLimitWindow.spending(id: id, used: 1, limit: 2, resetsAt: nil)!
+                return PhoneUsage.label(PhoneUsageWindow(kind: .other, minutes: nil, scope: nil, usedPercent: 50, resetsAt: nil,
+                                                         name: PhoneUsageWindow.name(window)))
+            }
+            suite.expect(label(AgentGrokServer.payAsYouGo) == "Pay as you go" && label(AgentXAITeam.spending) == "API spending limit",
+                         "by what each is for")
+        }
         suite.run("phone control: /usage") {
             let usage = cases["usage"] as? [String: Any] ?? [:]
             let zone = TimeZone(identifier: usage["timeZone"] as? String ?? "UTC")!

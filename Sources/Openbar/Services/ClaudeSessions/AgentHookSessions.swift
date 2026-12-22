@@ -49,6 +49,12 @@ final class AgentHookSessions {
         var usage: [String: (tokens: AgentTokens, cost: Double)] = [:]
         /// Where the person sees a Hermes session: `cli`, `tui` or `desktop`.
         var client: String?
+        /// When its last turn ended on an error; none once another began.
+        var failedAt: Date?
+        /// That error was a rate limit: the plan's, once its reading says so.
+        var rateLimited = false
+        /// The plan's limit that stopped its last turn (Grok CLI, #602).
+        var limit: ClaudeLimitStop?
         /// What the turn, and the whole session, changed and checked (#404).
         var turnLedger = SessionHandoffLedger()
         var sessionLedger = SessionHandoffLedger()
@@ -102,6 +108,7 @@ final class AgentHookSessions {
             entry.turnStarted = date
             entry.turnEnded = nil
             entry.completed = false
+            entry.clearFailure()
             entry.clearWait()
             if let text { entry.append(.user, text, at: date, id: &messageID) }
         case .working:
@@ -111,6 +118,7 @@ final class AgentHookSessions {
                 entry.turnStarted = date
                 entry.turnEnded = nil
                 entry.completed = false
+                entry.clearFailure()
             }
         case .toolStarted(let use):
             guard !entry.tools.contains(where: { $0.id == use.id }) else { break }
@@ -204,6 +212,10 @@ final class AgentHookSessions {
             } else if let last = entry.chat.indices.last, entry.chat[last].role == .assistant {
                 entry.chat[last].endsTurn = true
             }
+        case .failed(let rateLimited):
+            guard !entry.turnOpen else { break }
+            entry.failedAt = date
+            entry.rateLimited = rateLimited
         case .model(let model):
             entry.model = model
         case .mayAsk(let permission):
@@ -216,6 +228,32 @@ final class AgentHookSessions {
             entry.client = name
         }
         entries[id] = entry
+    }
+
+    /// How long after a rate limit ended a Grok turn its plan can still tell
+    /// why. The plan is read right after; a window spent long after that turn
+    /// is not what stopped it.
+    static let grokLimitLookup: TimeInterval = 900
+
+    /// Whether a Grok session's last turn ended, a moment ago, on a rate limit
+    /// not known yet to be its plan's.
+    func awaitsGrokLimit(now: Date) -> Bool {
+        entries.values.contains { Self.awaitsGrokLimit($0, now: now) }
+    }
+
+    private static func awaitsGrokLimit(_ entry: Entry, now: Date) -> Bool {
+        guard entry.provider == .grok, entry.rateLimited, entry.limit == nil, let failed = entry.failedAt else { return false }
+        return now.timeIntervalSince(failed) <= grokLimitLookup
+    }
+
+    /// The reset of Grok's spent plan window, from the limits reading: a turn
+    /// its rate limit ended waits for it. Grok says `rate_limit` for a busy
+    /// server too, so without a spent window the turn only failed (#602).
+    func grokPlanSpent(resetsAt: Date, now: Date) {
+        for (id, entry) in entries where Self.awaitsGrokLimit(entry, now: now) {
+            guard let failed = entry.failedAt, failed < resetsAt else { continue }
+            entries[id]?.limit = ClaudeLimitStop(at: failed, resetsAt: resetsAt, kind: nil)
+        }
     }
 
     /// The person answered the request here; the agent tells when it moves on.
@@ -308,6 +346,7 @@ final class AgentHookSessions {
            (entry.acknowledged ?? .distantPast) < ended {
             return .finished
         }
+        if entry.limit?.holds(at: now) == true { return .limited }
         return .idle
     }
 
@@ -418,10 +457,10 @@ final class AgentHookSessions {
             },
             timeline: timeline, subagents: [], tasks: nil,
             // The same turn facts as Windows' hook_agents.rs, for the session sounds (#232).
-            turnEndedAt: entry.turnEnded, turnCompleted: phase == .finished,
+            failedAt: entry.failedAt, turnEndedAt: entry.turnEnded, turnCompleted: phase == .finished,
             tokens: tokens, cost: cost,
             title: previews ? entry.title : nil, lastText: previews ? entry.lastText : nil,
-            hooked: true, provider: entry.provider)
+            hooked: true, provider: entry.provider, limitStop: phase == .limited ? entry.limit : nil)
         if previews { session.chat = entry.chat }
         session.via = entry.via
         if entry.provider == .cline, entry.client == AgentCline.extensionClient { session.editor = AgentCline.editorName(host) }
@@ -446,6 +485,13 @@ final class AgentHookSessions {
 }
 
 private extension AgentHookSessions.Entry {
+    /// A new turn leaves the last one's failure behind.
+    mutating func clearFailure() {
+        failedAt = nil
+        rateLimited = false
+        limit = nil
+    }
+
     mutating func clearWait() {
         permission = nil
         answerable = false
@@ -460,6 +506,7 @@ private extension AgentHookSessions.Entry {
         turnStarted = turnStarted.flatMap { started in turnEnded == nil ? started : nil } ?? date
         turnEnded = nil
         completed = false
+        clearFailure()
     }
 
     mutating func append(_ role: ClaudeChatMessage.Role, _ text: String, at date: Date, id: inout Int) {

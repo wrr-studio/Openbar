@@ -60,6 +60,8 @@ struct NotchAgentTile: Identifiable, Equatable {
     var accountID: String? = nil
     /// The Resets card beside added Codex homes, which says whose resets they are.
     var namesDefaultAccount = false
+    /// How many balances the Spend card tells under its bar (#602).
+    var balances = 0
     var id: String { card.rawValue + (provider.map { "." + $0.rawValue } ?? "") + (accountID.map { "." + $0 } ?? "") }
 }
 
@@ -115,6 +117,11 @@ enum NotchAgentSupport {
     static func cards(in defaults: UserDefaults = .standard) -> [NotchAgentCard] {
         let hidden = hiddenCards(in: defaults)
         return orderedCards(in: defaults).filter { !hidden.contains($0) }
+    }
+
+    /// The Spend card also tells the credit Grok's plan and team have left (#602).
+    static func showsSpend(in defaults: UserDefaults = .standard) -> Bool {
+        !hiddenCards(in: defaults).contains(.spend)
     }
 
     /// Added Codex accounts have cards only in the Limits card's place.
@@ -222,6 +229,13 @@ enum NotchAgentSupport {
 
     static func stripTextSize(height: CGFloat) -> CGFloat { min(15, height - 7) }
 
+    /// The reading the strip can give of the turns under way. Grok tells what
+    /// a turn used only once it ended (#602), so its turns alone read as time.
+    static func liveReadout(_ readout: NotchAgentReadout, live: [AgentLiveSession]) -> NotchAgentReadout {
+        let unknown = !live.isEmpty && live.allSatisfy { $0.provider == .grok }
+        return unknown && (readout == .tokens || readout == .cost) ? .elapsed : readout
+    }
+
     /// What the strip shows beside the camera while agents work: the reading
     /// the person chose, or the time elapsed while that one is unknown.
     static func stripReading(_ snapshot: AgentUsageSnapshot, readout: NotchAgentReadout,
@@ -229,7 +243,7 @@ enum NotchAgentSupport {
                              now: Date) -> String {
         let live = snapshot.live
         func elapsed() -> String { AgentFormat.clock(now.timeIntervalSince(live.map(\.started).min() ?? now)) }
-        switch readout {
+        switch liveReadout(readout, live: live) {
         case .elapsed:
             return elapsed()
         case .tokens:
@@ -259,6 +273,8 @@ enum NotchAgentSupport {
     /// An account card also says when it was checked, and the Resets card
     /// beside account cards names the account its resets belong to.
     static let accountCardHeight: CGFloat = 116
+    /// Each balance the Spend card tells: a line, and the gap above it.
+    static let balanceHeight: CGFloat = 20
     /// A usage card: the ring and its share beside the title and two windows.
     static let limitsCardHeight: CGFloat = 136
     /// An account's usage card adds the line that says when it was checked.
@@ -272,11 +288,13 @@ enum NotchAgentSupport {
     /// card, the usual home among them when they add it.
     /// Claude accounts in use side by side each get a card too, the one the
     /// reading follows first (#216).
+    /// `limited` are the agents with a limits card, when not all that report them.
     static func tiles(cards: [NotchAgentCard], providers: [AgentProvider],
-                      codexAccounts: [String] = [], claudeAccounts: [String] = []) -> [NotchAgentTile] {
+                      codexAccounts: [String] = [], claudeAccounts: [String] = [],
+                      balances: Int = 0, limited: [AgentProvider]? = nil) -> [NotchAgentTile] {
         cards.flatMap { card -> [NotchAgentTile] in
             switch card {
-            case .limits: return providers.filter(\.reportsLimits).flatMap { provider -> [NotchAgentTile] in
+            case .limits: return (limited ?? providers.filter(\.reportsLimits)).flatMap { provider -> [NotchAgentTile] in
                 if provider == .claude, claudeAccounts.count > 1 {
                     return claudeAccounts.map { NotchAgentTile(card: .limits, provider: provider, accountID: $0) }
                 }
@@ -287,6 +305,7 @@ enum NotchAgentSupport {
             // the card names once others have cards.
             case .resets: return providers.contains(.codex)
                 ? [NotchAgentTile(card: .resets, provider: .codex, namesDefaultAccount: !codexAccounts.isEmpty)] : []
+            case .spend: return [NotchAgentTile(card: .spend, provider: nil, balances: balances)]
             default: return [NotchAgentTile(card: card, provider: nil)]
             }
         }
@@ -318,7 +337,95 @@ enum NotchAgentSupport {
     static func height(of tile: NotchAgentTile) -> CGFloat {
         if tile.card.fullWidth { return chartHeight }
         if tile.card == .limits { return tile.accountID == nil ? limitsCardHeight : accountLimitsCardHeight }
-        return tile.namesDefaultAccount ? accountCardHeight : cardHeight
+        if tile.namesDefaultAccount { return accountCardHeight }
+        return cardHeight + balanceHeight * CGFloat(tile.balances)
+    }
+
+    /// The balances the Spend card tells, of the agents on the page.
+    static func shownBalances(_ snapshot: AgentUsageSnapshot, providers: [AgentProvider]) -> [AgentBalance] {
+        snapshot.balances.filter { providers.contains($0.provider) }
+    }
+
+    /// The agents with a limits card: not Grok's for someone who only has an
+    /// xAI API team without a limit to show.
+    static func limitsProviders(_ snapshot: AgentUsageSnapshot, providers: [AgentProvider],
+                                grok: AgentGrokStatus) -> [AgentProvider] {
+        providers.filter { $0.reportsLimits && !($0 == .grok && grok.teamAlone && snapshot.limits[.grok] == nil) }
+    }
+
+    /// What a limit in money is for; nil for a share of the plan (#602).
+    static func moneyName(_ window: AgentLimitWindow, language: AppLanguage) -> String? {
+        guard window.spend != nil else { return nil }
+        let text = FeatureStrings.grokAccount(language)
+        return window.id == AgentGrokServer.payAsYouGo ? text.payAsYouGo : text.spendingLimit
+    }
+
+    /// "$3.55 / $50", "$41 / $100": what was spent of a limit in money. The
+    /// cents show only below $10, since the card's line has room for little
+    /// more, and an amount is never rounded up.
+    static func spendText(_ spend: AgentSpend, locale: Locale = .autoupdatingCurrent) -> String {
+        func short(_ value: Double) -> String {
+            guard value >= 10, value < 10_000 else { return AgentFormat.cost(value, locale: locale) }
+            return "$" + value.rounded(.down).formatted(.number.precision(.fractionLength(0)).grouping(.automatic).locale(locale))
+        }
+        return short(spend.used) + " / " + short(spend.limit)
+    }
+
+    /// Why Grok's card has no window, once its CLI said (#602).
+    static func grokFailure(_ failure: AgentGrokServer.Failure, language: AppLanguage) -> String {
+        let text = FeatureStrings.grokAccount(language)
+        switch failure {
+        case .missing: return text.missing
+        case .needsSignIn: return text.signedOut
+        case .noPlan: return text.noPlan
+        case .outdated: return text.outdated
+        case .refused, .unreachable: return text.unreachable
+        }
+    }
+
+    /// Why the xAI API team's money could not be read, or its key kept.
+    static func grokTeamFailure(_ failure: AgentXAITeam.Failure, language: AppLanguage) -> String {
+        let text = FeatureStrings.grokAccount(language)
+        switch failure {
+        case .noKey: return text.noKey
+        case .invalidKey: return text.invalidKey
+        case .notAllowed: return text.notAllowed
+        case .organization: return text.organization
+        case .refused: return text.teamRefused
+        case .unreachable: return text.teamUnreachable
+        case .notStored: return text.notStored
+        }
+    }
+
+    /// When a window renews: the time on the same day, else with the weekday,
+    /// and only the date from a week on, where a weekday would name the wrong one.
+    static func resetTime(_ date: Date, now: Date, short: Bool, locale: Locale,
+                          calendar: Calendar = .autoupdatingCurrent) -> String {
+        var calendar = calendar
+        calendar.locale = locale
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                           to: calendar.startOfDay(for: date)).day ?? 0
+        func written(_ style: Date.FormatStyle) -> String {
+            var style = style.locale(locale)
+            style.calendar = calendar
+            style.timeZone = calendar.timeZone
+            return date.formatted(style)
+        }
+        if days >= 7 { return written(Date.FormatStyle().month(.abbreviated).day()) }
+        let time = Date.FormatStyle(date: .omitted, time: .shortened)
+        return written(short || days == 0 ? time : time.weekday(.abbreviated))
+    }
+
+    /// Two rows fit: the session and whichever longer window binds first.
+    /// Grok has no session, which leaves the second row for the limit in
+    /// money closest to running out (#602).
+    static func cardWindows(_ limits: AgentLimits?, now: Date) -> [AgentLimitWindow] {
+        let all = (limits?.windows ?? []).map { AgentLimitSupport.current($0, at: now) }
+        let shares = all.filter { $0.spend == nil }
+        let session = shares.first { $0.kind == .session }
+        let longer = shares.filter { $0.kind != .session }.max { $0.usedPercent < $1.usedPercent }
+        let money = all.filter { $0.spend != nil }.max { $0.usedPercent < $1.usedPercent }
+        return Array([session, longer, money].compactMap { $0 }.prefix(2))
     }
 
     static func height(of row: [NotchAgentTile]) -> CGFloat {
