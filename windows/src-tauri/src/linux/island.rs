@@ -645,16 +645,35 @@ pub fn set_focusable<R: Runtime>(
 }
 
 pub fn mouse_buttons_down() -> bool {
-    if layered() {
-        return false;
+    query_pointer().is_some_and(|look| look.down)
+}
+
+/// The pointer and the mouse buttons in one question to the X server, asked
+/// from the watcher's own thread: Tauri would ask GTK on the thread that draws
+/// the island, sixty times a second, in the way of every frame. None on a
+/// layer surface or without an X server, and on GTK's own Wayland backend,
+/// where the X server is XWayland, whose pointer stands still over Wayland
+/// windows: the watcher asks Tauri for the position there, as before.
+pub fn look() -> Option<super::Look> {
+    static NATIVE_WAYLAND: OnceLock<bool> = OnceLock::new();
+    if *NATIVE_WAYLAND.get_or_init(crate::linux::wm::native_wayland) {
+        return None;
     }
-    let Some(x) = x11() else { return false };
+    query_pointer()
+}
+
+fn query_pointer() -> Option<super::Look> {
+    if layered() {
+        return None;
+    }
+    let x = x11()?;
+    let pointer = x.connection.query_pointer(x.root).ok()?.reply().ok()?;
     let buttons = KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3;
-    x.connection
-        .query_pointer(x.root)
-        .ok()
-        .and_then(|cookie| cookie.reply().ok())
-        .is_some_and(|pointer| u16::from(pointer.mask) & u16::from(buttons) != 0)
+    Some(super::Look {
+        x: f64::from(pointer.root_x),
+        y: f64::from(pointer.root_y),
+        down: u16::from(pointer.mask) & u16::from(buttons) != 0,
+    })
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@
 import { withTeams } from "./team/team";
 import { create } from "zustand";
 import { bridge } from "../shared/bridge";
+import { flush as flushStill, whenStill } from "../shared/stillness";
 import { localCostumeStore } from "./clawd/costume";
 import { autoAllowConsent } from "./autoAllowConsent";
 import { codexServer, leftTyped } from "./types";
@@ -175,7 +176,7 @@ export const useSessions = create<SessionsState>()((set, get) => ({
     const previous = get();
     // Expire consent before subscribers can schedule approvals for a new turn.
     // Comparing turn starts also covers a completion missed between snapshots.
-    const autoAllow = {
+    const granted = {
       ...autoAllowStore.restore(snapshot.sessions),
       ...Object.fromEntries(
         Object.entries(previous.autoAllow).filter(([id, enabled]) => {
@@ -195,6 +196,9 @@ export const useSessions = create<SessionsState>()((set, get) => ({
         }),
       ),
     };
+    // The same grants keep the same object: a new one each second would go to
+    // the tray's panel as a change every time (sharedState).
+    const autoAllow = sameFlags(granted, previous.autoAllow) ? previous.autoAllow : granted;
     const shownAt: Record<string, number> = {};
     const t = now();
     // Every ask a session holds settles on its own, the ones behind the first too (#269).
@@ -353,6 +357,11 @@ export const useSessions = create<SessionsState>()((set, get) => ({
   },
 }));
 
+function sameFlags(a: Record<string, boolean>, b: Record<string, boolean>) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
+}
+
 // Includes explicit cancellation and failed approvals, which update the store
 // directly. Never persist a blanket setting for future tasks.
 useSessions.subscribe((state, previous) => {
@@ -361,11 +370,31 @@ useSessions.subscribe((state, previous) => {
   }
 });
 
+/**
+ * Whether `next` brings the conversation of the session this page has open
+ * where it has none yet: snapshots carry it only once the page asked for it
+ * (sessions_focus), and it should not wait out an opening.
+ */
+export function bringsOpenChat(next: Snapshot, state: Pick<SessionsState, "focused" | "snapshot">): boolean {
+  const id = state.focused;
+  if (!id || !next.sessions.find((s) => s.id === id)?.chat.length) return false;
+  return !state.snapshot.sessions.find((s) => s.id === id)?.chat.length;
+}
+
 export function subscribeSessions(onEvent: (e: SessionEvent) => void): () => void {
   // Notices and questions from scripts and agents (#410) show with the sessions.
   startExternal();
-  const a = bridge.sessions.onSnapshot((s) => useSessions.getState().receive(s));
-  const b = bridge.sessions.onEvent(onEvent);
+  // A snapshot waits for the island's outline to settle (shared/stillness),
+  // except the one bringing the conversation of a session just opened; an
+  // event, sent after its snapshot, reads the sessions it came with.
+  const a = bridge.sessions.onSnapshot((s) => {
+    whenStill("sessions", () => useSessions.getState().receive(s));
+    if (bringsOpenChat(s, useSessions.getState())) flushStill("sessions");
+  });
+  const b = bridge.sessions.onEvent((e) => {
+    flushStill("sessions");
+    onEvent(e);
+  });
   return () => {
     void a.then((f) => f());
     void b.then((f) => f());

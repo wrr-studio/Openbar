@@ -3,7 +3,9 @@
 
 // What the Rust sessions service sends the island (event "sessions://snapshot").
 // Times are epoch seconds. Text a session wrote is absent unless previews
-// are on; a permission's detail and questions are always present.
+// are on; a permission's detail and questions are always present. A session's
+// `chat` comes only while a page (the island or the panel) has that session
+// open (sessions_focus).
 
 export type Phase =
   "generating" | "runningTool" | "waitingPermission" | "waitingInput" | "background" | "limited" | "finished" | "idle";
@@ -587,6 +589,7 @@ export interface Session {
   title?: string;
   lastText?: string;
   hooked: boolean;
+  /** The conversation; empty unless a page has the session open (sessions_focus). */
   chat: ChatMessage[];
   backgroundLabel?: string;
   services: number;

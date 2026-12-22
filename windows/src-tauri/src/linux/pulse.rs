@@ -326,14 +326,26 @@ pub fn subscribe(on_event: impl Fn(Event) + Send + 'static) {
 /// answers false. The subscription is taken up again `retry` after the
 /// server goes away (a restart of the sound server).
 fn listen(program: PathBuf, retry: Duration, on_event: impl Fn(Event) -> bool) {
+    use std::os::unix::process::CommandExt;
     loop {
-        let child = Command::new(&program)
+        let mut command = Command::new(&program);
+        command
             .arg("subscribe")
             .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn();
+            .stderr(Stdio::null());
+        // Ended with the app. It writes only on a change, so a closed app
+        // left it waiting for hours, one more with every restart, each
+        // holding the AppImage mounted (its working folder is in it).
+        // SAFETY: prctl is async-signal-safe; it only asks for a signal when we are gone.
+        unsafe {
+            command.pre_exec(|| {
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                Ok(())
+            });
+        }
+        let child = command.spawn();
         if let Ok(mut child) = child {
             if let Some(out) = child.stdout.take() {
                 for line in BufReader::new(out).lines().map_while(Result::ok) {

@@ -99,3 +99,14 @@ it("ignores malformed storage and continues without storage access", () => {
   vi.stubGlobal("localStorage", undefined);
   expect(() => consent().save([session], { [session.id]: true })).not.toThrow();
 });
+
+it("writes the consent only when it changes, though every snapshot saves it", () => {
+  const writes = vi.spyOn(globalThis.localStorage, "setItem");
+  const store = consent();
+  store.save([session], { [session.id]: true });
+  store.save([session], { [session.id]: true });
+  store.save([session], { [session.id]: true });
+  expect(writes).toHaveBeenCalledTimes(1);
+  store.save([session], {});
+  expect(writes).toHaveBeenCalledTimes(2);
+});
