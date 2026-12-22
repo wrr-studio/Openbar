@@ -293,8 +293,12 @@ export function cardWindows(limits: Limits | undefined, now: number): LimitWindo
   return [session, longer, money].filter((w): w is LimitWindow => w !== undefined).slice(0, 2);
 }
 
-/** "$3.55 / $50.00": what was spent of a limit in money. */
-export const spendText = (spend: { used: number; limit: number }) => `${cost(spend.used)} / ${cost(spend.limit)}`;
+/** Dollars with their cents only below $10: a card's line has room for little more. */
+const shortCost = (value: number) => (value >= 10 ? cost(Math.floor(value)).replace(/[.,]00$/, "") : cost(value));
+
+/** "$3.55 / $50", "$41 / $100": what was spent of a limit in money, never rounded up. */
+export const spendText = (spend: { used: number; limit: number }) =>
+  `${shortCost(spend.used)} / ${shortCost(spend.limit)}`;
 
 /** The window of what is spent past a Grok plan's allowance (agent_usage/grok_plan.rs). */
 const PAY_AS_YOU_GO = "grok.payg";

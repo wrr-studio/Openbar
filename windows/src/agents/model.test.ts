@@ -204,7 +204,9 @@ describe("limit windows (AgentLimitSupport)", () => {
     expect(shown([window({ id: "s" }), week, team])).toEqual(["s", "grok.weekly"]);
     expect(windowLabel(payg)).toBe("Pay as you go");
     expect(windowLabel(team)).toBe("API spending limit");
-    expect(spendText({ used: 3.55, limit: 50 })).toBe("$3.55 / $50.00");
+    expect(spendText({ used: 3.55, limit: 50 })).toBe("$3.55 / $50");
+    expect(spendText({ used: 99.99, limit: 100 })).toBe("$99 / $100");
+    expect(spendText({ used: 0, limit: 5 })).toBe("$0.00 / $5.00");
   });
 
   it("never lets a limit in money stand for a plan that has its own", () => {
