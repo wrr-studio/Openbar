@@ -133,7 +133,7 @@ export const PROVIDER_TINTS: Record<Provider, string> = {
   codex: "#7D99FF",
   opencode: "#0FBA82",
   copilot: "#4DC7AD",
-  grok: "#B8BDCC",
+  grok: "#8CCC66",
 };
 
 export const LIMIT_ORANGE = "#FF9F0A";
@@ -164,17 +164,25 @@ export const USAGE_DOTS: Record<Provider, string> = {
   codex: "#FFFFFF",
   opencode: "#9FF0D2",
   copilot: "#A8EEDD",
-  grok: "#D9DBE6",
+  grok: "#CDEBB9",
 };
 
 export function usageTint(provider: Provider, usedFraction: number): string {
   return usedFraction >= 0.95 ? LIMIT_RED : USAGE_TINTS[provider];
 }
 
-/** When a window renews: the time on the same day, "1:35 PM", else with the weekday, "Fri 1:35 PM". */
+/**
+ * When a window renews: the time on the same day, "1:35 PM", with the weekday
+ * within the week, "Fri 1:35 PM", and the day itself past that, "Jan 14", as
+ * a monthly allowance needs (#602).
+ */
 export function resetTime(ms: number, now: number = Date.now(), short = false): string {
   const date = new Date(ms);
-  const sameDay = date.toDateString() === new Date(now).toDateString();
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  // Rounded, since a day the clocks change is not 24 hours long.
+  const days = Math.round((midnight(date) - midnight(new Date(now))) / 86_400_000);
+  if (days >= 7) return dateTimeFormat({ month: "short", day: "numeric" }).format(date);
+  const sameDay = days === 0;
   return dateTimeFormat(
     sameDay || short
       ? { hour: "numeric", minute: "2-digit" }
@@ -222,6 +230,14 @@ export function modelName(model: string): string {
     const words = parts.filter((p) => !isVersion(p));
     const version = parts.filter(isVersion).join(".");
     return [capitalized(words[0] ?? ""), version, ...words.slice(1).map(capitalized)].filter(Boolean).join(" ");
+  }
+  // "grok-4.7-build" reads "Grok 4.7 Build"; a snapshot's date says nothing to a reader.
+  if (id.startsWith("grok-")) {
+    const parts = id
+      .slice(5)
+      .split("-")
+      .filter((p) => p && p !== "latest" && !(p.length >= 4 && isNumber(p)));
+    return ["Grok", ...parts.map(capitalized)].join(" ");
   }
   if (!id.startsWith("gpt-")) return id;
   let parts = id

@@ -85,6 +85,7 @@ mod pricing;
 pub(crate) mod profiles;
 mod store;
 mod summary;
+mod xai_team;
 
 use files::{Cursor, Root};
 use model::{Event, LimitWindow, Limits, Plan, Provider, Time};
@@ -106,6 +107,7 @@ const FAST: f64 = 2.0;
 const TICK: f64 = 30.0;
 const DISCOVERY: f64 = 10.0;
 const SAVE: f64 = 5.0 * 60.0;
+const DAY: f64 = 86_400.0;
 
 /// What the commands share with the reading thread.
 #[derive(Default)]
@@ -125,6 +127,16 @@ struct Control {
     accounts: Vec<Option<String>>,
     /// Other Claude accounts a card asked to check, by id (#216).
     claude_accounts: Vec<String>,
+    /// Settings asked to check Grok's plan and the xAI team now (#602).
+    grok: bool,
+    team: Option<TeamChange>,
+}
+
+/// What Settings did with the xAI management key (#602).
+enum TeamChange {
+    /// A key that answered, with what it answered.
+    Added(String, xai_team::Reading),
+    Removed,
 }
 
 pub type State = Arc<Shared>;
@@ -181,6 +193,66 @@ pub fn agents_codex_refresh(state: tauri::State<'_, State>, id: Option<String>) 
 #[tauri::command]
 pub fn agents_claude_account_refresh(state: tauri::State<'_, State>, id: String) {
     poke(&state, |c| c.claude_accounts.push(id));
+}
+
+/// Checks Grok's plan and the xAI team now (Settings' Check now, #602).
+#[tauri::command]
+pub fn agents_grok_refresh(state: tauri::State<'_, State>) {
+    poke(&state, |c| c.grok = true);
+}
+
+/// Keeps an xAI management key the person pasted, once xAI answered it: in
+/// the system's own store, with only the fact that there is one in
+/// settings.json. Returns why it could not, or null (#602).
+#[tauri::command]
+pub async fn agents_xai_key_add(
+    app: AppHandle,
+    state: tauri::State<'_, State>,
+    key: String,
+) -> Result<Option<String>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let added = xai_team::clean_key(&key)
+            .ok_or(xai_team::Failure::InvalidKey)
+            .and_then(|key| Ok((xai_team::check(&key, &model::now)?, key)))
+            .and_then(|(reading, key)| {
+                xai_team::store_key(&app.config().identifier, &key)?;
+                Ok((reading, key))
+            });
+        match added {
+            Err(failure) => Ok(Some(failure.key().to_owned())),
+            Ok((reading, key)) => {
+                let saved =
+                    crate::prefs::save_patch(&app, json!({"island": {"agentsGrokTeam": true}}));
+                if let Err(error) = saved {
+                    // Nothing would ever read it again.
+                    xai_team::forget_key(&app.config().identifier);
+                    return Err(error);
+                }
+                poke(&state, |c| c.team = Some(TeamChange::Added(key, reading)));
+                Ok(None)
+            }
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Forgets the xAI management key and all it brought (#602).
+#[tauri::command]
+pub async fn agents_xai_key_remove(
+    app: AppHandle,
+    state: tauri::State<'_, State>,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        xai_team::forget_key(&app.config().identifier);
+        let saved = crate::prefs::save_patch(&app, json!({"island": {"agentsGrokTeam": null}}));
+        poke(&state, |c| c.team = Some(TeamChange::Removed));
+        saved.map(|_| ())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The usual Codex home and the `.codex-<name>` homes beside it that pass
@@ -255,6 +327,7 @@ pub fn start<R: Runtime>(app: AppHandle<R>, state: State) {
         .spawn(move || {
             let prefs_app = app.clone();
             let emit_app = app.clone();
+            let identifier = app.config().identifier.clone();
             let mut service = Service::new(
                 state,
                 Box::new(move || prefs_app.state::<crate::prefs::Prefs>().get()),
@@ -262,6 +335,7 @@ pub fn start<R: Runtime>(app: AppHandle<R>, state: State) {
                     let _ = emit_app.emit(name, payload);
                 }),
             );
+            service.identifier = Some(identifier);
             service.run();
         })
         .expect("agent usage thread");
@@ -315,7 +389,7 @@ pub fn probe_main(path: &str, limits: bool) -> ! {
         };
         out["grokCheck"] = match grok_plan::check(&model::now) {
             Ok(r) => {
-                json!({"plan": r.plan, "windows": r.limits.windows.iter().map(summary::WindowOut::from).collect::<Vec<_>>()})
+                json!({"plan": r.plan, "credit": r.credit, "windows": r.windows.iter().map(summary::WindowOut::from).collect::<Vec<_>>()})
             }
             Err(f) => json!(f.key()),
         };
@@ -358,6 +432,10 @@ struct Settings {
     /// Something shows or alerts on plan limits (NotchAgentSupport.limitsInUse).
     limits_without_page: bool,
     limits_card: bool,
+    /// The Spend card, which also tells the credit Grok's plan and team have left.
+    spend_card: bool,
+    /// An xAI management key was added (notchAgentsGrokTeam, #602).
+    grok_team: bool,
     /// The Codex homes with cards of their own (notchAgentsCodexProfiles).
     codex_profiles: Vec<profiles::Profile>,
 }
@@ -367,6 +445,12 @@ impl Settings {
     /// Limits card's place (CodexProfileLimitsService.isEnabled).
     fn checks_accounts(&self) -> bool {
         self.section && self.providers.contains(&Provider::Codex) && self.limits_card
+    }
+
+    /// The xAI team is asked about only for the AI section, with Grok on and
+    /// a key added: never otherwise (#602).
+    fn checks_team(&self) -> bool {
+        self.section && self.grok_team && self.providers.contains(&Provider::Grok)
     }
 }
 
@@ -434,9 +518,11 @@ fn settings(prefs: &Value) -> Settings {
         .then(|| number("agentsLimitThreshold", 80.0).clamp(1.0, 100.0));
     let live_limit = flag("agentsLiveActivity", true)
         && island("agentsReadout").and_then(Value::as_str) == Some("limit");
-    let hidden_cards = island("agentsHiddenCards")
-        .and_then(Value::as_array)
-        .is_some_and(|v| v.iter().any(|c| c == "limits"));
+    let hidden_card = |card: &str| {
+        island("agentsHiddenCards")
+            .and_then(Value::as_array)
+            .is_some_and(|v| v.iter().any(|c| c == card))
+    };
     Settings {
         enabled: section || sessions_limits,
         section,
@@ -448,7 +534,9 @@ fn settings(prefs: &Value) -> Settings {
         daily_budget: Some(number("agentsDailyBudget", 0.0)).filter(|b| *b > 0.0),
         price_updates: flag("agentsPriceUpdates", true),
         limits_without_page: limit_threshold.is_some() || live_limit || sessions_limits,
-        limits_card: !hidden_cards,
+        limits_card: !hidden_card("limits"),
+        spend_card: !hidden_card("spend"),
+        grok_team: flag("agentsGrokTeam", false),
         codex_profiles: profiles::decode(island("agentsCodexProfiles")),
     }
 }
@@ -457,6 +545,10 @@ fn settings(prefs: &Value) -> Settings {
 enum Job {
     Claude(Result<Limits, claude::Failure>),
     Grok(Result<grok_plan::Reading, grok_plan::Failure>),
+    /// The xAI management key, read from the system's store (#602).
+    TeamKey(Option<String>, u32),
+    /// The xAI team's check, with the key's turn it was made in (#602).
+    Team(Result<xai_team::Reading, xai_team::Failure>, u32),
     /// Another Claude account's check, by its id, with its plan (#216).
     OtherClaude(String, Result<Limits, claude::Failure>, Option<String>),
     /// A check's answer, with the redeems that had begun when it started.
@@ -475,7 +567,7 @@ enum Job {
 
 /// Grok's plan limit, asked of its CLI (`grok_plan`).
 struct GrokPlan {
-    plan: Option<String>,
+    reading: Option<grok_plan::Reading>,
     failure: Option<grok_plan::Failure>,
     streak: u32,
     attempted: Time,
@@ -485,7 +577,35 @@ struct GrokPlan {
 impl Default for GrokPlan {
     fn default() -> GrokPlan {
         GrokPlan {
-            plan: None,
+            reading: None,
+            failure: None,
+            streak: 0,
+            attempted: f64::NEG_INFINITY,
+            checking: false,
+        }
+    }
+}
+
+/// The xAI API team whose management key was added (`xai_team`, #602).
+struct GrokTeam {
+    key: Option<String>,
+    /// Counts the keys, so a check made with one that was since replaced or
+    /// removed is set aside.
+    turn: u32,
+    reading: Option<xai_team::Reading>,
+    failure: Option<xai_team::Failure>,
+    streak: u32,
+    attempted: Time,
+    /// The key is being read from the store, or the team is being asked for.
+    checking: bool,
+}
+
+impl GrokTeam {
+    fn new(turn: u32) -> GrokTeam {
+        GrokTeam {
+            key: None,
+            turn,
+            reading: None,
             failure: None,
             streak: 0,
             attempted: f64::NEG_INFINITY,
@@ -541,6 +661,10 @@ struct Service {
     claude_attempted: Time,
     claude_checking: bool,
     grok: GrokPlan,
+    team: GrokTeam,
+    /// The app's identifier, which names its secrets; None for the probe and
+    /// tests, which have none.
+    identifier: Option<String>,
     /// Whether `begin` ran for Sessions alone, which leaves Grok's roots out.
     read_limits_only: bool,
     app_samples: Vec<claude_app::Sample>,
@@ -562,6 +686,27 @@ struct Service {
     last_tick: Time,
     last_discovery: Time,
     last_save: Time,
+}
+
+/// Grok's limits from one of its readings, without the windows that renewed
+/// since; None when none is left.
+fn grok_limits(windows: Vec<LimitWindow>, observed_at: Time, now: Time) -> Option<Limits> {
+    let reading = Limits {
+        provider: Provider::Grok,
+        windows,
+        observed_at,
+        source: model::LimitSource::Account,
+    };
+    claude::current(Some(&reading), now)
+}
+
+fn balance((id, amount, estimated): (&'static str, f64, bool)) -> summary::BalanceOut {
+    summary::BalanceOut {
+        id,
+        provider: Provider::Grok,
+        amount,
+        estimated,
+    }
 }
 
 impl Service {
@@ -586,6 +731,8 @@ impl Service {
             claude_attempted: f64::NEG_INFINITY,
             claude_checking: false,
             grok: GrokPlan::default(),
+            team: GrokTeam::new(0),
+            identifier: None,
             read_limits_only: false,
             app_samples: vec![],
             app_modified: None,
@@ -781,6 +928,7 @@ impl Service {
             checking: self.grok.checking,
             ..GrokPlan::default()
         };
+        self.team = GrokTeam::new(self.team.turn + 1);
         self.app_samples.clear();
         self.app_modified = None;
         self.previous_limits.clear();
@@ -987,7 +1135,7 @@ impl Service {
 
     /// Starts background checks that are due.
     fn schedule(&mut self, now: Time) {
-        let (page, resets_request, redeem, asked, asked_claude) = {
+        let (page, resets_request, redeem, asked, asked_claude, asked_grok, team) = {
             let mut c = self.state.control.lock().unwrap();
             (
                 c.page_visible,
@@ -995,6 +1143,8 @@ impl Service {
                 c.redeem.take(),
                 std::mem::take(&mut c.accounts),
                 std::mem::take(&mut c.claude_accounts),
+                std::mem::take(&mut c.grok),
+                c.team.take(),
             )
         };
         let Some(settings) = self.settings.clone() else {
@@ -1016,10 +1166,15 @@ impl Service {
                 let _ = tx.send(Job::Claude(claude::check(&model::now)));
             });
         }
-        // Grok's plan limit, as often as Claude's.
+        // Grok's plan limit, as often as Claude's. The Spend card tells its credit.
+        let grok_in_use = in_use || (page && settings.spend_card) || asked_grok;
         let due =
             self.grok.attempted + grok_plan::interval(self.grok.failure, self.grok.streak, page);
-        if self.on(Provider::Grok) && in_use && !self.grok.checking && now >= due {
+        if self.on(Provider::Grok)
+            && grok_in_use
+            && !self.grok.checking
+            && (now >= due || asked_grok)
+        {
             self.grok.attempted = now;
             self.grok.checking = true;
             let tx = self.jobs.0.clone();
@@ -1027,6 +1182,7 @@ impl Service {
                 let _ = tx.send(Job::Grok(grok_plan::check(&model::now)));
             });
         }
+        self.schedule_team(&settings, page, asked_grok, team, now);
         // Codex's banked resets (§3.4).
         if let Some(force) = resets_request {
             let settled = matches!(
@@ -1064,6 +1220,95 @@ impl Service {
                 let _ = tx.send(Job::Prices(prices::download()));
             });
         }
+    }
+
+    /// The xAI team whose key was added (#602): its key first, from the
+    /// system's store, then its money, while the page or an alert uses it.
+    fn schedule_team(
+        &mut self,
+        settings: &Settings,
+        page: bool,
+        asked: bool,
+        change: Option<TeamChange>,
+        now: Time,
+    ) {
+        if let Some(change) = change {
+            self.team = GrokTeam::new(self.team.turn + 1);
+            if let TeamChange::Added(key, reading) = change {
+                self.team.key = Some(key);
+                self.team.attempted = now;
+                self.team.reading = Some(reading);
+            }
+            self.follow_grok(now);
+        }
+        if !settings.checks_team() {
+            // Turned off, or its key removed: nothing of it stays.
+            if self.team.key.is_some() || self.team.reading.is_some() || self.team.failure.is_some()
+            {
+                self.team = GrokTeam::new(self.team.turn + 1);
+                self.follow_grok(now);
+            }
+            return;
+        }
+        let due =
+            self.team.attempted + xai_team::interval(self.team.failure, self.team.streak, page);
+        let in_use = page || settings.limit_threshold.is_some() || asked;
+        if self.team.checking || !in_use || (now < due && !asked) {
+            return;
+        }
+        let Some(identifier) = self.identifier.clone() else {
+            return;
+        };
+        self.team.checking = true;
+        self.dirty = true;
+        let tx = self.jobs.0.clone();
+        let turn = self.team.turn;
+        match self.team.key.clone() {
+            Some(key) => {
+                self.team.attempted = now;
+                std::thread::spawn(move || {
+                    let _ = tx.send(Job::Team(xai_team::check(&key, &model::now), turn));
+                });
+            }
+            None => {
+                std::thread::spawn(move || {
+                    let _ = tx.send(Job::TeamKey(xai_team::stored_key(&identifier), turn));
+                });
+            }
+        }
+    }
+
+    /// Grok's limits, from its plan and its API team: each one's last
+    /// reading stands while the other fails. The older of the two says how
+    /// old they are.
+    fn follow_grok(&mut self, now: Time) {
+        let plan = self
+            .grok
+            .reading
+            .as_ref()
+            .and_then(|r| grok_limits(r.windows.clone(), r.observed_at, now));
+        let team =
+            self.team.reading.as_ref().and_then(|r| {
+                grok_limits(r.spending.iter().cloned().collect(), r.observed_at, now)
+            });
+        let both = match (plan, team) {
+            (Some(mut plan), Some(team)) => {
+                plan.windows.extend(team.windows);
+                plan.observed_at = plan.observed_at.min(team.observed_at);
+                Some(plan)
+            }
+            (plan, team) => plan.or(team),
+        };
+        match both {
+            Some(limits) => {
+                self.store.set_limits(limits);
+                self.check_limits();
+            }
+            None => {
+                self.store.limits.remove(&Provider::Grok);
+            }
+        }
+        self.dirty = true;
     }
 
     /// The other Claude accounts in use, as often as the main one and one at
@@ -1257,9 +1502,7 @@ impl Service {
                     Ok(reading) => {
                         self.grok.failure = None;
                         self.grok.streak = 0;
-                        self.grok.plan = reading.plan;
-                        self.store.set_limits(reading.limits);
-                        self.check_limits();
+                        self.grok.reading = Some(reading);
                     }
                     Err(failure) => {
                         let passing = matches!(
@@ -1270,16 +1513,65 @@ impl Service {
                         self.grok.failure = Some(failure);
                         // Signed out, or no plan any more: the last reading is
                         // not this account's. One that did not answer keeps it
-                        // until its windows renew, as Claude's (`claude::current`).
-                        let lapsed =
-                            claude::current(self.store.limits.get(&Provider::Grok), now).is_none();
-                        if !passing || lapsed {
-                            self.grok.plan = None;
-                            self.store.limits.remove(&Provider::Grok);
+                        // until its windows renew, as Claude's (`claude::current`),
+                        // and its credit for a day.
+                        let kept = passing
+                            && self.grok.reading.as_ref().is_some_and(|r| {
+                                (r.credit.is_some() && now - r.observed_at < DAY)
+                                    || grok_limits(r.windows.clone(), r.observed_at, now).is_some()
+                            });
+                        if !kept {
+                            self.grok.reading = None;
                         }
                     }
                 }
-                self.dirty = true;
+                self.follow_grok(now);
+            }
+            // The key was replaced or removed meanwhile: not its answer.
+            Job::TeamKey(_, turn) | Job::Team(_, turn) if turn != self.team.turn => {}
+            Job::TeamKey(key, _) => {
+                self.team.checking = false;
+                match key {
+                    // Asked about at once: `attempted` still stands before.
+                    Some(key) => {
+                        self.team.failure = None;
+                        self.team.key = Some(key);
+                        self.team.attempted = f64::NEG_INFINITY;
+                    }
+                    None => {
+                        self.team.attempted = now;
+                        self.team.failure = Some(xai_team::Failure::NoKey);
+                    }
+                }
+            }
+            Job::Team(result, _) => {
+                self.team.checking = false;
+                match result {
+                    Ok(reading) => {
+                        self.team.failure = None;
+                        self.team.streak = 0;
+                        self.team.reading = Some(reading);
+                    }
+                    Err(failure) => {
+                        self.team.streak = if failure.passing() {
+                            self.team.streak + 1
+                        } else {
+                            0
+                        };
+                        self.team.failure = Some(failure);
+                        // A key that no longer opens the team's billing takes
+                        // its reading along; one that got no answer keeps it a day.
+                        let old = self
+                            .team
+                            .reading
+                            .as_ref()
+                            .is_some_and(|r| now - r.observed_at >= DAY);
+                        if !failure.passing() || old {
+                            self.team.reading = None;
+                        }
+                    }
+                }
+                self.follow_grok(now);
             }
             Job::Resets(result, redeems) => {
                 self.resets.checking = false;
@@ -1578,7 +1870,7 @@ impl Service {
         {
             plans.insert(Provider::Codex, plan);
         }
-        if let Some(name) = &self.grok.plan {
+        if let Some(name) = self.grok.reading.as_ref().and_then(|r| r.plan.as_ref()) {
             plans.insert(
                 Provider::Grok,
                 Plan {
@@ -1620,6 +1912,37 @@ impl Service {
             app_installed: claude_app::installed(),
             failure: self.claude_failure.map(claude::Failure::key),
         };
+        if self.on(Provider::Grok) {
+            let ms = |t: Time| (t * 1000.0).round();
+            let settings = self.settings.as_ref();
+            s.grok = summary::GrokStatus {
+                checked_at: self.grok.reading.as_ref().map(|r| ms(r.observed_at)),
+                failure: self.grok.failure.map(grok_plan::Failure::key),
+                team: summary::TeamOut {
+                    added: settings.is_some_and(Settings::checks_team),
+                    checking: self.team.checking,
+                    checked_at: self.team.reading.as_ref().map(|r| ms(r.observed_at)),
+                    failure: self.team.failure.map(xai_team::Failure::key),
+                },
+            };
+            if !limits_only {
+                let plan = self.grok.reading.as_ref().and_then(|r| r.credit);
+                s.balances
+                    .extend(plan.map(|amount| ("grok.plan", amount, false)).map(balance));
+                s.balances.extend(
+                    self.team
+                        .reading
+                        .as_ref()
+                        .map(|r| ("grok.team", r.credit, r.credit_is_posted))
+                        .map(balance),
+                );
+            }
+            // Credit or a key is something of Grok's to show, without a session or a limit.
+            if (!s.balances.is_empty() || s.grok.team.added) && !s.seen.contains(&Provider::Grok) {
+                s.seen.push(Provider::Grok);
+                s.seen.sort();
+            }
+        }
         let r = &self.resets;
         s.resets = summary::ResetsOut {
             checking: r.checking || r.redeeming,
@@ -2116,6 +2439,221 @@ mod tests {
         assert!(gone["limits"].get("grok").is_none(), "{}", gone["limits"]);
         assert!(gone["plans"].get("grok").is_none());
         assert_eq!(h.service.grok.streak, 0);
+    }
+
+    /// A service with Grok on and a management key added, and the reading a
+    /// team's check brings.
+    fn with_team(prefs: Value, now: Time) -> (Harness, xai_team::Reading) {
+        let mut h = harness(prefs);
+        h.service.settings = Some(settings(&(h.service.prefs)()));
+        h.service.begin(vec![], now);
+        let invoice = json!({
+            "coreInvoice": {"amountBeforeVat": "8500", "prepaidCreditsUsed": {"val": "-1216"}},
+            "effectiveSpendingLimit": "10000",
+            "billingCycle": {"year": 2099, "month": 11},
+        });
+        let balance = json!({"total": {"val": "-4500"}});
+        let reading = xai_team::reading(&balance, Some(&invoice), now).unwrap();
+        (h, reading)
+    }
+
+    fn published(h: &mut Harness, now: Time) -> Value {
+        h.service.publish(now);
+        h.service.state.snapshot.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn a_grok_plans_credit_and_an_api_teams_stand_beside_each_other() {
+        let now = model::now();
+        let (mut h, reading) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsLimitAlert": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        let answer = json!({"config": {
+            "creditUsagePercent": 42, "currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "end": "2099-12-21T00:00:00Z"},
+            "prepaidBalance": {"val": -1000}, "onDemandCap": {"val": 5000}, "onDemandUsed": {"val": 355},
+        }});
+        h.service
+            .finish(Job::Grok(grok_plan::reading(&answer, now)), now);
+        h.service.team.checking = true;
+        h.service
+            .finish(Job::Team(Ok(reading.clone()), h.service.team.turn), now);
+        let s = published(&mut h, now);
+        let ids: Vec<&str> = s["limits"]["grok"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["grok.weekly", "grok.payg", "grok.spending"]);
+        let spending = &s["limits"]["grok"]["windows"][2];
+        assert_eq!(spending["spend"], json!({"used": 85.0, "limit": 100.0}));
+        assert!(
+            s["limits"]["grok"]["windows"][0].get("spend").is_none(),
+            "a share of a plan is no money"
+        );
+        assert_eq!(
+            s["balances"],
+            json!([
+                {"id": "grok.plan", "provider": "grok", "amount": 10.0, "estimated": false},
+                {"id": "grok.team", "provider": "grok", "amount": 32.84, "estimated": false},
+            ])
+        );
+        assert_eq!(s["grok"]["failure"], Value::Null);
+        assert_eq!(s["grok"]["team"]["added"], true);
+        assert_eq!(s["grok"]["team"]["checking"], false);
+        // Signed out of Grok CLI: its plan goes, the API team stays.
+        h.service
+            .finish(Job::Grok(Err(grok_plan::Failure::NeedsSignIn)), now);
+        let s = published(&mut h, now);
+        assert_eq!(s["limits"]["grok"]["windows"][0]["id"], "grok.spending");
+        assert_eq!(s["balances"].as_array().unwrap().len(), 1);
+        assert_eq!(s["grok"]["failure"], "needsSignIn");
+        assert_eq!(s["grok"]["checkedAt"], Value::Null);
+        // xAI that did not answer keeps the reading; a refused key drops it.
+        let turn = h.service.team.turn;
+        h.service.finish(
+            Job::Team(Err(xai_team::Failure::Unreachable), turn),
+            now + 60.0,
+        );
+        assert_eq!(h.service.team.streak, 1);
+        let s = published(&mut h, now + 60.0);
+        assert_eq!(s["balances"][0]["amount"], 32.84);
+        assert_eq!(s["grok"]["team"]["failure"], "unreachable");
+        h.service
+            .finish(Job::Team(Err(xai_team::Failure::InvalidKey), turn), now);
+        let s = published(&mut h, now);
+        assert!(s["limits"].get("grok").is_none());
+        assert!(s["balances"].as_array().unwrap().is_empty());
+        assert_eq!(s["grok"]["team"]["failure"], "invalidKey");
+        assert!(
+            s["seen"].as_array().unwrap().contains(&json!("grok")),
+            "a key that stopped working still has a card to say so"
+        );
+    }
+
+    #[test]
+    fn a_team_reading_older_than_a_day_goes_when_xai_stays_silent() {
+        let now = model::now();
+        let (mut h, reading) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsLimitAlert": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        let turn = h.service.team.turn;
+        h.service.finish(Job::Team(Ok(reading), turn), now);
+        let later = now + DAY;
+        h.service
+            .finish(Job::Team(Err(xai_team::Failure::Unreachable), turn), later);
+        assert!(
+            published(&mut h, later)["balances"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_answer_to_a_replaced_or_removed_key_is_set_aside() {
+        let now = model::now();
+        let (mut h, reading) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsLimitAlert": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        let on = h.service.settings.clone().unwrap();
+        let old = h.service.team.turn;
+        h.service.schedule_team(
+            &on,
+            false,
+            false,
+            Some(TeamChange::Added("new".into(), reading.clone())),
+            now,
+        );
+        assert_eq!(h.service.team.key.as_deref(), Some("new"));
+        h.service
+            .finish(Job::Team(Err(xai_team::Failure::InvalidKey), old), now);
+        h.service.finish(Job::TeamKey(None, old), now);
+        let s = published(&mut h, now);
+        assert_eq!(s["balances"][0]["amount"], 32.84);
+        assert_eq!(s["grok"]["team"]["failure"], Value::Null);
+        // Removed: its reading goes, and so would a late answer's.
+        let before = h.service.team.turn;
+        h.service
+            .schedule_team(&on, false, false, Some(TeamChange::Removed), now);
+        h.service.finish(Job::Team(Ok(reading), before), now);
+        let s = published(&mut h, now);
+        assert!(s["balances"].as_array().unwrap().is_empty());
+        assert!(s["limits"].get("grok").is_none());
+        assert_eq!(h.service.team.key, None);
+    }
+
+    #[test]
+    fn no_team_is_asked_about_without_a_key_grok_and_the_section() {
+        let team = |prefs: Value| settings(&prefs).checks_team();
+        assert!(!team(json!({})), "off until a key is added");
+        assert!(team(json!({"island": {"agentsGrokTeam": true}})));
+        assert!(!team(
+            json!({"island": {"agentsGrokTeam": true, "agentsGrok": false}})
+        ));
+        assert!(!team(
+            json!({"island": {"agentsGrokTeam": true, "sections": {"agents": false}}})
+        ));
+        assert!(!team(
+            json!({"island": {"agentsGrokTeam": true, "enabled": false}})
+        ));
+        // Turning Grok off drops what is held of the team.
+        let now = model::now();
+        let (mut h, reading) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsLimitAlert": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        h.service.team.key = Some("k".into());
+        h.service
+            .finish(Job::Team(Ok(reading), h.service.team.turn), now);
+        let off = settings(&json!({"island": {"agentsGrok": false, "agentsGrokTeam": true}}));
+        h.service.schedule_team(&off, true, true, None, now);
+        assert_eq!(h.service.team.key, None);
+        assert!(!h.service.team.checking);
+        assert!(!h.service.store.limits.contains_key(&Provider::Grok));
+    }
+
+    #[test]
+    fn a_key_gone_from_the_store_is_said_and_looked_for_again_when_asked() {
+        let now = model::now();
+        let (mut h, _) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsLimitAlert": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        let turn = h.service.team.turn;
+        h.service.finish(Job::TeamKey(None, turn), now);
+        assert_eq!(published(&mut h, now)["grok"]["team"]["failure"], "noKey");
+        h.service.finish(Job::TeamKey(Some("k".into()), turn), now);
+        assert_eq!(h.service.team.key.as_deref(), Some("k"));
+        assert_eq!(h.service.team.failure, None);
+        assert!(h.service.team.attempted < 0.0, "asked about at once");
+    }
+
+    #[test]
+    fn a_team_near_its_spending_limit_warns_once() {
+        let now = model::now();
+        let (mut h, reading) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        let turn = h.service.team.turn;
+        let mut low = reading.clone();
+        low.spending = LimitWindow::spending(xai_team::SPENDING, 20.0, 100.0, None);
+        h.service.finish(Job::Team(Ok(low), turn), now);
+        h.service.finish(Job::Team(Ok(reading.clone()), turn), now);
+        h.service.finish(Job::Team(Ok(reading), turn), now);
+        let events = h.events.lock().unwrap();
+        let warnings: Vec<&Value> = events
+            .iter()
+            .filter(|(name, _)| name == "agents://event")
+            .map(|(_, payload)| payload)
+            .collect();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0]["kind"], "limitWarning");
+        assert_eq!(warnings[0]["window"]["spend"]["used"], 85.0);
     }
 
     #[test]

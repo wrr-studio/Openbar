@@ -13,6 +13,7 @@ import {
   type AgentCard,
   type AgentReadout,
   type AgentSnapshot,
+  type Balance,
   type LimitDisplay,
   type LimitFocus,
   type LimitWindow,
@@ -28,6 +29,8 @@ import {
 export const SPACING = 10;
 export const CARD_HEIGHT = 96;
 export const CHART_HEIGHT = 118;
+/** Each balance the Spend card tells: a line, and the gap above it. */
+export const BALANCE_HEIGHT = 20;
 /** An account card also says when it was checked, and the Resets card beside account cards names its account. */
 export const ACCOUNT_CARD_HEIGHT = 116;
 /** A usage card: the ring and its share beside the title and two windows. */
@@ -55,6 +58,8 @@ export interface Tile {
   account?: string;
   /** The Resets card beside added Codex homes, which says whose resets they are. */
   namesDefaultAccount?: boolean;
+  /** How many balances the Spend card tells under its bar (#602). */
+  balances?: number;
   id: string;
 }
 
@@ -78,10 +83,12 @@ export function tiles(
   providers: readonly Provider[],
   accounts: readonly string[] = [],
   claudeAccounts: readonly string[] = [],
+  balances = 0,
+  limited: readonly Provider[] = providers.filter(reportsLimits),
 ): Tile[] {
   return cards.flatMap((card): Tile[] => {
     if (card === "limits")
-      return providers.filter(reportsLimits).flatMap((provider): Tile[] =>
+      return limited.flatMap((provider): Tile[] =>
         provider === "codex" && accounts.length > 0
           ? accounts.map((account) => ({ card, provider, account, id: `limits.codex.${account}` }))
           : // Claude accounts in use side by side each get a card, the one the reading follows first (#216).
@@ -93,6 +100,7 @@ export function tiles(
       return providers.includes("codex")
         ? [{ card, provider: "codex", namesDefaultAccount: accounts.length > 0, id: "resets.codex" }]
         : [];
+    if (card === "spend" && balances > 0) return [{ card, provider: null, balances, id: card }];
     return [{ card, provider: null, id: card }];
   });
 }
@@ -120,7 +128,8 @@ export function rows(list: readonly Tile[], width: number): Tile[][] {
 export function tileHeight(tile: Tile): number {
   if (fullWidth(tile.card)) return CHART_HEIGHT;
   if (tile.card === "limits") return tile.account !== undefined ? ACCOUNT_LIMITS_CARD_HEIGHT : LIMITS_CARD_HEIGHT;
-  return tile.namesDefaultAccount ? ACCOUNT_CARD_HEIGHT : CARD_HEIGHT;
+  if (tile.namesDefaultAccount) return ACCOUNT_CARD_HEIGHT;
+  return CARD_HEIGHT + BALANCE_HEIGHT * (tile.balances ?? 0);
 }
 
 export function rowHeight(row: readonly Tile[]): number {
@@ -145,6 +154,21 @@ export function pageProviders(
         (p === "codex" && hasAccounts) ||
         (p === "claude" && (snapshot.claudeAccounts?.length ?? 0) > 0)),
   );
+}
+
+/** The balances the Spend card tells, of the agents on the page. */
+export function shownBalances(snapshot: AgentSnapshot, providers: readonly Provider[]): Balance[] {
+  return (snapshot.balances ?? []).filter((b) => providers.includes(b.provider));
+}
+
+/**
+ * The agents with a limits card. Someone who only has an xAI API team, and no
+ * Grok CLI to ask for a plan, gets Grok's card once the team has a limit.
+ */
+export function limitsProviders(snapshot: AgentSnapshot, providers: readonly Provider[]): Provider[] {
+  const grok = snapshot.grok;
+  const teamAlone = grok?.team.added && grok.failure === "missing" && !snapshot.limits.grok;
+  return providers.filter((p) => reportsLimits(p) && !(p === "grok" && teamAlone));
 }
 
 /** The Claude accounts with cards: the one the reading follows, then the others in use (#216). */
@@ -229,7 +253,7 @@ export function restingLimit(snapshot: AgentSnapshot, focus: LimitFocus, now: nu
     ...snapshot.codexAccounts.flatMap((account) => (account.limits ? [account.limits] : [])),
     ...(snapshot.claudeAccounts ?? []).flatMap((account) => (account.limits ? [account.limits] : [])),
   ];
-  const mostSpent = (chosen: boolean) =>
+  const closest = (chosen: boolean) =>
     limits
       .flatMap((limits) => {
         const raw =
@@ -239,20 +263,39 @@ export function restingLimit(snapshot: AgentSnapshot, focus: LimitFocus, now: nu
         return raw ? [{ provider: limits.provider, window: current(raw, now) }] : [];
       })
       .sort((a, b) => b.window.usedPercent - a.window.usedPercent || a.provider.localeCompare(b.provider))[0] ?? null;
-  return mostSpent(true) ?? mostSpent(false);
+  return closest(true) ?? closest(false);
 }
 
-/** Two rows fit: the session and whichever longer window binds first. */
+/** The window with the most spent of it. */
+function mostSpent(windows: readonly LimitWindow[]): LimitWindow | undefined {
+  let most: LimitWindow | undefined;
+  for (const w of windows) if (!most || w.usedPercent > most.usedPercent) most = w;
+  return most;
+}
+
+/**
+ * Two rows fit: the session and whichever longer window binds first. Grok has
+ * no session, which leaves the second row for the limit in money closest to
+ * running out (#602).
+ */
 export function cardWindows(limits: Limits | undefined, now: number): LimitWindow[] {
   const all = (limits?.windows ?? []).map((w) => current(w, now));
-  const session = all.find((w) => w.kind === "session");
-  let longer: LimitWindow | undefined;
-  for (const w of all) if (w.kind !== "session" && (!longer || w.usedPercent > longer.usedPercent)) longer = w;
-  return [session, longer].filter((w): w is LimitWindow => w !== undefined);
+  const shares = all.filter((w) => !w.spend);
+  const session = shares.find((w) => w.kind === "session");
+  const longer = mostSpent(shares.filter((w) => w.kind !== "session"));
+  const money = mostSpent(all.filter((w) => w.spend));
+  return [session, longer, money].filter((w): w is LimitWindow => w !== undefined).slice(0, 2);
 }
 
-/** "Session", "Week", "Week · Opus", or the window's length. */
+/** "$3.55 / $50.00": what was spent of a limit in money. */
+export const spendText = (spend: { used: number; limit: number }) => `${cost(spend.used)} / ${cost(spend.limit)}`;
+
+/** The window of what is spent past a Grok plan's allowance (agent_usage/grok_plan.rs). */
+const PAY_AS_YOU_GO = "grok.payg";
+
+/** "Session", "Week", "Week · Opus", the window's length, or what a limit in money is for. */
 export function windowLabel(window: LimitWindow): string {
+  if (window.spend) return window.id === PAY_AS_YOU_GO ? A.payAsYouGo : A.spendingLimit;
   if (window.kind === "session") return A.session;
   if (window.kind === "weekly") return window.scope ? `${A.weekly} · ${window.scope}` : A.weekly;
   if (window.minutes === null) return window.scope ?? A.readoutLimit;

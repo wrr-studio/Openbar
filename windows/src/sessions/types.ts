@@ -771,6 +771,10 @@ export interface QueuedPrompt {
   reason?: string;
 }
 
+/** Whether New session has an agent to start: Claude Code, Codex, or any other found here. */
+export const startsSessions = (s: Pick<Snapshot, "canStart" | "canStartCodex" | "startableAgents">): boolean =>
+  s.canStart === true || s.canStartCodex === true || (s.startableAgents?.length ?? 0) > 0;
+
 export interface Snapshot {
   sessions: Session[];
   counts: Counts;

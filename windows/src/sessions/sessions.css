@@ -2199,6 +2199,9 @@
 .s-new-session[data-agent="opencode"] {
   --agent: 15, 186, 130;
 }
+.s-new-session[data-agent="grok"] {
+  --agent: 140, 204, 102;
+}
 .s-new-session[data-agent="cursor"] {
   --agent: 204, 209, 230;
 }

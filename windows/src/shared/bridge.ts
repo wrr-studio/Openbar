@@ -40,7 +40,7 @@ import type { RecentCapture } from "../captures/types";
 import type { ScratchpadDocument } from "../scratchpad/types";
 import type { ClipboardSnapshot, PasteResult } from "../clipboard/types";
 import type { DragPhase, FilesSnapshot, OpenWithApp, ZipStatus } from "../files/types";
-import type { AgentEvent, AgentSnapshot, CodexProfile, RedeemOutcome } from "../agents/types";
+import type { AgentEvent, AgentSnapshot, CodexProfile, GrokTeamFailure, RedeemOutcome } from "../agents/types";
 import type { WatchCondition, WatchFinished, WatchSnapshot } from "../watch/types";
 import type { RSSAddProblem, RSSSnapshot } from "../rss/types";
 
@@ -604,6 +604,11 @@ export const bridge = {
     /** Checks an added Codex home now, or every one. */
     refreshCodexAccount: (id: string | null) => call("agents_codex_refresh", { id }),
     refreshClaudeAccount: (id: string) => call("agents_claude_account_refresh", { id }),
+    /** Checks Grok's plan and the xAI API team now (#602). */
+    refreshGrok: () => call("agents_grok_refresh"),
+    /** Keeps an xAI management key once xAI answered it; why it could not, or null. */
+    addXaiKey: (key: string) => call<GrokTeamFailure | null>("agents_xai_key_add", { key }),
+    removeXaiKey: () => call("agents_xai_key_remove"),
     /** The usual Codex home and the `.codex-<name>` homes beside it, with new ids. */
     discoverCodexHomes: (defaultName: string) => call<CodexProfile[]>("agents_codex_discover", { defaultName }),
     /** A folder the person picks; null when they cancel. */

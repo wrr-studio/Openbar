@@ -65,7 +65,7 @@ export const two = pad;
 /**
  * When the limit of an agent's account next resets, in epoch seconds: the
  * latest reset among its spent windows, since the work waits for all of
- * them; with none spent, the session window's. Null while the reading has
+ * them; with none spent, the session window's, or Grok's plan's. Null while the reading has
  * no reset for it, or for an agent with no plan limits read.
  */
 export function accountReset(
@@ -74,13 +74,15 @@ export function accountReset(
   snapshot: AgentSnapshot,
   nowSeconds: number,
 ): number | null {
-  if (agent !== "claude" && agent !== "codex") return null;
+  if (agent !== "claude" && agent !== "codex" && agent !== "grok") return null;
   const other =
     agent === "claude" && accountId && accountId !== snapshot.claudeAccountId
       ? (snapshot.claudeAccounts ?? []).find((account) => account.id === accountId)
       : undefined;
   if (agent === "claude" && accountId && accountId !== snapshot.claudeAccountId && !other) return null;
-  const windows: LimitWindow[] = other ? (other.limits?.windows ?? []) : (snapshot.limits[agent]?.windows ?? []);
+  const all: LimitWindow[] = other ? (other.limits?.windows ?? []) : (snapshot.limits[agent]?.windows ?? []);
+  // A session waits for its plan, not for a limit in money (#602).
+  const windows = all.filter((w) => !w.spend);
   const reset = (w: LimitWindow) => {
     const at = displayedReset(w, nowSeconds * 1000);
     return at !== null && at / 1000 > nowSeconds ? at / 1000 : null;
@@ -90,8 +92,9 @@ export function accountReset(
     .map(reset)
     .filter((r): r is number => r !== null);
   if (spent.length) return Math.max(...spent);
+  // Grok's plan has no session window: its week or month is what resets.
   const session = windows
-    .filter((w) => w.kind === "session")
+    .filter((w) => w.kind === "session" || agent === "grok")
     .map(reset)
     .filter((r): r is number => r !== null);
   return session.length ? Math.min(...session) : null;
