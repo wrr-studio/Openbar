@@ -49,12 +49,13 @@
   pointer-events: none;
 }
 
-/* Glass, named Edge Light in Settings, is lit from above: a 1 px rim, brightest along the top edge and
-   faded out halfway down, over the island's black. Under the pointer the
-   rim lights up only near it: a second, brighter rim masked to a soft circle
-   that follows the pointer (Sections.tsx sets --n-ring-x and --n-ring-y),
-   and the icon brightens. The keyboard's highlight and focus light the
-   whole rim instead, since there is no pointer to follow.
+/* Glass, named Edge Light in Settings, is lit from above: a 1 px rim,
+   brightest along the top edge and faded out halfway down, over the island's
+   black. Under the pointer the rim lights up only near it: a second, brighter
+   rim masked to a soft circle that follows the pointer (Sections.tsx sets
+   --n-ring-x and --n-ring-y), and the icon brightens. The keyboard's
+   highlight and focus light the whole rim instead, since there is no pointer
+   to follow. The Mac draws the same (NotchGlassStyle.swift).
 
    Everything here is drawn on whole device pixels, or it reads as blurred:
    - Both rims are borders. Chromium snaps a border to whole device pixels,
@@ -193,6 +194,12 @@ button.n-tile.is-classic:hover .n-tile-face,
 }
 
 @media (prefers-contrast: more) {
+  .n-tile.is-glass .n-tile-face::after {
+    border-color: rgba(255, 255, 255, 0.5);
+    mask-image: none;
+    opacity: 1;
+  }
+
   .n-tile.is-glass:is(.is-highlighted, :focus-visible) .n-tile-face::before {
     border-width: 2px;
     border-color: rgba(255, 255, 255, 0.85);

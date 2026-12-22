@@ -7,35 +7,40 @@
 // Nudging each icon by less than a device pixel puts its box back on the grid.
 
 import { type DependencyList, type RefObject, useLayoutEffect } from "react";
+import { cornerOnScreen, zoomOf } from "../../shared/cssZoom";
 
 /** Moves every `selector` element under `root` onto whole device pixels. */
 export function snapToDevicePixels(root: HTMLElement, selector: string) {
   const ratio = window.devicePixelRatio || 1;
   const items = [...root.querySelectorAll<SVGElement | HTMLElement>(selector)];
+  if (!items.length) return;
+  // The icons share the root's zoom: a translate of one CSS pixel moves them
+  // that many pixels on screen.
+  const zoom = zoomOf(root);
   for (const item of items) item.style.translate = "";
   const nudges = items.map((item) => {
-    const box = item.getBoundingClientRect();
+    const { left, top } = cornerOnScreen(item, zoom);
     return {
-      x: Math.round(box.left * ratio) / ratio - box.left,
-      y: Math.round(box.top * ratio) / ratio - box.top,
-      left: box.left,
-      top: box.top,
+      x: Math.round(left * ratio) / ratio - left,
+      y: Math.round(top * ratio) / ratio - top,
+      left,
+      top,
     };
   });
   items.forEach((item, i) => {
     const { x, y } = nudges[i];
-    if (Math.abs(x) > 0.005 || Math.abs(y) > 0.005) item.style.translate = `${x}px ${y}px`;
+    if (Math.abs(x) > 0.005 || Math.abs(y) > 0.005) item.style.translate = `${x / zoom}px ${y / zoom}px`;
   });
-  // Under a zoom a CSS pixel of translate is more or less than one on screen;
-  // measure how far the nudge went and scale it to land.
+  // A scale above (the island still growing open) stretches the nudge too:
+  // measure how far it went and scale it to land.
   items.forEach((item, i) => {
     const nudge = nudges[i];
     if (!item.style.translate) return;
-    const box = item.getBoundingClientRect();
-    const kx = nudge.x ? (box.left - nudge.left) / nudge.x : 1;
-    const ky = nudge.y ? (box.top - nudge.top) / nudge.y : 1;
+    const { left, top } = cornerOnScreen(item, zoom);
+    const kx = nudge.x ? (left - nudge.left) / nudge.x : 1;
+    const ky = nudge.y ? (top - nudge.top) / nudge.y : 1;
     if (kx > 0 && ky > 0 && (Math.abs(kx - 1) > 0.01 || Math.abs(ky - 1) > 0.01)) {
-      item.style.translate = `${nudge.x / kx}px ${nudge.y / ky}px`;
+      item.style.translate = `${nudge.x / zoom / kx}px ${nudge.y / zoom / ky}px`;
     }
   });
 }
