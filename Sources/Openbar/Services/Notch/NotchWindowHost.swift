@@ -947,6 +947,13 @@ final class NotchPanel: NSPanel {
     var visibilityDidChange: (() -> Void)?
     override var canBecomeKey: Bool { acceptsKeyFocus }
     override var canBecomeMain: Bool { false }
+    // On the first capture ReplayKit, loaded by ScreenCaptureKit, adds
+    // `.resizable` to the app's first window when its delegate has no `window`.
+    // The island sizes itself, so its edges must never become drag handles.
+    override var styleMask: NSWindow.StyleMask {
+        get { super.styleMask }
+        set { super.styleMask = newValue.subtracting(.resizable) }
+    }
     // Liquid Glass swaps to a flat, blurred stand-in in a window that looks
     // inactive, and a non-activating panel only looks active while it holds
     // key focus: an island opened by hover stayed dull until clicked. Like
