@@ -2045,13 +2045,13 @@ impl Service {
                     .map(|(b, _)| b.clone());
                 fresh.unwrap_or_else(|| hook_agents::read_branch(folder))
             };
-            if hook_agents.awaits_grok_limit()
+            if hook_agents.awaits_grok_limit(t)
                 && let Some(reset) = self
                     .app
                     .try_state::<crate::agent_usage::State>()
                     .and_then(|usage| crate::agent_usage::grok_spent_until(&usage, t))
             {
-                hook_agents.grok_plan_spent(reset);
+                hook_agents.grok_plan_spent(reset, t);
             }
             let (sessions, events) = hook_agents.snapshot(
                 t,

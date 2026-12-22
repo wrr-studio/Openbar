@@ -30,6 +30,9 @@ use super::transcript::REPLY_LIMIT;
 
 /// The envelope's key, which no agent's own payload carries.
 pub const KEY: &str = "openbar";
+/// How long after a Grok turn ended on a rate limit its plan's reading may
+/// still say that the plan was why: a few checks' time.
+const GROK_LIMIT_LOOKUP: Time = 900.0;
 pub const ANSWER_IN_TERMINAL: &str = super::codex::state::ANSWER_IN_TERMINAL;
 /// How long an unread finished turn stays marked, as for Claude Code.
 pub const FINISHED_FOR: Time = 10.0 * 60.0;
@@ -4212,6 +4215,17 @@ impl Entry {
         }
     }
 
+    /// Its last turn ended on a rate limit, a moment ago. The plan is read right
+    /// after; a window spent long after that turn is not what stopped it.
+    fn awaits_grok_limit(&self, now: Time) -> bool {
+        self.provider == Provider::Grok
+            && self.rate_limited
+            && self.limit.is_none()
+            && self
+                .failed_at
+                .is_some_and(|at| now - at <= GROK_LIMIT_LOOKUP)
+    }
+
     /// A new turn leaves the last one's failure behind.
     fn clear_failure(&mut self) {
         self.failed_at = None;
@@ -4599,22 +4613,18 @@ impl Tracker {
         }
     }
 
-    /// Whether a Grok session's last turn ended on a rate limit not known
-    /// yet to be its plan's.
-    pub fn awaits_grok_limit(&self) -> bool {
-        self.entries
-            .values()
-            .any(|e| e.provider == Provider::Grok && e.rate_limited && e.limit.is_none())
+    /// Whether a Grok session's turn just ended on a rate limit not known yet
+    /// to be its plan's.
+    pub fn awaits_grok_limit(&self, now: Time) -> bool {
+        self.entries.values().any(|e| e.awaits_grok_limit(now))
     }
 
     /// The reset of Grok's spent plan window, from the limits reading: a turn
     /// its rate limit ended waits for it. Grok says `rate_limit` for a busy
     /// server too, so without a spent window the turn only failed (#602).
-    pub fn grok_plan_spent(&mut self, resets_at: Time) {
+    pub fn grok_plan_spent(&mut self, resets_at: Time, now: Time) {
         for entry in self.entries.values_mut() {
-            if entry.provider == Provider::Grok
-                && entry.rate_limited
-                && entry.limit.is_none()
+            if entry.awaits_grok_limit(now)
                 && let Some(at) = entry.failed_at.filter(|at| *at < resets_at)
             {
                 entry.limit = Some(LimitStop {
@@ -12905,7 +12915,7 @@ mod tests {
         assert_eq!(row.phase, SessionPhase::Idle);
         assert_eq!(row.failed_at, Some(NOW));
         assert!(!row.turn_completed && row.limit_stop.is_none());
-        assert!(!t.awaits_grok_limit(), "only a rate limit is looked up");
+        assert!(!t.awaits_grok_limit(NOW), "only a rate limit is looked up");
         // The next prompt leaves it behind.
         grok_turn(
             &mut t,
@@ -12914,7 +12924,7 @@ mod tests {
             json!({ "reason": "user_interrupt", "error": "rate_limit" }),
         );
         assert_eq!(snap(&mut t, NOW, true).0[0].failed_at, None);
-        assert!(!t.awaits_grok_limit());
+        assert!(!t.awaits_grok_limit(NOW));
     }
 
     #[test]
@@ -12924,12 +12934,15 @@ mod tests {
         grok_turn(&mut t, "StopFailure", "stop_failure", limited.clone());
         // A busy server says rate_limit too: failed, nothing more.
         assert_eq!(snap(&mut t, NOW, true).0[0].phase, SessionPhase::Idle);
-        assert!(t.awaits_grok_limit());
+        assert!(t.awaits_grok_limit(NOW));
         // A window that renewed before the turn failed did not stop it.
-        t.grok_plan_spent(NOW - 1.0);
-        assert!(t.awaits_grok_limit());
-        t.grok_plan_spent(NOW + 600.0);
-        assert!(!t.awaits_grok_limit());
+        t.grok_plan_spent(NOW - 1.0, NOW);
+        assert!(t.awaits_grok_limit(NOW));
+        // Nor did one spent long after it.
+        t.grok_plan_spent(NOW + 9_000.0, NOW + 3_600.0);
+        assert!(!t.awaits_grok_limit(NOW + 3_600.0) && t.awaits_grok_limit(NOW));
+        t.grok_plan_spent(NOW + 600.0, NOW);
+        assert!(!t.awaits_grok_limit(NOW));
         let row = &snap(&mut t, NOW, true).0[0];
         assert_eq!(row.phase, SessionPhase::Limited);
         assert_eq!(row.limit_stop.and_then(|s| s.resets_at), Some(NOW + 600.0));

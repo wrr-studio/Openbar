@@ -732,7 +732,7 @@ pub fn grok_facts(id: &str, data: &[u8], previews: bool) -> Facts {
             .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
             .map(|t| t.timestamp_millis() as f64 / 1000.0)
     };
-    let count = |key: &str| json.get(key).and_then(Value::as_i64);
+    let kind = text(json.get("session_kind")).unwrap_or_default();
     let named = json.get("title_is_manual") == Some(&Value::Bool(true));
     let title = string("generated_title");
     Facts {
@@ -741,47 +741,26 @@ pub fn grok_facts(id: &str, data: &[u8], previews: bool) -> Facts {
             .get("info")
             .and_then(|info| text(info.get("cwd")))
             .map(str::to_owned),
+        branch: string("head_branch"),
         started: time("created_at"),
         ended: time("updated_at"),
         user_title: title.clone().filter(|_| named),
         agent_title: title
             .or_else(|| string("session_summary"))
             .filter(|_| previews && !named),
-        prompted: count("num_chat_messages")
-            .or_else(|| count("num_messages"))
+        // `num_chat_messages` counts Grok's own opening messages too.
+        prompted: json
+            .get("num_messages")
+            .and_then(Value::as_i64)
             .is_some_and(|n| n > 0),
-        interactive: true,
+        // As in Grok's own picker (`Summary::is_headless`, `is_hidden`): no
+        // `grok -p` run and no subagent's session.
+        interactive: kind != "headless",
+        side: json
+            .get("hidden")
+            .and_then(Value::as_bool)
+            .unwrap_or(kind.starts_with("subagent")),
         ..Default::default()
-    }
-}
-
-/// The sessions a Grok session's subagents ran as, which sit beside it in the
-/// same tree: each has a folder or file of its id in its `subagents` folder.
-fn grok_children(session: &Path, out: &mut HashSet<String>) {
-    for entry in std::fs::read_dir(session.join("subagents"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let path = entry.path();
-        let meta = if path.is_dir() {
-            path.join("meta.json")
-        } else {
-            path.clone()
-        };
-        if let Some(name) = path.file_stem().and_then(|n| n.to_str()) {
-            out.insert(name.to_owned());
-        }
-        let small = std::fs::metadata(&meta).is_ok_and(|m| m.len() <= TAIL_BYTES);
-        let json: Option<Value> = small
-            .then(|| std::fs::read(&meta).ok())
-            .flatten()
-            .and_then(|data| serde_json::from_slice(&data).ok());
-        for key in ["child_session_id", "session_id", "subagent_id", "id"] {
-            if let Some(id) = json.as_ref().and_then(|j| text(j.get(key))) {
-                out.insert(id.to_owned());
-            }
-        }
     }
 }
 
@@ -794,7 +773,6 @@ pub fn scan_grok(
     seen: &mut HashSet<PathBuf>,
 ) -> Vec<Recent> {
     let mut rows = Vec::new();
-    let mut children = HashSet::new();
     let folders = |path: &Path| -> Vec<PathBuf> {
         std::fs::read_dir(path)
             .into_iter()
@@ -814,7 +792,6 @@ pub fn scan_grok(
             let Some(id) = session.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
-            grok_children(&session, &mut children);
             seen.insert(summary.clone());
             // Small enough to be the head whole; a longer one is not read.
             let read = |head: &[u8], tail: &[u8]| {
@@ -837,12 +814,12 @@ pub fn scan_grok(
             ));
         }
     }
-    rows.retain(|row| !children.contains(&row.id));
     rows
 }
 
 /// Everything Recent lists: sessions of these folders that ended in the last
 /// `days` days and aren't running now (`live`).
+#[allow(clippy::too_many_arguments)]
 pub fn scan(
     claude_homes: &[PathBuf],
     codex_homes: &[PathBuf],

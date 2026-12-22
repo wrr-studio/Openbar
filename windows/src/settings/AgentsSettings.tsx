@@ -97,7 +97,8 @@ export function AgentsOptions() {
               style={{ background: `color-mix(in srgb, ${PROVIDER_TINTS[provider]} 14%, transparent)` }}
               aria-hidden
             >
-              <Mark provider={provider} size={13} />
+              {/* The one-color marks are white for the island; here they take the text's color. */}
+              <Mark provider={provider} size={13} tint={provider === "claude" ? undefined : "var(--st-text)"} />
             </span>
             <div className="st-card-text">
               <div className="st-card-title">{PROVIDER_NAMES[provider]}</div>
@@ -565,7 +566,8 @@ function GrokTeam({ snapshot }: { snapshot: AgentSnapshot }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<GrokTeamFailure | null>(null);
-  const id = useId();
+  const title = useId();
+  const issue = useId();
 
   const add = async () => {
     const key = draft.trim();
@@ -591,8 +593,8 @@ function GrokTeam({ snapshot }: { snapshot: AgentSnapshot }) {
   };
 
   return (
-    <div role="group" aria-labelledby={`${id}-title`}>
-      <h3 className="ag-st-heading" id={`${id}-title`}>
+    <div role="group" aria-labelledby={title}>
+      <h3 className="ag-st-heading" id={title}>
         {A.teamCredit}
       </h3>
       {team.added ? (
@@ -627,7 +629,7 @@ function GrokTeam({ snapshot }: { snapshot: AgentSnapshot }) {
               placeholder={t("grokAccount.key")}
               aria-label={t("grokAccount.key")}
               aria-invalid={problem !== null}
-              aria-describedby={problem ? `${id}-problem` : undefined}
+              aria-describedby={problem ? issue : undefined}
               spellCheck={false}
               autoComplete="off"
               onChange={(e) => {
@@ -641,7 +643,7 @@ function GrokTeam({ snapshot }: { snapshot: AgentSnapshot }) {
             </Button>
           </div>
           {problem ? (
-            <div className="ag-st-status is-warn" role="alert" id={`${id}-problem`}>
+            <div className="ag-st-status is-warn" role="alert" id={issue}>
               <CircleAlert size={16} aria-hidden />
               <div className="ag-st-status-text">
                 <span>{grokTeamFailureText(problem)}</span>

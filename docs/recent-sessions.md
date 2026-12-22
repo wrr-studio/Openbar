@@ -45,7 +45,7 @@ Left out on purpose: sessions still running, `claude -p` and `codex exec` runs (
 
 ### What we found while checking
 
-- Grok keeps a subagent's session among the others and names it in its parent's `subagents` folder, so Recent leaves those out. Its `summary.json` doesn't say how the last turn ended, so a Grok row shows no ending.
+- Grok says in `summary.json` what made a session (`session_kind`). Recent leaves out `headless` (`grok -p`), `subagent…` and `hidden` ones, as Grok's own picker does, and those with `num_messages` 0: one only opened and closed again already has two chat messages of Grok's own. The file doesn't say how the last turn ended, so a Grok row shows no ending.
 - `claude --resume <id>` works from any folder and the session moves to that folder. Recent always starts it in the folder the session last worked in.
 - `claude --bg --resume <id>` with no other flag wakes the same session in the background, idle until you reply. With any other flag, a session that ran in the background before starts as a copy with a new id, so Recent passes none.
 - `claude --resume <id> --fork-session --worktree <name>` makes the new worktree and keeps the whole history.

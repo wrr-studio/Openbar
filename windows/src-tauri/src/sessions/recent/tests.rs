@@ -570,39 +570,40 @@ fn grok_sessions_are_listed_from_their_summaries() {
             "generated_title": "Cart totals",
             "created_at": at(900),
             "updated_at": at(300),
-            "num_chat_messages": 6,
+            "num_messages": 3,
+            "num_chat_messages": 5,
         });
         for (key, value) in extra.as_object().unwrap() {
             json[key] = value.clone();
         }
         json
     };
-    let main = grok_session(home.path(), "s-1", summary("s-1", serde_json::json!({})));
+    grok_session(home.path(), "s-1", summary("s-1", serde_json::json!({})));
     grok_session(
         home.path(),
         "s-2",
         summary(
             "s-2",
-            serde_json::json!({"title_is_manual": true, "generated_title": "Mine"}),
+            serde_json::json!({"title_is_manual": true, "generated_title": "Mine", "session_kind": "fork", "head_branch": "fix/cart"}),
         ),
     );
-    // Opened and closed again, a subagent's, one at work now, and one no longer readable.
-    grok_session(
-        home.path(),
-        "empty",
-        summary("empty", serde_json::json!({"num_chat_messages": 0})),
-    );
-    grok_session(
-        home.path(),
-        "child",
-        summary("child", serde_json::json!({})),
-    );
-    std::fs::create_dir_all(main.join("subagents").join("task-1")).unwrap();
-    std::fs::write(
-        main.join("subagents").join("task-1").join("meta.json"),
-        r#"{"child_session_id":"child"}"#,
-    )
-    .unwrap();
+    // Left out: opened and closed again (Grok's own opening messages count as
+    // chat), a `grok -p` run, a subagent's, one hidden, one at work now and
+    // one that can't be read.
+    for (id, extra) in [
+        (
+            "empty",
+            serde_json::json!({"num_messages": 0, "num_chat_messages": 2}),
+        ),
+        ("script", serde_json::json!({"session_kind": "headless"})),
+        (
+            "child",
+            serde_json::json!({"session_kind": "subagent_fork"}),
+        ),
+        ("hidden", serde_json::json!({"hidden": true})),
+    ] {
+        grok_session(home.path(), id, summary(id, extra));
+    }
     grok_session(home.path(), "live", summary("live", serde_json::json!({})));
     let broken = grok_session(home.path(), "broken", serde_json::json!({}));
     std::fs::write(broken.join("summary.json"), "{").unwrap();
@@ -628,6 +629,8 @@ fn grok_sessions_are_listed_from_their_summaries() {
     );
     assert_eq!(rows[0].title.as_deref(), Some("Cart totals"));
     assert_eq!(rows[0].project, "shop");
+    assert_eq!(rows[0].branch, None);
+    assert_eq!(rows[1].branch.as_deref(), Some("fix/cart"));
     assert_eq!(rows[0].folder, Folder::Ok);
     assert!((rows[0].ended_at - rows[0].started_at - 600.0).abs() < 1.0);
     assert!(rows[0].can_fork && !rows[0].can_background);
