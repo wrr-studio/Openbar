@@ -88,6 +88,8 @@ final class ClaudeSessionService: ObservableObject {
     /// Whether Gemini CLI, Copilot CLI, OpenCode and Cursor hold the island's
     /// hooks or plugin, and whether each seems installed; nil until checked.
     @Published private(set) var agentHooks: [ClaudeSessionProvider: (state: AgentHookInstaller.State, present: Bool)]?
+    /// The agents on this Mac the island puts nothing into (Cline, Goose, Aider), for the first run (#614).
+    @Published private(set) var hooklessAgents: Set<ClaudeSessionProvider>?
     /// Whether Hermes was told to run the island's hooks (#244); nil until
     /// they are installed.
     @Published private(set) var hermesApproval: AgentHermes.Approval?
@@ -2356,6 +2358,10 @@ final class ClaudeSessionService: ObservableObject {
                 let path = ClaudeCLI.shell(home: home).environment["PATH"]
                 states[provider] = (state, AgentHookInstaller.isPresent(provider, home: home, path: path))
             }
+            let shellPath = ClaudeCLI.shell(home: home).environment["PATH"]
+            let hookless = Set(ClaudeSessionProvider.hookAgents.filter {
+                !$0.installsHooks && AgentHookInstaller.isPresent($0, home: home, path: shellPath)
+            })
             let summary = ClaudeSessionProvider.installedAgents.map { provider in
                 let entry = states[provider]
                 return "\(provider.rawValue)=\(entry.map { "\($0.state)" } ?? "?")\(entry?.present == true ? "" : "(absent)")"
@@ -2367,6 +2373,7 @@ final class ClaudeSessionService: ObservableObject {
                 if self.agentHookSummary != summary { DiagnosticsLog.info("hooks", "agent hooks: \(summary)") }
                 self.agentHookSummary = summary
                 self.agentHooks = states
+                if self.hooklessAgents != hookless { self.hooklessAgents = hookless }
                 if self.hermesApproval != hermes { self.hermesApproval = hermes }
             }
         }

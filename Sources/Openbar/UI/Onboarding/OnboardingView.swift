@@ -61,7 +61,7 @@ struct OnboardingView: View {
             + (setupPermissions.isEmpty ? [] : [.permissions]) + [.tryIt, .done]
     }
     private var current: OnboardingStep { steps[min(max(0, index), steps.count - 1)] }
-    private var centered: Bool { [.agents, .sessionPermissions, .tryIt].contains(current) }
+    private var centered: Bool { [.sessionPermissions, .tryIt].contains(current) }
 
     var body: some View {
         VStack(spacing: 0) {

@@ -9,7 +9,7 @@
 import "@fontsource-variable/inter";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ArrowUp, Check, Globe, Sparkles, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Globe, Sparkles, X } from "lucide-react";
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from "motion/react";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
@@ -23,12 +23,14 @@ import { S } from "../sessions/strings";
 import { HOOK_AGENTS, PROVIDER_NAMES, type Provider } from "../sessions/types";
 import trayIcon from "../../src-tauri/icons/64x64.png";
 import {
-  claudeTile,
-  codexTile,
-  hookAgentTile,
+  foundAgents,
+  moreAgents,
+  settled,
   shouldConnectClaude,
   STEPS,
+  tileStates,
   type AgentHooks,
+  type AgentPresence,
   type ClaudeHooks,
   type CodexStatus,
   type TileState,
@@ -36,7 +38,6 @@ import {
 import { O } from "./strings";
 import "./onboarding.css";
 
-const PROVIDERS: Provider[] = ["claude", "codex", "gemini", "copilot", "opencode", "cursor"];
 const SPRING = { type: "spring", stiffness: 260, damping: 28 } as const;
 
 // MARK: - The island, drawn
@@ -259,7 +260,10 @@ function Agents() {
   const [claudeFailed, setClaudeFailed] = useState(false);
   const [codex, setCodex] = useState<CodexStatus | null>(null);
   const [hooks, setHooks] = useState<AgentHooks[] | null>(null);
+  const [hookless, setHookless] = useState<AgentPresence[] | null>(null);
   const [failed, setFailed] = useState<Set<string>>(new Set());
+  const [listed, setListed] = useState(false);
+  const found = useRef<Provider[]>([]);
   const asked = useRef(false);
   const ticks = useRef(0);
 
@@ -272,25 +276,33 @@ function Agents() {
       setClaude({ installed: later, error: null });
       setCodex("notRunning");
       setHooks(BROWSER_HOOKS.map((h) => (h.present && later ? { ...h, state: "installed" } : h)));
+      setHookless([]);
       return;
     }
-    const [present, status, codexStatus, agents] = await Promise.all([
+    const [present, status, codexStatus, agents, others] = await Promise.all([
       invoke<boolean>("onboarding_claude_present"),
       invoke<ClaudeHooks>("claude_hooks_status"),
       invoke<CodexStatus>("sessions_codex_status"),
       invoke<AgentHooks[]>("sessions_agent_hooks_status"),
+      invoke<AgentPresence[]>("onboarding_hookless_agents"),
     ]);
     setClaudePresent(present);
     setClaude(status);
     setCodex(codexStatus);
     setHooks(agents);
+    setHookless(others);
   }, []);
 
   useEffect(() => {
     void refresh();
-    // The hooks and Codex's server answer in their own time.
-    const timer = window.setInterval(() => ticks.current < 16 && void refresh(), 1500);
-    return () => window.clearInterval(timer);
+    // The hooks and Codex's server answer in their own time; after a while
+    // only an agent being installed is left to notice, less often.
+    let timer = 0;
+    const next = () => {
+      timer = window.setTimeout(() => (void refresh(), next()), ticks.current < 16 ? 1500 : 5000);
+    };
+    next();
+    return () => window.clearTimeout(timer);
   }, [refresh]);
 
   const installClaude = useCallback(async () => {
@@ -321,52 +333,91 @@ function Agents() {
     await refresh();
   };
 
-  const state = (provider: Provider): TileState => {
-    if (provider === "claude") return claudeTile(claudePresent, claude, claudeFailed);
-    if (provider === "codex") return codexTile(codex);
-    return hookAgentTile(
-      hooks?.find((h) => h.agent === provider),
-      failed.has(provider),
-    );
-  };
+  const states = tileStates({ claudePresent, claude, claudeFailed, codex, hooks, hookless, failed });
+  const ready = settled(states);
+  if (ready) found.current = foundAgents(found.current, states);
+  const tiles = found.current;
+  const more = moreAgents(tiles);
+  const none = ready && tiles.length === 0;
+
+  // An agent found while the step is open is connected now, once, not at the service's next round.
+  const waiting = tiles.filter((p) => p !== "claude" && states.get(p) === "connecting").join();
+  useEffect(() => {
+    if (waiting && inTauri) void invoke("onboarding_connect_agents").then(refresh);
+  }, [waiting, refresh]);
 
   return (
-    <div className="ob-step ob-centered">
+    <div className="ob-step ob-agents">
       <h2>{O.agentsTitle}</h2>
-      <p className="ob-lead">{O.agentsBody}</p>
-      <div className="ob-grid">
-        {PROVIDERS.map((provider, i) => {
-          const s = state(provider);
-          return (
-            <motion.div
-              key={provider}
-              className={`ob-tile ob-${s}`}
-              initial={reduce ? false : { opacity: 0, y: 14 }}
-              animate={{ opacity: s === "missing" ? 0.45 : 1, y: 0 }}
-              transition={{ ...SPRING, delay: reduce ? 0 : i * 0.07 }}
-            >
-              <div className="ob-tile-mark">
-                <ProviderMark provider={provider} size={22} />
-                <AnimatePresence>
-                  {s === "connected" || s === "ready" ? (
-                    <motion.span
-                      className="ob-badge"
-                      initial={{ scale: 0.2, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      transition={{ type: "spring", stiffness: 500, damping: 16 }}
-                    >
-                      <Check size={11} strokeWidth={3.4} />
-                    </motion.span>
-                  ) : null}
-                </AnimatePresence>
-              </div>
-              <b>{PROVIDER_NAMES[provider]}</b>
-              <TileStatus state={s} onRetry={() => void retry(provider)} />
-            </motion.div>
-          );
-        })}
-      </div>
+      <p className="ob-lead">{none ? O.agentsNone : O.agentsBody}</p>
+      {!ready && tiles.length === 0 ? <span className="ob-spinner ob-looking" aria-hidden /> : null}
+      {tiles.length > 0 ? (
+        <div className="ob-grid">
+          {tiles.map((provider, i) => {
+            const s = states.get(provider) ?? "missing";
+            return (
+              <motion.div
+                key={provider}
+                layout={reduce ? false : "position"}
+                className={`ob-tile ob-${s}`}
+                initial={reduce ? false : { opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ ...SPRING, delay: reduce ? 0 : Math.min(i, 8) * 0.05, layout: SPRING }}
+              >
+                <div className="ob-tile-mark">
+                  <ProviderMark provider={provider} size={22} />
+                  <AnimatePresence>
+                    {s === "connected" || s === "ready" ? (
+                      <motion.span
+                        className="ob-badge"
+                        initial={{ scale: 0.2, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={{ type: "spring", stiffness: 500, damping: 16 }}
+                      >
+                        <Check size={11} strokeWidth={3.4} />
+                      </motion.span>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
+                <b>{PROVIDER_NAMES[provider]}</b>
+                <TileStatus state={s} onRetry={() => void retry(provider)} />
+              </motion.div>
+            );
+          })}
+        </div>
+      ) : null}
+      {none ? <h3 className="ob-supported">{O.agentsSupported}</h3> : null}
+      {ready && !none && more.length > 0 ? (
+        <button type="button" className="ob-more" aria-expanded={listed} onClick={() => setListed(!listed)}>
+          {O.agentsMore(more.length)}
+          <ChevronDown size={14} aria-hidden />
+        </button>
+      ) : null}
+      {none || (ready && listed && more.length > 0) ? <AgentList agents={more} reveal={!none} /> : null}
     </div>
+  );
+}
+
+/** The agents Openbar works with that aren't here: logos and names, nothing to press. */
+function AgentList({ agents, reveal }: { agents: readonly Provider[]; reveal: boolean }) {
+  useLocale();
+  const list = useRef<HTMLUListElement>(null);
+  const reduce = useReducedMotion();
+  // Opened below the fold, the list comes into view.
+  useEffect(() => {
+    if (reveal) list.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [reveal, reduce]);
+  return (
+    <ul ref={list} className="ob-list" aria-label={O.agentsSupported}>
+      {agents.map((provider) => (
+        <li key={provider}>
+          <span className="ob-list-mark">
+            <ProviderMark provider={provider} size={13} />
+          </span>
+          {PROVIDER_NAMES[provider]}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -374,7 +425,8 @@ function TileStatus({ state, onRetry }: { state: TileState; onRetry: () => void 
   useLocale();
   switch (state) {
     case "checking":
-      return <span className="ob-status ob-spinner" aria-hidden />;
+    case "missing":
+      return null;
     case "connecting":
       return (
         <span className="ob-status">
@@ -385,8 +437,6 @@ function TileStatus({ state, onRetry }: { state: TileState; onRetry: () => void 
       return <span className="ob-status ob-ok">{O.agentConnected}</span>;
     case "ready":
       return <span className="ob-status ob-ok">{O.agentReady}</span>;
-    case "missing":
-      return <span className="ob-status">{O.agentNotInstalled}</span>;
     case "failed":
       return (
         <button type="button" className="ob-retry" onClick={onRetry} title={O.agentFailed}>

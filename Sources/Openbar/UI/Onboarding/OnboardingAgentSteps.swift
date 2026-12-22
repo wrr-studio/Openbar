@@ -243,60 +243,102 @@ struct OnboardingSessionKeys: View {
 
 // MARK: - Your agents
 
-/// Every agent the island knows, each with what Openbar did about it: the
-/// ones found connect by themselves while the step is open, the rest wait
-/// greyed out. Claude Code's hooks go in here, since choosing the AI agents
-/// setup is choosing them; the others follow their switch as always.
+/// The agents found on this Mac, each with what Openbar did about it: they
+/// connect by themselves while the step is open. The others it works with are
+/// counted in one line that opens their list (#614). Claude Code's hooks go in
+/// here, since choosing the AI agents setup is choosing them; the others
+/// follow their switch as always.
 struct OnboardingAgentsStep: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = ClaudeSessionService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var claudePresent: Bool?
     @State private var askedClaude = false
-    @State private var appeared = false
+    @State private var found: [ClaudeSessionProvider] = []
+    @State private var listed = false
 
     private var text: OnboardingStrings { FeatureStrings.onboarding(l10n.language) }
 
-    enum TileState: Equatable {
-        case checking, connecting, connected, ready, missing, failed
+    typealias TileState = OnboardingAgentTiles.State
+
+    private var states: [ClaudeSessionProvider: TileState] {
+        Dictionary(uniqueKeysWithValues: ClaudeSessionProvider.agents.map { ($0, state($0)) })
     }
 
     var body: some View {
-        VStack(spacing: 22) {
+        let states = self.states
+        let settled = OnboardingAgentTiles.settled(states)
+        // From the states: `found` follows them a moment later.
+        let none = settled && OnboardingAgentTiles.found(before: [], states: states).isEmpty
+        let more = OnboardingAgentTiles.more(found: found)
+        return VStack(spacing: 22) {
             VStack(spacing: 6) {
                 Text(text.agentsTitle)
                     .font(.system(size: 22, weight: .bold))
-                Text(text.agentsBody)
+                Text(none ? text.agentsNone : text.agentsBody)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 40)
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-                ForEach(Array(ClaudeSessionProvider.agents.enumerated()), id: \.element) { index, provider in
-                    tile(provider)
-                        .opacity(appeared ? 1 : 0)
-                        .offset(y: appeared ? 0 : 14)
-                        .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8)
-                            .delay(Double(index) * 0.07), value: appeared)
+            if found.isEmpty, !none { ProgressView().controlSize(.small) }
+            if !found.isEmpty { tiles(states) }
+            if none {
+                VStack(spacing: 12) {
+                    Text(text.agentsSupported)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    list(more)
+                }
+            } else if !found.isEmpty, !more.isEmpty {
+                VStack(spacing: 12) {
+                    Button { listed.toggle() } label: {
+                        HStack(spacing: 5) {
+                            Text(String(format: text.agentsMoreFormat, more.count))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .semibold))
+                                .rotationEffect(.degrees(listed ? 180 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if listed { list(more) }
                 }
             }
-            .padding(.horizontal, 32)
         }
-        .padding(.vertical, 28)
+        // From the top, under the transparent title bar: a tile or the list
+        // added below moves nothing above it.
+        .padding(.top, 48)
+        .padding(.bottom, 28)
+        .onChange(of: states, initial: true) { _, states in
+            guard OnboardingAgentTiles.settled(states) else { return }
+            let now = OnboardingAgentTiles.found(before: found, states: states)
+            // One found while the step is open is connected now, not at the service's next round.
+            if now.contains(where: { $0 != .claude && states[$0] == .connecting && !found.contains($0) }) {
+                service.syncAgentHooks()
+            }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8)) {
+                found = now
+            }
+        }
         .onAppear {
-            appeared = true
             refresh()
             service.syncAgentHooks()
             findClaude()
         }
         .task {
-            // The hooks and Codex's server answer in their own time; the
-            // tiles follow for a while, then the person moves on.
-            for _ in 0..<16 {
-                try? await Task.sleep(for: .seconds(1.5))
+            // The hooks and Codex's server answer in their own time; after a
+            // while only an agent being installed is left to notice, less often.
+            var ticks = 0
+            while true {
+                try? await Task.sleep(for: .seconds(ticks < 16 ? 1.5 : 5))
                 if Task.isCancelled { return }
+                ticks += 1
                 refresh()
             }
         }
@@ -343,18 +385,53 @@ struct OnboardingAgentsStep: View {
             case .notRunning?: return .ready
             case .notFound?: return .missing
             }
-        case .gemini, .copilot, .opencode, .cursor, .pi, .vibe, .devin, .antigravity, .grok, .zcode, .hermes, .qwen, .droid, .cline, .kimi, .kiro, .openclaw, .goose, .aider, .amp, .deepseek, .codebuddy, .minimax, .mimo, .commandcode, .ohmypi, .qoder, .kilo, .trae, .traecli, .custom:
-            guard let hooks = service.agentHooks?[provider] else { return .checking }
-            if service.agentHookFailures[provider] != nil || hooks.state == .unreadable { return .failed }
-            if hooks.state == .installed { return .connected }
-            return hooks.present ? .connecting : .missing
+        default:
+            guard provider.installsHooks else {
+                return OnboardingAgentTiles.hookless(provider, present: service.hooklessAgents)
+            }
+            return OnboardingAgentTiles.hooked(provider, answers: service.agentHooks,
+                                               failed: service.agentHookFailures[provider] != nil)
         }
     }
 
-    private func tile(_ provider: ClaudeSessionProvider) -> some View {
-        let state = state(provider)
-        let found = state != .missing
-        return VStack(spacing: 10) {
+    /// Three to a row, a short last row in the middle.
+    private func tiles(_ states: [ClaudeSessionProvider: TileState]) -> some View {
+        VStack(spacing: 12) {
+            ForEach(Array(stride(from: 0, to: found.count, by: 3)), id: \.self) { start in
+                HStack(spacing: 12) {
+                    ForEach(found[start..<min(start + 3, found.count)], id: \.self) { provider in
+                        tile(provider, states[provider] ?? .missing)
+                            .frame(width: 157)
+                            .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 14)))
+                    }
+                }
+            }
+        }
+    }
+
+    /// The agents that aren't here: logos and names, nothing to press.
+    private func list(_ agents: [ClaudeSessionProvider]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 3),
+                  alignment: .leading, spacing: 8) {
+            ForEach(agents, id: \.self) { provider in
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(Color.black)
+                        .frame(width: 26, height: 26)
+                        .overlay(NotchSessionAgentGlyph(provider: provider, size: 12, working: false))
+                    Text(provider.displayName)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.horizontal, 32)
+    }
+
+    private func tile(_ provider: ClaudeSessionProvider, _ state: TileState) -> some View {
+        VStack(spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
                 Circle()
                     .fill(Color.black)
@@ -387,8 +464,6 @@ struct OnboardingAgentsStep: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(state == .connected ? Color.green.opacity(0.28) : Color.primary.opacity(0.06))
         )
-        .opacity(found ? 1 : 0.45)
-        .saturation(found ? 1 : 0)
         .animation(.easeOut(duration: 0.25), value: state)
         .accessibilityElement(children: .combine)
     }
@@ -396,8 +471,8 @@ struct OnboardingAgentsStep: View {
     @ViewBuilder
     private func status(_ state: TileState, provider: ClaudeSessionProvider) -> some View {
         switch state {
-        case .checking:
-            ProgressView().controlSize(.small).frame(height: 18)
+        case .checking, .missing:
+            EmptyView()
         case .connecting:
             HStack(spacing: 5) {
                 ProgressView().controlSize(.mini)
@@ -410,8 +485,6 @@ struct OnboardingAgentsStep: View {
             Text(text.agentConnected).font(.system(size: 11, weight: .medium)).foregroundStyle(.green).frame(height: 18)
         case .ready:
             Text(text.agentReady).font(.system(size: 11, weight: .medium)).foregroundStyle(.green).frame(height: 18)
-        case .missing:
-            Text(text.agentNotInstalled).font(.system(size: 11)).foregroundStyle(.secondary).frame(height: 18)
         case .failed:
             Button(text.retry) {
                 if provider == .claude { service.installHooks(true) } else { service.installAgentHooks(provider, true) }

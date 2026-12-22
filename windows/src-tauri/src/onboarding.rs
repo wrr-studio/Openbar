@@ -10,6 +10,8 @@ use serde_json::json;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
 use crate::prefs::Prefs;
+use crate::sessions::hook_agents::installer;
+use crate::sessions::models::Provider;
 
 pub const LABEL: &str = "onboarding";
 
@@ -78,6 +80,44 @@ pub fn onboarding_claude_present() -> bool {
         || crate::hooks::installer::home_dir().is_some_and(|home| home.join(".claude").is_dir())
 }
 
+/// Whether an agent the island puts nothing into is on this PC.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct AgentPresence {
+    agent: &'static str,
+    present: bool,
+}
+
+/// The agents read without hooks (Cline, Goose, Aider), which
+/// `sessions_agent_hooks_status` leaves out: found or not is all there is to
+/// say about them (#614).
+#[tauri::command(async)]
+pub fn onboarding_hookless_agents() -> Vec<AgentPresence> {
+    let Some(home) = crate::hooks::installer::home_dir() else {
+        return Vec::new();
+    };
+    hookless(|provider| installer::is_present(provider, &home))
+}
+
+/// Connects the agents found now, as the service does every so often: one
+/// installed while the step is open shouldn't wait for its next round. The
+/// switches and the Hooks page's Remove hold here too.
+#[tauri::command(async)]
+pub fn onboarding_connect_agents<R: Runtime>(app: AppHandle<R>) {
+    let prefs = app.state::<Prefs>().get();
+    crate::sessions::service::sync_agent_hooks(&crate::prefs::hidden_agents(&prefs));
+}
+
+fn hookless(present: impl Fn(Provider) -> bool) -> Vec<AgentPresence> {
+    Provider::HOOK_AGENTS
+        .into_iter()
+        .filter(|p| !p.installs_hooks())
+        .map(|p| AgentPresence {
+            agent: p.key(),
+            present: present(p),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,5 +131,26 @@ mod tests {
             "an update keeps the person's settings and skips the tour"
         );
         assert!(!due(true, true));
+    }
+
+    #[test]
+    fn every_agent_is_answered_for_with_or_without_hooks() {
+        let answers = hookless(|p| p == Provider::Goose);
+        let present: Vec<_> = answers
+            .iter()
+            .filter(|a| a.present)
+            .map(|a| a.agent)
+            .collect();
+        assert_eq!(present, ["goose"]);
+        // Between this and sessions_agent_hooks_status, none is left out or said twice.
+        for provider in Provider::HOOK_AGENTS {
+            let here = answers.iter().filter(|a| a.agent == provider.key()).count();
+            assert_eq!(
+                here + usize::from(provider.installs_hooks()),
+                1,
+                "{}",
+                provider.key()
+            );
+        }
     }
 }

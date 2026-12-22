@@ -4,7 +4,7 @@
 // The first-run window's words: the Mac's (OnboardingStrings.swift), with the
 // Windows overrides where the Mac names its notch or menu bar.
 
-import { t } from "../i18n";
+import { t, tf } from "../i18n";
 
 export const O = {
   get back() {
@@ -43,8 +43,14 @@ export const O = {
   get agentReady() {
     return t("onboarding.agentReady");
   },
-  get agentNotInstalled() {
-    return t("onboarding.agentNotInstalled");
+  agentsMore(count: number) {
+    return tf("onboarding.agentsMoreFormat", count);
+  },
+  get agentsNone() {
+    return t("onboarding.agentsNone");
+  },
+  get agentsSupported() {
+    return t("onboarding.agentsSupported");
   },
   get agentFailed() {
     return t("onboarding.agentFailed");
