@@ -3269,7 +3269,7 @@
     "shortcutInvalid": "Użyj co najmniej Control, Option lub Command z innym klawiszem.",
     "shortcutNone": "Brak",
     "shortcutNotCaptured": "Nic nie przechwycono. Tej kombinacji używa już macOS lub inna aplikacja. Spróbuj innej.",
-    "shortcutPressKeys": "Naciśnij klawisze…",
+    "shortcutPressKeys": "Naciśnij skrót…",
     "shortcutRecording": "Naciśnij nowy skrót",
     "shortcutReset": "Resetuj",
     "shortcutTakeOverAction": "Przejmuj, gdy działa Openbar",
