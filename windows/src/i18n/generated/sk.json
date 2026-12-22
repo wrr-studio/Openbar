@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "Klasický",
-    "glassIcons": "Sklenené ikony",
+    "edgeLight": "Svietiaci okraj",
     "hint": "Mení vzhľad dlaždíc v galérii sekcií.",
     "sectionTileStyle": "Štýl dlaždíc sekcií",
     "showSectionLabels": "Zobraziť názvy a skratky sekcií"

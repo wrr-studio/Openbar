@@ -67,6 +67,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -759,5 +760,50 @@ extension FanControlFeatureStrings {
         hottestGPU: "Найгарячіший GPU",
         helperUnavailable: "Захищений контролер вентиляторів недоступний. Дозвольте Openbar у розділі «Автозапуск» і спробуйте знову.",
         resumeAfterRestart: "Відновлювати після перезавантаження або сну"
+    )
+    static let pl = FanControlFeatureStrings(
+        title: "Sterowanie wentylatorami",
+        hubDescription: "Steruj wentylatorami ręcznie lub krzywą temperatury i obserwuj bieżące oraz docelowe obroty",
+        showInPanel: "Pokazuj sterowanie wentylatorami w panelu",
+        settingsCaption: "Dodaje do panelu na pasku menu ręczne prędkości wentylatorów i krzywe temperatury.",
+        fanNameFormat: "Wentylator %d",
+        rpmFormat: "%d obr./min",
+        allowControl: "Zezwalaj na sterowanie wentylatorami",
+        approvalCaption: "Zezwól Openbar w sekcji „Rzeczy otwierane podczas logowania”, aby używać chronionego sterownika wentylatorów.",
+        openSettings: "Otwórz Ustawienia systemowe",
+        noFans: "Ten Mac nie ma wentylatora, którym można sterować.",
+        unsupported: "Sterowanie wentylatorami nie jest dostępne na tym Macu.",
+        alreadyControlled: "Wentylatorami steruje inny proces. Najpierw przywróć tam sterowanie systemowe.",
+        failed: "Wentylatory wróciły do sterowania systemowego, bo nie udało się potwierdzić żądanego ustawienia.",
+        safetyCaption: "Sterowanie działa, dopóki nie wrócisz do trybu systemowego. Tryb systemowy wraca automatycznie, gdy aplikacja straci połączenie, Mac zaśnie, odczyt czujników zawiedzie lub wzrośnie obciążenie cieplne.",
+        safetyStopped: "Przywrócono sterowanie systemowe, bo sterowanie wentylatorami zostało przerwane.",
+        menuBarTitle: "Prędkość wentylatora",
+        systemControl: "System",
+        manualControl: "Ręcznie",
+        customCurve: "Krzywa",
+        mode: "Tryb sterowania",
+        coolingIntensity: "Prędkość wentylatora",
+        currentRPMFormat: "Obecnie %d obr./min",
+        targetRPMFormat: "Docelowo %d obr./min",
+        applyManual: "Zastosuj sterowanie ręczne",
+        applyCurve: "Zastosuj krzywą",
+        returnToSystem: "Użyj sterowania systemowego",
+        temperatureUnavailable: "Wybrany czujnik temperatury przestał odpowiadać. Przywrócono sterowanie systemowe.",
+        curveUnavailable: "Wybrany czujnik temperatury nie jest dostępny na tym Macu.",
+        sensor: "Czujnik temperatury",
+        temperature: "Temperatura",
+        fanSpeed: "Prędkość wentylatora",
+        addPoint: "Dodaj punkt",
+        addSensor: "Dodaj czujnik",
+        removePoint: "Usuń punkt",
+        removeSensor: "Usuń czujnik",
+        curveGraph: "Krzywa temperatury i prędkości wentylatora",
+        averageSoC: "Średnia SoC",
+        hottestSoC: "Najcieplejszy SoC",
+        averageCPU: "Średnia CPU",
+        hottestCPU: "Najcieplejszy CPU",
+        hottestGPU: "Najcieplejszy GPU",
+        helperUnavailable: "Chroniony sterownik wentylatorów jest niedostępny. Zezwól Openbar w sekcji „Rzeczy otwierane podczas logowania” i spróbuj ponownie.",
+        resumeAfterRestart: "Wznawiaj po ponownym uruchomieniu lub uśpieniu"
     )
 }

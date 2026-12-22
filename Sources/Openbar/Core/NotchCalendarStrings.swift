@@ -526,6 +526,38 @@ extension FeatureStrings {
             weekNumbers: "Номери тижнів",
             weekNumber: "Тиждень %d",
             calendars: "Календарі для показу")
+        case .pl: return NotchCalendarStrings(
+            title: "Kalendarz",
+            description: "Przeglądaj miesiąc i nadchodzące spotkania w Dynamic Island.",
+            permission: "Odczytuje Twoje kalendarze, by pokazać nadchodzące spotkania. Wydarzenia zostają na tym Macu.",
+            allow: "Zezwól na dostęp do kalendarza",
+            denied: "Zezwól na dostęp do kalendarza w Ustawieniach systemowych, aby zobaczyć swoje spotkania.",
+            settings: "Otwórz Ustawienia systemowe",
+            empty: "Brak nadchodzących spotkań",
+            next: "Następne",
+            ongoing: "Trwa teraz",
+            allDay: "Cały dzień",
+            untitled: "Wydarzenie bez tytułu",
+            openCalendar: "Otwórz Kalendarz",
+            week: "Najbliższe 7 dni",
+            today: "Dzisiaj",
+            requestFailed: "Nie udało się poprosić o dostęp do kalendarza. Spróbuj ponownie.",
+            previousMonth: "Poprzedni miesiąc",
+            nextMonth: "Następny miesiąc",
+            previousWeek: "Poprzedni tydzień",
+            nextWeek: "Następny tydzień",
+            month: "Miesiąc",
+            emptyDay: "Brak spotkań w tym dniu",
+            hasEvents: "Są spotkania",
+            countdown: "Odliczanie do wydarzenia",
+            countdownHint: "Pokazuje na zamkniętej wyspie każde wydarzenie z godziną, zaczynając na godzinę przed nim. Aby odliczać tylko do wybranych, wyłącz tę opcję i kliknij je prawym przyciskiem na stronie Kalendarz wyspy. Tytuły mogą być widoczne na zrzutach ekranu.",
+            addCountdown: "Dodaj odliczanie",
+            removeCountdown: "Usuń odliczanie",
+            timeLeft: "Czas do końca bieżącego wydarzenia",
+            timeLeftHint: "Pokazuje na zamkniętej wyspie trwające wydarzenie przez ostatnią godzinę przed jego końcem. Tytuł może być widoczny na zrzutach ekranu.",
+            weekNumbers: "Numery tygodni",
+            weekNumber: "Tydzień %d",
+            calendars: "Pokazywane kalendarze")
         }
     }
 }

@@ -22,7 +22,7 @@ enum NotchKeyMonitorTests {
             static let keyDown = Self(rawValue: 1 << 10)
             static let otherMouseDown = Self(rawValue: 1 << 25)
         }
-        static let mouseLocation = CGPoint.zero
+        static var mouseLocation = CGPoint.zero
         static var handler: ((Self) -> Self?)?
         var type = EventType.keyDown
         let window: Panel?
@@ -98,7 +98,71 @@ enum NotchKeyMonitorTests {
         func ownsWindow(_ window: Panel?) -> Bool { window === panel }
     }
 
+    /// The open gallery the production key handler drives.
+    class GalleryState {
+        let panel: Panel? = Panel()
+        var showingSections = true
+        var sectionQuery = ""
+        var sectionKeyboard = NotchSectionKeyboard()
+        var highlightedSection: NotchModule?
+        var modules = Array(NotchModule.allCases.prefix(9))
+        var selected = NotchModule.allCases[1]
+        var picked: [NotchModule] = []
+        var geometry = (sectionColumns: 3, rows: 3)
+        var filteredSections: [NotchModule] { modules.filter { sectionQuery.isEmpty || $0.rawValue == sectionQuery } }
+        func select(_ module: NotchModule) { picked.append(module) }
+        func mutatePresentation(_ change: () -> Void) { change() }
+    }
+
+    /// Only what is marked opens: the gallery starts with nothing marked, the
+    /// first key marks the open section and moving the pointer clears it.
+    private static func gallery(_ suite: TestSuite) {
+        let service = Gallery()
+        let sections = service.modules
+        func press(_ code: UInt16, _ modifiers: NSEvent.ModifierFlags = []) {
+            suite.expect(service.handleSectionKey(NSEvent(window: service.panel, keyCode: code, modifierFlags: modifiers)),
+                         "the gallery takes key \(code)")
+        }
+        let (tab, enter, right, down): (UInt16, UInt16, UInt16, UInt16) = (48, 36, 124, 125)
+        service.highlightedSection = sections[5]
+        suite.expect(!service.marksHighlightedSection, "no tile is marked as the gallery opens")
+        press(enter)
+        suite.expect(service.picked == [sections[1]], "Return with nothing marked goes back to the open section")
+        for key in [right, down, tab] {
+            service.sectionKeyboard = NotchSectionKeyboard()
+            service.highlightedSection = sections[5]
+            press(key)
+            suite.expect(service.marksHighlightedSection && service.highlightedSection == sections[1],
+                         "the first key marks the open section")
+        }
+        press(right)
+        suite.expect(service.highlightedSection == sections[2], "the next key moves the mark")
+        service.pointerMovedOverSections()
+        suite.expect(service.marksHighlightedSection, "a pointer at rest keeps the mark as rows step under it")
+        NSEvent.mouseLocation = CGPoint(x: 4, y: 2)
+        service.pointerMovedOverSections()
+        suite.expect(!service.marksHighlightedSection, "moving the pointer clears the mark")
+        press(enter)
+        suite.expect(service.picked.last == sections[1], "Return after the pointer moved never opens a tile no longer marked")
+        press(tab, .shift)
+        press(tab, .shift)
+        press(enter)
+        suite.expect(service.picked.last == sections[0], "Return opens the marked tile")
+        press(right)
+        service.searchSections(sections[7].rawValue)
+        suite.expect(service.marksHighlightedSection, "a search marks its first result")
+        press(enter)
+        suite.expect(service.picked.last == sections[7], "Return opens a search's marked result")
+        service.searchSections("")
+        suite.expect(!service.marksHighlightedSection, "clearing a search leaves nothing marked, even after an arrow")
+        service.selected = NotchModule.allCases.last!
+        press(down)
+        suite.expect(service.highlightedSection == sections[0], "a hidden open section marks the first tile")
+        NSEvent.mouseLocation = .zero
+    }
+
     static func run(_ suite: TestSuite) {
+        gallery(suite)
         defer {
             NSEvent.handler = nil
             actions = []

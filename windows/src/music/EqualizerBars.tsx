@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-import { useLocale, tf, t } from "../i18n";
+import { useLocale, t } from "../i18n";
 
 import { useEffect, useRef } from "react";
 import { barHeights, subscribeAudioLevels } from "./audioLevels";
@@ -22,7 +22,7 @@ export function EqualizerBars(props: { count: number; width: number; height: num
         const el = refs.current[i];
         if (el) {
           const rising = h > (parseFloat(el.style.height) || width);
-          el.style.transition = media?.matches ? "none" : tf("windows.music.heightValueMsEaseOut", rising ? 30 : 80);
+          el.style.transition = media?.matches ? "none" : `height ${rising ? 30 : 80}ms ease-out`;
           el.style.height = `${h}px`;
         }
       });

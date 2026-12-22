@@ -49,6 +49,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -276,5 +277,19 @@ extension MouseExceptionStrings {
         captionFocusFollowsMouse: "Наведення не змінює фокус та не піднімає вікно в цих програмах.",
         captionSuperKey: "Коли будь-яка з цих програм відкрита, навіть у фоновому режимі, Super Key призупиняється, і вибрана клавіша відновлює свою звичайну функцію.",
         pausedSuperKey: "Призупинено, поки відкрита вибрана програма"
+    )
+    static let pl = MouseExceptionStrings(
+        listTitle: "Aplikacje do pominięcia",
+        addButton: "Dodaj aplikację…",
+        removeButton: "Usuń",
+        captionSmoothScroll: "W tych aplikacjach kółko zachowuje zwykłe kroki. Przydaje się w aplikacjach, które odczytują je po swojemu, jak narzędzia 3D i graficzne.",
+        captionLinearScroll: "W tych aplikacjach kółko zachowuje tempo nadane przez macOS. Przydaje się w grach i narzędziach 3D, które same liczą skoki kółka.",
+        captionScrollDirection: "W tych aplikacjach kółko zachowuje kierunek nadany przez macOS.",
+        captionNavigation: "W tych aplikacjach przyciski boczne działają tak, jak dotychczas.",
+        captionButtonShortcuts: "W tych aplikacjach dodatkowe przyciski myszy nie uruchamiają skrótów, a naciśnięcie trafia do aplikacji.",
+        captionMiddleClick: "W tych aplikacjach kliknięcie trzema palcami pozostaje zwykłym kliknięciem.",
+        captionFocusFollowsMouse: "W tych aplikacjach najechanie wskaźnikiem nie zmienia aktywnego okna ani nie wysuwa go na wierzch.",
+        captionSuperKey: "Gdy któraś z tych aplikacji jest otwarta, nawet w tle, superklawisz jest wstrzymany, a wybrany klawisz działa normalnie.",
+        pausedSuperKey: "Wstrzymany, gdy otwarta jest wybrana aplikacja"
     )
 }

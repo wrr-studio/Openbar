@@ -83,6 +83,13 @@
     "screenshot": "Знімок екрана",
     "exportDiagnostics": "Експорт діагностики"
   },
+  "pl": {
+    "settings": "Ustawienia…",
+    "quit": "Zakończ Openbar",
+    "saveScreenshot": "Zapisz jako…",
+    "screenshot": "Zrzut ekranu",
+    "exportDiagnostics": "Eksport diagnostyki"
+  },
   "zh-Hans": {
     "settings": "设置…",
     "quit": "退出 Openbar",

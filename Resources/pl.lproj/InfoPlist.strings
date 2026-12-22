@@ -1,0 +1,30 @@
+/* macOS Automation permission prompt. */
+"NSAppleEventsUsageDescription" = "Openbar używa Automatyzacji, aby przenosić pliki, umieszczać elementy w Koszu, otwierać żądane polecenia, wpisywać Twoje odpowiedzi w sesjach Claude Code w Terminalu i sterować odtwarzaniem w aplikacjach multimedialnych.";
+
+/* macOS Screen & System Audio Recording permission prompt. */
+"NSAudioCaptureUsageDescription" = "Openbar używa dźwięku każdej aplikacji, aby regulować jej głośność w mikserze, poruszać paskami muzyki w Dynamic Island i dodawać dźwięk Maca do rozpoczętych przez Ciebie nagrań ekranu. Nic nie opuszcza Twojego Maca.";
+
+/* macOS Bluetooth permission prompt. */
+"NSBluetoothAlwaysUsageDescription" = "Openbar używa Bluetooth tylko do odczytu poziomu baterii podłączonych akcesoriów. Nic nie opuszcza Twojego Maca.";
+
+/* macOS Location permission prompt. */
+"NSLocationUsageDescription" = "Openbar używa Twojej lokalizacji, aby pokazać lokalną prognozę z Open-Meteo.";
+
+/* macOS Microphone and Speech Recognition permission prompts. */
+"NSMicrophoneUsageDescription" = "Openbar używa mikrofonu tylko podczas nagrywania: w nagraniu ekranu, dla którego go włączysz, lub gdy mówisz odpowiedź do sesji. Odpowiedzi głosowe są zamieniane na tekst na tym Macu, a dźwięk nie jest zachowywany. Nagranie ekranu zostaje na Twoim Macu, chyba że utworzysz tymczasowy link.";
+"NSSpeechRecognitionUsageDescription" = "Openbar zamienia odpowiedź wypowiedzianą do sesji na tekst. Rozpoznawanie działa tylko na tym Macu, a to, co mówisz, nie jest nigdzie wysyłane ani zachowywane.";
+
+/* macOS Camera permission prompt. */
+"NSCameraUsageDescription" = "Openbar pokazuje obraz z kamery tylko w otwartym przez Ciebie oknie podglądu, aby można było sprawdzić swój wygląd przed rozmową. Nic nie jest nagrywane ani nie opuszcza Twojego Maca.";
+
+/* macOS Downloads folder permission prompt. */
+"NSDownloadsFolderUsageDescription" = "Openbar sprawdza lokalne metadane w folderze Pobrane rzeczy, aby przeglądać, porządkować lub przenosić do Kosza tylko wybrane przez Ciebie, potwierdzone pliki z WhatsApp. Czyszczenie szuka też zapomnianych zrzutów ekranu, jeśli tu je zapisujesz. Sekcja pobierania w Dynamic Island pokazuje także pliki trafiające do folderu Pobrane rzeczy i do folderów, w których zapisują Twoje przeglądarki.";
+
+/* macOS user-selected organizer destination prompts. */
+"NSDesktopFolderUsageDescription" = "Openbar porządkuje potwierdzone pliki pobrane z WhatsApp w wybranym przez Ciebie folderze docelowym. Czyszczenie szuka też zapomnianych zrzutów ekranu, jeśli tu je zapisujesz. Sekcja pobierania w Dynamic Island pokazuje także pliki trafiające do folderu Pobrane rzeczy i do folderów, w których zapisują Twoje przeglądarki.";
+"NSDocumentsFolderUsageDescription" = "Openbar porządkuje potwierdzone pliki pobrane z WhatsApp w wybranym przez Ciebie folderze docelowym. Czyszczenie szuka też zapomnianych zrzutów ekranu, jeśli tu je zapisujesz. Sekcja pobierania w Dynamic Island pokazuje także pliki trafiające do folderu Pobrane rzeczy i do folderów, w których zapisują Twoje przeglądarki.";
+"NSNetworkVolumesUsageDescription" = "Openbar porządkuje potwierdzone pliki pobrane z WhatsApp w wybranym przez Ciebie folderze docelowym. Czyszczenie szuka też zapomnianych zrzutów ekranu, jeśli tu je zapisujesz. Sekcja pobierania w Dynamic Island pokazuje także pliki trafiające do folderu Pobrane rzeczy i do folderów, w których zapisują Twoje przeglądarki.";
+"NSRemovableVolumesUsageDescription" = "Openbar porządkuje potwierdzone pliki pobrane z WhatsApp w wybranym przez Ciebie folderze docelowym. Czyszczenie szuka też zapomnianych zrzutów ekranu, jeśli tu je zapisujesz. Sekcja pobierania w Dynamic Island pokazuje także pliki trafiające do folderu Pobrane rzeczy i do folderów, w których zapisują Twoje przeglądarki.";
+
+/* macOS Calendar permission prompt. */
+"NSCalendarsFullAccessUsageDescription" = "Openbar pokazuje nadchodzące wydarzenia u góry ekranu. Wydarzenia z kalendarza zostają na tym Macu.";

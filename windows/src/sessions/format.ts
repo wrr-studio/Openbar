@@ -128,7 +128,7 @@ export function phaseTint(phase: Phase, provider: Provider = "claude"): string {
     case "runningTool":
       return providerTint(provider);
     case "background":
-      return tf("windows.sessions.colorMixInSrgbValue75Transparent", providerTint(provider));
+      return `color-mix(in srgb, ${providerTint(provider)} 75%, transparent)`;
     case "waitingPermission":
     case "waitingInput":
       return WAITING_TINT;

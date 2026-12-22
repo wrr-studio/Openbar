@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "經典",
-    "glassIcons": "玻璃圖示",
+    "edgeLight": "光邊",
     "hint": "更改區塊總覽中磚塊的外觀。",
     "sectionTileStyle": "區塊磚樣式",
     "showSectionLabels": "顯示區塊名稱及快捷鍵"

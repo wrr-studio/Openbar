@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "Classique",
-    "glassIcons": "Icônes en verre",
+    "edgeLight": "Bord lumineux",
     "hint": "Modifie l’apparence des tuiles de la galerie des sections.",
     "sectionTileStyle": "Style des tuiles de section",
     "showSectionLabels": "Afficher les noms et raccourcis des sections"

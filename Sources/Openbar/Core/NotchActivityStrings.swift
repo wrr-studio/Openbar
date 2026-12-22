@@ -498,6 +498,36 @@ extension FeatureStrings {
             lowBattery: "Низький заряд",
             keepAwakeActivity: "Показувати «Не давати Mac заснути» в закритому острівці",
             keepAwakeActivityHint: "Поточний сеанс з’являється біля камери із залишком часу або знаком ∞, якщо він не має завершення.")
+        case .pl: return NotchActivityStrings(
+            timer: "Minutnik",
+            timerDescription: "Minutniki, stoper i sesje skupienia w Dynamic Island.",
+            pomodoro: "Pomodoro",
+            stopwatch: "Stoper",
+            focus: "Skupienie",
+            shortBreak: "Krótka przerwa",
+            longBreak: "Długa przerwa",
+            pomodoroHint: "Rozpocznij każdą fazę, gdy zechcesz. Cykl kończy się po ostatniej sesji skupienia.",
+            totalSessions: "Liczba sesji",
+            longBreakInterval: "Sesje między długimi przerwami",
+            sessionProgress: "Sesja %d z %d",
+            pomodoroFinished: "Pomodoro ukończone",
+            minutes: "Minuty",
+            start: "Start",
+            resume: "Wznów",
+            finished: "Czas minął",
+            soundEnabled: "Odtwarzaj dźwięk, gdy czas minie",
+            hideTimerCountdown: "Ukryj odliczanie minutnika",
+            camera: "Lusterko z kamery",
+            cameraUnavailable: "Nie udało się uruchomić kamery. Spróbuj otworzyć ją ponownie.",
+            cameraHint: "Otwórz tu lusterko na żywo. Kamera wyłącza się po opuszczeniu tego widoku.",
+            startCamera: "Otwórz kamerę",
+            stopCamera: "Zatrzymaj kamerę",
+            accessories: "Alerty akcesoriów",
+            accessoryDescription: "Pokazuj podłączone akcesoria i ostrzegaj raz, gdy ich bateria spadnie do 20%.",
+            connected: "Połączono",
+            lowBattery: "Niski poziom baterii",
+            keepAwakeActivity: "Pokazuj „Nie usypiaj” na zamkniętej wyspie",
+            keepAwakeActivityHint: "Trwająca sesja pojawia się obok kamery z pozostałym czasem albo z ∞, gdy nie ma końca.")
         }
     }
 }

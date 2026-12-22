@@ -72,6 +72,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -597,6 +598,40 @@ extension QuitProtectionStrings {
         extraCloseHUDFormat: "Використайте %@, щоб закрити вікно",
         cancelHint: "Esc скасовує",
         releaseHint: "Відпустіть для підтвердження",
+        shiftKey: "Shift",
+        optionKey: "Option",
+        controlKey: "Control"
+    )
+    static let pl = QuitProtectionStrings(
+        name: "Ochrona przed zamknięciem",
+        description: "Chroni ⌘Q i ⌘W przed przypadkowym naciśnięciem",
+        intro: "Skonfiguruj każdy skrót osobno. Pierwotne działanie następuje dopiero po wybranym potwierdzeniu.",
+        enabled: "Chroń ten skrót",
+        enabledCaption: "Inne skróty z klawiszem Command działają normalnie.",
+        mode: "Sposób potwierdzania",
+        hold: "Przytrzymanie",
+        doublePress: "Podwójne naciśnięcie",
+        extraModifier: "Wymagaj dodatkowego klawisza",
+        holdDuration: "Czas przytrzymania",
+        doublePressInterval: "Odstęp podwójnego naciśnięcia",
+        modifier: "Dodatkowy klawisz modyfikujący",
+        appScope: "Aplikacje",
+        allApps: "Wszystkie aplikacje",
+        selectedOnly: "Tylko wybrane aplikacje",
+        allExceptSelected: "Wszystkie oprócz wybranych",
+        exceptions: "Wybrane aplikacje",
+        noExceptions: "Nie wybrano aplikacji",
+        addApp: "Dodaj aplikację…",
+        feedback: "Pokazuj informację na ekranie",
+        accessibilityCaption: "Ochrona używa Dostępności, aby globalnie obserwować tylko ⌘Q i ⌘W.",
+        holdQuitHUDFormat: "Przytrzymaj %@, aby zakończyć",
+        holdCloseHUDFormat: "Przytrzymaj %@, aby zamknąć",
+        doubleQuitHUDFormat: "Naciśnij ponownie %@, aby zakończyć",
+        doubleCloseHUDFormat: "Naciśnij ponownie %@, aby zamknąć",
+        extraQuitHUDFormat: "Użyj %@, aby zakończyć",
+        extraCloseHUDFormat: "Użyj %@, aby zamknąć",
+        cancelHint: "Esc anuluje",
+        releaseHint: "Puść, aby potwierdzić",
         shiftKey: "Shift",
         optionKey: "Option",
         controlKey: "Control"

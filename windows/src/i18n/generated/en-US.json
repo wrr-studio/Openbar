@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "Classic",
-    "glassIcons": "Glass Icons",
+    "edgeLight": "Edge Light",
     "hint": "Changes how the section gallery’s tiles look.",
     "sectionTileStyle": "Section tile style",
     "showSectionLabels": "Show section names and shortcuts"

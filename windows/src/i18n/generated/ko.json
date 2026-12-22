@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "클래식",
-    "glassIcons": "글래스 아이콘",
+    "edgeLight": "엣지 라이트",
     "hint": "섹션 갤러리의 타일 모양을 바꿉니다.",
     "sectionTileStyle": "섹션 타일 스타일",
     "showSectionLabels": "섹션 이름과 단축키 표시"

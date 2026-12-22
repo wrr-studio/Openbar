@@ -122,6 +122,13 @@ extension FeatureStrings {
             sounds: "Звуки замикання й розмикання",
             soundsHint: "Відтворювати звук замка macOS, коли Mac замикається й розмикається.",
             working: "Працює")
+        case .pl: return NotchLockScreenStrings(
+            title: "Ekran blokady",
+            show: "Pokazuj na ekranie blokady",
+            showHint: "Muzyka i aktywności Dynamic Island, takie jak minutnik, agenci AI, pobierane pliki i następne wydarzenie, pojawiają się nad polem hasła. Może je przeczytać każdy, kto widzi Twój ekran.",
+            sounds: "Dźwięki blokowania i odblokowywania",
+            soundsHint: "Odtwarzaj dźwięk kłódki macOS przy blokowaniu i odblokowywaniu Maca.",
+            working: "Pracuje")
         }
     }
 }

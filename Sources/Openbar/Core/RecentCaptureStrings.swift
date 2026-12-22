@@ -32,6 +32,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -199,5 +200,15 @@ extension RecentCaptureStrings {
         open: "Відкрити",
         remove: "Видалити з історії",
         clear: "Очистити історію"
+    )
+    static let pl = RecentCaptureStrings(
+        title: "Ostatnie zrzuty",
+        empty: "Zrób zrzut ekranu lub zapisz nagranie, a znajdziesz je tutaj.",
+        screenshot: "Zrzut ekranu",
+        recording: "Nagranie",
+        restore: "Przywróć",
+        open: "Otwórz",
+        remove: "Usuń z historii",
+        clear: "Wyczyść historię"
     )
 }

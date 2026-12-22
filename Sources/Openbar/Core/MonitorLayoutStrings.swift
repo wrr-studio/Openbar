@@ -29,6 +29,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -107,5 +108,9 @@ extension MonitorLayoutFeatureStrings {
     static let uk = MonitorLayoutFeatureStrings(
         shared: "Показники та сповіщення",
         networkSpeedUnit: "Одиниця швидкості мережі"
+    )
+    static let pl = MonitorLayoutFeatureStrings(
+        shared: "Odczyty i alerty",
+        networkSpeedUnit: "Jednostka prędkości sieci"
     )
 }

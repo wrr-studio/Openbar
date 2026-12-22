@@ -58,6 +58,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -481,6 +482,40 @@ extension DiagnosticsStrings {
         statsTitle: "Надсилати анонімну статистику",
         statsCaption: "Раз на день надсилає анонімний ID, версії програми й системи та кількість використаних сеансів, терміналів і розділів. Запити, файли й імена не надсилаються ніколи.",
         statsDetails: "Що надсилається"
+    )
+    static let pl = DiagnosticsStrings(
+        exportButton: "Eksportuj diagnostykę…",
+        windowTitle: "Eksport diagnostyki",
+        intro: "Jeden plik ze wszystkim, czego potrzebujemy, by zrozumieć błąd. Dołącz go do zgłoszenia lub wyślij do nas.",
+        alwaysTitle: "Zawsze w pliku",
+        optionalTitle: "Do wyboru",
+        systemTitle: "Aplikacja i system",
+        systemCaption: "Wersja Openbar, kanał aktualizacji, wersja systemu, typ procesora i ekrany",
+        featuresTitle: "Funkcje",
+        featuresCaption: "Które funkcje są włączone",
+        agentsTitle: "Agenci i hooki",
+        agentsCaption: "Którzy agenci są zainstalowani, ich wersje, stan hooków i położenie ustawień",
+        eventsTitle: "Ostatnie zdarzenia sesji",
+        eventsCaptionFormat: "Ostatnie zdarzenia (%d): typ, agent, czas i zmiana stanu",
+        hostsTitle: "Terminale, konta i hosty zdalne",
+        hostsCaption: "Tylko nazwy",
+        logsTitle: "Logi",
+        logsCaptionFormat: "Własne logi Openbar z ostatnich dni (%d)",
+        privacyNote: "Prompty, odpowiedzi, polecenia i zawartość plików nigdy tu nie trafiają. Tokeny, klucze API, adresy e-mail i folder domowy są maskowane.",
+        nothingSent: "Nic nie jest nigdzie wysyłane. To Ty decydujesz, co zrobić z plikiem.",
+        cancel: "Anuluj",
+        save: "Zapisz…",
+        saveAndReport: "Zapisz i zgłoś…",
+        saving: "Zapisywanie…",
+        failedFormat: "Nie udało się zapisać pliku: %@",
+        settingsTitle: "Diagnostyka",
+        settingsCaption: "Zapisz jeden plik z wersjami, stanem hooków i logami, aby dołączyć go do zgłoszenia błędu.",
+        attachTitle: "Dołącz plik diagnostyczny",
+        attachCaption: "Zgłoszenie błędu najpierw zapisuje plik i pokazuje go w folderze, aby można go było przeciągnąć do zgłoszenia.",
+        reportHint: "Po zapisaniu otworzy się formularz zgłoszenia błędu. Przeciągnij do niego plik.",
+        statsTitle: "Udostępniaj anonimowe statystyki użycia",
+        statsCaption: "Raz dziennie wysyła anonimowy identyfikator, wersję aplikacji i systemu oraz liczbę używanych sesji, terminali i sekcji. Prompty, pliki i nazwy nigdy nie są wysyłane.",
+        statsDetails: "Co jest wysyłane"
     )
 
     static let zhHans = DiagnosticsStrings(

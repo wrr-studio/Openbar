@@ -42,6 +42,19 @@ export async function checkMusicEqualizer({ send, evaluate, base }) {
   assert.deepEqual(await evaluate("heights()"), [7.6, 3.4, 9, 2, 6.2, 16, 4.8]);
   await evaluate("frame(Array(7).fill(.1))");
   assert.deepEqual(await evaluate("heights()"), Array(7).fill(3.4), "Quiet data must reduce height");
+  for (const language of ["pl", "de", "ja", "en-US"]) {
+    await evaluate(`(async()=>{
+      await (await import('/src/i18n/index.ts')).applyLanguage(${JSON.stringify(language)});
+      document.querySelectorAll('#equalizer-test .m-bars > span').forEach(el => { el.style.transition = ''; });
+      frame(Array(7).fill(.1));
+    })()`);
+    assert(
+      await evaluate(
+        `[...document.querySelectorAll('#equalizer-test .m-bars > span')].every(el => el.style.transition.startsWith('height'))`,
+      ),
+      `The bars glide in ${language}`,
+    );
+  }
   await evaluate("frame(Array(7).fill(0))");
   assert.deepEqual(await evaluate("heights()"), Array(7).fill(2), "Silence must rest as dots");
   await evaluate("frame(Array(7).fill(1), 'player-b')");

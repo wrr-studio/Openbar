@@ -33,7 +33,7 @@ const face = (classic: boolean, current: boolean, showLabels = false) =>
   );
 
 describe("the open section's mark", () => {
-  it("is a bar under the content in Glass Icons, never the corner check", () => {
+  it("is a bar under the content in Edge Light, never the corner check", () => {
     for (const labels of [false, true]) {
       const html = face(false, true, labels);
       expect(html).toContain("n-tile-mark");

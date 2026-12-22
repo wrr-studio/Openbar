@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "Clássico",
-    "glassIcons": "Ícones de vidro",
+    "edgeLight": "Borda iluminada",
     "hint": "Muda a aparência dos blocos na galeria de seções.",
     "sectionTileStyle": "Estilo dos blocos de seção",
     "showSectionLabels": "Mostrar nomes e atalhos das seções"

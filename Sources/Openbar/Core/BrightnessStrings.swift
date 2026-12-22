@@ -63,6 +63,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -650,5 +651,43 @@ extension BrightnessFeatureStrings {
         islandPromptTitle: "Показувати яскравість у Dynamic Island?",
         islandPromptMessage: "Dynamic Island показує зміни яскравості, лише коли в налаштуваннях «Дисплеї» увімкнено «Керування дисплеями».",
         islandPromptKeepOff: "Залишити вимкненим"
+    )
+    static let pl = BrightnessFeatureStrings(
+        pageTitle: "Ekrany",
+        hubDescription: "Jasność i zasilanie każdego ekranu",
+        enable: "Steruj ekranami",
+        enableCaption: "Jasność oraz włączanie i wyłączanie wbudowanego i zewnętrznych ekranów, tutaj i w panelu paska menu.",
+        externalCaption: "Ekrany zewnętrzne są regulowane tym samym protokołem co ich własne przyciski. Gdy połączenie go nie przenosi, na przykład przez adaptery HDMI, suwak przyciemnia obraz, więc regulacja jasności działa w obu przypadkach.",
+        noDisplays: "Nie znaleziono ekranu.",
+        displayOff: "Wyłączony",
+        turnOffDisplay: "Wyłącz ekran",
+        turnOnDisplay: "Włącz ekran",
+        lastDisplayCaption: "Co najmniej jeden ekran musi pozostać włączony.",
+        switchUnavailable: "Przełączanie ekranów jest niedostępne na tym Macu.",
+        switchFailed: "Nie udało się zmienić ustawień tego ekranu.",
+        openLidToEnable: "Otwórz pokrywę, aby włączyć wbudowany ekran.",
+        keysToggle: "Klawisze jasności podążają za wskaźnikiem",
+        keysCaption: "Klawisze jasności na klawiaturze zmieniają ekran pod wskaźnikiem.",
+        keyStep: "Krok klawiszy jasności",
+        keyStepCaption: "Mniejsze kroki przy każdym naciśnięciu klawiszy jasności i skrótów jasności ekranu.",
+        keyStepStandard: "Standardowy",
+        keyStepHalf: "Pół kroku",
+        keyStepQuarter: "Ćwierć kroku",
+        osdToggle: "Pokazuj jasność podczas zmiany",
+        osdCaption: "Pokazuje procent jasności, gdy używasz klawiszy jasności lub suwaków.",
+        displayBrightnessShortcuts: "Używaj skrótów jasności ekranu",
+        displayBrightnessShortcutCaption: "Skróty zmieniają jasność głównego ekranu albo ekranu pod wskaźnikiem, gdy włączone jest podążanie za wskaźnikiem.",
+        displayBrightnessDecrease: "Zmniejsz jasność ekranu",
+        displayBrightnessIncrease: "Zwiększ jasność ekranu",
+        keyboardLight: "Podświetlenie klawiatury",
+        keyboardLightCaption: "Włącza lub wyłącza podświetlenie klawiatury.",
+        keyboardBrightnessShortcuts: "Używaj skrótów jasności klawiatury",
+        keyboardBrightnessDecrease: "Zmniejsz jasność klawiatury",
+        keyboardBrightnessIncrease: "Zwiększ jasność klawiatury",
+        softwareDimming: "Przyciemniaj obraz",
+        extendedDimming: "Dodatkowe przyciemnienie",
+        islandPromptTitle: "Pokazywać jasność w Dynamic Island?",
+        islandPromptMessage: "Dynamic Island pokazuje zmiany jasności tylko wtedy, gdy w ustawieniach ekranów włączona jest opcja „Steruj ekranami”.",
+        islandPromptKeepOff: "Pozostaw wyłączone"
     )
 }

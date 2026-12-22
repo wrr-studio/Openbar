@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "经典",
-    "glassIcons": "玻璃图标",
+    "edgeLight": "光边",
     "hint": "更改分区库中磁贴的外观。",
     "sectionTileStyle": "分区磁贴样式",
     "showSectionLabels": "显示分区名称和快捷键"

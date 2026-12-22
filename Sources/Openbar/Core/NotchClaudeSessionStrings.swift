@@ -835,6 +835,9 @@ struct NotchClaudeSessionStrings {
             format = magnitude == 1 ? one : many
         case .byWholeNumber:
             format = magnitude == 1 ? one : (2...4).contains(magnitude) ? few : many
+        case .oneThenLastDigits:
+            let takesFew = (2...4).contains(magnitude % 10) && !(12...14).contains(magnitude % 100)
+            format = magnitude == 1 ? one : takesFew ? few : many
         case .byLastDigits:
             if (11...14).contains(magnitude % 100) {
                 format = many
@@ -1012,6 +1015,7 @@ extension FeatureStrings {
         case .ja: return .ja
         case .ko: return .ko
         case .uk: return .uk
+        case .pl: return .pl
         case .zhHans: return .zhHans
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK

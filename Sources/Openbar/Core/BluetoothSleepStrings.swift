@@ -34,6 +34,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -186,5 +187,14 @@ extension BluetoothSleepStrings {
         restoreToggle: "Ввімкнути Bluetooth назад, коли Mac прокидається",
         restoreCaption: "Лише коли Openbar сам його вимкнув.",
         unsupported: "На цьому Mac немає Bluetooth-контролера."
+    )
+    static let pl = BluetoothSleepStrings(
+        pageTitle: "Bluetooth podczas uśpienia",
+        hubDescription: "Wyłącza Bluetooth na czas uśpienia Maca, dzięki czemu słuchawki w torbie przestają się z nim łączyć.",
+        enable: "Wyłączaj Bluetooth, gdy Mac zasypia",
+        enableCaption: "Jeśli Bluetooth był wyłączony przed uśpieniem, pozostanie wyłączony po wybudzeniu.",
+        restoreToggle: "Włączaj Bluetooth po wybudzeniu Maca",
+        restoreCaption: "Tylko wtedy, gdy to Openbar go wyłączył.",
+        unsupported: "Ten Mac nie ma kontrolera Bluetooth."
     )
 }

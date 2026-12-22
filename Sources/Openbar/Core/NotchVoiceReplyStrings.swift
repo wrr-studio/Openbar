@@ -45,6 +45,7 @@ struct NotchVoiceReplyStrings {
         case .ja: return .ja
         case .ko: return .ko
         case .uk: return .uk
+        case .pl: return .pl
         case .zhHans: return .zhHans
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
@@ -327,6 +328,28 @@ extension NotchVoiceReplyStrings {
         dictationOff: "Увімкніть диктування в налаштуваннях клавіатури: без нього Apple не розпізнає мовлення на цьому Mac.",
         recognizerFailed: "Не вдалося розпізнати мовлення. Спробуйте ще раз.",
         openSettings: "Відкрити налаштування"
+    )
+    static let pl = NotchVoiceReplyStrings(
+        settingTitle: "Odpowiedzi głosowe",
+        settingHint: "Mikrofon w polu odpowiedzi sesji: mów, a słowa pojawiają się na bieżąco. Mowa jest rozpoznawana tylko na tym Macu, nigdy na serwerze. Notatki głosowe wysyłane do bota w telefonie też są rozpoznawane na tym Macu.",
+        language: "Język",
+        followAppFormat: "Taki jak w aplikacji (%@)",
+        notOnDeviceTag: "niedostępny na tym Macu",
+        shortcut: "Przytrzymaj, aby mówić",
+        shortcutHint: "Przytrzymaj klawisze i mów do sesji widocznej na ekranie albo do tej, która pracowała ostatnio. Puść, aby zakończyć.",
+        sendOnStop: "Wysyłaj, gdy skończę mówić",
+        sendOnStopHint: "Tekst trafia do sesji zaraz po zakończeniu nagrywania, bez ⌘↩.",
+        start: "Podyktuj odpowiedź",
+        stop: "Zatrzymaj nagrywanie",
+        listening: "Słucham…",
+        escCancels: "Esc anuluje",
+        noMicrophone: "Nie podłączono mikrofonu.",
+        microphoneDenied: "Openbar nie ma pozwolenia na używanie mikrofonu.",
+        speechDenied: "Openbar nie ma pozwolenia na rozpoznawanie mowy.",
+        notOnDeviceFormat: "%@: tego języka nie można rozpoznawać na tym Macu. Dodaj go w sekcji Dyktowanie w ustawieniach klawiatury.",
+        dictationOff: "Włącz dyktowanie w ustawieniach klawiatury. Tylko wtedy Apple rozpoznaje mowę na tym Macu.",
+        recognizerFailed: "Nie udało się rozpoznać mowy. Spróbuj ponownie.",
+        openSettings: "Otwórz Ustawienia"
     )
 
     static let zhHans = NotchVoiceReplyStrings(

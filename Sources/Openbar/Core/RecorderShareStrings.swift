@@ -33,6 +33,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -215,5 +216,16 @@ extension RecorderShareStrings {
         tooLarge: "Цей запис не може уміститися в 100 МБ без зайвої втрати якості.",
         failed: "Не вдалося створити тимчасове посилання",
         tourCaption: "Стисніть завершений запис на цьому Mac та поділіться ним на 1 або 6 годин."
+    )
+    static let pl = RecorderShareStrings(
+        caption: "Wybierz 1 lub 6 godzin. Gotowy film jest kompresowany na tym Macu, aby zajmował mniej niż 100 MB, i usuwany automatycznie.",
+        privacyData: "Openbar wysyła tylko gotowy film utworzony z tego nagrania, razem z pozostawionym dźwiękiem i wybranym czasem ważności. Nie wysyła Twojego nazwiska, konta ani identyfikatora urządzenia.",
+        privacyStorage: "Dostawcy sieci i usługa tymczasowo przetwarzają Twój publiczny adres IP, aby zapobiegać nadużyciom. Film i metadane linku są trwale usuwane, gdy usuniesz link lub upłynie jego czas. Usługa nie tworzy kopii zapasowych.",
+        privacyAccess: "Każdy, kto ma link, może obejrzeć, pobrać, zapisać lub dalej rozpowszechniać film. Aktywne linki są dostępne dla operatora usługi na potrzeby moderacji nadużyć. Udostępniaj tylko zaufanym osobom.",
+        compressing: "Kompresowanie do udostępnienia…",
+        uploading: "Bezpieczne przesyłanie…",
+        tooLarge: "Tego nagrania nie da się zmieścić w 100 MB bez zbyt dużej utraty jakości.",
+        failed: "Nie udało się utworzyć tymczasowego linku",
+        tourCaption: "Skompresuj gotowe nagranie na tym Macu i udostępnij je na 1 lub 6 godzin."
     )
 }

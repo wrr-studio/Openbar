@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "Classico",
-    "glassIcons": "Icone in vetro",
+    "edgeLight": "Bordo luminoso",
     "hint": "Cambia l’aspetto dei riquadri nella galleria delle sezioni.",
     "sectionTileStyle": "Stile dei riquadri delle sezioni",
     "showSectionLabels": "Mostra nomi e scorciatoie delle sezioni"

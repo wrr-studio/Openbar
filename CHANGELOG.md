@@ -10,10 +10,13 @@ All notable changes to this project are documented here. The format follows
 
 - Mac, Windows and Linux: the AI page shows what is left to spend on Grok (#602). A SuperGrok plan's credit is a line in the Spend card, and its pay as you go limit a row in the Limits card with the dollars spent. For xAI's API, paste a management key under Grok in Settings › Content › AI Agents: the team's prepaid balance joins the Spend card and its monthly spending limit the Limits card. The key stays in the Mac keychain, Windows Credential Manager or the Linux keyring, never in the settings or their export, and nothing is asked of xAI until you add one.
 - Mac, Windows and Linux: Grok CLI sessions do what Claude Code's and Codex's do (#602). The island answers Grok's questions, with a choice, several, your own words or a skip, where its terminal takes keys. A session shows its to-do list, its effort, the **auto** mark in always-approve, a failed command as failed and a turn stopped by the limit. Grok is in Recent with Resume and Fork, in New session with model, effort and safe commands, and in Always proceed and the approval rules.
+- Mac, Windows and Linux: Openbar in Polish. Pick **Polski** in Settings › General › Language. A Polish system gets it by itself: on the Mac at the first launch, on Windows and Linux with the language on automatic.
 
 ### Changed
 
 - Mac, Windows and Linux: on a left or right edge, a notice is now a slim column about as wide as the strip, so a long Discord message no longer pushes a 240 px card into the screen. It shows the app's icon, the sender's name on one line and the start of the message on two, and hovering it still opens the whole message with Reply and Open. Songs, copies, downloads, sessions and levels use the same column. The wider card is still there: **Notices on the side** › **Card** in Settings › Layout (Windows, Linux) and Dynamic Island › Position (Mac).
+- Mac, Windows and Linux: the section gallery's **Glass Icons** tiles are now **Edge Light** (#604). Each tile is a bare icon under a thin rim lit from above, and only the part of the rim near the pointer lights up and follows it; tiles no longer shrink under the pointer. With Liquid Glass on macOS 26 a tile keeps its glass plate and lights up the same way. Whoever had Glass Icons gets Edge Light without choosing again, and searching Settings for "glass" still finds it.
+- Mac, Windows and Linux: opening the section gallery no longer lights a tile, which read as a second open section beside the open one's short bar (#604). The first arrow or Tab lights the open section, moving the pointer puts that light out, and a search lights its first result. Return with nothing lit goes back to the open section.
 
 ### Fixed
 
@@ -21,6 +24,8 @@ All notable changes to this project are documented here. The format follows
 - Windows and Linux: the list of waiting requests names the agent that asks, where it said Claude for every one. On all three, a question no longer carries the "Unfamiliar tool" warning (#602).
 - Windows and Linux: a button in Settings keeps the keyboard focus while it works (#602).
 - Mac: a long limit name on a narrow island is cut to fit its card, where it pushed the page's cards past the edge (#602).
+- Windows and Linux: the tile names under Settings › Content › Controls follow the app's language instead of staying in English, and the screen recording tile has its name.
+- Windows and Linux: in languages other than English, pinned and selected clipboard cards show their mark again, the music bars glide between heights, and a session working in the background has its color.
 - Linux: the island opens smoothly. On modest graphics (an Intel HD 520 laptop) nearly every opening dropped frames, the longest gap 50 to 150 ms; now 2 openings in 30 drop any. The content comes in without a blur on Linux, and the pointer is read from the X server rather than on the thread that draws the island. With long sessions open, Openbar at rest uses about a third less CPU.
 - Windows and Linux: a sessions reading that comes in while the island opens, closes or changes shape waits until it settles, up to 600 ms, instead of redrawing the open page mid-animation.
 - Windows and Linux: a sessions reading carries a session's conversation only while a page has that session open, instead of every session's whole chat with every reading, every second or three (1 to 2.7 MB a reading with a few long Claude sessions).
@@ -28,6 +33,7 @@ All notable changes to this project are documented here. The format follows
 - Windows and Linux: the Grok, Copilot and OpenCode cards on the AI page show the agent's own logo, as their sessions and the Mac do, instead of a lightning bolt, an infinity sign or a terminal.
 - Linux: the island shows on X11 with the AppImage. Its WebKitGTK 2.50 drew nothing in the island's window there (seen on Intel graphics under Openbox and picom), or only part of it on hover; the AppImage now draws without WebKit's DMABUF renderer on X11, outside NVIDIA. The .deb and .rpm are unchanged.
 - Linux: an island on a side edge keeps its rounded corners on X11. The window was cut to a plain rectangle there, so where WebKit left the corners painted, they showed square after the island opened and closed, and the open panel had none.
+- Windows and Linux: the gallery's tiles were blurred at 125% and other fractional scales, and with the island scaled to fit, with doubled edges and soft icons. Rims and icons now sit on whole pixels of the display (#604). On Linux the AppImage, whose WebKitGTK does not report a fractional text scale, still draws them a little soft at one.
 
 ## [3.18.0] - 2026-12-19
 

@@ -5,7 +5,7 @@
 // 597-663): a comfortable card, a compact row, and the full card a compact
 // row opens over its neighbours.
 
-import { dateTimeFormat, useLocale, t } from "../i18n";
+import { dateTimeFormat, useLocale } from "../i18n";
 
 import { AlignLeft, Check, Copy, File, Folder, Image as ImageIcon, Pin, Trash2 } from "lucide-react";
 import {
@@ -299,7 +299,7 @@ function FullContent(props: CardProps & { open?: boolean }) {
 }
 
 function surfaceClass(props: CardProps, extra = "") {
-  return `cb-card${props.entry.pinned ? t("windows.clipboard.isPinned") : ""}${props.highlighted ? t("windows.clipboard.isHighlighted") : ""}${extra}`;
+  return `cb-card${props.entry.pinned ? " is-pinned" : ""}${props.highlighted ? " is-highlighted" : ""}${extra}`;
 }
 
 export function ComfortableCard(props: CardProps) {

@@ -7,10 +7,12 @@
 
 import { useLocale, t } from "../../i18n";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleInfo, type ModuleId } from "../modules";
+import { cornerOnScreen, zoomOf } from "../../shared/cssZoom";
 import type { IslandSettings } from "../settings";
 import { galleryColumns, modulesOf, useIsland } from "../store";
+import { usePixelSnap } from "./pixelSnap";
 import { SectionTileFace } from "./SectionTileFace";
 
 const ROW = 86;
@@ -41,10 +43,19 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
   const rows = Math.ceil(shown.length / columns);
   const [row, setRow] = useState(0);
   const [highlight, setHighlight] = useState(0);
+  // The highlight shows only while the keyboard (or a search) drives it: shown
+  // from the start it lit the first tile as if that section were open, next
+  // to the open section's own mark.
+  const [keyboard, setKeyboard] = useState(false);
+  const lit = keyboard || query.trim() !== "";
   const pages = Math.max(1, rows - visibleRows + 1);
+  const grid = useRef<HTMLDivElement>(null);
+  usePixelSnap(grid, ".n-tile-icon", [shown, columns, row, props.width, props.height, props.large, settings]);
 
+  // A search lights its own first result; clearing it leaves nothing lit.
   useEffect(() => {
     setHighlight(0);
+    setKeyboard(false);
     setRow(0);
   }, [query]);
 
@@ -54,18 +65,27 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
-      let next = highlight;
+      // With no tile lit the keyboard stands on the open section.
+      const from = lit ? highlight : Math.max(0, shown.indexOf(selected));
+      let next = from;
       if (e.key === "ArrowRight" || (e.key === "Tab" && !e.shiftKey)) next += 1;
       else if (e.key === "ArrowLeft" || (e.key === "Tab" && e.shiftKey)) next -= 1;
       else if (e.key === "ArrowDown") next += columns;
       else if (e.key === "ArrowUp") next -= columns;
       else if (e.key === "Enter") {
-        const id = shown[highlight];
-        if (id) select(id);
+        // Return never opens a tile nobody sees marked: with none lit it goes
+        // back to the open section, unless that was just hidden in Settings.
+        const id = lit ? shown[highlight] : selected;
+        if (shown.includes(id)) select(id);
         e.preventDefault();
         return;
       } else return;
       e.preventDefault();
+      if (!lit) {
+        // The first arrow shows where the keyboard stands, on the open section.
+        setKeyboard(true);
+        next = from;
+      }
       next = Math.max(0, Math.min(shown.length - 1, next));
       setHighlight(next);
       const r = Math.floor(next / columns);
@@ -73,7 +93,7 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [highlight, columns, shown, select, visibleRows]);
+  }, [highlight, columns, shown, select, visibleRows, lit, selected]);
 
   // A wheel notch steps one whole row.
   const onWheel = (e: React.WheelEvent) => {
@@ -81,8 +101,22 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
     setRow((r) => Math.max(0, Math.min(pages - 1, r + (e.deltaY > 0 ? 1 : -1))));
   };
 
+  // The light needs the pointer's place even when no move brought it there: a
+  // row that steps in under a resting pointer is lit where the pointer is.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const onPointerMove = (e: React.PointerEvent) => {
+    const last = pointer.current;
+    pointer.current = { x: e.clientX, y: e.clientY };
+    // An event that repeats the same place is not a hand on the pointer.
+    if (keyboard && !(last && last.x === e.clientX && last.y === e.clientY)) setKeyboard(false);
+  };
+  const lightResting = () => {
+    const tile = grid.current?.querySelector<HTMLElement>(".n-tile.is-glass:hover");
+    if (tile && pointer.current) lightRim(tile, pointer.current.x, pointer.current.y);
+  };
+
   return (
-    <div className="n-gallery" onWheel={onWheel}>
+    <div className="n-gallery" onWheel={onWheel} onPointerMove={onPointerMove}>
       <div
         className="n-gallery-viewport"
         style={{
@@ -98,7 +132,9 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
         }}
       >
         <div
+          ref={grid}
           className="n-gallery-grid"
+          onTransitionEnd={(e) => e.target === grid.current && lightResting()}
           style={{
             gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
             gridAutoRows: rowHeight,
@@ -115,7 +151,7 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
               key={id}
               id={id}
               current={id === selected}
-              highlighted={index === highlight}
+              highlighted={lit && index === highlight}
               onSelect={select}
               showLabels={settings.showSectionTileLabels}
               style={settings.sectionTileStyle}
@@ -141,6 +177,21 @@ export function SectionsGallery(props: { width: number; height: number; large?: 
   );
 }
 
+/**
+ * Glass lights its rim near the pointer (section-tiles.css): hand it the
+ * pointer in the glass's own pixels, which sit 5 px and 3 px inside the tile,
+ * undoing the island's fit zoom. Set straight on the element, so moving the
+ * pointer never re-renders the gallery.
+ */
+function lightRim(tile: HTMLElement, x: number, y: number) {
+  const zoom = zoomOf(tile);
+  const { left, top } = cornerOnScreen(tile, zoom);
+  tile.style.setProperty("--n-ring-x", `${(x - left) / zoom - 5}px`);
+  tile.style.setProperty("--n-ring-y", `${(y - top) / zoom - 3}px`);
+}
+
+const followPointer = (e: React.PointerEvent<HTMLButtonElement>) => lightRim(e.currentTarget, e.clientX, e.clientY);
+
 function Tile(props: {
   id: ModuleId;
   current: boolean;
@@ -163,6 +214,8 @@ function Tile(props: {
       aria-keyshortcuts={`Control+Alt+${shortcut}`}
       title={props.showLabels ? undefined : `${name}  ${t("windows.island.ctrlAlt")}${shortcut}`}
       onClick={() => props.onSelect(props.id)}
+      onPointerEnter={props.style === "glass" ? followPointer : undefined}
+      onPointerMove={props.style === "glass" ? followPointer : undefined}
     >
       <SectionTileFace
         info={info}

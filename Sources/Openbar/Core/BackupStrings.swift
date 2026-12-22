@@ -38,6 +38,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -68,6 +69,19 @@ extension BackupFeatureStrings {
         importMissingIslandBody: "У цій резервній копії немає налаштувань Dynamic Island. Налаштування на цьому Mac залишаться без змін. Щоб перенести їх з іншого Mac, експортуйте копію з Openbar 3.4 або новішої версії. Решту налаштувань буде імпортовано, а програму перезапущено.",
         importAction: "Імпортувати та перезапустити",
         invalidFile: "Цей файл не є коректною резервною копією Openbar."
+    )
+    static let pl = BackupFeatureStrings(
+        title: "Kopia zapasowa",
+        description: "Przenieś swoją konfigurację na innego Maca: wyeksportuj wszystkie ustawienia do pliku i zaimportuj je tam. Notatki z sekcji Brudnopis, historia schowka, elementy półki i uprawnienia systemowe nigdy nie opuszczają tego Maca.",
+        exportButton: "Eksportuj ustawienia…",
+        importButton: "Importuj ustawienia…",
+        exported: "Zapisano kopię zapasową",
+        exportFailed: "Nie udało się zapisać kopii zapasowej.",
+        importConfirmTitle: "Zaimportować te ustawienia?",
+        importConfirmBody: "Bieżące ustawienia zostaną zastąpione ustawieniami z pliku, a aplikacja uruchomi się ponownie. Nic innego na tym Macu się nie zmieni.",
+        importMissingIslandBody: "Ta kopia nie zawiera ustawień Dynamic Island. Ustawienia wyspy na tym Macu zostaną zachowane. Aby je skopiować, wyeksportuj je ponownie na drugim Macu w Openbar 3.4 lub nowszym. Pozostałe ustawienia zostaną zaimportowane, a aplikacja uruchomi się ponownie.",
+        importAction: "Importuj i uruchom ponownie",
+        invalidFile: "Ten plik nie jest prawidłową kopią zapasową Openbar."
     )
 }
 

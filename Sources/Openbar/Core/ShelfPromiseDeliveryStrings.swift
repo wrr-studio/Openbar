@@ -110,6 +110,13 @@ struct ShelfPromiseDeliveryStrings {
                 fullTitle: "Полиця заповнена",
                 fullBody: "Вкладення збереглося, але на полиці більше немає місця.",
                 okButton: "OK")
+        case .pl:
+            return .init(
+                failedTitle: "Nie udało się dodać załącznika",
+                failedBody: "Plik nie zapisał się do końca na półce.",
+                fullTitle: "Półka jest pełna",
+                fullBody: "Załącznik został zapisany, ale na półce nie ma już miejsca.",
+                okButton: "OK")
         }
     }
 }

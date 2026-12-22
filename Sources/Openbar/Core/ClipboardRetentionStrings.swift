@@ -37,6 +37,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -160,5 +161,12 @@ extension ClipboardRetentionStrings {
         oneDay: "1 день",
         daysFormat: "%d днів",
         caption: "Старіші елементи видаляються, навіть якщо ліміт не досягнуто. Закріплені елементи зберігаються завжди."
+    )
+    static let pl = ClipboardRetentionStrings(
+        title: "Przechowuj elementy przez",
+        forever: "Zawsze",
+        oneDay: "1 dzień",
+        daysFormat: "%d dni",
+        caption: "Starsze elementy są usuwane nawet poniżej limitu. Przypięte zostają zawsze."
     )
 }

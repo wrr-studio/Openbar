@@ -17,6 +17,7 @@ const languages = [
   "ja",
   "ko",
   "uk",
+  "pl",
   "zh-Hans",
   "zh-TW",
   "zh-HK",

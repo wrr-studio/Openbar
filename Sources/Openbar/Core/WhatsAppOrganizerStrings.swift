@@ -52,6 +52,7 @@ struct WhatsAppOrganizerStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -549,5 +550,37 @@ extension WhatsAppOrganizerStrings {
         notificationTitle: "Впорядкування WhatsApp",
         notificationFormat: "Впорядковано файлів: %1$d. Оброблено дублікатів: %2$d. Не вдалося: %3$d.",
         privacyNote: "Для точного виявлення дублікатів байти файлів читаються локально лише під час обчислення криптографічного дайджесту. Вміст та чати ніколи не зберігаються та не завантажуються."
+    )
+    static let pl = WhatsAppOrganizerStrings(
+        title: "Automatyczne porządkowanie",
+        experimental: "Eksperymentalne",
+        description: "Przenosi ukończone pobrania z WhatsApp do osobnego folderu i wykrywa identyczne kopie.",
+        enabled: "Porządkuj automatycznie",
+        enabledCaption: "WhatsApp może ponownie pobrać przeniesiony plik. Openbar nie może zapobiec pobieraniu z sieci, ale potrafi wykryć i odrzucić identyczną dodatkową kopię.",
+        destination: "Folder docelowy",
+        chooseFolder: "Wybierz…",
+        useDefault: "Użyj folderu Pobrane rzeczy/WhatsApp",
+        invalidDestination: "Wybierz folder inny niż sam folder Pobrane rzeczy.",
+        organization: "Struktura folderów",
+        flat: "Bez podfolderów",
+        byType: "Według typu pliku",
+        byMonth: "Według roku i miesiąca",
+        delay: "Odczekaj przed przeniesieniem",
+        minutesFormat: "%d min",
+        duplicateAction: "Gdy ten sam plik zostanie pobrany ponownie",
+        trashDuplicate: "Przenieś nową kopię do Kosza",
+        keepBoth: "Zachowaj obie kopie",
+        replaceExisting: "Zastąp uporządkowaną kopię",
+        duplicateCaption: "Duplikaty są potwierdzane prywatnym skrótem SHA-256. Przed odrzuceniem kolejnej kopii uporządkowany plik jest sprawdzany ponownie.",
+        organizeNow: "Uporządkuj teraz pasujące pliki",
+        undo: "Cofnij ostatnie porządkowanie",
+        waiting: "Obserwowanie folderu Pobrane rzeczy",
+        working: "Porządkowanie plików WhatsApp…",
+        resultFormat: "Przeniesione: %1$d · duplikaty: %2$d · nieudane: %3$d",
+        lastRunFormat: "Ostatnie porządkowanie %@: przeniesione %d · duplikaty %d · nieudane %d",
+        neverRun: "Porządkowanie jeszcze się nie odbyło.",
+        notificationTitle: "Porządkowanie plików WhatsApp",
+        notificationFormat: "Uporządkowane pliki: %1$d. Obsłużone duplikaty: %2$d. Nieudane: %3$d.",
+        privacyNote: "Aby rozpoznać identyczne kopie, zawartość plików jest czytana lokalnie i tylko podczas obliczania skrótu kryptograficznego. Treści ani czaty nigdy nie są przechowywane ani wysyłane."
     )
 }

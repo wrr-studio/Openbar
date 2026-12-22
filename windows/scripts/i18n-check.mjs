@@ -48,6 +48,11 @@ const notUI = new Map(
     ["src/sessions/types.ts", '"Claude Desktop"'],
     // Corrects the English article only; other languages never match.
     ["src/sessions/strings.ts", '"In an "'],
+    // CSS: a translated class name or value stops working.
+    ["src/clipboard/Cards.tsx", '" is-pinned"'],
+    ["src/clipboard/Cards.tsx", '" is-highlighted"'],
+    ["src/music/EqualizerBars.tsx", "`height ${rising ? 30 : 80}ms ease-out`"],
+    ["src/sessions/format.ts", "`color-mix(in srgb, ${providerTint(provider)} 75%, transparent)`"],
     // The data source's attribution and license.
     ["src/weather/WeatherDashboard.tsx", '"Open-Meteo · CC BY 4.0"'],
   ].map(([file, text]) => [`${file}\0${text}`, true]),

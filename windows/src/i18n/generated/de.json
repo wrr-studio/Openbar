@@ -1762,7 +1762,7 @@
   },
   "notchIslandStyle": {
     "classic": "Klassisch",
-    "glassIcons": "Glas-Symbole",
+    "edgeLight": "Lichtkante",
     "hint": "Ändert das Aussehen der Kacheln in der Bereichsübersicht.",
     "sectionTileStyle": "Stil der Bereichskacheln",
     "showSectionLabels": "Namen und Kurzbefehle der Bereiche anzeigen"

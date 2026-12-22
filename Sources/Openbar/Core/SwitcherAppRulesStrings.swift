@@ -32,6 +32,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -199,5 +200,15 @@ extension SwitcherAppRulesStrings {
         windowsOnly: "Лише вікна",
         hidden: "Ніколи не показувати",
         caption: "Виберіть, як кожна програма з’являється. Програми без правила використовують вибір вище."
+    )
+    static let pl = SwitcherAppRulesStrings(
+        listTitle: "Reguły dla aplikacji",
+        addButton: "Dodaj aplikację…",
+        removeButton: "Usuń",
+        behaviorLabel: "Zachowanie w przełączniku",
+        showWithoutWindows: "Pokazuj bez okien",
+        windowsOnly: "Tylko okna",
+        hidden: "Nigdy nie pokazuj",
+        caption: "Wybierz, jak pojawia się każda aplikacja. Aplikacje bez reguły używają powyższego ustawienia."
     )
 }

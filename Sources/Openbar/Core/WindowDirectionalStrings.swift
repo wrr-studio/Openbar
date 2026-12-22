@@ -22,6 +22,7 @@ struct WindowDirectionalStrings {
         case .zhTW: return .init(title: "快速鍵 + 滑鼠配置", caption: "按住快速鍵，將滑鼠移向螢幕邊緣或角落，放開後配置目前視窗。")
         case .zhHK: return .init(title: "快捷鍵 + 滑鼠配置", caption: "按住快捷鍵，將滑鼠移向螢幕邊緣或角落，放開後配置目前視窗。")
         case .uk: return .init(title: "Скорочення + вказівник", caption: "Утримуйте клавіатурне скорочення, перемістіть вказівник до краю або кута екрана та відпустіть, щоб розмістити активне вікно.")
+        case .pl: return .init(title: "Układ skrótem i wskaźnikiem", caption: "Przytrzymaj skrót, przesuń wskaźnik w stronę krawędzi lub rogu i puść, aby ustawić aktywne okno.")
         }
     }
 }

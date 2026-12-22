@@ -55,6 +55,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -422,5 +423,28 @@ extension SuperKeyStrings {
         mappingForeignMapping: "Прив’язка клавіш іншої програми використовує обрану клавішу. Видаліть її у тій програмі: просто закрити її недостатньо.",
         mappingSystemRefused: "macOS відхилила прив’язку клавіш. Перепідключіть клавіатуру або перезавантажте Mac, потім увімкніть знову.",
         keyboardTapRefused: "macOS не дозволила Openbar стежити за клавіатурою. Вимкніть і знову ввімкніть Openbar у розділі «Системні параметри › Приватність і безпека › Доступність», а потім знову ввімкніть цю функцію."
+    )
+    static let pl = SuperKeyStrings(
+        pageTitle: "Superklawisz",
+        hubDescription: "Zamienia jeden klawisz w wybraną kombinację klawiszy modyfikujących.",
+        enableToggle: "Używaj tego klawisza jako superklawisza",
+        enableCaption: "Przytrzymaj go i naciśnij dowolny klawisz. Poniżej wybierz jeden lub więcej klawiszy modyfikujących.",
+        modifierKeysNote: "Pozostaw domyślne działanie tego klawisza w Ustawieniach systemowych › Klawiatura › Klawisze modyfikujące.",
+        sourceKey: "Klawisz do przytrzymania",
+        capsLockKey: "Caps Lock",
+        rightKeyFormat: "Prawy %@",
+        holdHint: "Przytrzymaj",
+        soloSection: "Samo naciśnięcie",
+        soloCaption: "Co robi krótkie naciśnięcie bez innego klawisza.",
+        soloNothing: "Nic",
+        soloCapsLock: "Włączaj i wyłączaj wielkie litery",
+        soloEscape: "Naciskaj Escape",
+        activeNow: "Działa teraz",
+        panelCaptionFormat: "%1$@ przytrzymuje %2$@.",
+        manageButton: "Skonfiguruj…",
+        soloInputSource: "Zmieniaj źródło wprowadzania; przytrzymanie to Caps Lock",
+        mappingForeignMapping: "Wybranego klawisza używa mapowanie klawiszy innej aplikacji. Usuń je w tej aplikacji: samo jej zakończenie nie wystarczy.",
+        mappingSystemRefused: "macOS odrzuca mapowanie klawiszy. Podłącz ponownie klawiaturę lub uruchom ponownie Maca, a potem włącz to jeszcze raz.",
+        keyboardTapRefused: "macOS nie pozwala Openbar obserwować klawiatury. Wyłącz i włącz Openbar w Ustawieniach systemowych › Prywatność i ochrona › Dostępność, a potem włącz to ponownie."
     )
 }

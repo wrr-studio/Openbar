@@ -41,6 +41,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -69,6 +70,18 @@ extension PermissionGuideStrings {
         staleHint: "Вже є в тому списку? Той запис належить попередній копії програми. Почніть заново, щоб замінити її.",
         startOver: "Почати заново",
         relaunch: "Перезапустити для застосування"
+    )
+    static let pl = PermissionGuideStrings(
+        title: "Został jeden krok",
+        stepOpen: "macOS otwiera Ustawienia systemowe na właściwej liście.",
+        stepToggle: "Włącz Openbar na tej liście.",
+        stepReturn: "Wróć tutaj. Ta karta sama to zauważy.",
+        waiting: "Oczekiwanie na uprawnienie…",
+        granted: "Przyznano uprawnienie!",
+        closeHelp: "Zamknij",
+        staleHint: "Pozycja na liście jest już włączona? Należy do starszej kopii aplikacji. Zacznij od nowa, aby ją zastąpić.",
+        startOver: "Zacznij od nowa",
+        relaunch: "Uruchom ponownie, aby zastosować"
     )
 }
 

@@ -73,6 +73,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -810,6 +811,54 @@ extension ScratchpadFeatureStrings {
         markLink: "Посилання",
         formatMarks: "Форматування",
         textSize: "Розмір тексту"
+    )
+    static let pl = ScratchpadFeatureStrings(
+        pageTitle: "Brudnopis",
+        hubDescription: "Pływające brudnopisy na krótkotrwałe notatki",
+        panelCaption: "Szybkie notatki w osobnych kartach",
+        openButton: "Otwórz brudnopis",
+        placeholder: "Pisz, co chcesz. Zapisuje się samo.",
+        copyAll: "Kopiuj wszystko",
+        copied: "Skopiowano",
+        exportAction: "Zapisz jako plik",
+        exportFailed: "Nie udało się zapisać pliku",
+        loadFailed: "Nie udało się otworzyć notatek. Pozostały bez zmian.",
+        saveFailed: "Nie udało się zapisać notatek. Skopiuj je w inne miejsce przed zamknięciem.",
+        clearAction: "Wyczyść",
+        retentionTitle: "Automatyczne czyszczenie",
+        retentionNever: "Nigdy",
+        retentionDay: "Po dniu bez użycia",
+        retentionWeek: "Po tygodniu bez użycia",
+        retentionMonth: "Po miesiącu bez użycia",
+        retentionCaption: "Brudnopis czyści się sam, gdy tekst nie jest edytowany przez ten czas.",
+        closeOnClickOutside: "Zamykaj po kliknięciu na zewnątrz",
+        keepOpen: "Pozostaw otwarty",
+        backgroundOpacity: "Tło brudnopisu",
+        backgroundTranslucent: "Półprzezroczyste",
+        backgroundOpaque: "Nieprzezroczyste",
+        newPad: "Nowy brudnopis",
+        padActions: "Działania na brudnopisie",
+        renamePad: "Zmień nazwę brudnopisu",
+        closePad: "Zamknij brudnopis",
+        saveName: "Zapisz",
+        cancel: "Anuluj",
+        deletePadMessageFormat: "Usunąć „%@” wraz z całą zawartością?",
+        padLimitFormat: "Limit brudnopisów: %d",
+        previewFormatting: "Pokaż formatowanie",
+        editText: "Edytuj tekst",
+        taskDone: "Gotowe",
+        taskNotDone: "Nieukończone",
+        markBold: "Pogrubienie",
+        markItalic: "Kursywa",
+        markStrikethrough: "Przekreślenie",
+        markHeading: "Nagłówek",
+        markBullet: "Lista punktowana",
+        markNumbered: "Lista numerowana",
+        markQuote: "Cytat",
+        markCode: "Kod",
+        markLink: "Link",
+        formatMarks: "Formatowanie",
+        textSize: "Rozmiar tekstu"
     )
 }
 

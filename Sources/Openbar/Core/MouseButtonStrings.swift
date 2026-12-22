@@ -60,6 +60,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -587,5 +588,39 @@ extension MouseButtonFeatureStrings {
         spacesCaptureExists: "Ця кнопка вже має клавіатурне скорочення. Виберіть іншу.",
         spacesFollowsDragLabel: "Space слідує за перетягуванням",
         spacesFollowsDragCaption: "Перетягування вправо підтягує Space ліворуч, як на трекпеді, коли робочий стіл слідує за пальцем."
+    )
+    static let pl = MouseButtonFeatureStrings(
+        pageTitle: "Skróty przycisków myszy",
+        hubDescription: "Dodatkowe przyciski i kierunki kółka bocznego naciskają wybraną kombinację klawiszy.",
+        enableLabel: "Używaj dodatkowych przycisków jako skrótów",
+        enableCaption: "Każdy dodatkowy przycisk lub kierunek kółka bocznego może naciskać za Ciebie kombinację klawiszy. Dopóki ma skrót, nie robi tego, co wcześniej.",
+        addButton: "Dodaj przycisk lub kółko boczne",
+        captureWaiting: "Teraz naciśnij dodatkowy przycisk lub przesuń kółko boczne.",
+        captureCancel: "Anuluj",
+        captureBlind: "Openbar nie może teraz obserwować myszy.",
+        captureUnsupported: "Temu elementowi nie można przypisać skrótu. Użyj dodatkowego przycisku lub kierunku kółka bocznego.",
+        captureWheel: "Ten przycisk otwiera już menu kołowe. Wybierz inny albo najpierw go tam zwolnij.",
+        captureExists: "Ten przycisk lub kierunek jest już na poniższej liście.",
+        captureHint: "Jeśli nic się nie dzieje, tego elementu może już używać oprogramowanie myszy.",
+        backButtonName: "Boczny przycisk Wstecz",
+        forwardButtonName: "Boczny przycisk Dalej",
+        otherButtonFormat: "Przycisk %d",
+        setShortcutButton: "Ustaw skrót",
+        removeButton: "Usuń",
+        emptyCaption: "Nie ma jeszcze skrótów. Dodaj przycisk lub kierunek kółka bocznego.",
+        rowWheelNote: "Ten przycisk otwiera teraz menu kołowe, więc skrót czeka.",
+        manageButton: "Skonfiguruj…",
+        panelCaption: "Dodatkowe przyciski i kierunki kółka bocznego naciskają wybrane kombinacje klawiszy.",
+        sideWheelLeftName: "Kółko boczne w lewo",
+        sideWheelRightName: "Kółko boczne w prawo",
+        spacesEnableLabel: "Przełączaj biurka przeciąganiem z przyciskiem",
+        spacesEnableCaption: "Przytrzymaj wybrany przycisk i przeciągnij: w lewo lub w prawo przechodzi o jedno biurko, w górę otwiera Mission Control, w dół otwiera App Exposé. Krótkie kliknięcie działa jak zawsze.",
+        spacesPickButton: "Wybierz przycisk",
+        spacesShortcutsOffNote: "Skróty klawiszowe Mission Control są wyłączone w Ustawieniach systemowych, więc ten gest nie ma czego wywołać.",
+        spacesCaptureWaiting: "Teraz naciśnij dodatkowy przycisk.",
+        spacesCaptureUnsupported: "Tego elementu nie można przytrzymać do przeciągania. Użyj dodatkowego przycisku.",
+        spacesCaptureExists: "Ten przycisk ma już skrót. Wybierz inny.",
+        spacesFollowsDragLabel: "Biurka podążają za przeciąganiem",
+        spacesFollowsDragCaption: "Przeciągnięcie w prawo pokazuje biurko po lewej, tak jak gest na gładziku przesuwa je razem z palcami."
     )
 }

@@ -12,6 +12,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { Fragment, useEffect } from "react";
 import { latest, subscribeAudio, useAudio } from "../audio/store";
 import { editableShortcuts } from "../controls/layout";
+import { S as Tiles } from "../controls/strings";
 import type { ControlItem } from "../controls/types";
 import { visibleModules } from "../island/modules";
 import { useSettings } from "./state";
@@ -29,7 +30,8 @@ const C = T.controls;
 /** The Mac's durations (Defaults.allowedDurations); 0 runs until turned off. */
 const DURATIONS = [0, 15, 30, 60, 120, 240, 480];
 
-const TITLES: Partial<Record<ControlItem, string>> = {
+/** Read on each render: a table built once would keep the language the page loaded in. */
+const titles = (): Partial<Record<ControlItem, string>> => ({
   music: C.music,
   volume: C.volume,
   brightness: C.brightness,
@@ -41,10 +43,12 @@ const TITLES: Partial<Record<ControlItem, string>> = {
   screenshot: C.screenshot,
   speedTest: C.speedTest,
   scratchpad: C.scratchpad,
-};
+  recording: Tiles.recording,
+});
 
 export function ControlsOptions() {
   useLocale();
+  const names = titles();
   const island = useSettings((s) => s.prefs.island);
   const set = useSettings((s) => s.island);
   const hidden = island.hiddenControls;
@@ -68,8 +72,8 @@ export function ControlsOptions() {
   return (
     <>
       {(["music", "volume", "brightness"] as const).map((item) => (
-        <SubRow key={item} title={TITLES[item]!} caption={item === "volume" ? C.levelsCaption : undefined}>
-          <Toggle label={TITLES[item]!} checked={shown(item)} onChange={(on) => setShown(item, on)} />
+        <SubRow key={item} title={names[item]!} caption={item === "volume" ? C.levelsCaption : undefined}>
+          <Toggle label={names[item]!} checked={shown(item)} onChange={(on) => setShown(item, on)} />
         </SubRow>
       ))}
       <SubRow title={C.brightnessSliders} caption={C.brightnessSlidersCaption} disabled={!shown("brightness")}>
@@ -90,7 +94,7 @@ export function ControlsOptions() {
       </SubRow>
       <SubRow title={C.shortcuts} caption={C.shortcutsCaption} />
       {tiles.map((item, index) => {
-        const title = TITLES[item] ?? item;
+        const title = names[item] ?? item;
         return (
           <SubRow key={item} title={title}>
             <button

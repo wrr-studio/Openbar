@@ -736,7 +736,11 @@ enum ShelfFeatureTests {
                 && FeatureStrings.shelfFolders(.ru).itemCount(22, agreement: .byLastDigits) == "22 элемента"
                 && FeatureStrings.shelfFolders(.ru).itemCount(12, agreement: .byLastDigits) == "12 элементов"
                 && FeatureStrings.shelfFolders(.sk).itemCount(3, agreement: .byWholeNumber) == "3 položky"
-                && FeatureStrings.shelfFolders(.sk).itemCount(22, agreement: .byWholeNumber) == "22 položiek",
+                && FeatureStrings.shelfFolders(.sk).itemCount(22, agreement: .byWholeNumber) == "22 položiek"
+                && FeatureStrings.shelfFolders(.pl).itemCount(22, agreement: .oneThenLastDigits)
+                    == String(format: FeatureStrings.shelfFolders(.pl).itemsFew, 22)
+                && FeatureStrings.shelfFolders(.pl).itemCount(21, agreement: .oneThenLastDigits)
+                    == String(format: FeatureStrings.shelfFolders(.pl).itemsMany, 21),
                "a folder counts its items in the form each language wants")
         let oversizedShelf = (0..<(ShelfPersistenceSupport.maxLeaves + 20)).map { index in
             ShelfPersistedItem(id: UUID(), kind: .text, title: "t\(index)", text: "t\(index)")
@@ -863,11 +867,12 @@ enum ShelfFeatureTests {
             suite.expect(slovakStrings.form(for: count) == wanted,
                    "a language that reads the whole number asks for the right form at \(count)")
         }
-        suite.expect(AppLanguage.allCases.filter { $0.countAgreement != .oneAndMany } == [.ru, .sk, .uk]
+        suite.expect(AppLanguage.allCases.filter { $0.countAgreement != .oneAndMany } == [.ru, .sk, .uk, .pl]
                && AppLanguage.ru.countAgreement == .byLastDigits
                && AppLanguage.uk.countAgreement == .byLastDigits
-               && AppLanguage.sk.countAgreement == .byWholeNumber,
-               "Russian, Slovak and Ukrainian are the three languages of the fifteen that ask for the middle form, each by its own rule")
+               && AppLanguage.sk.countAgreement == .byWholeNumber
+               && AppLanguage.pl.countAgreement == .oneThenLastDigits,
+               "Russian, Slovak, Ukrainian and Polish are the four languages of the sixteen that ask for the middle form, each by its own rule")
 
         expectEqual(ShelfTooltipSupport.text(forFileNamed: "risaPOGCHAMP.gif", resolvedKind: "GIF Image"),
                     "risaPOGCHAMP.gif\nGIF Image",

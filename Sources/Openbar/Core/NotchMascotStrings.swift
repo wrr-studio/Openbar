@@ -566,6 +566,33 @@ extension FeatureStrings {
             petTip: "Затримайте на ньому вказівник, щоб погладити. Залишившись сам, він дрімає, доки ви не повернетеся.",
             livesInIsland: "Компаньйон живе в Dynamic Island.",
             keywords: "маскот улюбленець приятель персонаж")
+        case .pl: return NotchMascotStrings(
+            title: "Towarzysz",
+            hint: "Mały przyjaciel, który mieszka w Dynamic Island. Odpoczywa tam, gdy nic innego się nie dzieje, i wychodzi podczas muzyki i aktywności, by się przywitać i zareagować na wydarzenia.",
+            visits: "Pojawiaj się od czasu do czasu",
+            visitsHint: "Co kilka minut przechodzi przez wyspę z krótką animacją.",
+            material: "Materiał", plush: "Plusz", knit: "Dzianina", gummy: "Żelek", clay: "Glina",
+            headwear: "Na głowie", bare: "Nic", helmet: "Hełm", beanie: "Czapka zimowa", cap: "Czapka z daszkiem", crown: "Korona", headphones: "Słuchawki",
+            color: "Kolor", pearl: "Perła", mint: "Mięta", peach: "Brzoskwinia", lilac: "Liliowy", lemon: "Cytryna", rose: "Róż",
+            commandBar: "Pasek poleceń na wyspie",
+            commandBarHint: "Po użyciu skrótu pasek poleceń wysuwa się z wyspy z towarzyszem jako swoją twarzą. Reaguje podczas wyszukiwania.",
+            opensAs: "Otwiera się jako", droplet: "Kropla", openIsland: "Otwórz wyspę",
+            preview: "Podgląd towarzysza", previewHint: "Kliknij, aby zobaczyć jego reakcję.",
+            side: "Strona kamery", left: "Lewa", right: "Prawa",
+            frequency: "Jak często", rare: "Rzadko", normal: "Czasami", frequent: "Często",
+            sky: "Błękit", berry: "Jagoda", navy: "Granat", grass: "Trawa",
+            hubDescription: "Mały przyjaciel w Dynamic Island, który czasem się wita i reaguje na to, co dzieje się na Twoim Macu.",
+            appearance: "Wygląd", behavior: "Zachowanie",
+            reactions: "Reaguj na to, co się dzieje",
+            reactionsHint: "Wychodzi, by reagować na muzykę, minutniki, pobierania, zrzuty ekranu, mikrofon, funkcję „Nie usypiaj” i nie tylko.",
+            hidesWhenIdle: "Ukrywaj podczas bezczynności",
+            hidesWhenIdleHint: "Po pół minucie bez aktywności wskakuje na wyspę, a ta wraca do zwykłego rozmiaru. Wizyty i reakcje nadal go przywołują.",
+            sayHi: "Przywitaj się", sayHiHint: "Od razu odtwarza wizytę w Dynamic Island.",
+            momentsTitle: "Zobacz, jak reaguje",
+            visitMoment: "Wizyta", timerStarted: "Minutnik uruchomiony", downloadFailed: "Pobieranie nie powiodło się", unlocked: "Mac odblokowany",
+            petTip: "Zatrzymaj na nim wskaźnik, aby go pogłaskać. Zostawiony sam zdrzemnie się do Twojego powrotu.",
+            livesInIsland: "Towarzysz mieszka w Dynamic Island.",
+            keywords: "maskotka zwierzak kumpel towarzysz postać")
         }
     }
 }

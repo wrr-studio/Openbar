@@ -36,6 +36,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -248,5 +249,18 @@ extension CameraPreviewFeatureStrings {
         noCameraMessage: "Камеру не виявлено",
         permName: "Камера",
         permExplain: "Показує вашу камеру лише у вікні попереднього перегляду, щоб ви могли перевірити, як виглядаєте перед дзвінком. Нічого не записується та не залишає ваш Mac."
+    )
+    static let pl = CameraPreviewFeatureStrings(
+        pageTitle: "Podgląd kamery",
+        hubDescription: "Otwiera pływające lusterko z obrazem z kamery",
+        panelCaption: "Sprawdź, jak wyglądasz, przed rozmową",
+        openButton: "Otwórz podgląd",
+        cameraMenuLabel: "Kamera",
+        mirrorLabel: "Odbicie lustrzane",
+        mirrorUnavailable: "Obrazu z tej kamery nie można odbić",
+        deniedMessage: "Dostęp Openbar do kamery jest wyłączony w Ustawieniach systemowych.",
+        noCameraMessage: "Nie wykryto kamery",
+        permName: "Kamera",
+        permExplain: "Pokazuje obraz z kamery tylko w oknie podglądu, aby można było sprawdzić swój wygląd przed rozmową. Nic nie jest nagrywane ani nie opuszcza Twojego Maca."
     )
 }

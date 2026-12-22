@@ -49,6 +49,7 @@ extension FeatureStrings {
         case .ja: return .ja
         case .ko: return .ko
         case .uk: return .uk
+        case .pl: return .pl
         case .zhHans: return .zhHans
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
@@ -84,6 +85,34 @@ extension GeneralSettingsStrings {
         sectionUtilities: "Знімки екрана, очищення, оновлення та інші інструменти.",
         sectionControls: "Перемикачі функцій миші, клавіатури й вікон.",
         sectionToggles: "Дії одним натисканням, як-от темний режим і вимкнення мікрофона."
+    )
+    static let pl = GeneralSettingsStrings(
+        pageDescription: "Jak Openbar się uruchamia, jak wygląda i co pokazuje jego panel na pasku menu.",
+        appearanceCaption: "Dotyczy okien i paneli Openbar, a nie całego Maca.",
+        launchAtLoginCaption: "Otwiera się samodzielnie po każdym włączeniu Maca.",
+        liquidGlassCaption: "Przejrzyste panele przypominające szkło.",
+        liquidGlassOtherWindows: "Inne okna i panele",
+        panelIntro: "Kliknij ikonę Openbar na pasku menu, aby otworzyć panel. Karty pojawiają się w tej kolejności.",
+        panelReorderHint: "Przeciągnij, aby zmienić kolejność. Wyłącz to, czego nie potrzebujesz.",
+        menuBarIconTitle: "Ikona na pasku menu",
+        menuBarIconCaption: "Wybierz ikonę, którą Openbar pokazuje na pasku menu.",
+        menuBarIconOther: "Inny symbol",
+        menuBarIconOtherCaption: "Wpisz nazwę dowolnego symbolu SF Symbols. Zostaw puste, aby używać ikony Openbar.",
+        menuBarIconUnknown: "Ten Mac nie ma symbolu o tej nazwie.",
+        menuBarIconReset: "Użyj ikony Openbar",
+        iconMissingTitle: "Nie widzisz ikony?",
+        iconMissingCaption: "Może ją ukrywać zatłoczony pasek menu, zwłaszcza na Macach z wycięciem.",
+        sectionKeepAwake: "Nie pozwala Macowi zasnąć tak długo, jak chcesz.",
+        sectionDisplays: "Jasność Twoich ekranów.",
+        sectionMixer: "Głośność każdej aplikacji na osobnym suwaku.",
+        sectionSystem: "Procesor, grafika i pamięć w jednym miejscu.",
+        sectionNetwork: "Prędkość internetu i aplikacje, które go używają.",
+        sectionDisks: "Wolne miejsce i aktywność dysków.",
+        sectionPower: "Bateria, ładowanie i pobór mocy.",
+        sectionFanControl: "Prędkości wentylatorów i Twoja własna krzywa.",
+        sectionUtilities: "Zrzuty ekranu, czyszczenie, aktualizacje i inne narzędzia.",
+        sectionControls: "Przełączniki funkcji myszy, klawiatury i okien.",
+        sectionToggles: "Działania jednym kliknięciem, jak tryb ciemny czy wyciszenie mikrofonu."
     )
 
     static let enUS = GeneralSettingsStrings(
