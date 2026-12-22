@@ -25,7 +25,7 @@ cd src-tauri
 cargo build --features tauri/custom-protocol   # embeds ../dist; without it the app loads the dev server
 ```
 
-Packages: `bun run tauri build` makes the `.deb`, `.rpm` and AppImage (`tauri.linux.conf.json` sets them in place of the Windows installer). The released ones come from `tools/linux-packages.sh`, which builds them in a clean Ubuntu 22.04 container, once per architecture, from the repository root:
+Packages: `bun run tauri build` makes the `.deb`, `.rpm` and AppImage (`tauri.linux.conf.json` sets them in place of the Windows installer). The released ones come from `tools/linux-packages.sh`, which builds them in a clean Ubuntu 22.04 container, once per architecture. [The release workflow](../../.github/workflows/release.yml) runs it on GitHub's x86_64 and Arm runners; by hand, from the repository root:
 
 ```sh
 docker run --rm --platform linux/amd64 -v "$PWD:/src:ro" -v "$PWD/dist-linux:/out" \

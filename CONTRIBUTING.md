@@ -163,8 +163,9 @@ Report vulnerabilities through [private security reporting](SECURITY.md).
 
 ## Releases (maintainers)
 
-Openbar publishes Windows installers as GitHub releases tagged `windows-vX.Y.Z`,
-marked as pre-releases while the port is in beta. Mac users build from source.
+Openbar publishes GitHub releases tagged `vX.Y.Z` (Mac), `windows-vX.Y.Z` and
+`linux-vX.Y.Z`, built and signed by the release workflow when the tag is pushed
+([docs/RELEASING.md](docs/RELEASING.md)).
 Integrating into `main`, pushing a branch and opening a PR do not publish a release;
 publishing is an explicit decision. Don't move published tags or replace published
 artifacts.

@@ -127,7 +127,7 @@ bun install
 bun run tauri build
 ```
 
-The installer lands in `src-tauri/target/release/bundle/nsis/`. The installers in the releases are cross-compiled on a Mac with `cargo-xwin` and `makensis`, through `tools/xwin-cargo.sh`, which gives whisper.cpp the static C runtime and CMake setup it needs there (`brew install cmake ninja`; see [voice replies](../docs/voice-replies.md#building-from-a-mac)):
+The installer lands in `src-tauri/target/release/bundle/nsis/`. The installers in the releases are cross-compiled with `cargo-xwin` and `makensis` by [the release workflow](../.github/workflows/release.yml) on Ubuntu, through `tools/xwin-cargo.sh`, which gives whisper.cpp the static C runtime and CMake setup it needs off Windows (on a Mac, `brew install cmake ninja`; see [voice replies](../docs/voice-replies.md#building-from-a-mac)):
 
 ```sh
 tools/xwin-cargo.sh bunx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc

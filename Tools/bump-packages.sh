@@ -8,7 +8,8 @@
 # Both read the files GitHub serves for the release, so run it after the
 # release is published. --dry-run shows what would change and pushes nothing
 # (the winget manifests stay in dist/winget/<version> for a local test).
-# Tools/release.sh calls it; it can also be run by hand to retry.
+# Run it by hand after the release workflow publishes (docs/RELEASING.md);
+# Tools/release.sh calls it itself.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
