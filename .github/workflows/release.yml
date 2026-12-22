@@ -416,11 +416,15 @@ jobs:
   publish:
     name: Publish
     needs: [prepare, mac, windows, windows-sign, windows-smoke, linux]
-    # Runs once the platform's own build (and install check) passed; the other
-    # platforms' jobs are skipped.
+    # Runs once the platform's own jobs passed; the other platforms' are
+    # skipped. Named one by one: a job GitHub never found a runner for is not
+    # always reported as failed or cancelled.
     if: >-
-      !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' &&
-      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' && (
+        (needs.prepare.outputs.platform == 'mac' && needs.mac.result == 'success') ||
+        (needs.prepare.outputs.platform == 'windows' && needs.windows.result == 'success' &&
+          needs.windows-sign.result == 'success' && needs.windows-smoke.result == 'success') ||
+        (needs.prepare.outputs.platform == 'linux' && needs.linux.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
