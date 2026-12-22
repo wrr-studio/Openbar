@@ -398,6 +398,7 @@ jobs:
           ' "$VERSION"
           appimage="$(ls dist-linux/*.AppImage)"
           chmod +x "$appimage"
+          sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 >/dev/null
           APPIMAGE_EXTRACT_AND_RUN=1 "$appimage" --agents-probe "$RUNNER_TEMP/probe.json"
           jq . "$RUNNER_TEMP/probe.json" >/dev/null
