@@ -429,7 +429,7 @@ extension SuperKeyStrings {
         hubDescription: "Zamienia jeden klawisz w wybraną kombinację klawiszy modyfikujących.",
         enableToggle: "Używaj tego klawisza jako superklawisza",
         enableCaption: "Przytrzymaj go i naciśnij dowolny klawisz. Poniżej wybierz jeden lub więcej klawiszy modyfikujących.",
-        modifierKeysNote: "Pozostaw domyślne działanie tego klawisza w Ustawienia systemowe › Klawiatura › Klawisze modyfikujące.",
+        modifierKeysNote: "Pozostaw domyślne działanie tego klawisza w Ustawieniach systemowych › Klawiatura › Klawisze modyfikujące.",
         sourceKey: "Klawisz do przytrzymania",
         capsLockKey: "Caps Lock",
         rightKeyFormat: "Prawy %@",
@@ -445,6 +445,6 @@ extension SuperKeyStrings {
         soloInputSource: "Zmieniaj źródło wprowadzania; przytrzymanie to Caps Lock",
         mappingForeignMapping: "Wybranego klawisza używa mapowanie klawiszy innej aplikacji. Usuń je w tej aplikacji: samo jej zakończenie nie wystarczy.",
         mappingSystemRefused: "macOS odrzuca mapowanie klawiszy. Podłącz ponownie klawiaturę lub uruchom ponownie Maca, a potem włącz to jeszcze raz.",
-        keyboardTapRefused: "macOS nie pozwala Openbar obserwować klawiatury. Wyłącz i włącz Openbar w Ustawienia systemowe › Prywatność i ochrona › Dostępność, a potem włącz to ponownie."
+        keyboardTapRefused: "macOS nie pozwala Openbar obserwować klawiatury. Wyłącz i włącz Openbar w Ustawieniach systemowych › Prywatność i ochrona › Dostępność, a potem włącz to ponownie."
     )
 }

@@ -274,7 +274,7 @@ extension SnippetFeatureStrings {
         dateTimeEditButton: "Edytuj datę/godzinę",
         dateTimeTypeLabel: "Typ",
         dateTimeKindDate: "Data",
-        dateTimeKindTime: "Czas",
+        dateTimeKindTime: "Godzina",
         dateTimeKindDateTime: "Data i godzina",
         dateTimeStyleLabel: "Styl",
         dateTimeStyleShort: "Krótki",

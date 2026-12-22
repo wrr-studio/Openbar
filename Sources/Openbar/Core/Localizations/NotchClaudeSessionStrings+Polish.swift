@@ -118,8 +118,8 @@ extension NotchClaudeSessionStrings {
         shortcutsHintDenyOnly: "⌘N odmawia, także gdy na wierzchu jest inna aplikacja.",
         sendFailed: "Nie udało się połączyć z tym terminalem",
         sendWhileWaiting: "Sesja czeka teraz na odpowiedź. Najpierw jej udziel.",
-        sendTypedAsked: "Sesja zdążyła o coś zapytać. Twój tekst jest w jej wierszu poleceń, ale nie został wysłany.",
-        sendTypedNotSent: "Twój tekst jest w wierszu poleceń sesji, ale nie udało się nacisnąć Return.",
+        sendTypedAsked: "Sesja zdążyła o coś zapytać. Twój tekst jest w jej polu wpisywania, ale nie został wysłany.",
+        sendTypedNotSent: "Twój tekst jest w polu wpisywania sesji, ale nie udało się nacisnąć Return.",
         bridgeTitle: "Rozszerzenie edytora",
         bridgeHint: "Odpowiedzi do sesji w terminalu VS Code, Cursor, Windsurf lub Antigravity przechodzą przez małe rozszerzenie dołączone do tej aplikacji. Pokazuje terminal lub wpisuje w nim tekst tylko na Twoją prośbę.",
         codexHint: "Nie trzeba nic instalować. Wyspa rozmawia z serwerem, który Codex uruchamia, gdy jest otwarty, więc zgody i odpowiedzi trafiają do samego Codex, a nie przez terminal.",
@@ -359,7 +359,7 @@ extension NotchClaudeSessionStrings {
         $0.quietMuted = "Wyciszona"
         $0.quietMutedByFolder = "Wyciszona razem z folderem"
         $0.quietHidden = "Ukryta"
-        $0.quietShowHidden = "Pokazuj"
+        $0.quietShowHidden = "Pokaż"
         $0.quietHideAgain = "Ukryj ponownie"
         $0.quietHiddenCountFormat = "Ukryte: %d"
         $0.noticeFromFormat = "Komunikat od: %@"
@@ -511,7 +511,7 @@ extension NotchClaudeSessionStrings {
         $0.ruleWhat = "Dotyczy"
         $0.makeRule = "Utwórz regułę…"
         $0.byRuleTitle = "Według reguły"
-        $0.ruleAllow = "Zezwól"
+        $0.ruleAllow = "Zezwalaj"
         $0.ruleAsk = "Pytaj"
         $0.ruleDeny = "Odmawiaj"
         $0.ruleCommand = "Polecenie"
@@ -533,7 +533,7 @@ extension NotchClaudeSessionStrings {
         $0.continueFailed = "Openbar nie mógł nic wpisać w sesji."
         $0.continueAfterLimitSetting = "Kontynuuj po odnowieniu limitu"
         $0.continueAfterLimitCaption = "Gdy sesja zatrzyma się na limicie planu, Openbar wpisze w niej odpowiedź minutę po odnowieniu limitu."
-        $0.continueAfterLimitOff = "Wyłączony"
+        $0.continueAfterLimitOff = "Wyłączone"
         $0.continueAfterLimitAsk = "Pytaj w każdej sesji"
         $0.continueAfterLimitAlways = "Zawsze"
         $0.continueAfterLimitText = "Odpowiedź"

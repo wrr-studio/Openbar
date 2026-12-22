@@ -574,7 +574,7 @@ extension WhatsAppOrganizerStrings {
         duplicateCaption: "Duplikaty są potwierdzane prywatnym skrótem SHA-256. Przed odrzuceniem kolejnej kopii uporządkowany plik jest sprawdzany ponownie.",
         organizeNow: "Uporządkuj teraz pasujące pliki",
         undo: "Cofnij ostatnie porządkowanie",
-        waiting: "Obserwowanie folderu Pobrane",
+        waiting: "Obserwowanie folderu Pobrane rzeczy",
         working: "Porządkowanie plików WhatsApp…",
         resultFormat: "Przeniesione: %1$d · duplikaty: %2$d · nieudane: %3$d",
         lastRunFormat: "Ostatnie porządkowanie %@: przeniesione %d · duplikaty %d · nieudane %d",

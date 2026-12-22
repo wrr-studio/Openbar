@@ -637,7 +637,7 @@ extension OnboardingStrings {
         voiceTitle: "Odpowiedzi głosowe",
         voiceBody: "Pozwala powiedzieć odpowiedź zamiast ją wpisywać.",
         allow: "Zezwól",
-        allowed: "Dozwolony",
+        allowed: "Zezwolono",
         askedLater: "Aplikacja poprosi o to przy pierwszej odpowiedzi",
         openSettings: "Otwórz Ustawienia",
         tryTitle: "Wypróbuj",

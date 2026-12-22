@@ -2236,7 +2236,7 @@ extension CommandBarFeatureStrings {
         volumeTitle: "Głośność",
         brightnessTitle: "Jasność ekranu",
         brightnessKeywords: "ekran",
-        keepAwakeForFormat: "Nie usypiaj przez %@",
+        keepAwakeForFormat: "Nie usypiaj: %@",
         needsSetupFormat: "Włącz w ustawieniach: %@",
         needsPermissionHint: "Wymaga uprawnienia · Return pyta o nie",
         actionCheckAppUpdates: "Sprawdź aktualizacje aplikacji",

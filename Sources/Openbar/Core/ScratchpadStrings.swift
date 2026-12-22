@@ -832,7 +832,7 @@ extension ScratchpadFeatureStrings {
         retentionMonth: "Po miesiącu bez użycia",
         retentionCaption: "Brudnopis czyści się sam, gdy tekst nie jest edytowany przez ten czas.",
         closeOnClickOutside: "Zamykaj po kliknięciu na zewnątrz",
-        keepOpen: "Pozostaw otwartą",
+        keepOpen: "Pozostaw otwarty",
         backgroundOpacity: "Tło brudnopisu",
         backgroundTranslucent: "Półprzezroczyste",
         backgroundOpaque: "Nieprzezroczyste",

@@ -153,7 +153,7 @@ extension FeatureStrings {
         case .pl: return NotchClipboardSizeStrings(
             entrySize: "Rozmiar wpisów",
             compact: "Zwarty",
-            comfortable: "Wygodne",
+            comfortable: "Wygodny",
             hint: "Zwarte wpisy pokazują jeden lub dwa wiersze i rozwijają się, gdy zatrzymasz na nich wskaźnik.")
         case .zhHans: return NotchClipboardSizeStrings(
             entrySize: "条目大小",

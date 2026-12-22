@@ -774,7 +774,7 @@ extension FeatureStrings {
             preferredPlayerHint: "Okładka i przyciski odtwarzania otwierają tę aplikację. Tryb automatyczny otwiera ostatnio używaną aplikację muzyczną, a potem Spotify lub Apple Music.",
             openNamedPlayer: "Otwórz %@",
             browserCovers: "Znajduj okładki dla Firefoxa i Zen",
-            browserCoversHint: "Gdy Firefox, Zen lub inna przeglądarka oparta na Firefoksie odtwarza muzykę bez wyraźnej okładki, odczytaj jej zapisaną sesję na tym Macu, aby znaleźć kartę YouTube z utworem i wczytać miniaturę z i.ytimg.com. Jeśli żadna karta nie pokazuje utworu, ale otwarta jest karta YouTube Music, wyślij tytuł, wykonawcę i region do itunes.apple.com i wczytaj okładkę z mzstatic.com.")
+            browserCoversHint: "Gdy Firefox, Zen lub inna przeglądarka oparta na Firefoksie odtwarza muzykę bez wyraźnej okładki, Openbar odczytuje jej zapisaną sesję na tym Macu, aby znaleźć kartę YouTube z utworem i wczytać miniaturę z i.ytimg.com. Jeśli żadna karta nie pokazuje utworu, ale otwarta jest karta YouTube Music, wysyła tytuł, wykonawcę i region do itunes.apple.com i wczytaj okładkę z mzstatic.com.")
         }
     }
 }

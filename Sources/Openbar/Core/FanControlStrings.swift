@@ -775,7 +775,7 @@ extension FanControlFeatureStrings {
         unsupported: "Sterowanie wentylatorami nie jest dostępne na tym Macu.",
         alreadyControlled: "Wentylatorami steruje inny proces. Najpierw przywróć tam sterowanie systemowe.",
         failed: "Wentylatory wróciły do sterowania systemowego, bo nie udało się potwierdzić żądanego ustawienia.",
-        safetyCaption: "Sterowanie działa, dopóki nie wrócisz do trybu systemowego. Wraca samo, gdy aplikacja straci połączenie, Mac zaśnie, odczyt czujników zawiedzie lub wzrośnie obciążenie cieplne.",
+        safetyCaption: "Sterowanie działa, dopóki nie wrócisz do trybu systemowego. Tryb systemowy wraca automatycznie, gdy aplikacja straci połączenie, Mac zaśnie, odczyt czujników zawiedzie lub wzrośnie obciążenie cieplne.",
         safetyStopped: "Przywrócono sterowanie systemowe, bo sterowanie wentylatorami zostało przerwane.",
         menuBarTitle: "Prędkość wentylatora",
         systemControl: "System",
