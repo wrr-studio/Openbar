@@ -427,7 +427,9 @@ struct NotchAgentLimitsCard: View {
     }
 
     /// The window's name, and when it renews: with the clock and weekday
-    /// while there is room, then without the clock, then the time alone.
+    /// while there is room, then without the clock, then the time alone. A
+    /// name still too long for the card is cut, or the card would push its
+    /// row off the page.
     @ViewBuilder private func resetLine(_ window: AgentLimitWindow) -> some View {
         if let resets = AgentLimitSupport.displayedReset(window, now: now) {
             let prefix = window.estimatedResetsAt == nil ? "" : "≈ "
@@ -437,15 +439,16 @@ struct NotchAgentLimitsCard: View {
                 line(window, reset: long, clock: true)
                 line(window, reset: long, clock: false)
                 line(window, reset: short, clock: false)
+                line(window, reset: short, clock: false, whole: false)
             }
         } else {
             HStack { label(window, fixed: false); Spacer(minLength: 0) }.frame(height: 14)
         }
     }
 
-    private func line(_ window: AgentLimitWindow, reset: String, clock: Bool) -> some View {
+    private func line(_ window: AgentLimitWindow, reset: String, clock: Bool, whole: Bool = true) -> some View {
         HStack(spacing: 0) {
-            label(window, fixed: true)
+            label(window, fixed: whole)
             Spacer(minLength: 6)
             HStack(spacing: 4) {
                 if clock { Image(systemName: "clock").font(.system(size: 9, weight: .medium)) }
@@ -464,6 +467,7 @@ struct NotchAgentLimitsCard: View {
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.white.opacity(0.92))
             .lineLimit(1)
+            .minimumScaleFactor(fixed ? 1 : 0.85)
             .fixedSize(horizontal: fixed, vertical: false)
     }
 
