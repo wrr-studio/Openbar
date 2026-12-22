@@ -779,7 +779,7 @@
     "keyPrivacy": "La clé est conservée dans le coffre de mots de passe du système. Elle n’est jamais dans les réglages d’Openbar ni dans leur sauvegarde, et Openbar ne l’envoie qu’à management-api.x.ai.",
     "limitsPrivacy": "Grok CLI vérifie votre forfait avec sa propre connexion, qu’Openbar ne lit jamais. Aucune requête n’est envoyée au modèle.",
     "limitsTitle": "Limites du forfait Grok",
-    "locked": "Le coffre de mots de passe du système ne s’est pas ouvert : Openbar ne peut pas lire la clé. Cliquez sur Vérifier maintenant pour réessayer.",
+    "locked": "Le coffre de mots de passe du système ne s’est pas ouvert : Openbar ne peut pas lire la clé. Cliquez sur Vérifier maintenant pour réessayer.",
     "missing": "Grok CLI est introuvable.",
     "noKey": "La clé n’est plus dans le coffre de mots de passe du système. Ajoutez-la de nouveau.",
     "noKeyring": "Aucun trousseau n’est en cours d’exécution. Openbar conserve la clé dans GNOME Keyring ou KWallet.",
@@ -795,7 +795,7 @@
     "signedOut": "Connectez-vous à Grok CLI pour qu’il puisse vérifier votre forfait.",
     "spendingLimit": "Plafond de dépenses de l’API",
     "teamCredit": "Crédit de l’API xAI",
-    "teamExplanation": "Vous utilisez l’API xAI ? Ajoutez une clé de gestion pour voir le crédit prépayé de votre équipe et la part utilisée de son plafond de dépenses mensuel.",
+    "teamExplanation": "Vous utilisez l’API xAI ? Ajoutez une clé de gestion pour voir le crédit prépayé de votre équipe et la part utilisée de son plafond de dépenses mensuel.",
     "teamRefused": "xAI n’a pas donné le solde. Réessayez plus tard.",
     "teamUnreachable": "Impossible de joindre xAI. Vérifiez votre connexion.",
     "unreachable": "Grok CLI n’a pas pu vérifier votre forfait. Il réessaiera plus tard."
