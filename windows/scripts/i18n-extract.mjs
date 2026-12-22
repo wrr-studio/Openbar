@@ -3,7 +3,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { NATIVE_KEYS, WINDOWS_ONLY_LANGUAGES, flatten } from "./i18n-inventory.mjs";
 
 const languages = [
   "en-US",
@@ -18,10 +17,19 @@ const languages = [
   "ja",
   "ko",
   "uk",
+  "pl",
   "zh-Hans",
   "zh-TW",
   "zh-HK",
 ];
+export function flatten(value, prefix = "", out = {}) {
+  for (const [key, entry] of Object.entries(value)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (typeof entry === "string") out[path] = entry;
+    else flatten(entry, path, out);
+  }
+  return out;
+}
 export function writeKeys() {
   const keys = [
     ...new Set([
@@ -36,10 +44,15 @@ export function writeKeys() {
       ";\n",
   );
   const native = {};
-  for (const language of [...languages, ...WINDOWS_ONLY_LANGUAGES]) {
-    const catalog = WINDOWS_ONLY_LANGUAGES.includes(language) ? "overrides" : "generated";
-    const values = flatten(JSON.parse(readFileSync(`src/i18n/${catalog}/${language}.json`, "utf8")));
-    native[language] = Object.fromEntries(Object.entries(NATIVE_KEYS).map(([name, key]) => [name, values[key]]));
+  for (const language of languages) {
+    const values = flatten(JSON.parse(readFileSync(`src/i18n/generated/${language}.json`, "utf8")));
+    native[language] = {
+      settings: values["s.menuSettings"],
+      quit: values["s.menuQuit"],
+      saveScreenshot: values["screenshot.saveAsButton"],
+      screenshot: values["screenshot.editorTitle"],
+      exportDiagnostics: values["diagnostics.windowTitle"],
+    };
   }
   writeFileSync("src/i18n/native.json", JSON.stringify(native, null, 2) + "\n");
 }

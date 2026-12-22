@@ -66,6 +66,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 
@@ -86,6 +87,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -163,6 +165,10 @@ extension KeepAwakeDisplaySleepStrings {
     static let uk = KeepAwakeDisplaySleepStrings(
         allowDisplaySleep: "Дозволити дисплею засинати",
         allowDisplaySleepCaption: "Не дає Mac заснути, поки дисплей слідує своєму звичайному таймеру сну."
+    )
+    static let pl = KeepAwakeDisplaySleepStrings(
+        allowDisplaySleep: "Pozwól ekranowi zgasnąć",
+        allowDisplaySleepCaption: "Mac nie zasypia, a ekran gaśnie zgodnie ze swoim zwykłym ustawieniem."
     )
 }
 
@@ -539,5 +545,29 @@ extension KeepAwakeAutomationStrings {
         matchAny: "Будь-яка",
         matchAll: "Усі",
         automationCaptionAll: "Запускається лише коли всі обрані умови активні."
+    )
+    static let pl = KeepAwakeAutomationStrings(
+        automationSection: "Automatyzacja",
+        automationCaption: "Uruchamia się, gdy spełniony jest dowolny z wybranych warunków.",
+        automationOff: "Wyłączone",
+        externalDisplayToggle: "Ekran zewnętrzny",
+        externalDisplayActive: "Aktywne, gdy podłączony jest ekran zewnętrzny",
+        powerToggle: "Zasilanie",
+        powerActive: "Aktywne po podłączeniu do zasilania",
+        runningAppsToggle: "Aplikacje",
+        agentWorkToggle: "Gdy agent pracuje",
+        agentWorkCaption: "Nie pozwala komputerowi zasnąć, gdy sesja pracuje lub czeka na Ciebie, i pozwala mu zasnąć minutę po zakończeniu wszystkich sesji. Ekran nadal może się wyłączyć. Działa też na zasilaniu z baterii.",
+        agentWorkCaptionMac: "Nie pozwala Macowi zasnąć, gdy któraś sesja pracuje lub czeka na Ciebie, i pozwala mu zasnąć minutę po ich zakończeniu. Ekran nadal może zgasnąć. Zamknięcie pokrywy nadal usypia MacBooka, chyba że działa obsługiwany tryb z zamkniętą pokrywą. Dotyczy to także pracy na baterii.",
+        runningAppsActive: "Aktywne, gdy działa wybrana aplikacja",
+        runningAppsListTitle: "Wybrane aplikacje",
+        runningAppsAddButton: "Dodaj aplikację…",
+        runningAppsRemoveButton: "Usuń",
+        runningAppsListCaption: "„Nie usypiaj” uruchamia się, gdy któraś z tych aplikacji jest otwarta, nawet w tle.",
+        automationActive: "Aktywne, bo spełniony jest warunek automatyczny",
+        pauseWhenLockedToggle: "Wstrzymuj, gdy Mac jest zablokowany",
+        pauseWhenLockedCaption: "Po zablokowaniu obowiązują zwykłe zasady usypiania, a po odblokowaniu pozostała część sesji jest wznawiana.",
+        matchAny: "Dowolny",
+        matchAll: "Wszystkie",
+        automationCaptionAll: "Uruchamia się tylko wtedy, gdy spełnione są wszystkie wybrane warunki."
     )
 }

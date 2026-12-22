@@ -53,6 +53,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -535,5 +536,36 @@ extension FeedbackStrings {
         commandFeature: "Запропонувати функцію",
         commandSubtitle: "Надіслати відгук",
         diagnosticsChannelLabel: "Канал оновлення"
+    )
+    static let pl = FeedbackStrings(
+        sectionTitle: "Opinie",
+        sectionCaption: "Wyślij zgłoszenie błędu lub pomysł bezpośrednio do osoby, która rozwija Openbar.",
+        openButton: "Wyślij opinię",
+        windowTitle: "Wyślij opinię",
+        bugTitle: "Błąd",
+        featureTitle: "Pomysł na funkcję",
+        messageLabel: "Czym chcesz się podzielić?",
+        bugPlaceholder: "Napisz, co się stało i czego można było oczekiwać.",
+        featurePlaceholder: "Opisz pomysł i to, w czym by pomógł.",
+        charactersFormat: "%d z 2000 znaków",
+        includeDiagnostics: "Dołącz szczegóły techniczne",
+        includeDiagnosticsCaption: "Dodaje tylko widoczne poniżej szczegóły techniczne. Nie zawiera dzienników.",
+        whatSentTitle: "Co zostanie wysłane",
+        whatSentBasic: "Wybrana kategoria i powyższy tekst.",
+        whatSentDiagnostics: "Szczegóły techniczne wymienione poniżej.",
+        privacyNote: "Nie dołączamy imienia i nazwiska, konta, adresu e-mail, identyfikatora urządzenia, logów, zrzutów ekranu, plików ani zawartości schowka. Publiczny adres IP jest tymczasowo przetwarzany w celu ochrony przed nadużyciami i nie jest łączony z opinią.",
+        retentionNote: "Po dostarczeniu tekst pozostaje w prywatnych kanałach pomocy, dopóki nie usunie go właściciel usługi. Niedostarczona kopia jest trwale usuwana po 7 dniach.",
+        sendButton: "Wyślij opinię",
+        sending: "Wysyłanie…",
+        sentTitle: "Wysłano opinię",
+        sentCaption: "Dziękujemy. Nie wysłano żadnych danych kontaktowych, więc nie otrzymasz bezpośredniej odpowiedzi.",
+        unavailableError: "Nie udało się połączyć. Sprawdź połączenie z internetem i spróbuj ponownie.",
+        rateLimitError: "Zbyt wiele zgłoszeń z tej sieci. Spróbuj ponownie później.",
+        genericError: "Nie udało się teraz wysłać opinii.",
+        done: "Gotowe",
+        commandBug: "Zgłoś błąd",
+        commandFeature: "Zaproponuj funkcję",
+        commandSubtitle: "Wyślij opinię",
+        diagnosticsChannelLabel: "Kanał aktualizacji"
     )
 }

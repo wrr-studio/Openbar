@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Windows and Linux: Openbar in Polish. Pick **Polski** in Settings › General › Language; with the language on automatic, a Polish system gets it by itself.
+- Mac, Windows and Linux: Openbar in Polish. Pick **Polski** in Settings › General › Language. A Polish system gets it by itself: on the Mac at the first launch, on Windows and Linux with the language on automatic.
 
 ### Changed
 

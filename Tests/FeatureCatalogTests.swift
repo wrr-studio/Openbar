@@ -1812,6 +1812,7 @@ enum FeatureCatalogTests {
                 case .ja: return .ja
                 case .ko: return .ko
                 case .uk: return .uk
+                case .pl: return .pl
                 case .zhHans: return .zhHans
                 case .zhTW: return .zhTW
                 case .zhHK: return .zhHK

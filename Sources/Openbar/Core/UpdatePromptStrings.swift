@@ -207,6 +207,21 @@ extension FeatureStrings {
                 signatureRefusedShort: "підпис не збігається",
                 openReleasePage: "Відкрити сторінку випуску",
                 close: "Закрити")
+        case .pl:
+            return UpdatePromptStrings(
+                titleFormat: "Dostępny jest Openbar %@",
+                currentFormat: "Masz wersję %@.",
+                whatsNew: "Co nowego",
+                noNotes: "To wydanie nie ma opisu zmian.",
+                install: "Zainstaluj i uruchom ponownie",
+                later: "Przypomnij później",
+                skip: "Pomiń tę wersję",
+                relaunchNote: "Openbar zamknie się na chwilę i wróci z Twoimi ustawieniami.",
+                signatureRefusedTitle: "Aktualizacja niezainstalowana",
+                signatureRefusedBody: "Pobrany plik nie jest podpisany przez Openbar albo zmienił się po drodze. Został usunięty i nic nie zainstalowano.",
+                signatureRefusedShort: "podpis się nie zgadza",
+                openReleasePage: "Otwórz stronę wydania",
+                close: "Zamknij")
         case .zhHans:
             return UpdatePromptStrings(
                 titleFormat: "Openbar %@ 现已推出",

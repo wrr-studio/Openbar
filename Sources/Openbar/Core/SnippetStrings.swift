@@ -92,6 +92,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -230,6 +231,73 @@ extension SnippetFeatureStrings {
         soundCaption: "Щоразу, коли введений тригер розгортається, лунає короткий системний звук.",
         soundPickerLabel: "Звук",
         soundUnavailable: "Звук недоступний"
+    )
+    static let pl = SnippetFeatureStrings(
+        pageTitle: "Fragmenty tekstu",
+        hubDescription: "Krótkie wyzwalacze rozwijają się w pełny tekst",
+        enable: "Rozwijaj fragmenty podczas pisania",
+        enableCaption: "Wpisz gdziekolwiek wyzwalacz, a zamieni się w swój tekst. Wszystko zostaje na tym Macu.",
+        addButton: "Dodaj fragment",
+        newTitle: "Nowy fragment",
+        editTitle: "Edytuj fragment",
+        nameLabel: "Nazwa",
+        namePlaceholder: "Prywatny e-mail",
+        triggerLabel: "Wyzwalacz",
+        triggerPlaceholder: ";email",
+        replacementLabel: "Tekst",
+        replacementPlaceholder: "mojemail@example.com",
+        expansionLabel: "Rozwijaj",
+        expansionImmediate: "Od razu",
+        expansionDelimiter: "Po spacji, Tab lub Return",
+        variablesHint: "Zmienne: {{date}}, {{time}}, {{datetime}}, {{clipboard}}",
+        variablesCaption: "W chwili rozwinięcia zamieniają się w datę, godzinę i skopiowany tekst.",
+        emptyList: "Nie ma jeszcze fragmentów. Dodaj pierwszy.",
+        duplicateTrigger: "Tego wyzwalacza używa już inny fragment.",
+        triggerTooShort: "Wyzwalacz musi mieć co najmniej 2 znaki.",
+        deleteButton: "Usuń",
+        saveButton: "Zapisz",
+        manageButton: "Zarządzaj fragmentami",
+        ignoreCaseLabel: "Ignoruj wielkość liter",
+        libraryTitle: "Szybkie menu fragmentów",
+        libraryToggle: "Otwieraj fragmenty z menu",
+        libraryCaption: "Skrót otwiera menu z wyszukiwaniem. Wybrany fragment jest wpisywany w miejscu kursora.",
+        librarySearchPlaceholder: "Szukaj fragmentów",
+        libraryNoResults: "Żaden fragment nie pasuje do wyszukiwania.",
+        libraryEmpty: "Nie ma jeszcze czego pokazać. Dodaj fragmenty lub włącz „Pokazuj w szybkim menu” dla tych, których używasz najczęściej.",
+        libraryFooterHint: "↩ wstawia · esc zamyka",
+        folderLabel: "Folder",
+        folderPlaceholder: "Praca",
+        showInLibraryLabel: "Pokazuj w szybkim menu",
+        variablesFormatCaption: "Format po dwukropku określa ich wygląd, na przykład {{date:yyyy-MM-dd}}. Część -tz(...) ustawia strefę czasową, na przykład {{date-tz(America/New_York):yyyy-MM-dd}}.",
+        editorFormatCaption: "Format po dwukropku określa ich wygląd, na przykład {{date:yyyy-MM-dd}}. Możesz też użyć powyższego przycisku daty/godziny. Część -tz(...) ustawia strefę czasową, na przykład {{date-tz(America/New_York):yyyy-MM-dd}}.",
+        dateTimeInsertButton: "Wstaw datę/godzinę",
+        dateTimeEditButton: "Edytuj datę/godzinę",
+        dateTimeTypeLabel: "Typ",
+        dateTimeKindDate: "Data",
+        dateTimeKindTime: "Czas",
+        dateTimeKindDateTime: "Data i godzina",
+        dateTimeStyleLabel: "Styl",
+        dateTimeStyleShort: "Krótki",
+        dateTimeStyleMedium: "Średni",
+        dateTimeStyleLong: "Długi",
+        dateTimeStyleFull: "Pełny",
+        dateTimeStyleISO8601: "ISO 8601",
+        dateTimeStyleCustom: "Własny",
+        dateTimeStyleLocaleNote: "Nazwany styl zapisuje format używany teraz przez region Twojego Maca.",
+        dateTimeTimezoneLabel: "Strefa czasowa",
+        dateTimeTimezoneDeviceDefault: "Domyślna urządzenia",
+        dateTimeTimezoneValid: "Prawidłowa strefa czasowa",
+        dateTimeTimezoneInvalid: "Nierozpoznana strefa czasowa",
+        dateTimeTimezoneClear: "Wyczyść strefę czasową",
+        dateTimeTimezoneSearchPlaceholder: "Szukaj stref czasowych",
+        dateTimePatternLabel: "Wzór",
+        dateTimePreviewLabel: "Podgląd",
+        dateTimeConfirmInsert: "Wstaw",
+        dateTimeConfirmUpdate: "Aktualizuj",
+        soundToggle: "Odtwarzaj dźwięk po rozwinięciu wyzwalacza",
+        soundCaption: "Przy każdym rozwinięciu wpisanego wyzwalacza słychać krótki dźwięk systemowy.",
+        soundPickerLabel: "Dźwięk",
+        soundUnavailable: "Dźwięk niedostępny"
     )
 }
 

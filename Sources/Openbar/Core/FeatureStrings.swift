@@ -21,6 +21,7 @@ enum FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 
@@ -41,6 +42,7 @@ enum FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 
@@ -61,6 +63,7 @@ enum FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 
@@ -81,6 +84,7 @@ enum FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 
@@ -101,6 +105,7 @@ enum FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 
@@ -3185,6 +3190,14 @@ extension SettingsCategoryStrings {
         app: "Програма",
         appManagement: "Керування програмами"
     )
+    static let pl = SettingsCategoryStrings(
+        essentials: "Podstawowe",
+        windowsControls: "Sterowanie oknami",
+        files: "Pliki",
+        utilities: "Narzędzia",
+        app: "Aplikacja",
+        appManagement: "Zarządzanie aplikacjami"
+    )
 }
 
 extension ClipboardFeatureStrings {
@@ -3251,6 +3264,70 @@ extension ClipboardFeatureStrings {
         historyLayout: "Розкладка історії",
         historyLayoutCards: "Картки",
         historyLayoutList: "Список"
+    )
+    static let pl = ClipboardFeatureStrings(
+        title: "Schowek",
+        enable: "Zapisuj historię schowka",
+        caption: "Przechowuje skopiowany tekst, aby można go było użyć później. Wszystko zostaje lokalnie i można to w każdej chwili wyczyścić.",
+        localNote: "Wszystko zostaje na tym Macu. Bardzo duże elementy są pomijane.",
+        skipSensitive: "Pomijaj tekst, który wygląda na poufny",
+        skipSensitiveCaption: "Może pominąć zwykły tekst przypominający hasła lub tokeny. Treść oznaczona jako poufna przez aplikację źródłową jest zawsze wykluczana.",
+        limit: "Limit",
+        limitUnlimited: "Bez limitu",
+        showInPanel: "Pokazuj w panelu",
+        shortcut: "Skrót historii",
+        shortcutCaption: "Otwiera podręczne okno z wyszukiwarką, przypiętymi elementami i skrótami od ⌘1 do ⌘9 do wklejania w poprzedniej aplikacji.",
+        shortcutHint: "Kliknij wiersz, aby wkleić go do poprzedniej aplikacji. Kliknięcie z ⌘ zaznacza kilka; ⌘C kopiuje bez wklejania.",
+        clickRowShortcut: "Kliknięcie wiersza",
+        commandClickShortcut: "⌘ i kliknięcie",
+        pinned: "Przypięte",
+        recent: "Ostatnie",
+        pin: "Przypnij",
+        unpin: "Odepnij",
+        clearRecent: "Wyczyść nieprzypięte",
+        clearRecentKeywords: "Wyczyść ostatnie",
+        empty: "Brak zapisanego tekstu",
+        disabled: "Włącz historię, aby zacząć zapisywać skopiowany tekst.",
+        search: "Szukaj w skopiowanym tekście",
+        copy: "Kopiuj",
+        copied: "Skopiowano",
+        delete: "Usuń element",
+        selectMultiple: "Dodaj do stosu",
+        unselectMultiple: "Usuń ze stosu",
+        selectShortcutAction: "Zaznacz",
+        pasteSelectedFormat: "Wklej %d",
+        copySelectedFormat: "Kopiuj %d",
+        clearSelection: "Wyczyść zaznaczenie",
+        moveUp: "Przenieś w górę",
+        moveDown: "Przenieś w dół",
+        noResults: "Brak wyników",
+        active: "Zapisywanie nowego tekstu",
+        includeImagesFiles: "Zapisuj też skopiowane obrazy i pliki",
+        includeImagesFilesCaption: "Obrazy trafiają do historii, a pliki są zapamiętywane jako odnośniki do ich lokalizacji. Można je przypinać i wklejać jak zwykły tekst.",
+        imageEntryLabel: "Obraz",
+        fileCountFormat: "Pliki: %d",
+        pasteImageAsFile: "Wklejaj skopiowane obrazy jako pliki",
+        pasteImageAsFileCaption: "Gdy aktywny jest Finder, ⌘V zapisuje skopiowany obraz jako PNG w bieżącym folderze.",
+        previewLabel: "Podgląd",
+        edit: "Edytuj",
+        cancel: "Anuluj",
+        save: "Zapisz",
+        autoClearEnable: "Czyść schowek automatycznie po",
+        autoClearSecondsSuffix: "sekundach",
+        autoClearOnSleep: "Czyść schowek przy uśpieniu komputera",
+        autoClearOnDisplaySleep: "Czyść schowek przy uśpieniu ekranu",
+        autoClearOnScreenLock: "Czyść schowek przy zablokowaniu ekranu",
+        autoClearCaption: "Czyści tylko schowek systemowy. Zapisane już elementy zostają w historii.",
+        deleteSelectedFormat: "Usuń %d",
+        menuBarPreview: "Pokazuj ostatnią kopię na pasku menu",
+        menuBarPreviewCaption: "Pokazuje obok ikony skrócony podgląd ostatnio skopiowanej treści. Kliknij go, aby otworzyć historię.",
+        menuBarPreviewLength: "Długość podglądu",
+        menuBarPreviewLengthSuffix: "znaków",
+        clearRecentConfirmFormat: "Wyczyścić nieprzypięte (%d)?",
+        clearRecentConfirmMessage: "Przypięte elementy zostaną, podobnie jak wszystko, co skopiujesz później. Tej operacji nie można cofnąć.",
+        historyLayout: "Układ historii",
+        historyLayoutCards: "Karty",
+        historyLayoutList: "Lista"
     )
 }
 
@@ -3347,6 +3424,98 @@ extension WindowLayoutFeatureStrings {
         gapLarge: "Великий",
         gapExtraLarge: "Дуже великий"
     )
+    static let pl = WindowLayoutFeatureStrings(
+        title: "Układ okien",
+        caption: "Układaj okna w sekcjach ekranu albo przesuwaj je i zmieniaj ich rozmiar gładzikiem lub myszą.",
+        showInPanel: "Pokazuj w panelu",
+        gestureSection: "Przeciąganie okien",
+        gestureEnable: "Przesuwaj i zmieniaj rozmiar przeciąganiem",
+        gestureCaption: "Na gładziku lub myszy przytrzymaj pokazane klawisze modyfikujące i przeciągnij w dowolnym miejscu okna.",
+        gestureModifiers: "Klawisze do przesuwania",
+        gestureMove: "Przeciągnij, aby przesunąć",
+        gestureResize: "Dodaj Shift i przeciągnij, aby zmienić rozmiar",
+        gestureResizeHint: "Miejsce rozpoczęcia wybiera najbliższą krawędź lub róg. Na myszy rozmiar zmienia też przeciąganie prawym przyciskiem.",
+        gestureRaiseWindow: "Przenoś przeciągane okno na wierzch",
+        shortcuts: "Skróty",
+        shortcutsCaption: "Układaj aktywne okno globalnymi skrótami, bez otwierania panelu.",
+        permissionCaption: "Używa Dostępności tylko do przesuwania okien i zmiany ich rozmiaru.",
+        noWindow: "Nie znaleziono aktywnego okna.",
+        missingPermission: "Przyznaj Dostępność, aby przesuwać okna.",
+        failed: "Nie udało się przenieść tego okna.",
+        done: "Okno ułożone.",
+        restored: "Okno przywrócone.",
+        noRestore: "Brak poprzedniego układu do przywrócenia.",
+        target: "Aktywne okno",
+        halves: "Połowy",
+        thirds: "Trzecie części",
+        quarterRows: "Wiersze 1/4",
+        quarterColumns: "Kolumny 1/4",
+        sixths: "Szóste części",
+        corners: "Rogi",
+        other: "Działania",
+        leftHalf: "Lewa",
+        rightHalf: "Prawa",
+        topHalf: "Góra",
+        bottomHalf: "Dół",
+        centerHalf: "Środkowa połowa",
+        leftThird: "Lewa 1/3",
+        centerThird: "Środek 1/3",
+        rightThird: "Prawa 1/3",
+        leftTwoThirds: "Lewe 2/3",
+        rightTwoThirds: "Prawe 2/3",
+        centerTwoThirds: "Środek 2/3",
+        topThird: "Góra 1/3",
+        middleThird: "Środkowa 1/3",
+        bottomThird: "Dół 1/3",
+        topTwoThirds: "Góra 2/3",
+        bottomTwoThirds: "Dół 2/3",
+        topQuarter: "Góra 1/4",
+        upperMiddleQuarter: "Górny środek 1/4",
+        lowerMiddleQuarter: "Dolny środek 1/4",
+        bottomQuarter: "Dół 1/4",
+        leftQuarter: "Lewa 1/4",
+        leftMiddleQuarter: "Lewy środek 1/4",
+        rightMiddleQuarter: "Prawy środek 1/4",
+        rightQuarter: "Prawa 1/4",
+        topLeftSixth: "Góra z lewej 1/6",
+        topCenterSixth: "Góra środek 1/6",
+        topRightSixth: "Góra z prawej 1/6",
+        bottomLeftSixth: "Dół z lewej 1/6",
+        bottomCenterSixth: "Dół środek 1/6",
+        bottomRightSixth: "Dół z prawej 1/6",
+        topLeft: "Lewy górny róg",
+        topRight: "Prawy górny róg",
+        bottomLeft: "Lewy dolny róg",
+        bottomRight: "Prawy dolny róg",
+        maximize: "Maksymalizuj",
+        center: "Środek",
+        nextDisplay: "Następny ekran",
+        restore: "Przywróć",
+        fullScreen: "Pełny ekran",
+        previousDisplay: "Poprzedni ekran",
+        edgeSnapEnable: "Przyciągaj okna do krawędzi ekranu",
+        edgeSnapCaption: "Włącz i przeciągnij pasek tytułu okna do jednego z podświetlonych poniżej obszarów. Okno przesuwane z przytrzymanymi klawiszami modyfikującymi też się przyciąga. Kliknij obszar, aby wybrać, gdzie trafia okno.",
+        edgeSnapSystemConflict: "macOS używa tych samych krawędzi. Wyłącz układanie okien w ustawieniach Biurko i Dock, aby Openbar mógł przejąć to działanie.",
+        edgeSnapOpenSystemSettings: "Otwórz Biurko i Dock",
+        edgeSnapWaitingForSystem: "Włączone w Openbar. Zacznie działać zaraz po wyłączeniu układania okien w macOS.",
+        edgeSnapUseCorner: "Używaj tego rogu",
+        edgeSnapUseEdge: "Używaj tej krawędzi",
+        edgeSnapAreasOnEdge: "Obszary na tej krawędzi",
+        marginMaximize: "Maksymalizuj z marginesem",
+        marginPerEdge: "Margines przy krawędzi",
+        gapsSection: "Odstępy",
+        gapsCaption: "Odstęp między przyciągniętymi oknami oraz między oknami a krawędzią ekranu.",
+        windowGap: "Odstęp między oknami",
+        screenGap: "Odstęp od ekranu",
+        sideRepeatCycle: "Powtarzaj Lewo lub Prawo, aby zmieniać rozmiary",
+        sideRepeatCycleCaption: "Połowa, potem dwie trzecie i jedna trzecia na tym samym ekranie. Gdy wyłączone, przy kilku ekranach powtórzenie przenosi okno na następny ekran po tej stronie.",
+        gapNone: "Brak",
+        gapTiny: "Bardzo małe",
+        gapSmall: "Mały",
+        gapMedium: "Średni",
+        gapLarge: "Duży",
+        gapExtraLarge: "Bardzo duży"
+    )
 }
 
 extension MonitorAlertFeatureStrings {
@@ -3384,6 +3553,40 @@ extension MonitorAlertFeatureStrings {
         batteryTemperatureTitle: "Гарячий акумулятор",
         batteryTemperatureBodyFormat: "Акумулятор нагрівся до %@."
     )
+    static let pl = MonitorAlertFeatureStrings(
+        section: "Alerty",
+        caption: "Alerty pojawiają się po osiągnięciu wybranych progów. Alerty użycia i temperatury procesora ignorują skoki krótsze niż około 12 sekund. Ustawienie powtarzania ogranicza tylko powtórki tego samego alertu.",
+        notificationsDenied: "Powiadomienia Openbar są wyłączone w Ustawieniach systemowych, więc alerty nie mogą się pojawiać.",
+        cpu: "Wysokie użycie CPU",
+        cpuTemperature: "Wysoka temperatura CPU",
+        memory: "Krytyczne obciążenie pamięci",
+        disk: "Mało miejsca na dysku",
+        battery: "Niski poziom baterii",
+        cpuThreshold: "CPU powyżej",
+        cpuTemperatureThreshold: "Temperatura powyżej",
+        diskThreshold: "Wolne miejsce poniżej",
+        batteryThreshold: "Bateria poniżej",
+        cooldown: "Powtarzaj ten sam alert po",
+        cooldown2: "2 minutach",
+        cooldown5: "5 minutach",
+        cooldown15: "15 minutach",
+        cooldown30: "30 minutach",
+        cooldown60: "1 godzinie",
+        cpuTitle: "Wysokie użycie CPU",
+        cpuBodyFormat: "Użycie CPU przez kilka sekund przekraczało %d%%.",
+        cpuTemperatureTitle: "Gorący CPU",
+        cpuTemperatureBodyFormat: "CPU osiągnął %@.",
+        memoryTitle: "Krytyczny stan pamięci",
+        memoryBody: "Obciążenie pamięci osiągnęło poziom krytyczny.",
+        diskTitle: "Mało miejsca na dysku",
+        diskBodyFormat: "%@ ma mniej niż %d%% wolnego miejsca.",
+        batteryTitle: "Niski poziom baterii",
+        batteryBodyFormat: "Poziom baterii: %d%%.",
+        batteryTemperature: "Wysoka temperatura baterii",
+        batteryTemperatureThreshold: "Temperatura powyżej",
+        batteryTemperatureTitle: "Gorąca bateria",
+        batteryTemperatureBodyFormat: "Bateria osiągnęła %@."
+    )
 }
 
 extension MixerFeatureStrings {
@@ -3398,5 +3601,17 @@ extension MixerFeatureStrings {
         moveRight: "Перемістити праворуч",
         arrange: "Утримуйте Command і перетягуйте, щоб змінити порядок",
         actions: "Дії"
+    )
+    static let pl = MixerFeatureStrings(
+        hideInactiveApps: "Ukrywaj nieaktywne aplikacje",
+        pin: "Przypnij na górze",
+        unpin: "Odepnij",
+        moveUp: "Przenieś w górę",
+        moveDown: "Przenieś w dół",
+        pinFirst: "Przypnij na początku",
+        moveLeft: "Przenieś w lewo",
+        moveRight: "Przenieś w prawo",
+        arrange: "Przytrzymaj Command i przeciągnij, aby zmienić kolejność",
+        actions: "Działania"
     )
 }

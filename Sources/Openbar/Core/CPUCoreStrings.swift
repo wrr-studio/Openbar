@@ -30,6 +30,7 @@ extension FeatureStrings {
         case .ja: return .ja
         case .ko: return .ko
         case .uk: return .uk
+        case .pl: return .pl
         case .zhHans: return .zhHans
         case .zhTW, .zhHK: return .zhTW
         }
@@ -166,6 +167,16 @@ extension CPUCoreFeatureStrings {
         efficiencyCores: "Енергоефективні",
         apps: "Програми, що використовують CPU",
         perCore: "По ядрах"
+    )
+    static let pl = CPUCoreFeatureStrings(
+        title: "Logiczne rdzenie procesora",
+        coreFormat: "Rdzeń %d",
+        hint: "Każdy słupek to jeden rdzeń logiczny. Wysokość wypełnienia pokazuje użycie, a nie pozostałą wydajność.",
+        superCores: "Super",
+        performanceCores: "Wydajnościowe",
+        efficiencyCores: "Energooszczędne",
+        apps: "Aplikacje używające procesora",
+        perCore: "Na rdzeń"
     )
     static let zhHans = CPUCoreFeatureStrings(
         title: "CPU 逻辑核心",

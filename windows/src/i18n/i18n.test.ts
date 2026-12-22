@@ -22,7 +22,7 @@ beforeEach(async () => {
   await applyLanguage("en-US");
 });
 
-it("ships the Mac's 15 native-named languages and Polish", () => {
+it("ships exactly the Mac's 16 native-named languages", () => {
   expect(LANGUAGES).toHaveLength(16);
   expect(new Set(LANGUAGES.map((l) => l.value)).size).toBe(16);
   expect(LANGUAGES.find((l) => l.value === "uk")?.label).toBe("Українська");
@@ -46,12 +46,9 @@ it.each(LANGUAGES.map((l) => [l.value] as const))(
   "loads %s through setLocaleTable and the existing t API",
   async (lang) => {
     await applyLanguage(lang);
-    const label =
-      lang === "pl"
-        ? (await import("./overrides/pl.json")).default["s.languageLabel"]
-        : (await import(`./generated/${lang}.json`)).default.s.languageLabel;
+    const source = await import(`./generated/${lang}.json`);
     expect(getLanguage()).toBe(lang);
-    expect(t("s.languageLabel")).toBe(label);
+    expect(t("s.languageLabel")).toBe(source.default.s.languageLabel);
     expect(t("module.music")).not.toBe("module.music");
     expect(tf("notchActivities.sessionProgress", 2, 5)).not.toMatch(/%(?:@|\d+\$|d)/);
   },

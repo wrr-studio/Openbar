@@ -91,6 +91,12 @@ extension FeatureStrings {
             unmuted: "Мікрофон увімкнено",
             deafened: "Навушники й мікрофон вимкнено",
             hint: "Вимкнення мікрофона й звуку в Discord видно поруч із камерою, а поки мікрофон вимкнено, лишається червона позначка. Кнопки й скорочення Discord лише читаються, ніколи не змінюються.")
+        case .pl: return NotchVoiceStrings(
+            title: "Stan mikrofonu",
+            muted: "Mikrofon wyciszony",
+            unmuted: "Mikrofon włączony",
+            deafened: "Słuchawki i mikrofon wyciszone",
+            hint: "Wyciszenie mikrofonu i słuchawek w Discordzie widać obok kamery, z czerwonym znakiem podczas wyciszenia. Ustawienia i skróty Discorda są tylko odczytywane, nigdy zmieniane.")
         case .zhHans: return NotchVoiceStrings(
             title: "麦克风状态",
             muted: "麦克风已静音",

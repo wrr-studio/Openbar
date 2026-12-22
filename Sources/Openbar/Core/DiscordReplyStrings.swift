@@ -387,6 +387,30 @@ extension FeatureStrings {
                 .gone: "Цього сповіщення більше немає.",
                 .unavailable: "Не вдалося надіслати відповідь. Чернетку збережено."
             ])
+        case .pl: return DiscordReplyStrings(
+            reply: "Odpowiedz",
+            cancel: "Anuluj",
+            replyToFormat: "Odpowiedz: %@",
+            placeholder: "Napisz odpowiedź…",
+            fieldLabel: "Odpowiedź do wysłania w Discordzie",
+            send: "Wyślij",
+            sendLabel: "Wyślij odpowiedź w Discordzie",
+            hint: "Enter wysyła · Shift+Enter dodaje wiersz",
+            replyInDiscord: "Odpowiedz w Discordzie",
+            imageLabel: "Obraz z wiadomości na Discordzie",
+            failures: [
+                .noChat: "Nie wiadomo, z którego czatu pochodzi ta wiadomość. Szkic został zachowany.",
+                .tooLong: "Discord przyjmuje do 2000 znaków.",
+                .openFailed: "Nie udało się otworzyć Discorda. Szkic został zachowany.",
+                .inspectFailed: "Nie znaleziono pola wiadomości Discorda. Szkic został zachowany.",
+                .wrongChat: "Otwórz ten czat w Discordzie i spróbuj ponownie. Szkic został zachowany.",
+                .draftInDiscord: "W tym czacie na Discordzie jest już niewysłany tekst. Najpierw go tam wyślij lub usuń.",
+                .focusLost: "Discord stracił fokus. Szkic został zachowany.",
+                .typingInterrupted: "Discord stracił fokus podczas pisania. Sprawdź jego pole wiadomości; nic nie zostało wysłane.",
+                .inputRefused: "Discord nie przyjął tekstu. Sprawdź jego pole wiadomości; nic nie zostało wysłane.",
+                .gone: "Tego powiadomienia już nie ma.",
+                .unavailable: "Nie udało się wysłać odpowiedzi. Szkic został zachowany."
+            ])
         }
     }
 }

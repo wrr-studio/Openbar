@@ -121,7 +121,7 @@ enum SessionStringsLocalizationTests {
     }
 
     /// Russian and Ukrainian pick the form by the last digits, Slovak by the
-    /// whole number, and the rest tell one from many.
+    /// whole number, Polish by both, and the rest tell one from many.
     static func counted(_ suite: TestSuite) {
         func picks(_ language: AppLanguage, _ cases: [(Int, KeyPath<NotchClaudeSessionStrings, String>)]) {
             let text = FeatureStrings.notchClaudeSessions(language)
@@ -138,6 +138,8 @@ enum SessionStringsLocalizationTests {
                              (21, one), (22, few), (25, many), (111, many), (0, many)])
         }
         picks(.sk, [(1, one), (2, few), (4, few), (5, many), (21, many), (22, many), (0, many)])
+        picks(.pl, [(1, one), (2, few), (4, few), (5, many), (12, many), (14, many),
+                    (21, many), (22, few), (25, many), (112, many), (122, few), (0, many)])
         picks(.de, [(1, one), (2, many), (21, many), (0, many)])
         let russian = FeatureStrings.notchClaudeSessions(.ru)
         suite.expect(russian.handoffFilesOne != russian.handoffFilesFew && russian.handoffFilesFew != russian.handoffFilesMany,

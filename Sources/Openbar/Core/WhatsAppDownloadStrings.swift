@@ -62,6 +62,7 @@ struct WhatsAppDownloadStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -502,6 +503,13 @@ extension WhatsAppDownloadStrings {
             lastRunFormat: uk.lastRunFormat, nextRunFormat: uk.nextRunFormat,
             firstMessageFormat: uk.firstMessageFormat, localNote: uk.localNote,
             notificationFormat: uk.notificationFormat, scanFailed: uk.scanFailed, manageButton: uk.manageButton)
+        case .pl: return OperationalStrings(
+            automaticCaption: pl.automaticCaption, retentionCaption: pl.retentionCaption,
+            manualIntro: pl.manualIntro, resultsFormat: pl.resultsFormat,
+            selectRules: pl.selectRules, cleanSelectedFormat: pl.cleanSelectedFormat,
+            lastRunFormat: pl.lastRunFormat, nextRunFormat: pl.nextRunFormat,
+            firstMessageFormat: pl.firstMessageFormat, localNote: pl.localNote,
+            notificationFormat: pl.notificationFormat, scanFailed: pl.scanFailed, manageButton: pl.manageButton)
         case .enUS: return OperationalStrings(
             automaticCaption: enUS.automaticCaption, retentionCaption: enUS.retentionCaption,
             manualIntro: enUS.manualIntro, resultsFormat: enUS.resultsFormat,
@@ -602,5 +610,47 @@ extension WhatsAppDownloadStrings {
         notificationFormat: "Переміщено в Смітник: %1$d (%2$@). Не вдалося: %3$d.",
         scanFailed: "Не вдалося перевірити папку «Викачане». Перевірте «Файли та папки» в Системних параметрах.",
         manageButton: "Керувати…"
+    )
+    static let pl = WhatsAppDownloadStrings(
+        title: "Pliki pobrane z WhatsApp",
+        hubDescription: "Pilnuje plików z WhatsApp w folderze Pobrane rzeczy",
+        intro: "Znajduje pliki, których pochodzenie z WhatsApp potwierdza macOS. Zawartość plików i czaty nigdy nie są odczytywane.",
+        automatic: "Sprzątaj automatycznie",
+        automaticCaption: "Raz dziennie sprawdza i przenosi do Kosza pasujące pliki starsze niż ustawiony limit.",
+        folder: "Obserwowany folder",
+        accessReady: "Folder Pobrane rzeczy jest dostępny",
+        accessDenied: "Openbar nie ma dostępu do folderu Pobrane rzeczy. Zezwól na niego w sekcji Pliki i foldery.",
+        fileTypes: "Typy plików",
+        allTypes: "Wszystkie",
+        image: "Obrazy",
+        video: "Filmy",
+        audio: "Dźwięk i notatki głosowe",
+        document: "Dokumenty",
+        archive: "Archiwa",
+        other: "Inne",
+        retention: "Przechowuj przez",
+        retentionCaption: "Niedawno edytowane pliki ponownie czekają cały okres.",
+        daysFormat: "Dni: %d",
+        manualIntro: "Skanuj w dowolnej chwili. Początkowe zaznaczenie odpowiada wybranym typom i limitowi wieku; możesz przejrzeć każdy potwierdzony plik.",
+        noFiles: "Nie znaleziono potwierdzonych plików z WhatsApp w folderze Pobrane rzeczy.",
+        resultsFormat: "Potwierdzone pliki: %1$d · %2$@",
+        selectRules: "Zaznacz według moich reguł",
+        cleanSelectedFormat: "Przenieś do Kosza: %1$d · %2$@",
+        keep: "Zachowaj",
+        manageAgain: "Zarządzaj ponownie",
+        activity: "Aktywność",
+        neverRun: "Sprzątanie jeszcze się nie odbyło.",
+        lastRunFormat: "Ostatnie sprzątanie %@: pliki %d · %@ · nieudane %d",
+        nextRunFormat: "Następne automatyczne sprawdzenie: %@.",
+        firstTitle: "Co z istniejącymi plikami?",
+        firstMessageFormat: "Istniejące pliki pasujące już do Twoich reguł: %d. Wybierz, czy automatyzacja ma nimi zarządzać, czy tylko plikami pobranymi w przyszłości.",
+        futureOnly: "Tylko przyszłe pliki",
+        includeExisting: "Uwzględnij istniejące pliki",
+        trashNote: "Pliki trafiają do Kosza i można je odzyskać, dopóki go nie opróżnisz.",
+        localNote: "Sprawdzane są tylko lokalne metadane plików. Openbar nigdy nie czyta czatów ani zawartości plików.",
+        notificationTitle: "Sprzątanie plików WhatsApp",
+        notificationFormat: "Pliki przeniesione do Kosza: %1$d (%2$@). Nieudane: %3$d.",
+        scanFailed: "Nie udało się przeskanować folderu Pobrane rzeczy. Sprawdź sekcję Pliki i foldery w Ustawieniach systemowych.",
+        manageButton: "Zarządzaj…"
     )
 }

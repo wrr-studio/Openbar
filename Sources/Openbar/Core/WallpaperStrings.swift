@@ -46,6 +46,7 @@ extension FeatureStrings {
         case .ja: return .ja
         case .ko: return .ko
         case .uk: return .uk
+        case .pl: return .pl
         case .zhHans: return .zhHans
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
@@ -362,6 +363,31 @@ extension WallpaperFeatureStrings {
         applyFailed: "Не вдалося встановити шпалеру",
         previousPage: "Назад",
         nextPage: "Далі"
+    )
+    static let pl = WallpaperFeatureStrings(
+        pageTitle: "Tapeta",
+        hubDescription: "Wybierz nieruchomą tapetę bez otwierania Ustawień systemowych",
+        panelDescription: "Wybierz nieruchomą tapetę bez otwierania Ustawień systemowych.",
+        filterAll: "Wszystkie",
+        filterOwn: "Twoje obrazy",
+        filterApple: "Apple",
+        applyAllDisplays: "Pokazuj na wszystkich biurkach",
+        addImage: "Dodaj obraz",
+        addFolder: "Dodaj folder",
+        removeAdded: "Usuń",
+        doneRemoving: "Gotowe",
+        sourceUnavailable: "Niedostępne",
+        addImagePrompt: "Wybierz obrazy, które mają być na liście tapet Openbar",
+        addFolderPrompt: "Wybierz folder z obrazami, które mają być na liście tapet Openbar",
+        openSystemSettings: "Otwórz ustawienia tapety",
+        emptyAll: "Nie znaleziono tapet",
+        emptyOwn: "Nie dodano jeszcze obrazów",
+        emptyApple: "Nie znaleziono nieruchomych tapet Apple",
+        downloading: "Pobieranie…",
+        downloadFailed: "Nie udało się pobrać tapety",
+        applyFailed: "Nie udało się ustawić tapety",
+        previousPage: "Wstecz",
+        nextPage: "Dalej"
     )
 
     static let zhHans = WallpaperFeatureStrings(

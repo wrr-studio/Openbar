@@ -69,6 +69,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -612,6 +613,50 @@ extension OnboardingStrings {
         skip: "Пропустити",
         welcomeStats: "Openbar раз на день надсилає анонімну статистику використання.",
         welcomeStatsLink: "Вимкнути в Параметрах"
+    )
+    static let pl = OnboardingStrings(
+        welcomeTitle: "Twoi agenci w wycięciu",
+        welcomeBody: "Zezwalaj, odpowiadaj na pytania i pisz do Claude Code, Codex i innych bez przełączania się do terminala.",
+        welcomeToolkit: "Jest też zestaw narzędzi na pasku menu, jeśli go chcesz.",
+        setupTitle: "Od czego chcesz zacząć?",
+        setupAgentsName: "Agenci AI",
+        setupAgentsDesc: "Wszystkie sesje agentów w wycięciu.",
+        setupToolkit: "Albo zacznij od narzędzi na pasku menu",
+        setupOneByOne: "Wybieraj funkcje pojedynczo",
+        agentsTitle: "Twoi agenci",
+        agentsBody: "Openbar sam łączy się z każdym znalezionym agentem.",
+        agentConnected: "Połączono",
+        agentConnecting: "Łączenie…",
+        agentReady: "Gotowy",
+        agentNotInstalled: "Nie zainstalowano",
+        agentFailed: "Nie udało się połączyć",
+        retry: "Spróbuj ponownie",
+        permissionsTitle: "Czego potrzebują sesje",
+        terminalsTitle: "Twoje terminale",
+        terminalsBody: "Pozwala odpowiedziom z wycięcia trafiać do sesji.",
+        voiceTitle: "Odpowiedzi głosowe",
+        voiceBody: "Pozwala powiedzieć odpowiedź zamiast ją wpisywać.",
+        allow: "Zezwól",
+        allowed: "Dozwolony",
+        askedLater: "Aplikacja poprosi o to przy pierwszej odpowiedzi",
+        openSettings: "Otwórz Ustawienia",
+        tryTitle: "Wypróbuj",
+        tryBody: "Tak to wygląda, gdy agent o coś prosi.",
+        tryButton: "Pokaż przykładową prośbę",
+        tryAgain: "Pokaż jeszcze raz",
+        tryDenied: "Odmówiono",
+        tryResult: "Prawdziwe prośby działają dokładnie tak samo.",
+        keyAllow: "Zezwól",
+        keyDeny: "Odmów",
+        keyAlways: "Zawsze",
+        anyApp: "Działają z każdej aplikacji.",
+        doneTitle: "Wszystko gotowe",
+        doneBody: "Sesje pojawiają się w wycięciu. Resztę znajdziesz pod ikoną hełmu na pasku menu.",
+        doneMenuBar: "Pasek menu",
+        doneNotch: "Wycięcie",
+        skip: "Pomiń",
+        welcomeStats: "Openbar raz dziennie wysyła anonimowe statystyki użycia.",
+        welcomeStatsLink: "Wyłącz to w Ustawieniach"
     )
 
     static let zhHans = OnboardingStrings(

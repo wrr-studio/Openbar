@@ -261,6 +261,7 @@ enum VoiceReplySupport {
         case .ja: return "ja-JP"
         case .ko: return "ko-KR"
         case .uk: return "uk-UA"
+        case .pl: return "pl-PL"
         case .zhHans: return "zh-CN"
         case .zhTW: return "zh-TW"
         case .zhHK: return "zh-HK"

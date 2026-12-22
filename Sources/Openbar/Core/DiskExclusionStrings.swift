@@ -30,6 +30,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -167,5 +168,13 @@ extension DiskExclusionStrings {
         removeButton: "Видалити",
         customPlaceholder: "Назва диска або тому",
         caption: "Диски з цього списку ніколи не демонтуються при використанні «Вийняти всі диски»."
+    )
+    static let pl = DiskExclusionStrings(
+        listTitle: "Wykluczone dyski",
+        addButton: "Dodaj dysk…",
+        otherDrive: "Nazwa innego dysku…",
+        removeButton: "Usuń",
+        customPlaceholder: "Nazwa dysku lub woluminu",
+        caption: "Dyski z tej listy nigdy nie są odmontowywane przy użyciu „Wysuń wszystkie dyski”."
     )
 }

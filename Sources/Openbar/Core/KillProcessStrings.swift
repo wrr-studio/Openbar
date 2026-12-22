@@ -57,6 +57,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -554,5 +555,37 @@ extension KillProcessFeatureStrings {
         killFailedTitle: "Не вдалося завершити процес",
         killFailedMessage: "Процес, можливо, вже завершився або потребує додаткових привілеїв.",
         adminPromptFormat: "Openbar потрібен адміністративний доступ для завершення «%@»."
+    )
+    static let pl = KillProcessFeatureStrings(
+        pageTitle: "Kończenie procesów",
+        browseSubtitle: "Przeglądaj i kończ",
+        hubDescription: "Przeszukuj działające procesy, wymuszaj ich zakończenie, uruchamiaj je ponownie lub kończ całe drzewa procesów",
+        searchPlaceholder: "Filtruj według nazwy",
+        columnProcess: "Proces",
+        columnCPU: "CPU",
+        columnMemory: "Pamięć",
+        columnPID: "PID",
+        groupToggle: "Grupuj powiązane procesy",
+        groupCaption: "Grupuje procesy pomocnicze pod aplikacją, która za nie odpowiada.",
+        commandBarToggle: "Pokazuj na pasku poleceń",
+        commandBarCaption: "Dodaje działające procesy do paska poleceń, aby można było je znaleźć i zakończyć bez otwierania ustawień.",
+        refreshTooltip: "Odśwież",
+        pidLabelFormat: "PID %d",
+        processCountFormat: "Procesy: %d",
+        killButton: "Zakończ",
+        forceKillButton: "Wymuś zakończenie",
+        killAllFormat: "Zakończ wszystkie „%@”",
+        killTreeButton: "Zakończ drzewo procesów",
+        restartButton: "Uruchom ponownie",
+        copyPID: "Kopiuj PID",
+        copyPath: "Kopiuj ścieżkę",
+        emptyStateTitle: "Nie znaleziono procesów",
+        confirmKillFormat: "Zakończyć: %@?",
+        confirmForceKillFormat: "Wymusić zakończenie: %@?",
+        confirmKillAllFormat: "Zakończyć wszystkie procesy „%@”?",
+        confirmKillTreeFormat: "Zakończyć %@ i wszystkie procesy potomne?",
+        killFailedTitle: "Nie udało się zakończyć procesu",
+        killFailedMessage: "Proces mógł już się zakończyć albo wymaga dodatkowych uprawnień.",
+        adminPromptFormat: "Openbar potrzebuje uprawnień administratora, aby zakończyć „%@”."
     )
 }

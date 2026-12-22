@@ -72,6 +72,10 @@ extension FeatureStrings {
             title: "Жести Dynamic Island",
             description: "Відкривайте та закривайте Dynamic Island прокручуванням і змінюйте треки змахуванням.",
             hint: "Прокрутіть униз, щоб відкрити, і вгору над верхнім рядком, щоб закрити. Змахніть ліворуч або праворуч над музикою, щоб змінити трек. Списки прокручуються як зазвичай.")
+        case .pl: return NotchGestureStrings(
+            title: "Gesty Dynamic Island",
+            description: "Otwieraj i zamykaj Dynamic Island przewijaniem, a przesunięciem zmieniaj utwory.",
+            hint: "Przewiń w dół, aby otworzyć. Przewiń w górę nad górnym wierszem, aby zamknąć. Przesuń w lewo lub w prawo nad muzyką, aby zmienić utwór. Listy przewijają się jak zwykle.")
         }
     }
 }

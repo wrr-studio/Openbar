@@ -94,6 +94,10 @@ enum AlertSoundStrings {
         case .uk:
             return ukrainian
 
+        // The names Polish macOS shows were not checked, so these stay English.
+        case .pl:
+            return english
+
         // Apple's AlertSounds localization data keeps the English
         // display names for these locales.
         case .ja, .ko, .zhHans, .zhTW, .zhHK:

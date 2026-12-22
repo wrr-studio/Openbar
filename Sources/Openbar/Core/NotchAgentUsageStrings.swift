@@ -55,6 +55,9 @@ extension FeatureStrings {
         case .uk: return NotchAgentUsageStrings(
             titleFormat: "Використання %@", currentSession: "Поточний сеанс", allModels: "Усі моделі",
             fiveHourLimit: "Ліміт на 5 годин", weeklyLimit: "Тижневий ліміт")
+        case .pl: return NotchAgentUsageStrings(
+            titleFormat: "Użycie %@", currentSession: "Bieżąca sesja", allModels: "Wszystkie modele",
+            fiveHourLimit: "Limit 5-godzinny", weeklyLimit: "Limit tygodniowy")
         case .zhHans: return NotchAgentUsageStrings(
             titleFormat: "%@ 用量", currentSession: "当前会话", allModels: "所有模型",
             fiveHourLimit: "5 小时限额", weeklyLimit: "每周限额")

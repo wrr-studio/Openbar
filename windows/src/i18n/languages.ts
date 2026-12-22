@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AppLanguage order and native display names from Core/Localization.swift, then
-// Polish, which the Mac does not have: overrides/pl.json holds all of its text.
+// AppLanguage order and native display names from Core/Localization.swift.
 export const LANGUAGES = [
   { value: "en-US", label: "English (US)" },
   { value: "pt-BR", label: "Português (Brasil)" },
@@ -14,10 +13,10 @@ export const LANGUAGES = [
   { value: "ja", label: "日本語" },
   { value: "ko", label: "한국어" },
   { value: "uk", label: "Українська" },
+  { value: "pl", label: "Polski" },
   { value: "zh-Hans", label: "简体中文" },
   { value: "zh-TW", label: "繁體中文（台灣）" },
   { value: "zh-HK", label: "繁體中文（香港）" },
-  { value: "pl", label: "Polski" },
 ] as const;
 export type Language = (typeof LANGUAGES)[number]["value"];
 export type LanguagePreference = Language | "auto";

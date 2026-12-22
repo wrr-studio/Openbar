@@ -40,6 +40,7 @@ extension FeatureStrings {
         case .ja: return .ja
         case .ko: return .ko
         case .uk: return .uk
+        case .pl: return .pl
         case .zhHans: return .zhHans
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
@@ -61,6 +62,20 @@ extension PortManagerFeatureStrings {
         allInterfaces: "Усі інтерфейси",
         allInterfacesHelp: "Очікує з’єднань на всіх мережевих інтерфейсах, тож інші пристрої в мережі, можливо, зможуть підключитися.",
         fromSessionFormat: "Джерело: %@ · %@"
+    )
+    static let pl = PortManagerFeatureStrings(
+        title: "Menedżer portów", filter: "Filtruj według portu, procesu lub PID",
+        openFormat: "Otwarte: %d", empty: "Nie znaleziono nasłuchujących portów",
+        emptyHint: "Odśwież listę lub zmień wyszukiwanie.",
+        listeningCaption: "Twoje nasłuchujące porty", kill: "Zakończ",
+        forceKill: "Wymuś zakończenie",
+        loadFailed: "Nie udało się odczytać portów. Spróbuj odświeżyć.",
+        refresh: "Odśwież", copyPort: "Kopiuj port", copyAddress: "Kopiuj adres:port", terminateFormat: "Zakończyć: %@?",
+        terminateMessageFormat: "Port %d zostanie zamknięty przez zakończenie procesu o PID %d.",
+        hubDescription: "Przeglądaj aktywne nasłuchujące porty, a po zainstalowaniu funkcji Kończenie procesów zamykaj procesy, które ich używają",
+        allInterfaces: "Wszystkie interfejsy",
+        allInterfacesHelp: "Nasłuchuje na każdym interfejsie sieciowym, więc inne urządzenia w sieci mogą się połączyć.",
+        fromSessionFormat: "z %@ · %@"
     )
 
     static let enUS = PortManagerFeatureStrings(title: "Port Manager", filter: "Filter by port, process, or PID", openFormat: "%d open", empty: "No listening ports found", emptyHint: "Try refreshing or changing your search.", listeningCaption: "Your listening ports", kill: "Kill", forceKill: "Force Kill", loadFailed: "Could not read listening ports. Try refreshing.", refresh: "Refresh", copyPort: "Copy port", copyAddress: "Copy address:port", terminateFormat: "Terminate %@?", terminateMessageFormat: "This closes port %d by terminating PID %d.", hubDescription: "View active listening ports and, with Kill Process installed, terminate the processes using them", allInterfaces: "All interfaces", allInterfacesHelp: "Listening on every network interface, so other devices on the network may be able to connect.", fromSessionFormat: "from %@ · %@")

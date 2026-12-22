@@ -346,7 +346,8 @@ struct ShelfTooltipStrings {
     /// one for 1, 21, 31 but not 11; the middle form for 2 through 4, 22
     /// through 24 but not 12 through 14; the last for everything else.
     /// Slovak reads the whole number instead, so only 1 and only 2 through 4
-    /// leave the last form, and 21 and 22 stay with it.
+    /// leave the last form, and 21 and 22 stay with it. Polish mixes the two:
+    /// only 1 takes the first form, and 22 takes the middle one.
     enum Form { case one, few, many }
 
     func form(for count: Int) -> Form {
@@ -357,6 +358,9 @@ struct ShelfTooltipStrings {
         case .byWholeNumber:
             if magnitude == 1 { return .one }
             return (2...4).contains(magnitude) ? .few : .many
+        case .oneThenLastDigits:
+            if magnitude == 1 { return .one }
+            return (2...4).contains(magnitude % 10) && !(12...14).contains(magnitude % 100) ? .few : .many
         case .byLastDigits:
             if (11...14).contains(magnitude % 100) { return .many }
             switch magnitude % 10 {

@@ -200,6 +200,18 @@ extension FeatureStrings {
             unavailable: "Це сповіщення більше не підтримує цю дію.",
             hideSystemBanner: "Приховувати системний банер",
             hideSystemBannerHint: "Приховує оригінальний банер, поки його показує Dynamic Island.")
+        case .pl: return NotchNotificationStrings(
+            title: "Powiadomienia",
+            description: "Nowe powiadomienia systemowe w Dynamic Island.",
+            privacy: "Pokazuje tylko nowe widoczne banery. Wiadomości są tylko w pamięci i znikają po zablokowaniu Maca lub wyłączeniu tej opcji.",
+            empty: "Tutaj pojawią się nowe powiadomienia",
+            waiting: "Oczekiwanie na systemową usługę powiadomień",
+            open: "Otwórz",
+            dismiss: "Zamknij",
+            clearAll: "Wyczyść wszystko",
+            unavailable: "To powiadomienie nie przyjmuje już tego działania.",
+            hideSystemBanner: "Ukrywaj baner systemowy",
+            hideSystemBannerHint: "Ukrywaj oryginał, gdy pokazuje go Dynamic Island.")
         }
     }
 }

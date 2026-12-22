@@ -328,6 +328,26 @@ extension FeatureStrings {
             optimizeMedia: "Оптимізувати медіа",
             optimizeDropHint: "Перетягніть зображення або одне відео на острівець і відпустіть над «Оптимізувати медіа», щоб вибрати, як зберегти копію.",
             resumeMedia: "Повернутися до медіа")
+        case .pl: return NotchFilesStrings(
+            archive: "Utwórz ZIP",
+            archiveHint: "Każdy zaznaczony element zapisuje się jako osobny plik ZIP. Oryginały pozostają bez zmian.",
+            saved: "Zapisano",
+            downloadsTitle: "Pobrane",
+            downloadsDescription: "Zobacz w Dynamic Island pliki trafiające do folderu Pobrane rzeczy, folderów pobierania przeglądarek i dodanych przez Ciebie folderów.",
+            downloadsHint: "Obserwuje folder Pobrane rzeczy i foldery, w których zapisują Twoje przeglądarki. Dodaj inne foldery, do których trafiają pobierane pliki.",
+            addFolder: "Dodaj folder…",
+            addFolderHint: "Wybierz folder, do którego trafiają pobierane pliki. Będzie obserwowany razem z folderem Pobrane rzeczy.",
+            folderUnavailable: "Ten folder jest niedostępny. Wybierz go ponownie, aby przywrócić dostęp.",
+            waiting: "Brak plików w tych folderach",
+            inProgress: "Pobieranie",
+            totalUnknown: "Całkowity rozmiar niedostępny",
+            completed: "Pobieranie zakończone",
+            removeFolder: "Usuń folder",
+            systemFolder: "Domyślny w macOS",
+            addedFolder: "Dodany przez Ciebie",
+            optimizeMedia: "Optymalizuj multimedia",
+            optimizeDropHint: "Przeciągnij na wyspę obrazy lub jeden film i upuść je na „Optymalizuj multimedia”, aby wybrać, jak zapisać kopię.",
+            resumeMedia: "Wróć do multimediów")
         }
     }
 }

@@ -219,7 +219,7 @@ private struct WelcomeStep: View {
                 Image(systemName: "globe")
                     .accessibilityLabel(l10n.s.obLanguageLabel)
             }
-            // A menu (not segmented): with fifteen languages a segmented control
+            // A menu (not segmented): with sixteen languages a segmented control
             // would overflow, and several names are in their own script.
             .pickerStyle(.menu)
             .fixedSize()

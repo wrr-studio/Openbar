@@ -258,6 +258,25 @@ extension FeatureStrings {
             signIn: "Увійдіть через ChatGPT у цій папці Codex.",
             update: "Оновіть Codex, щоб перевіряти ліміти.",
             failed: "Не вдалося перевірити ліміти. Спробуйте ще раз.")
+        case .pl: return CodexAccountStrings(
+            title: "Konta Codex",
+            explanation: "Każdy dodany folder CODEX_HOME ma własną kartę limitów. Gdy strona Agenci AI jest otwarta, Codex sprawdza każdy z nich mniej więcej co pięć minut, korzystając z logowania z tego folderu. Żaden prompt nie jest wysyłany.",
+            accountName: "Nazwa konta",
+            remove: "Usuń kartę tego konta",
+            find: "Znajdź lokalne konta",
+            add: "Dodaj folder…",
+            check: "Sprawdź limity",
+            fallback: "Jeśli nie dodasz kont, limity Codex pochodzą z jego lokalnych sesji.",
+            resetsNote: "Karta Odnowienia nadal dotyczy domyślnego konta Codex.",
+            chooseFolder: "Wybierz folder Codex",
+            invalidFolder: "Wybierz osobny folder CODEX_HOME zawierający config.toml lub auth.json. Folder musi należeć do Ciebie i nie może być zapisywalny dla innych, a auth.json musi być prywatny i nie może być dowiązaniem. Codex może odświeżać tam swoje dane logowania i pamięć podręczną.",
+            folderProblem: "Ponownie wybierz folder tego konta w Ustawieniach.",
+            defaultName: "Domyślne",
+            defaultAccount: "Konto domyślne",
+            refreshHint: "Odśwież, aby sprawdzić limity tego konta.",
+            signIn: "Zaloguj się przez ChatGPT w tym folderze Codex.",
+            update: "Zaktualizuj Codex, aby sprawdzać limity.",
+            failed: "Nie udało się sprawdzić limitów. Spróbuj ponownie.")
         case .zhHans: return CodexAccountStrings(
             title: "Codex 账户",
             explanation: "每个添加的 CODEX_HOME 文件夹都有自己的额度卡片。AI 智能体页面打开时，Codex 会用该文件夹自己的登录信息检查它，大约每五分钟一次。不会发送提示。",

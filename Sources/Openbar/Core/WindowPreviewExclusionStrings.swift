@@ -29,6 +29,7 @@ extension FeatureStrings {
         case .zhTW: return .zhTW
         case .zhHK: return .zhHK
         case .uk: return .uk
+        case .pl: return .pl
         }
     }
 }
@@ -151,5 +152,12 @@ extension WindowPreviewExclusionStrings {
         addButton: "Додати програму…",
         removeButton: "Видалити",
         caption: "Мініатюри вікон зупиняються, поки одна з цих програм на передньому плані."
+    )
+    static let pl = WindowPreviewExclusionStrings(
+        sectionTitle: "Miniatury okien",
+        listTitle: "Wstrzymuj w tych aplikacjach",
+        addButton: "Dodaj aplikację…",
+        removeButton: "Usuń",
+        caption: "Miniatury okien nie działają, gdy na wierzchu jest jedna z tych aplikacji."
     )
 }
