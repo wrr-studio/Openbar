@@ -103,5 +103,12 @@
     "saveScreenshot": "另存為…",
     "screenshot": "截圖",
     "exportDiagnostics": "匯出診斷資料"
+  },
+  "pl": {
+    "settings": "Ustawienia…",
+    "quit": "Zakończ Openbar",
+    "saveScreenshot": "Zapisz jako…",
+    "screenshot": "Zrzut ekranu",
+    "exportDiagnostics": "Eksport diagnostyki"
   }
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 import ts from "typescript";
-import { flatten, files, translatable } from "./i18n-inventory.mjs";
+import { WINDOWS_ONLY_LANGUAGES, flatten, files, reachableKeys, translatable } from "./i18n-inventory.mjs";
 const languages = JSON.parse(readFileSync("src/i18n/extraction-report.json", "utf8")).languages;
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const english = flatten(read("src/i18n/generated/en-US.json"));
@@ -53,12 +53,18 @@ const notUI = new Map(
   ].map(([file, text]) => [`${file}\0${text}`, true]),
 );
 const isNotUI = (file, text) => notUI.has(`${relative(".", file).replaceAll("\\", "/")}\0${text.trim()}`);
-for (const language of languages) {
-  const table = flatten(read(`src/i18n/generated/${language}.json`));
+const needed = new Set([...reachableKeys(englishKeys), ...overrideKeys]);
+for (const language of [...languages, ...WINDOWS_ONLY_LANGUAGES]) {
+  const windowsOnly = WINDOWS_ONLY_LANGUAGES.includes(language);
+  const table = windowsOnly ? {} : flatten(read(`src/i18n/generated/${language}.json`));
   const overrides = read(`src/i18n/overrides/${language}.json`);
-  if (JSON.stringify(Object.keys(table).sort()) !== JSON.stringify(englishKeys))
+  if (windowsOnly) {
+    for (const key of needed) if (!(key in overrides)) errors.push(`${language}:${key}: missing translation`);
+    for (const key of Object.keys(overrides))
+      if (!(key in english) && !(key in windows)) errors.push(`${language}:${key}: unknown key`);
+  } else if (JSON.stringify(Object.keys(table).sort()) !== JSON.stringify(englishKeys))
     errors.push(`${language}: generated key set differs`);
-  if (JSON.stringify(Object.keys(overrides).sort()) !== JSON.stringify(overrideKeys))
+  if (!windowsOnly && JSON.stringify(Object.keys(overrides).sort()) !== JSON.stringify(overrideKeys))
     errors.push(`${language}: Windows key set differs`);
   for (const [key, text] of Object.entries({ ...table, ...overrides })) {
     const base = windows[key] ?? english[key];
@@ -104,7 +110,7 @@ for (const file of files("src")) {
   visit(source);
 }
 const report = {
-  languages: languages.length,
+  languages: languages.length + WINDOWS_ONLY_LANGUAGES.length,
   generatedKeys: englishKeys.length,
   windowsOverrides: overrideKeys.length,
   translationCalls: checked,

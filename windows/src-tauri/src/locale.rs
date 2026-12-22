@@ -86,6 +86,7 @@ fn detect(preferred: &str) -> &'static str {
         ("ja", "ja"),
         ("ko", "ko"),
         ("uk", "uk"),
+        ("pl", "pl"),
         ("zh", "zh-Hans"),
     ] {
         if p.starts_with(prefix) {

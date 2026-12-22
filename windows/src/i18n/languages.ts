@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AppLanguage order and native display names from Core/Localization.swift.
+// AppLanguage order and native display names from Core/Localization.swift, then
+// Polish, which the Mac does not have: overrides/pl.json holds all of its text.
 export const LANGUAGES = [
   { value: "en-US", label: "English (US)" },
   { value: "pt-BR", label: "Português (Brasil)" },
@@ -16,6 +17,7 @@ export const LANGUAGES = [
   { value: "zh-Hans", label: "简体中文" },
   { value: "zh-TW", label: "繁體中文（台灣）" },
   { value: "zh-HK", label: "繁體中文（香港）" },
+  { value: "pl", label: "Polski" },
 ] as const;
 export type Language = (typeof LANGUAGES)[number]["value"];
 export type LanguagePreference = Language | "auto";
@@ -28,7 +30,7 @@ export function systemLanguage(preferred: string): Language {
   if (p.startsWith("zh")) return "zh-Hans";
   return LANGUAGES.find((l) => p.startsWith(l.value.toLowerCase()))?.value ?? "en-US";
 }
-/** Mac CountAgreement, including French/Portuguese zero and Slovak 21. */
+/** Mac CountAgreement, including French/Portuguese zero and Slovak 21; Polish says 22 as 2 but 21 as 5. */
 export function pluralForm(lang: Language, count: number): "one" | "few" | "many" {
   const n = Math.abs(count);
   if (lang === "ru" || lang === "uk") {
@@ -38,5 +40,9 @@ export function pluralForm(lang: Language, count: number): "one" | "few" | "many
     return "many";
   }
   if (lang === "sk") return n === 1 ? "one" : n >= 2 && n <= 4 ? "few" : "many";
+  if (lang === "pl") {
+    if (n === 1) return "one";
+    return n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "few" : "many";
+  }
   return n === 1 ? "one" : "many";
 }

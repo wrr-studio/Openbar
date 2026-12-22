@@ -14,6 +14,34 @@ export function files(directory) {
         : [],
   );
 }
+/** Languages the Mac does not have: no generated table, all their text in overrides/<language>.json. */
+export const WINDOWS_ONLY_LANGUAGES = ["pl"];
+/** What native.json takes for the tray, window titles and dialogs. */
+export const NATIVE_KEYS = {
+  settings: "s.menuSettings",
+  quit: "s.menuQuit",
+  saveScreenshot: "screenshot.saveAsButton",
+  screenshot: "screenshot.editorTitle",
+  exportDiagnostics: "diagnostics.windowTitle",
+};
+/**
+ * Mac keys the app may show: every part of the key is a word in the sources,
+ * or the key is built at run time (files/strings.ts) or goes to native.json.
+ * It errs on the wide side; the rest is Mac text no window here reads.
+ */
+export function reachableKeys(keys) {
+  const words = new Set();
+  const read = (path) => {
+    for (const word of readFileSync(path, "utf8").match(/[A-Za-z_$][\w$]*/g) ?? []) words.add(word);
+  };
+  files("src").forEach(read);
+  read("src/i18n/aliases.json");
+  const native = Object.values(NATIVE_KEYS);
+  return keys.filter(
+    (key) =>
+      key.startsWith("s.shelfTooltip") || native.includes(key) || key.split(".").every((part) => words.has(part)),
+  );
+}
 export function flatten(value, prefix = "", out = {}) {
   for (const [key, entry] of Object.entries(value)) {
     const path = prefix ? `${prefix}.${key}` : key;
