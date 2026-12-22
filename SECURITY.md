@@ -20,7 +20,13 @@ This is a community project looked after on a best-effort basis. You'll get a re
 
 ## Supported versions
 
-Fixes land on `main` and in the next Windows release. On the Mac, Openbar is built from source, so please check that the issue still happens on the latest `main`.
+Fixes land on `main` and in the next release. Please check that the issue still happens on the latest release or `main`.
+
+Every file on a release page is built and signed by the [release workflow](.github/workflows/release.yml) on GitHub's runners, from the commit its tag names. To check that a download came from there, and from which commit:
+
+```sh
+gh attestation verify Openbar-3.19.0.dmg -R wrr-studio/OpenBar
+```
 
 ## Scope
 

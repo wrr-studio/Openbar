@@ -38,7 +38,11 @@ def fail(message: str) -> None:
 
 def verify(public_key: bytes, signature: bytes, message: bytes, what: str) -> None:
     try:
-        Ed25519PublicKey.from_public_bytes(public_key).verify(signature, message)
+        key = Ed25519PublicKey.from_public_bytes(public_key)
+    except ValueError:
+        fail("the app's update key is not an Ed25519 public key")
+    try:
+        key.verify(signature, message)
     except InvalidSignature:
         fail(f"{what}: the signature does not match the app's update key")
 
@@ -54,7 +58,7 @@ def mac(path: Path, sig: Path) -> None:
         encoded = match.group(1)
     try:
         signature = base64.b64decode(sig.read_text().strip(), validate=True)
-    except ValueError:
+    except ValueError:  # UnicodeDecodeError is one too
         fail(f"{sig.name} is not a base64 signature")
     if len(signature) != 64:
         fail(f"{sig.name} is not an Ed25519 signature")
@@ -88,7 +92,11 @@ def tauri(path: Path, sig: Path) -> None:
         fail("the updater pubkey is not a minisign Ed25519 key")
     key_id, public_key = pub[2:10], pub[10:]
 
-    lines = minisign_lines(sig.read_text().strip(), sig.name)
+    try:
+        text = sig.read_text().strip()
+    except UnicodeDecodeError:
+        fail(f"{sig.name} is not a minisign signature")
+    lines = minisign_lines(text, sig.name)
     if len(lines) < 4 or not lines[2].startswith("trusted comment: "):
         fail(f"{sig.name} is not a minisign signature")
     blob = b64(lines[1], sig.name)

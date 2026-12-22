@@ -137,6 +137,17 @@ class VerifyUpdateSignatureTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, text)
             self.assertNotIn("Traceback", result.stderr)
 
+    def test_binary_signature_and_bad_key_fail_cleanly(self):
+        self.sig.write_bytes(b"\xff\xfe\x00garbage")
+        for kind, env in (("mac", self.mac_env()), ("tauri", self.tauri_env())):
+            result = self.run_script(kind, env)
+            self.assertEqual(result.returncode, 1, kind)
+            self.assertNotIn("Traceback", result.stderr)
+        self.sig.write_text(base64.b64encode(self.key.sign(self.file.read_bytes())).decode())
+        result = self.run_script("mac", {"OPENBAR_MAC_PUBLIC_KEY": base64.b64encode(b"short").decode()})
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_missing_files_and_usage(self):
         result = self.run_script("mac", self.mac_env())  # no .sig written
         self.assertEqual(result.returncode, 1)

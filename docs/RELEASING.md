@@ -10,13 +10,16 @@ git tag linux-v1.14.0 && git push origin linux-v1.14.0      # Linux
 
 Before the tag, in a PR:
 
-1. Bump the versions (`Resources/Info.plist`, `Tests/SwitcherModelFeatureTests.swift`, for Windows `windows/package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, and for Linux `tauri.linux.conf.json`).
-2. Write the release notes in `docs/release-notes/<tag>.md`, one file per platform ([what goes in them](release-notes/README.md)). The Windows file is also what the installed app shows in its update prompt.
-3. The README's download buttons show each platform's version: run `bash docs/assets/brand/source/site/build.sh buttons`, which reads the new versions from `Resources/Info.plist`, `windows/src-tauri/tauri.conf.json` and `windows/src-tauri/tauri.linux.conf.json` ([brand notes](assets/brand/README.md)), and commit the new `docs/assets/readme/download/*.png`.
+1. Move CHANGELOG.md's Unreleased entries under the new version (the Mac app shows CHANGELOG.md, so it has to be in the tagged commit).
+2. Bump the versions (`Resources/Info.plist`, `Tests/SwitcherModelFeatureTests.swift`, for Windows `windows/package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, and for Linux `tauri.linux.conf.json`).
+3. Write the release notes in `docs/release-notes/<tag>.md`, one file per platform ([what goes in them](release-notes/README.md)). The Windows file is also what the installed app shows in its update prompt.
+4. The README's download buttons show each platform's version: run `bash docs/assets/brand/source/site/build.sh buttons`, which reads the new versions from `Resources/Info.plist`, `windows/src-tauri/tauri.conf.json` and `windows/src-tauri/tauri.linux.conf.json` ([brand notes](assets/brand/README.md)), and commit the new `docs/assets/readme/download/*.png`.
 
 Then tag the merged commit. The workflow refuses a tag whose version isn't the one in the app's files at that commit, or that has no notes. For each platform it builds the files, signs them with the update keys, checks every signature against the key the app ships with, installs and runs the result (the DMG's code signature and selftest on a Mac runner, both installers on Windows x64 and ARM, the `.deb` on a bare Ubuntu 22.04 and the AppImage), records a [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) for each file, and publishes the release. The Mac release is marked Latest, the others are not.
 
-To check a build before tagging, run the workflow by hand (**Actions › Release › Run workflow**) on main with the tag and **draft** on: it builds main and leaves a draft release that names the commit; publishing the draft creates the tag. A run by hand for a tag that exists retries it, as long as no release for it is published. A release that is out is never replaced.
+To check a build before tagging, run the workflow by hand (**Actions › Release › Run workflow**) on main with the tag and **draft** on: it builds main and leaves a draft release that names the commit; publishing the draft creates the tag. Publish a Windows or Linux draft with `gh release edit <tag> --draft=false --latest=false` (or untick **Set as the latest release** on the page), so the Mac release stays Latest. A run by hand for a tag that exists retries it, as long as there is no release for it yet, draft or published. A release that is out is never replaced.
+
+Push tags one or a few at a time: GitHub starts no run at all for a push of more than three tags at once (`git push --tags`).
 
 Anyone can check that a file came from this repository's workflow, and from which commit:
 
@@ -26,7 +29,7 @@ gh attestation verify Openbar-3.19.0.dmg -R wrr-studio/OpenBar
 
 After a release, point the package managers at it: `Tools/bump-packages.sh mac <version>` or `Tools/bump-packages.sh windows <version>` (below). The run's summary prints the command.
 
-`Tools/release.sh --mac|--windows --notes-mac F --notes-windows F [--dry-run]` still builds, signs and publishes from a Mac with the keys in its keychain, for when GitHub's runners can't. Its files carry no attestation.
+`Tools/release.sh --mac|--windows --notes-mac F --notes-windows F [--dry-run]` still builds, signs and publishes Mac and Windows releases from a Mac that has the keys in its keychain, for when GitHub's runners can't. It doesn't do Linux, and its files carry no attestation.
 
 ## What gets published
 
@@ -61,10 +64,10 @@ The Mac installer also requires the new app to be signed by the same certificate
 
 ## Package managers
 
-`Tools/bump-packages.sh mac|windows <version>` runs at the end of a release and can be re-run by hand:
+`Tools/bump-packages.sh mac|windows <version>` points them at a published release. The release workflow leaves it to you (it needs push access to the tap and a winget-pkgs fork); `Tools/release.sh` runs it at the end. It runs on Linux too (`shasum` comes with Perl, on Arch in `/usr/bin/core_perl`):
 
 - **Homebrew:** rewrites `Casks/openbar.rb` in [wrr-studio/homebrew-openbar](https://github.com/wrr-studio/homebrew-openbar) from `packaging/homebrew/openbar.rb`. The official homebrew/cask repository needs a notarized app; move there after notarization.
-- **winget:** fills `packaging/winget/` and opens a PR to microsoft/winget-pkgs with [komac](https://github.com/russellbanks/Komac) (`brew install komac`) using `gh auth token`. Microsoft reviews it, which takes a day or more.
+- **winget:** fills `packaging/winget/` and opens a PR to microsoft/winget-pkgs with [komac](https://github.com/russellbanks/Komac) (`brew install komac`, or its release binary) using `gh auth token`. Microsoft reviews it, which takes a day or more.
 
 ## openbar.run/install.sh
 
