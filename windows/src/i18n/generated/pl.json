@@ -207,7 +207,7 @@
     "system": "Systemowy"
   },
   "backup": {
-    "description": "Przenieś swoją konfigurację na innego Maca: wyeksportuj wszystkie ustawienia do pliku i zaimportuj je tam. Notatki z brudnopisu, historia schowka, elementy półki i uprawnienia systemowe nigdy nie opuszczają tego Maca.",
+    "description": "Przenieś swoją konfigurację na innego Maca: wyeksportuj wszystkie ustawienia do pliku i zaimportuj je tam. Notatki z sekcji Brudnopis, historia schowka, elementy półki i uprawnienia systemowe nigdy nie opuszczają tego Maca.",
     "exportButton": "Eksportuj ustawienia…",
     "exportFailed": "Nie udało się zapisać kopii zapasowej.",
     "exported": "Zapisano kopię zapasową",
@@ -3269,7 +3269,7 @@
     "shortcutInvalid": "Użyj co najmniej Control, Option lub Command z innym klawiszem.",
     "shortcutNone": "Brak",
     "shortcutNotCaptured": "Nic nie przechwycono. Tej kombinacji używa już macOS lub inna aplikacja. Spróbuj innej.",
-    "shortcutPressKeys": "Naciśnij klawisze",
+    "shortcutPressKeys": "Wciśnij skrót…",
     "shortcutRecording": "Naciśnij nowy skrót",
     "shortcutReset": "Odnów",
     "shortcutTakeOverAction": "Przejmuj, gdy działa Openbar",

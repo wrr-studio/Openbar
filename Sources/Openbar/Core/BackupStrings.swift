@@ -72,7 +72,7 @@ extension BackupFeatureStrings {
     )
     static let pl = BackupFeatureStrings(
         title: "Kopia zapasowa",
-        description: "Przenieś swoją konfigurację na innego Maca: wyeksportuj wszystkie ustawienia do pliku i zaimportuj je tam. Notatki z brudnopisu, historia schowka, elementy półki i uprawnienia systemowe nigdy nie opuszczają tego Maca.",
+        description: "Przenieś swoją konfigurację na innego Maca: wyeksportuj wszystkie ustawienia do pliku i zaimportuj je tam. Notatki z sekcji Brudnopis, historia schowka, elementy półki i uprawnienia systemowe nigdy nie opuszczają tego Maca.",
         exportButton: "Eksportuj ustawienia…",
         importButton: "Importuj ustawienia…",
         exported: "Zapisano kopię zapasową",

@@ -899,7 +899,7 @@ extension Strings {
         shortcutNone: "Brak",
         shortcutClear: "Usuń skrót",
         shortcutInvalid: "Użyj co najmniej Control, Option lub Command z innym klawiszem.",
-        shortcutPressKeys: "Naciśnij klawisze",
+        shortcutPressKeys: "Wciśnij skrót…",
         shortcutEscapeHint: "Escape anuluje.",
         shortcutDeleteHint: "Delete usuwa.",
         shortcutNotCaptured: "Nic nie przechwycono. Tej kombinacji używa już macOS lub inna aplikacja. Spróbuj innej.",

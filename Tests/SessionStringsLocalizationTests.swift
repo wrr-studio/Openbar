@@ -13,8 +13,9 @@ enum SessionStringsLocalizationTests {
     /// "Sessions", the German "Build", Claude Code's "Bypass" and the like.
     static let sameInSomeLanguages: Set<String> = [
         "agentInEditorFormat", "agentPicker", "autoMark", "background", "checkBuild", "checkLint", "checkTests",
+        "chooseFolder",
         "conversation", "effortPicker", "extrasTitle", "handoffFilesOne", "imageFormat", "laterMinute", "logs", "minutesFormat",
-        "modelPicker", "noticeNo", "planBypass", "planManual", "progressRing", "recentFork", "ruleActionLabel", "ruleAgents", "runInTerminal",
+        "modelPicker", "noticeNo", "planBypass", "planManual", "progressRing", "recentFork", "ruleActionLabel", "ruleAgents", "ruleFolder", "runInTerminal",
         "scheduledInFormat",
         "stepAgent", "stepOptions", "stepPrompt", "teamTitle", "title", "worktreeMark",
     ]
