@@ -999,11 +999,11 @@ select {
     transform 80ms ease;
 }
 
-.st-button:hover:not(:disabled) {
+.st-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--st-control-hover);
 }
 
-.st-button:active:not(:disabled) {
+.st-button:active:not(:disabled, [aria-disabled="true"]) {
   transform: scale(0.98);
 }
 
@@ -1014,11 +1014,12 @@ select {
   font-weight: 500;
 }
 
-.st-button.is-accent:hover:not(:disabled) {
+.st-button.is-accent:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--st-accent-hover);
 }
 
-.st-button:disabled {
+.st-button:disabled,
+.st-button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.5;
 }
