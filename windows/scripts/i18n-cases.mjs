@@ -26,11 +26,7 @@ export async function checkI18n({ send, evaluate, base }) {
     await wait(
       `document.documentElement.lang===${JSON.stringify(value)} && document.querySelector('.st-page-title')?.textContent===(window.__i18nTitle)`.replace(
         "(window.__i18nTitle)",
-        JSON.stringify(
-          value === "pl"
-            ? JSON.parse(await readFile("src/i18n/overrides/pl.json", "utf8"))["s.tabGeneral"]
-            : JSON.parse(await readFile(`src/i18n/generated/${value}.json`, "utf8")).s.tabGeneral,
-        ),
+        JSON.stringify(JSON.parse(await readFile(`src/i18n/generated/${value}.json`, "utf8")).s.tabGeneral),
       ),
     );
     assert.equal(
