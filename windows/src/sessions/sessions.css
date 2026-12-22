@@ -1504,6 +1504,10 @@
   user-select: text;
 }
 
+.s-question > .s-secondary {
+  font-size: 10px;
+}
+
 .s-options {
   display: flex;
   flex-direction: column;

@@ -370,8 +370,11 @@ function UsageRow(props: {
         ) : null}
       </div>
       <UsageBar value={fraction} pace={elapsed === null ? null : remaining ? 1 - elapsed : elapsed} tint={tint} />
-      <span className="ag-u-used" style={tint === LIMIT_RED ? { color: LIMIT_RED } : undefined}>
-        {remaining ? A.left(percent(fraction)) : A.used(percent(fraction))}
+      <span
+        className={`ag-u-used${window.spend ? " has-spend" : ""}`}
+        style={tint === LIMIT_RED ? { color: LIMIT_RED } : undefined}
+      >
+        <span>{remaining ? A.left(percent(fraction)) : A.used(percent(fraction))}</span>
         {window.spend ? <span className="ag-u-spend">{spendText(window.spend)}</span> : null}
       </span>
     </div>

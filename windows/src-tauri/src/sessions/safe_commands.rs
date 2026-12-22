@@ -3,7 +3,8 @@
 
 //! Commands a new session may run from its first turn without asking (#270):
 //! the project's build, test and lint, git's read-only three, and any the
-//! person adds. Claude Code gets them as `--allowedTools` rules; Codex threads
+//! person adds. Claude Code gets them as `--allowedTools` rules and Grok CLI as
+//! `--allow` ones; Codex threads
 //! get their approvals answered "for this session" by the island. Anything
 //! else still asks. The Mac's SafeCommands.swift does the same; both run
 //! `safe_command_cases.json`.
@@ -25,7 +26,7 @@ pub struct Entry {
 
 /// The agents whose sessions can start with the list.
 pub fn supports(agent: &str) -> bool {
-    agent == "claude" || agent == "codex"
+    matches!(agent, "claude" | "codex" | "grok")
 }
 
 fn entry(command: &str, kind: &'static str) -> Entry {
@@ -315,7 +316,7 @@ mod tests {
             claude_rules(&commands),
             ["Bash(git status:*)", "Bash(npm run test:*)"]
         );
-        assert!(supports("claude") && supports("codex") && !supports("gemini"));
+        assert!(["claude", "codex", "grok"].into_iter().all(supports) && !supports("gemini"));
     }
 
     #[test]

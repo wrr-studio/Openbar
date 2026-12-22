@@ -8,9 +8,9 @@ still come to the island. The row and the page show an **auto** mark.
 Settings → Dynamic Island → Content → Sessions:
 
 - **Let auto-mode sessions run without the island**, per agent whose mode the
-  island can read (Claude Code, Codex). On by default.
+  island can read (Claude Code, Codex, Grok CLI). On by default.
 - **Always proceed**, per agent whose requests the island answers (Claude Code,
-  Codex, OpenCode, Mistral Vibe). Off by default. Turning it on asks first and
+  Codex, OpenCode, Mistral Vibe, Grok CLI). Off by default. Turning it on asks first and
   says what it means. With it on, every permission request of that agent is
   allowed, in any mode. Questions still come to the island.
 
@@ -31,6 +31,8 @@ The other agents were read from their hooks and from Openbar's code, not run.
 | Claude Code | `auto` (classifier) | Asks on purpose when its classifier holds back. | — | Not treated as no-ask. |
 | Gemini CLI | `--yolo` | A prompt is heard through its `ToolPermission` notification and answered with its dialog's keys from the island ([more-session-agents](more-session-agents.md#answering-gemini-cli-and-copilot-cli-from-the-island-417)); Always proceed doesn't cover it. In yolo Gemini does not prompt. | Nothing to stop. | Not read. |
 | Copilot CLI | `--allow-all-tools` | A prompt is heard through its `permission_prompt` notification and answered with its dialog's keys from the island; Always proceed doesn't cover it. | Nothing to stop. | Not read. |
+| Grok CLI | `--always-approve`, `--permission-mode bypassPermissions` | None: no `permission_prompt` notification comes. Checked on 2026-12-22 with 1.0.116. | Nothing to stop. | Yes: every hook carries `permissionMode`. Always proceed answers its prompts with keys, after the approval rules. |
+| Grok CLI | `auto` (reviewer) | Asks when its reviewer holds back. | — | Not treated as no-ask. |
 | OpenCode | `permission` set to `allow` in its config | `permission.asked` does not fire for allowed tools. | Nothing to stop. | Not read. Always proceed answers its requests. |
 | Mistral Vibe | `--auto-approve` | No approval callback. A New session's approvals go through the island's proxy. | Nothing to stop. | Not read. Always proceed answers the proxy's approvals. |
 | Cursor | `--force` | Its hooks only observe. | Nothing to stop. | Not read. |

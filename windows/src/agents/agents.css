@@ -312,8 +312,15 @@
 }
 
 /* A limit in money tells it beside its share. */
+.ag-u-used.has-spend {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  white-space: nowrap;
+}
+
 .ag-u-spend {
-  float: right;
+  letter-spacing: 0;
   color: rgba(255, 255, 255, 0.62);
 }
 

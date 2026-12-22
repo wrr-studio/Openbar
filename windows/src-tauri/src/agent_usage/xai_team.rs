@@ -45,6 +45,10 @@ pub enum Failure {
     NoKeyring,
     /// The system's store would not keep the key.
     NotStored,
+    /// The system's store did not open, so whether it has the key is unknown.
+    Locked,
+    /// The system's store would not give the key up.
+    NotRemoved,
 }
 
 impl Failure {
@@ -58,12 +62,17 @@ impl Failure {
             Failure::Unreachable => "unreachable",
             Failure::NoKeyring => "noKeyring",
             Failure::NotStored => "notStored",
+            Failure::Locked => "locked",
+            Failure::NotRemoved => "notRemoved",
         }
     }
 
     /// One that a later check may not meet again, so the last reading stands.
     pub fn passing(self) -> bool {
-        matches!(self, Failure::Refused | Failure::Unreachable)
+        matches!(
+            self,
+            Failure::Refused | Failure::Unreachable | Failure::NoKeyring | Failure::Locked
+        )
     }
 }
 
@@ -89,6 +98,8 @@ pub fn interval(failure: Option<Failure>, streak: u32, page_visible: bool) -> f6
     match failure {
         None if page_visible => 300.0,
         None => 1800.0,
+        // Looked at without asking the person to open it.
+        Some(Failure::Locked | Failure::NoKeyring) => 300.0,
         Some(f) if f.passing() => {
             (300.0 * 2f64.powi(streak.saturating_sub(1).min(3) as i32)).min(1800.0)
         }
@@ -279,16 +290,25 @@ fn stand_in_key() -> Option<String> {
         .and_then(|key| clean_key(&key))
 }
 
-/// Reading it may bring up the keyring's own window, so never on a thread
-/// that others wait for.
+/// The key, or None where the store has none. With `ask`, reading it may bring
+/// up the keyring's own window, so never on a thread that others wait for.
 #[cfg(any(windows, target_os = "linux"))]
-pub fn stored_key(identifier: &str) -> Option<String> {
-    stand_in_key().or_else(|| {
-        crate::phone::secret::read_all(identifier, &[ITEM])
-            .pop()
-            .flatten()
-            .and_then(|key| clean_key(&key))
-    })
+pub fn stored_key(identifier: &str, ask: bool) -> Result<Option<String>, Failure> {
+    if let Some(key) = stand_in_key() {
+        return Ok(Some(key));
+    }
+    crate::phone::secret::look(identifier, &ITEM, ask)
+        .map(|key| key.and_then(|key| clean_key(&key)))
+        .map_err(closed)
+}
+
+/// Why the store did not open.
+#[cfg(any(windows, target_os = "linux"))]
+fn closed(failure: crate::phone::secret::Failure) -> Failure {
+    match failure {
+        crate::phone::secret::Failure::NoKeyring => Failure::NoKeyring,
+        crate::phone::secret::Failure::Failed => Failure::Locked,
+    }
 }
 
 #[cfg(any(windows, target_os = "linux"))]
@@ -300,14 +320,23 @@ pub fn store_key(identifier: &str, key: &str) -> Result<(), Failure> {
     })
 }
 
+/// Takes the key out of the store: done only once it is not there.
 #[cfg(any(windows, target_os = "linux"))]
-pub fn forget_key(identifier: &str) {
-    crate::phone::secret::delete(identifier, &ITEM);
+pub fn forget_key(identifier: &str) -> Result<(), Failure> {
+    use crate::phone::secret;
+    if secret::delete(identifier, &ITEM) {
+        return Ok(());
+    }
+    match secret::look(identifier, &ITEM, false) {
+        Ok(None) => Ok(()),
+        Err(secret::Failure::NoKeyring) => Err(Failure::NoKeyring),
+        _ => Err(Failure::NotRemoved),
+    }
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-pub fn stored_key(_identifier: &str) -> Option<String> {
-    None
+pub fn stored_key(_identifier: &str, _ask: bool) -> Result<Option<String>, Failure> {
+    Ok(None)
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -316,7 +345,9 @@ pub fn store_key(_identifier: &str, _key: &str) -> Result<(), Failure> {
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-pub fn forget_key(_identifier: &str) {}
+pub fn forget_key(_identifier: &str) -> Result<(), Failure> {
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {

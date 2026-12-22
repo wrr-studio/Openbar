@@ -1033,7 +1033,7 @@
   "windows.sessions.letThroughAlways": "Continuar siempre",
   "windows.sessions.moreLetThrough": "%@ más",
   "windows.settings.sessions.autoMode": "Dejar que las sesiones en modo automático funcionen sin la isla",
-  "windows.settings.sessions.autoModeCaption": "Una sesión iniciada en el modo sin preguntas de su agente nunca espera a la isla: Claude Code con bypass permissions, Codex con las aprobaciones desactivadas (yolo). Sus solicitudes siguen al momento y quedan en la lista de su página. Las preguntas te siguen llegando.",
+  "windows.settings.sessions.autoModeCaption": "Una sesión iniciada en el modo sin preguntas de su agente nunca espera a la isla: Claude Code con bypass permissions, Codex con las aprobaciones desactivadas (yolo), Grok CLI en always-approve. Sus solicitudes siguen al momento y quedan en la lista de su página. Las preguntas te siguen llegando.",
   "windows.settings.sessions.alwaysProceed": "Continuar siempre",
   "windows.settings.sessions.alwaysProceedCaption": "La isla permite todas las solicitudes de permiso de los agentes que elijas, en cualquier modo, sin preguntar. Las preguntas te siguen llegando.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "¿Continuar siempre con %@?",

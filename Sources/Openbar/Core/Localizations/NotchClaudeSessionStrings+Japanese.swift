@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "コピー"
         $0.unsentCopied = "コピーしました"
         $0.autoModeSetting = "自動モードのセッションはアイランドを待たずに実行"
-        $0.autoModeSettingHint = "エージェントの確認なしモードで開始したセッションは、アイランドで待機しません。bypass permissions の Claude Code と、承認オフ（yolo）の Codex が対象です。リクエストはすぐに実行され、セッションのページに一覧表示されます。質問はこれまでどおり届きます。"
+        $0.autoModeSettingHint = "エージェントの確認なしモードで開始したセッションは、アイランドで待機しません。bypass permissions の Claude Code、承認オフ（yolo）の Codex、always-approve の Grok CLI が対象です。リクエストはすぐに実行され、セッションのページに一覧表示されます。質問はこれまでどおり届きます。"
         $0.alwaysProceedSetting = "常に続行"
         $0.alwaysProceedSettingHint = "アイランドは、選んだエージェントの許可リクエストを、モードに関係なく確認せずにすべて許可します。質問はこれまでどおり届きます。"
         $0.alwaysProceedConfirmTitleFormat = "%@ に「常に続行」を適用しますか？"

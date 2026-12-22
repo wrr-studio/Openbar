@@ -6,7 +6,8 @@
 //! Copilot logs incrementally, asks Grok's CLI for what its sessions used,
 //! asks the vendor CLIs for plan limits, and
 //! emits `agents://snapshot` on change and `agents://event` for notices.
-//! Everything is local; the only network use is the daily price list.
+//! Everything is local; the only network use of its own is the daily price
+//! list and, once the person adds a key for it, their xAI API team (#602).
 
 mod archive;
 mod claude;
@@ -115,6 +116,10 @@ pub struct Shared {
     snapshot: Mutex<Value>,
     control: Mutex<Control>,
     wake: Condvar,
+    /// The turns `follow_grok_turns` last handed over.
+    grok_turns: Mutex<Vec<GrokTurn>>,
+    /// When Grok's plan was last read and, when spent, its reset (`grok_plan`).
+    grok_plan: Mutex<Option<(Time, Option<Time>)>>,
 }
 
 #[derive(Default)]
@@ -129,7 +134,23 @@ struct Control {
     claude_accounts: Vec<String>,
     /// Settings asked to check Grok's plan and the xAI team now (#602).
     grok: bool,
+    /// Sessions asked for the plan alone: a turn ended on a rate limit.
+    grok_plan: bool,
     team: Option<TeamChange>,
+    /// Grok's turns as Sessions last told them.
+    grok_turns: Option<Vec<GrokTurn>>,
+}
+
+/// A Grok CLI turn, as its hooks tell Sessions.
+#[derive(Clone, Debug, PartialEq)]
+struct GrokTurn {
+    session: String,
+    project: String,
+    model: String,
+    started: Time,
+    /// None while Grok works or waits.
+    ended: Option<Time>,
+    completed: bool,
 }
 
 /// What Settings did with the xAI management key (#602).
@@ -147,6 +168,57 @@ type Emit = Box<dyn Fn(&str, Value) + Send>;
 fn poke(state: &Shared, change: impl FnOnce(&mut Control)) {
     change(&mut state.control.lock().unwrap());
     state.wake.notify_all();
+}
+
+/// Checks Grok's plan now: a turn just ended on a rate limit.
+pub(crate) fn check_grok(state: &State) {
+    poke(state, |c| c.grok_plan = true);
+}
+
+/// When Grok's plan was last read, and when it lets Grok work again if it is
+/// spent (`grok_plan::Reading::spent_until`). None without a reading.
+pub(crate) fn grok_plan(state: &State, now: Time) -> Option<(Time, Option<Time>)> {
+    let (read, spent) = (*state.grok_plan.lock().unwrap())?;
+    Some((read, spent.filter(|at| *at > now)))
+}
+
+/// Grok's turns, as its hooks tell Sessions (#602): its own ledger lists a
+/// turn only once it ended. Woken only when one began, ended or changed.
+pub(crate) fn follow_grok_turns(state: &State, sessions: &[crate::sessions::models::Session]) {
+    use crate::sessions::models::Provider as Agent;
+    let turns: Vec<GrokTurn> = sessions
+        .iter()
+        .filter(|s| s.provider == Agent::Grok)
+        .filter_map(|s| {
+            let open = s.phase.is_active() || s.phase.is_waiting();
+            let ended = if open { None } else { Some(s.turn_ended_at?) };
+            Some(GrokTurn {
+                session: s.id.clone(),
+                project: s.project.clone(),
+                model: s.model.clone().unwrap_or_default(),
+                started: s.turn_started?,
+                ended,
+                completed: !open && s.failed_at.is_none() && s.turn_completed,
+            })
+        })
+        .collect();
+    let mut last = state.grok_turns.lock().unwrap();
+    if *last == turns {
+        return;
+    }
+    last.clone_from(&turns);
+    drop(last);
+    poke(state, |c| c.grok_turns = Some(turns));
+}
+
+/// The models Grok CLI lists (`grok_plan::models`).
+pub(crate) fn grok_models() -> Option<Value> {
+    grok_plan::models()
+}
+
+/// What a Grok session used so far (`grok::session_total`).
+pub(crate) fn grok_session(session: &str) -> Option<(model::Tokens, f64)> {
+    grok::session_total(session)
 }
 
 #[tauri::command]
@@ -226,7 +298,7 @@ pub async fn agents_xai_key_add(
                     crate::prefs::save_patch(&app, json!({"island": {"agentsGrokTeam": true}}));
                 if let Err(error) = saved {
                     // Nothing would ever read it again.
-                    xai_team::forget_key(&app.config().identifier);
+                    let _ = xai_team::forget_key(&app.config().identifier);
                     return Err(error);
                 }
                 poke(&state, |c| c.team = Some(TeamChange::Added(key, reading)));
@@ -238,18 +310,21 @@ pub async fn agents_xai_key_add(
     .map_err(|e| e.to_string())?
 }
 
-/// Forgets the xAI management key and all it brought (#602).
+/// Forgets the xAI management key and all it brought (#602). A key the
+/// system's store keeps is told as such, and stays in use.
 #[tauri::command]
 pub async fn agents_xai_key_remove(
     app: AppHandle,
     state: tauri::State<'_, State>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        xai_team::forget_key(&app.config().identifier);
+        if let Err(failure) = xai_team::forget_key(&app.config().identifier) {
+            return Ok(Some(failure.key().to_owned()));
+        }
         let saved = crate::prefs::save_patch(&app, json!({"island": {"agentsGrokTeam": null}}));
         poke(&state, |c| c.team = Some(TeamChange::Removed));
-        saved.map(|_| ())
+        saved.map(|_| None)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -546,7 +621,7 @@ enum Job {
     Claude(Result<Limits, claude::Failure>),
     Grok(Result<grok_plan::Reading, grok_plan::Failure>),
     /// The xAI management key, read from the system's store (#602).
-    TeamKey(Option<String>, u32),
+    TeamKey(Result<Option<String>, xai_team::Failure>, u32),
     /// The xAI team's check, with the key's turn it was made in (#602).
     Team(Result<xai_team::Reading, xai_team::Failure>, u32),
     /// Another Claude account's check, by its id, with its plan (#216).
@@ -568,6 +643,8 @@ enum Job {
 /// Grok's plan limit, asked of its CLI (`grok_plan`).
 struct GrokPlan {
     reading: Option<grok_plan::Reading>,
+    /// Its limits as the archive kept them, until the plan first answers.
+    saved: Option<Limits>,
     failure: Option<grok_plan::Failure>,
     streak: u32,
     attempted: Time,
@@ -578,6 +655,7 @@ impl Default for GrokPlan {
     fn default() -> GrokPlan {
         GrokPlan {
             reading: None,
+            saved: None,
             failure: None,
             streak: 0,
             attempted: f64::NEG_INFINITY,
@@ -593,11 +671,25 @@ struct GrokTeam {
     /// removed is set aside.
     turn: u32,
     reading: Option<xai_team::Reading>,
+    /// Its limit as the archive kept it, until the team first answers.
+    saved: Option<Limits>,
     failure: Option<xai_team::Failure>,
     streak: u32,
     attempted: Time,
     /// The key is being read from the store, or the team is being asked for.
     checking: bool,
+    /// Check now was pressed while the key was still to be read.
+    asked: bool,
+}
+
+/// What a check of the xAI team starts with.
+#[derive(Debug, PartialEq)]
+enum TeamStep {
+    /// Its key, from the system's store, which may ask the person to open it.
+    ReadKey {
+        ask: bool,
+    },
+    Check(String),
 }
 
 impl GrokTeam {
@@ -606,10 +698,12 @@ impl GrokTeam {
             key: None,
             turn,
             reading: None,
+            saved: None,
             failure: None,
             streak: 0,
             attempted: f64::NEG_INFINITY,
             checking: false,
+            asked: false,
         }
     }
 }
@@ -661,6 +755,7 @@ struct Service {
     claude_attempted: Time,
     claude_checking: bool,
     grok: GrokPlan,
+    grok_turns: Vec<GrokTurn>,
     team: GrokTeam,
     /// The app's identifier, which names its secrets; None for the probe and
     /// tests, which have none.
@@ -731,6 +826,7 @@ impl Service {
             claude_attempted: f64::NEG_INFINITY,
             claude_checking: false,
             grok: GrokPlan::default(),
+            grok_turns: Vec::new(),
             team: GrokTeam::new(0),
             identifier: None,
             read_limits_only: false,
@@ -788,6 +884,10 @@ impl Service {
         self.settings = Some(settings);
         while let Ok(job) = self.jobs.1.try_recv() {
             self.finish(job, now);
+        }
+        let turns = self.state.control.lock().unwrap().grok_turns.take();
+        if let Some(turns) = turns {
+            self.follow_turns(turns);
         }
         self.poll(now);
         if now - self.last_tick >= TICK {
@@ -885,6 +985,7 @@ impl Service {
                 self.cursors.remove(path);
             }
         }
+        self.keep_saved_grok(now);
         self.store.drop_records_before(now - HORIZON);
         self.discover(now, true);
         self.store.close_idle_turns(now, parse::IDLE_TURN);
@@ -905,6 +1006,24 @@ impl Service {
         self.dirty = true;
         self.publish(now);
         self.save(now);
+    }
+
+    /// Grok's limits come from two places: what the archive kept of each
+    /// stands until that one first answers.
+    fn keep_saved_grok(&mut self, now: Time) {
+        let Some(saved) = self.store.limits.get(&Provider::Grok).cloned() else {
+            return;
+        };
+        let part = |team: bool| {
+            let mut part = saved.clone();
+            part.windows
+                .retain(|w| (w.id == xai_team::SPENDING) == team);
+            (!part.windows.is_empty()).then_some(part)
+        };
+        self.grok.saved = part(false);
+        self.team.saved =
+            part(true).filter(|_| self.settings.as_ref().is_some_and(Settings::checks_team));
+        self.follow_grok(now);
     }
 
     /// Clears everything; switching the section off also deletes the archive.
@@ -929,6 +1048,7 @@ impl Service {
             ..GrokPlan::default()
         };
         self.team = GrokTeam::new(self.team.turn + 1);
+        *self.state.grok_plan.lock().unwrap() = None;
         self.app_samples.clear();
         self.app_modified = None;
         self.previous_limits.clear();
@@ -1135,7 +1255,7 @@ impl Service {
 
     /// Starts background checks that are due.
     fn schedule(&mut self, now: Time) {
-        let (page, resets_request, redeem, asked, asked_claude, asked_grok, team) = {
+        let (page, resets_request, redeem, asked, asked_claude, asked_grok, asked_plan, team) = {
             let mut c = self.state.control.lock().unwrap();
             (
                 c.page_visible,
@@ -1144,6 +1264,7 @@ impl Service {
                 std::mem::take(&mut c.accounts),
                 std::mem::take(&mut c.claude_accounts),
                 std::mem::take(&mut c.grok),
+                std::mem::take(&mut c.grok_plan),
                 c.team.take(),
             )
         };
@@ -1167,16 +1288,19 @@ impl Service {
             });
         }
         // Grok's plan limit, as often as Claude's. The Spend card tells its credit.
-        let grok_in_use = in_use || (page && settings.spend_card) || asked_grok;
+        let asked_plan = asked_plan || asked_grok;
+        let grok_in_use = in_use || (page && settings.spend_card) || asked_plan;
         let due =
             self.grok.attempted + grok_plan::interval(self.grok.failure, self.grok.streak, page);
         if self.on(Provider::Grok)
             && grok_in_use
             && !self.grok.checking
-            && (now >= due || asked_grok)
+            && (now >= due || asked_plan)
         {
             self.grok.attempted = now;
             self.grok.checking = true;
+            // Settings shows a check it asked for.
+            self.dirty |= asked_grok;
             let tx = self.jobs.0.clone();
             std::thread::spawn(move || {
                 let _ = tx.send(Job::Grok(grok_plan::check(&model::now)));
@@ -1243,58 +1367,88 @@ impl Service {
         }
         if !settings.checks_team() {
             // Turned off, or its key removed: nothing of it stays.
-            if self.team.key.is_some() || self.team.reading.is_some() || self.team.failure.is_some()
+            if self.team.key.is_some()
+                || self.team.reading.is_some()
+                || self.team.saved.is_some()
+                || self.team.failure.is_some()
             {
                 self.team = GrokTeam::new(self.team.turn + 1);
                 self.follow_grok(now);
             }
             return;
         }
-        let due =
-            self.team.attempted + xai_team::interval(self.team.failure, self.team.streak, page);
-        let in_use = page || settings.limit_threshold.is_some() || asked;
-        if self.team.checking || !in_use || (now < due && !asked) {
-            return;
-        }
         let Some(identifier) = self.identifier.clone() else {
             return;
         };
-        self.team.checking = true;
-        self.dirty = true;
+        let alerts = settings.limit_threshold.is_some();
+        let Some(step) = self.team_step(page, alerts, asked, now) else {
+            return;
+        };
         let tx = self.jobs.0.clone();
         let turn = self.team.turn;
-        match self.team.key.clone() {
+        std::thread::spawn(move || {
+            let _ = tx.send(match step {
+                TeamStep::Check(key) => Job::Team(xai_team::check(&key, &model::now), turn),
+                TeamStep::ReadKey { ask } => {
+                    Job::TeamKey(xai_team::stored_key(&identifier, ask), turn)
+                }
+            });
+        });
+    }
+
+    /// What to do about the xAI team now, marked as begun; None while it is
+    /// under way, not due or of use to nothing.
+    fn team_step(&mut self, page: bool, alerts: bool, asked: bool, now: Time) -> Option<TeamStep> {
+        let team = &mut self.team;
+        if team.checking {
+            // The key comes first: the team is asked about once it is here.
+            team.asked |= asked && team.key.is_none();
+            return None;
+        }
+        let asked = std::mem::take(&mut team.asked) || asked;
+        let due = team.attempted + xai_team::interval(team.failure, team.streak, page);
+        if !(page || alerts || asked) || (now < due && !asked) {
+            return None;
+        }
+        team.checking = true;
+        self.dirty = true;
+        Some(match team.key.clone() {
             Some(key) => {
-                self.team.attempted = now;
-                std::thread::spawn(move || {
-                    let _ = tx.send(Job::Team(xai_team::check(&key, &model::now), turn));
-                });
+                team.attempted = now;
+                TeamStep::Check(key)
             }
             None => {
-                std::thread::spawn(move || {
-                    let _ = tx.send(Job::TeamKey(xai_team::stored_key(&identifier), turn));
-                });
+                team.asked = asked;
+                // The first time, or when the person presses Check now: a
+                // store left locked is not asked about again and again.
+                TeamStep::ReadKey {
+                    ask: asked || team.failure.is_none(),
+                }
             }
-        }
+        })
     }
 
     /// Grok's limits, from its plan and its API team: each one's last
-    /// reading stands while the other fails. The older of the two says how
-    /// old they are.
+    /// reading stands while the other fails, and what the archive kept of it
+    /// until it first answers. The plan, read more often, says how old they
+    /// are.
     fn follow_grok(&mut self, now: Time) {
-        let plan = self
+        *self.state.grok_plan.lock().unwrap() = self
             .grok
             .reading
             .as_ref()
-            .and_then(|r| grok_limits(r.windows.clone(), r.observed_at, now));
-        let team =
-            self.team.reading.as_ref().and_then(|r| {
-                grok_limits(r.spending.iter().cloned().collect(), r.observed_at, now)
-            });
+            .map(|r| (r.observed_at, r.spent_until()));
+        let plan = match &self.grok.reading {
+            Some(r) => grok_limits(r.windows.clone(), r.observed_at, now),
+            None => claude::current(self.grok.saved.as_ref(), now),
+        };
+        let team = match &self.team.reading {
+            Some(r) => grok_limits(r.spending.iter().cloned().collect(), r.observed_at, now),
+            None => claude::current(self.team.saved.as_ref(), now),
+        };
         let both = match (plan, team) {
             (Some(mut plan), Some(team)) => {
                 plan.windows.extend(team.windows);
-                plan.observed_at = plan.observed_at.min(team.observed_at);
                 Some(plan)
             }
             (plan, team) => plan.or(team),
@@ -1502,6 +1656,7 @@ impl Service {
                     Ok(reading) => {
                         self.grok.failure = None;
                         self.grok.streak = 0;
+                        self.grok.saved = None;
                         self.grok.reading = Some(reading);
                     }
                     Err(failure) => {
@@ -1523,6 +1678,9 @@ impl Service {
                         if !kept {
                             self.grok.reading = None;
                         }
+                        if !passing {
+                            self.grok.saved = None;
+                        }
                     }
                 }
                 self.follow_grok(now);
@@ -1531,16 +1689,24 @@ impl Service {
             Job::TeamKey(_, turn) | Job::Team(_, turn) if turn != self.team.turn => {}
             Job::TeamKey(key, _) => {
                 self.team.checking = false;
+                self.dirty = true;
                 match key {
-                    // Asked about at once: `attempted` still stands before.
-                    Some(key) => {
+                    // Asked about at once.
+                    Ok(Some(key)) => {
                         self.team.failure = None;
                         self.team.key = Some(key);
                         self.team.attempted = f64::NEG_INFINITY;
                     }
-                    None => {
+                    other => {
                         self.team.attempted = now;
-                        self.team.failure = Some(xai_team::Failure::NoKey);
+                        self.team.asked = false;
+                        // A store that did not open may have it all the same.
+                        let gone = other.is_ok();
+                        self.team.failure = Some(other.err().unwrap_or(xai_team::Failure::NoKey));
+                        if gone {
+                            self.team.saved = None;
+                            self.follow_grok(now);
+                        }
                     }
                 }
             }
@@ -1550,6 +1716,7 @@ impl Service {
                     Ok(reading) => {
                         self.team.failure = None;
                         self.team.streak = 0;
+                        self.team.saved = None;
                         self.team.reading = Some(reading);
                     }
                     Err(failure) => {
@@ -1568,6 +1735,7 @@ impl Service {
                             .is_some_and(|r| now - r.observed_at >= DAY);
                         if !failure.passing() || old {
                             self.team.reading = None;
+                            self.team.saved = None;
                         }
                     }
                 }
@@ -1859,6 +2027,54 @@ impl Service {
         (self.emit)("agents://event", payload);
     }
 
+    // MARK: Grok's turns
+
+    /// Takes the turns Sessions tells, and says which finished.
+    fn follow_turns(&mut self, turns: Vec<GrokTurn>) {
+        let finished: Vec<Event> = turns
+            .iter()
+            .filter(|turn| {
+                turn.completed
+                    && self.grok_turns.iter().any(|was| {
+                        was.ended.is_none()
+                            && was.session == turn.session
+                            && (was.started - turn.started).abs() < 1.0
+                    })
+            })
+            .filter_map(|turn| {
+                Some(Event::Finished {
+                    provider: Provider::Grok,
+                    duration: (turn.ended? - turn.started).max(0.0),
+                    // Grok tells what the turn used a moment later.
+                    cost: 0.0,
+                    tokens: 0,
+                    project: turn.project.clone(),
+                })
+            })
+            .collect();
+        self.grok_turns = turns;
+        self.dirty = true;
+        for event in finished {
+            self.report(event);
+        }
+    }
+
+    fn grok_live(&self, now: Time) -> impl Iterator<Item = model::LiveSession> + '_ {
+        self.grok_turns
+            .iter()
+            .filter(|turn| turn.ended.is_none())
+            .map(move |turn| model::LiveSession {
+                id: turn.session.clone(),
+                provider: Provider::Grok,
+                started: turn.started,
+                last_activity: now,
+                model: turn.model.clone(),
+                project: turn.project.clone(),
+                tokens: model::Tokens::default(),
+                cost: 0.0,
+            })
+    }
+
     // MARK: Publishing
 
     fn snapshot(&self, now: Time) -> summary::Snapshot {
@@ -1892,7 +2108,9 @@ impl Service {
             live: if limits_only {
                 Vec::new()
             } else {
-                self.store.live()
+                let mut live = self.store.live();
+                live.extend(self.grok_live(now));
+                live
             },
             plans: &plans,
             providers: self.providers(),
@@ -1918,8 +2136,9 @@ impl Service {
             s.grok = summary::GrokStatus {
                 checked_at: self.grok.reading.as_ref().map(|r| ms(r.observed_at)),
                 failure: self.grok.failure.map(grok_plan::Failure::key),
+                checking: self.grok.checking,
                 team: summary::TeamOut {
-                    added: settings.is_some_and(Settings::checks_team),
+                    added: settings.is_some_and(|s| s.grok_team),
                     checking: self.team.checking,
                     checked_at: self.team.reading.as_ref().map(|r| ms(r.observed_at)),
                     failure: self.team.failure.map(xai_team::Failure::key),
@@ -1938,7 +2157,8 @@ impl Service {
                 );
             }
             // Credit or a key is something of Grok's to show, without a session or a limit.
-            if (!s.balances.is_empty() || s.grok.team.added) && !s.seen.contains(&Provider::Grok) {
+            let team = settings.is_some_and(Settings::checks_team);
+            if (!s.balances.is_empty() || team) && !s.seen.contains(&Provider::Grok) {
                 s.seen.push(Provider::Grok);
                 s.seen.sort();
             }
@@ -2340,6 +2560,101 @@ mod tests {
         );
     }
 
+    fn turn(started: Time, ended: Option<Time>, completed: bool) -> GrokTurn {
+        GrokTurn {
+            session: "grok:s".into(),
+            project: "shop".into(),
+            model: "grok-4.6".into(),
+            started,
+            ended,
+            completed,
+        }
+    }
+
+    #[test]
+    fn grok_turns_from_sessions_are_live_and_say_when_they_finish() {
+        let now = model::now();
+        let mut h =
+            harness(json!({"island": {"agentsPriceUpdates": false, "agentsFinishMinimum": 0}}));
+        h.service.settings = Some(settings(&(h.service.prefs)()));
+        h.service.running = Some(vec![Provider::Grok]);
+        // One that had already ended when it was first told says nothing.
+        h.service
+            .follow_turns(vec![turn(now - 90.0, Some(now - 60.0), true)]);
+        assert!(h.events.lock().unwrap().is_empty());
+        h.service.follow_turns(vec![turn(now - 30.0, None, false)]);
+        let live = serde_json::to_value(h.service.snapshot(now)).unwrap()["live"].clone();
+        assert_eq!(live.as_array().unwrap().len(), 1);
+        assert_eq!(live[0]["provider"], "grok");
+        assert_eq!(live[0]["project"], "shop");
+        h.service
+            .follow_turns(vec![turn(now - 30.0, Some(now), true)]);
+        let (name, event) = h.events.lock().unwrap().remove(0);
+        assert_eq!(name, "agents://event");
+        assert_eq!(
+            (event["kind"].as_str(), event["provider"].as_str()),
+            (Some("finished"), Some("grok"))
+        );
+        assert!((event["duration"].as_f64().unwrap() - 30.0).abs() < 0.01);
+        assert!(
+            serde_json::to_value(h.service.snapshot(now)).unwrap()["live"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        // A turn that failed, or left with its session, finishes nothing.
+        h.service.follow_turns(vec![turn(now, None, false)]);
+        h.service
+            .follow_turns(vec![turn(now, Some(now + 1.0), false)]);
+        h.service.follow_turns(vec![turn(now + 2.0, None, false)]);
+        h.service.follow_turns(vec![]);
+        assert!(h.events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn grok_waits_for_the_latest_spent_window_of_its_plan() {
+        let now = 1_000.0;
+        let mut h = harness(json!({"island": {"agentsPriceUpdates": false}}));
+        h.service.settings = Some(settings(&(h.service.prefs)()));
+        h.service.running = Some(vec![Provider::Grok]);
+        assert_eq!(grok_plan(&h.service.state, now), None);
+        let window = |used: f64, resets: Option<Time>| {
+            LimitWindow::new(
+                "grok.plan",
+                model::WindowKind::Weekly,
+                None,
+                None,
+                used,
+                resets,
+            )
+        };
+        let paid = |used: f64| LimitWindow::spending("grok.payg", used, 50.0, Some(9_000.0));
+        let mut read = |windows: Vec<LimitWindow>, credit: Option<f64>| {
+            let reading = grok_plan::Reading {
+                windows,
+                credit,
+                plan: None,
+                observed_at: now,
+            };
+            h.service.finish(Job::Grok(Ok(reading)), now);
+            let (at, spent) = grok_plan(&h.service.state, now).unwrap();
+            assert_eq!(at, now);
+            spent
+        };
+        let spent = || vec![window(99.6, Some(2_000.0)), window(100.0, Some(3_000.0))];
+        assert_eq!(read(spent(), None), Some(3_000.0));
+        assert_eq!(read(vec![window(80.0, Some(5_000.0))], None), None);
+        // One that renewed since, or never says when, holds nothing up.
+        assert_eq!(read(vec![window(100.0, Some(500.0))], None), None);
+        assert_eq!(read(vec![window(100.0, None)], None), None);
+        // Grok goes on with credit, or as pay as you go up to its limit.
+        assert_eq!(read(spent(), Some(12.5)), None);
+        let with = |used: f64| spent().into_iter().chain(paid(used)).collect::<Vec<_>>();
+        assert_eq!(read(with(3.55), None), None);
+        assert_eq!(read(with(50.0), None), Some(3_000.0));
+        assert_eq!(read(with(50.0), Some(0.0)), Some(3_000.0));
+    }
+
     #[test]
     fn read_for_sessions_alone_only_limits_leave() {
         let dir = std::env::temp_dir().join(format!("openbar-limits-only-{}", std::process::id()));
@@ -2571,7 +2886,7 @@ mod tests {
         assert_eq!(h.service.team.key.as_deref(), Some("new"));
         h.service
             .finish(Job::Team(Err(xai_team::Failure::InvalidKey), old), now);
-        h.service.finish(Job::TeamKey(None, old), now);
+        h.service.finish(Job::TeamKey(Ok(None), old), now);
         let s = published(&mut h, now);
         assert_eq!(s["balances"][0]["amount"], 32.84);
         assert_eq!(s["grok"]["team"]["failure"], Value::Null);
@@ -2624,12 +2939,220 @@ mod tests {
             now,
         );
         let turn = h.service.team.turn;
-        h.service.finish(Job::TeamKey(None, turn), now);
+        h.service.finish(Job::TeamKey(Ok(None), turn), now);
         assert_eq!(published(&mut h, now)["grok"]["team"]["failure"], "noKey");
-        h.service.finish(Job::TeamKey(Some("k".into()), turn), now);
+        h.service
+            .finish(Job::TeamKey(Ok(Some("k".into())), turn), now);
         assert_eq!(h.service.team.key.as_deref(), Some("k"));
         assert_eq!(h.service.team.failure, None);
         assert!(h.service.team.attempted < 0.0, "asked about at once");
+    }
+
+    #[test]
+    fn check_now_reads_the_key_and_then_asks_the_team() {
+        let now = model::now();
+        let (mut h, _) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsLimitAlert": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        let turn = h.service.team.turn;
+        // Nothing uses it: no page, no alert, nobody asks.
+        assert_eq!(h.service.team_step(false, false, false, now), None);
+        assert_eq!(
+            h.service.team_step(false, false, true, now),
+            Some(TeamStep::ReadKey { ask: true })
+        );
+        assert_eq!(h.service.team_step(false, false, true, now), None);
+        h.service.dirty = false;
+        h.service
+            .finish(Job::TeamKey(Ok(Some("k".into())), turn), now);
+        assert!(h.service.dirty, "Settings hears of it");
+        assert_eq!(
+            h.service.team_step(false, false, false, now),
+            Some(TeamStep::Check("k".into())),
+            "carried on though nobody asks again"
+        );
+        h.service
+            .finish(Job::Team(Err(xai_team::Failure::Refused), turn), now);
+        assert_eq!(h.service.team_step(false, false, false, now + DAY), None);
+    }
+
+    #[test]
+    fn a_locked_store_is_looked_at_again_without_asking_the_person() {
+        let now = model::now();
+        let (mut h, _) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        let turn = h.service.team.turn;
+        assert_eq!(
+            h.service.team_step(true, true, false, now),
+            Some(TeamStep::ReadKey { ask: true }),
+            "the first time it may"
+        );
+        h.service
+            .finish(Job::TeamKey(Err(xai_team::Failure::Locked), turn), now);
+        let s = published(&mut h, now);
+        assert_eq!(s["grok"]["team"]["failure"], "locked");
+        assert_eq!(s["grok"]["team"]["added"], true);
+        assert_eq!(h.service.team_step(true, true, false, now + 60.0), None);
+        assert_eq!(
+            h.service.team_step(true, true, false, now + 301.0),
+            Some(TeamStep::ReadKey { ask: false })
+        );
+        // Check now while it is looked at quietly asks once that is done.
+        assert_eq!(h.service.team_step(true, true, true, now + 301.0), None);
+        h.service.finish(
+            Job::TeamKey(Err(xai_team::Failure::Locked), turn),
+            now + 301.0,
+        );
+        assert_eq!(
+            h.service.team_step(true, true, true, now + 302.0),
+            Some(TeamStep::ReadKey { ask: true })
+        );
+    }
+
+    /// The limits the archive kept, as they stand before anyone answers.
+    fn with_saved(now: Time) -> (Harness, xai_team::Reading) {
+        let (mut h, reading) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        h.service.store.set_limits(Limits {
+            provider: Provider::Grok,
+            windows: vec![
+                LimitWindow::new(
+                    "grok.weekly",
+                    model::WindowKind::Weekly,
+                    None,
+                    None,
+                    90.0,
+                    Some(now.floor() + 3.0 * DAY),
+                ),
+                reading.spending.clone().unwrap(),
+            ],
+            observed_at: now - 3_600.0,
+            source: model::LimitSource::Account,
+        });
+        h.service.keep_saved_grok(now);
+        h.service.previous_limits = h.service.store.limits.clone();
+        h.events.lock().unwrap().clear();
+        (h, reading)
+    }
+
+    fn grok_windows(h: &mut Harness, now: Time) -> Vec<(String, f64)> {
+        published(h, now)["limits"]["grok"]["windows"]
+            .as_array()
+            .map(|all| {
+                all.iter()
+                    .map(|w| {
+                        (
+                            w["id"].as_str().unwrap().to_owned(),
+                            w["usedPercent"].as_f64().unwrap(),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn saved_grok_limits_stand_until_each_source_answers() {
+        let now = model::now();
+        let plan = || {
+            let end = chrono::DateTime::from_timestamp((now.floor() + 3.0 * DAY) as i64, 0);
+            let answer = json!({"config": {"creditUsagePercent": 91,
+                "currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "end": end.unwrap().to_rfc3339()}}});
+            Job::Grok(grok_plan::reading(&answer, now))
+        };
+        let ids = |windows: Vec<(String, f64)>| -> Vec<String> {
+            windows.into_iter().map(|w| w.0).collect()
+        };
+        let (mut h, _) = with_saved(now);
+        let both = ids(grok_windows(&mut h, now));
+        assert_eq!(both.len(), 2);
+        // Neither can be reached: both stay.
+        let turn = h.service.team.turn;
+        h.service
+            .finish(Job::Grok(Err(grok_plan::Failure::Unreachable)), now);
+        h.service
+            .finish(Job::Team(Err(xai_team::Failure::Unreachable), turn), now);
+        assert_eq!(ids(grok_windows(&mut h, now)), both);
+        // Whichever answers first, the other's stays, and nothing warns again.
+        for team_first in [false, true] {
+            let (mut h, reading) = with_saved(now);
+            let turn = h.service.team.turn;
+            let team = Job::Team(Ok(reading), turn);
+            let (first, second) = if team_first {
+                (team, plan())
+            } else {
+                (plan(), team)
+            };
+            h.service.finish(first, now);
+            assert_eq!(grok_windows(&mut h, now).len(), 2, "{team_first}");
+            h.service.finish(second, now);
+            let shown = grok_windows(&mut h, now);
+            assert_eq!(shown.len(), 2);
+            assert_eq!(shown[0].1, 91.0);
+            let events = h.events.lock().unwrap();
+            assert!(
+                !events.iter().any(|(name, _)| name == "agents://event"),
+                "{events:?}"
+            );
+        }
+        // Signed out, and a key no longer there: theirs go.
+        let (mut h, _) = with_saved(now);
+        let turn = h.service.team.turn;
+        h.service
+            .finish(Job::Grok(Err(grok_plan::Failure::NeedsSignIn)), now);
+        assert_eq!(ids(grok_windows(&mut h, now)), [xai_team::SPENDING]);
+        h.service.finish(Job::TeamKey(Ok(None), turn), now);
+        assert!(grok_windows(&mut h, now).is_empty());
+    }
+
+    #[test]
+    fn the_plan_says_how_old_groks_limits_are() {
+        let now = model::now();
+        let (mut h, mut reading) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        reading.observed_at = now - 1_700.0;
+        let turn = h.service.team.turn;
+        h.service.finish(Job::Team(Ok(reading), turn), now);
+        let answer = json!({"config": {"creditUsagePercent": 42,
+            "currentPeriod": {"type": "USAGE_PERIOD_TYPE_WEEKLY", "end": "2099-12-21T00:00:00Z"}}});
+        h.service
+            .finish(Job::Grok(grok_plan::reading(&answer, now)), now);
+        assert_eq!(h.service.store.limits[&Provider::Grok].observed_at, now);
+    }
+
+    #[test]
+    fn a_raised_spending_limit_renews_nothing() {
+        let now = model::now();
+        let (mut h, reading) = with_team(
+            json!({"island": {"agentsPriceUpdates": false, "agentsGrokTeam": true}}),
+            now,
+        );
+        let turn = h.service.team.turn;
+        let of = |used: f64, limit: f64| {
+            let mut reading = reading.clone();
+            reading.spending = LimitWindow::spending(xai_team::SPENDING, used, limit, None);
+            Job::Team(Ok(reading), turn)
+        };
+        let kinds = |h: &Harness| -> Vec<String> {
+            let events = h.events.lock().unwrap();
+            let told = events.iter().filter(|(name, _)| name == "agents://event");
+            told.map(|(_, e)| e["kind"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        h.service.finish(of(20.0, 100.0), now);
+        h.service.finish(of(85.0, 100.0), now);
+        assert_eq!(kinds(&h), ["limitWarning"]);
+        h.service.finish(of(85.0, 200.0), now);
+        assert_eq!(kinds(&h), ["limitWarning"], "only its limit was raised");
+        h.service.finish(of(2.0, 200.0), now);
+        assert_eq!(kinds(&h), ["limitWarning", "limitReset"]);
     }
 
     #[test]

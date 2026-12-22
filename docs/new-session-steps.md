@@ -23,19 +23,21 @@ A project with nothing saved starts from the last choices of any project, as New
 
 ## Effort (#289)
 
-Next to Model, **Effort** sets how hard the model thinks, for Claude Code and Codex. It lists only the levels the picked model takes, under the agent's own names, with the agent's own marks: Claude Code's "Recommended" and its usage warning on Max, Codex's "default". The menu's mark is the same set of bars a running session shows.
+Next to Model, **Effort** sets how hard the model thinks, for Claude Code, Codex and Grok CLI. It lists only the levels the picked model takes, under the agent's own names, with the agent's own marks: Claude Code's "Recommended" and its usage warning on Max, Codex's and Grok's "default". The menu's mark is the same set of bars a running session shows.
 
 **Default** comes first and adds nothing to the start, so the agent starts as its settings say. It names the level that gives:
 
 - **Claude Code**: `modelSettings.<model>.effortLevel` in its `settings.json` (what `/effort` saves; Low to Extra, a saved Max is ignored), else the model's own default from its catalog. Claude Code 2.1.318 doesn't start a model at a top-level `effortLevel` in the user's settings, so the island doesn't read one either.
 - **Codex**: `model_reasoning_effort` at the top of `config.toml` when the model takes it, else the model's `default_reasoning_level`.
+- **Grok CLI**: the model's own default, as Grok lists it.
 
-The levels come from the files the model menu already reads: Claude Code's `cache/model-catalog/*-cc.json` (`thinking.effort_options`; `thinking.type: "none"` means none, as for Haiku 4.5) for the account picked, and Codex's `models_cache.json` (`supported_reasoning_levels`). A model with no levels hides the menu, and a remembered level the new model doesn't take (Extra on Opus 4.6) reads as Default.
+The levels come from the files the model menu already reads: Claude Code's `cache/model-catalog/*-cc.json` (`thinking.effort_options`; `thinking.type: "none"` means none, as for Haiku 4.5) for the account picked, and Codex's `models_cache.json` (`supported_reasoning_levels`). Grok CLI keeps no such file, so it is asked: `grok agent stdio` lists its models and their levels in its answer to `initialize` (`_meta.modelState`), with no prompt and no session, and Openbar keeps that for six hours. A model with no levels hides the menu, and a remembered level the new model doesn't take (Extra on Opus 4.6) reads as Default.
 
 ### How each agent gets it
 
 - **Claude Code**: `--effort <level>` right after `--model`, for `claude --bg` and for a terminal session. It holds for that session and isn't saved.
 - **Codex**: a background thread gets `effort` on its first `turn/start` (`thread/start` takes none), and Codex keeps it for the turns after. Codex in a terminal starts with `-c model_reasoning_effort=<level>`, which overrides `config.toml` for that run only. The level is written bare: it isn't TOML, so Codex reads it as the word itself, and no quote has to survive a terminal's or `cmd`'s quoting.
+- **Grok CLI**: `--model=<id>` and `--reasoning-effort=<level>`, in a terminal, for that session only.
 - **Other agents**: no Effort menu yet; what each one takes at start is in [more-session-agents.md](more-session-agents.md#effort-in-new-session-289).
 
 Checked by starting real sessions against a local mock of each API: in Background and Terminal on Windows and Linux, in Background on the Mac (the Mac builds the same arguments, covered by its tests). Claude Code 2.1.318 to 2.1.328 sends the level as `output_config.effort`, and its session log and the island's bars show it; Codex (0.164 and 0.170 in a terminal; the app-server daemon that runs background threads updated itself to 0.172) sends it as `reasoning.effort` (Ultra goes out as `xhigh`, with Codex's own task delegation), and `thread/read` reports it as the thread's `reasoningEffort`.
@@ -63,6 +65,7 @@ Anything that isn't on the list still asks on the island as before.
 
 - **Claude Code**: `--allowedTools "Bash(<command>:*)" …` at start, for `claude --bg` and for a terminal session. These rules hold for that session only and change no settings file.
 - **Codex**: Codex has no per-thread allow list at start, and its execpolicy rules (`~/.codex/rules`) are global. The island answers a matching `commandExecution` approval with `acceptForSession`, Codex's own session cache, so the card never shows. The command is unwrapped from the shell Codex runs it in (`/bin/zsh -lc '…'`, `bash -c`, `powershell -Command '…'`, `cmd /c`) and must start with every word of an entry. A thread started in the background gets the list by its id. A Codex in a terminal gets it when it is the first new thread in that folder within two minutes.
+- **Grok CLI**: `--allow="Bash(<command>:*)"` for each at start, which hold for that session only. Grok asks about a chained command unless a rule allows every part of it.
 - **Other agents**: the option is hidden. Gemini CLI and Copilot CLI have allow flags, but they couldn't be checked on a real install yet.
 
 On Windows, Codex runs commands in PowerShell, so an entry like `mkdir` doesn't cover `New-Item`. `git`, `npm`, `cargo` and other programs work the same everywhere.

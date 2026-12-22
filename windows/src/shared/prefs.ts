@@ -153,11 +153,13 @@ export interface SessionPrefs extends SessionSoundPrefs {
    * whose mode it tells (#234; sessions/auto_mode.rs); on by default. */
   autoRunClaude: boolean;
   autoRunCodex: boolean;
+  autoRunGrok: boolean;
   /** Every permission of the agent is allowed without asking (#234); off unless chosen. */
   alwaysProceedClaude: boolean;
   alwaysProceedCodex: boolean;
   alwaysProceedOpencode: boolean;
   alwaysProceedVibe: boolean;
+  alwaysProceedGrok: boolean;
   /** Allow, Ask or Deny for any agent's requests (#513; sessions/rules.rs);
    * starts with the suggested rules, all off. */
   approvalRules: ApprovalRule[];
@@ -332,10 +334,12 @@ export const DEFAULT_SESSION_PREFS: SessionPrefs = {
   quietFocus: false,
   autoRunClaude: true,
   autoRunCodex: true,
+  autoRunGrok: true,
   alwaysProceedClaude: false,
   alwaysProceedCodex: false,
   alwaysProceedOpencode: false,
   alwaysProceedVibe: false,
+  alwaysProceedGrok: false,
   approvalRules: SUGGESTED_RULES,
   grouping: "none",
   collapsedGroups: [],

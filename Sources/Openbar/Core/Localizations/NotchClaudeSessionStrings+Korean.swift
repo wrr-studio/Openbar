@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "복사"
         $0.unsentCopied = "복사됨"
         $0.autoModeSetting = "자동 모드 세션은 아일랜드 없이 실행"
-        $0.autoModeSettingHint = "에이전트의 묻지 않는 모드로 시작한 세션은 아일랜드에서 기다리지 않습니다. bypass permissions로 실행한 Claude Code, 승인을 끈(yolo) Codex가 해당됩니다. 요청은 즉시 진행되고 세션 페이지에 기록됩니다. 질문은 계속 사용자에게 전달됩니다."
+        $0.autoModeSettingHint = "에이전트의 묻지 않는 모드로 시작한 세션은 아일랜드에서 기다리지 않습니다. bypass permissions로 실행한 Claude Code, 승인을 끈(yolo) Codex, always-approve로 실행한 Grok CLI가 해당됩니다. 요청은 즉시 진행되고 세션 페이지에 기록됩니다. 질문은 계속 사용자에게 전달됩니다."
         $0.alwaysProceedSetting = "항상 진행"
         $0.alwaysProceedSettingHint = "아일랜드가 선택한 에이전트의 모든 권한 요청을 모드와 상관없이 묻지 않고 허용합니다. 질문은 계속 사용자에게 전달됩니다."
         $0.alwaysProceedConfirmTitleFormat = "%@에 대해 항상 진행할까요?"

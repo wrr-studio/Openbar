@@ -177,6 +177,7 @@ pub struct GrokStatus {
     pub checked_at: Option<f64>,
     /// The last plan check's failure, until one succeeds.
     pub failure: Option<&'static str>,
+    pub checking: bool,
     pub team: TeamOut,
 }
 
@@ -575,9 +576,14 @@ fn began(w: &LimitWindow, time: Time) -> bool {
 }
 
 /// Usage fell, as a renewal or a reset used early leaves it, or the renewal
-/// moved on once the old one went by.
+/// moved on once the old one went by. Of a limit in money, the money spent:
+/// its share also falls when the person raises the limit (#602).
 pub fn renewed(before: &LimitWindow, w: &LimitWindow, observed_at: Time) -> bool {
-    if w.used_percent + 1.0 < before.used_percent {
+    let fell = match (&before.spend, &w.spend) {
+        (Some(was), Some(is)) => is.used + 0.005 < was.used,
+        _ => w.used_percent + 1.0 < before.used_percent,
+    };
+    if fell {
         return true;
     }
     match (before.resets_at, w.resets_at) {

@@ -3,7 +3,7 @@
 
 //! Sessions the island lets run without asking (#234): one started in its
 //! agent's no-ask mode (Claude Code's bypass permissions, Codex with
-//! approvals off) and, for whoever opts in, every session of an agent. A
+//! approvals off, Grok CLI in always-approve) and, for whoever opts in, every session of an agent. A
 //! permission such a session asks for is allowed at once, with no card,
 //! sound or wait, and listed on its page; questions still come to the island.
 
@@ -33,13 +33,14 @@ pub fn is_auto_codex(policy: Option<&str>) -> bool {
 }
 
 /// The agents whose no-ask mode the island can tell.
-pub const MODE_AGENTS: [Provider; 2] = [Provider::Claude, Provider::Codex];
+pub const MODE_AGENTS: [Provider; 3] = [Provider::Claude, Provider::Codex, Provider::Grok];
 /// The agents whose permissions the island answers itself.
-pub const PROCEED_AGENTS: [Provider; 4] = [
+pub const PROCEED_AGENTS: [Provider; 5] = [
     Provider::Claude,
     Provider::Codex,
     Provider::Opencode,
     Provider::Vibe,
+    Provider::Grok,
 ];
 
 /// Why a request went through without the island.
@@ -272,9 +273,17 @@ mod tests {
             "its mode is not read"
         );
 
+        assert_eq!(fresh.passes(Provider::Grok, true), Some(Reason::AutoMode));
+        assert_eq!(fresh.passes(Provider::Grok, false), None);
+
         let changed = settings_from_prefs(&json!({"sessions": {
             "autoRunClaude": false, "alwaysProceedOpencode": true, "alwaysProceedGemini": true,
+            "autoRunGrok": false, "alwaysProceedGrok": true,
         }}));
+        assert_eq!(
+            changed.passes(Provider::Grok, true),
+            Some(Reason::AlwaysProceed)
+        );
         assert_eq!(
             changed.passes(Provider::Claude, true),
             None,

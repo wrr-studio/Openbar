@@ -447,6 +447,8 @@ export const bridge = {
     /** The safe commands a folder suggests for New session (#270). */
     safeCommands: (folder: string) =>
       call<import("../sessions/newSessionChoices").SafeEntry[]>("sessions_safe_commands", { folder }),
+    /** Grok CLI's models, as it lists them; empty while it doesn't say (#602). */
+    grokModels: () => call<import("../sessions/types").NewSessionModel[]>("sessions_grok_models"),
     newModels: (configHome: string | undefined) =>
       call<import("../sessions/types").NewSessionModels>("sessions_new_models", { configHome: configHome ?? null }),
   },
@@ -608,7 +610,7 @@ export const bridge = {
     refreshGrok: () => call("agents_grok_refresh"),
     /** Keeps an xAI management key once xAI answered it; why it could not, or null. */
     addXaiKey: (key: string) => call<GrokTeamFailure | null>("agents_xai_key_add", { key }),
-    removeXaiKey: () => call("agents_xai_key_remove"),
+    removeXaiKey: () => call<GrokTeamFailure | null>("agents_xai_key_remove"),
     /** The usual Codex home and the `.codex-<name>` homes beside it, with new ids. */
     discoverCodexHomes: (defaultName: string) => call<CodexProfile[]>("agents_codex_discover", { defaultName }),
     /** A folder the person picks; null when they cancel. */

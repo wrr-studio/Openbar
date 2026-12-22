@@ -441,7 +441,7 @@ struct NotchClaudeSessionStrings {
     func allowedByRule(_ rule: String) -> String { String(format: allowedByRuleFormat, rule) }
     func deniedByRule(_ rule: String) -> String { String(format: deniedByRuleFormat, rule) }
     var autoModeSetting = "Let auto-mode sessions run without the island"
-    var autoModeSettingHint = "A session started in its agent’s no-ask mode never waits on the island: Claude Code with bypass permissions, Codex with approvals off (yolo). Its requests go ahead at once and are listed on its page. Questions still come to you."
+    var autoModeSettingHint = "A session started in its agent’s no-ask mode never waits on the island: Claude Code with bypass permissions, Codex with approvals off (yolo), Grok CLI in always-approve. Its requests go ahead at once and are listed on its page. Questions still come to you."
     var alwaysProceedSetting = "Always proceed"
     var alwaysProceedSettingHint = "The island allows every permission request of the agents you pick, in any mode, without asking. Questions still come to you."
     var alwaysProceedConfirmTitleFormat = "Always proceed for %@?"

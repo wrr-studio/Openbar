@@ -105,6 +105,21 @@ export function rememberEffort(key: string, effort: string, to = storage()) {
   }
 }
 
+/**
+ * What a session starts with. Grok CLI takes a moment to say which models it
+ * has: until then, what it last started with goes along, and Grok itself
+ * falls back to its default if it no longer has it (#602).
+ */
+export function startsWith(
+  agent: Provider,
+  model: NewSessionModel | undefined,
+  effort: NewSessionEffort | undefined,
+  last: { model: string; effort: string | undefined },
+): { model: string | null; effort: string | null } {
+  if (model || agent !== "grok") return { model: model?.id ?? null, effort: effort?.id ?? null };
+  return { model: last.model || null, effort: last.effort || null };
+}
+
 /** The level picked for a model, if it takes it; none is the model's default. */
 export function pickedEffort(
   model: NewSessionModel | undefined,
@@ -119,7 +134,7 @@ export function shownEffort(model: NewSessionModel | undefined, picked: NewSessi
 }
 
 /** The agents whose sessions can start with the list. */
-export const offersSafeCommands = (agent: Provider) => agent === "claude" || agent === "codex";
+export const offersSafeCommands = (agent: Provider) => agent === "claude" || agent === "codex" || agent === "grok";
 
 const JOINERS = /[;&|<>`$(){}\n\r*"'\\]/;
 

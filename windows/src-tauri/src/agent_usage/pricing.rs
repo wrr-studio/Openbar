@@ -396,6 +396,18 @@ pub fn display_name(model: &str) -> String {
             .collect::<Vec<_>>()
             .join(" ");
     }
+    // "grok-4.7-build" reads "Grok 4.7 Build", as `modelName` in format.ts (#602).
+    if let Some(rest) = id.strip_prefix("grok-") {
+        let dated = |p: &str| p.len() >= 4 && p.chars().all(|c| c.is_ascii_digit());
+        return std::iter::once("Grok".to_owned())
+            .chain(
+                rest.split('-')
+                    .filter(|p| !p.is_empty() && *p != "latest" && !dated(p))
+                    .map(capitalized),
+            )
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
     let Some(rest) = id.strip_prefix("gpt-") else {
         return id;
     };
@@ -645,6 +657,9 @@ mod tests {
         assert_eq!(display_name("gpt-5.6-2026-10-01"), "GPT-5.6");
         assert_eq!(display_name("gpt-oss-120b"), "GPT Oss 120b");
         assert_eq!(display_name("gemini-3-pro"), "gemini-3-pro");
+        assert_eq!(display_name("grok-4.6"), "Grok 4.6");
+        assert_eq!(display_name("grok-4.7-build"), "Grok 4.7 Build");
+        assert_eq!(display_name("grok-4-fast-0709"), "Grok 4 Fast");
     }
 
     #[test]

@@ -696,7 +696,7 @@ pub fn tasks<D: AsRef<[u8]>>(files: &[D], policy: ContentPolicy) -> Option<TaskP
 }
 
 /// A TodoWrite call's list: `todos: [{content, status, activeForm}]`.
-fn todo_list(input: &Map<String, Value>, previews: bool) -> Option<TaskProgress> {
+pub(super) fn todo_list(input: &Map<String, Value>, previews: bool) -> Option<TaskProgress> {
     let todos = input.get("todos")?.as_array()?;
     let items: Vec<_> = todos
         .iter()

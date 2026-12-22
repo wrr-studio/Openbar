@@ -10,7 +10,6 @@
 import { AskerLine } from "./team/TeamSection";
 import { askerOf } from "./team/team";
 import { TS } from "./team/strings";
-import { PROVIDER_NAMES } from "./types";
 import { useLocale, t } from "../i18n";
 
 import {
@@ -68,9 +67,7 @@ export function PermissionCard({ session, onOpen }: { session: Session; onOpen: 
   const Icon = phaseIcon(session.phase, session.provider);
   const asks = !!p && p.questions.length > 0;
   const title = asks
-    ? session.provider === "claude"
-      ? S.question
-      : S.codexQuestion.replace("Codex", PROVIDER_NAMES[session.provider])
+    ? S.questionFor(session.provider)
     : p?.tool === PLAN_TOOL
       ? S.plan
       : // "terminal": Codex waits on a request the island can't answer (an MCP form); the card says so.

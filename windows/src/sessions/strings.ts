@@ -247,6 +247,11 @@ export const S = {
   get codexQuestion() {
     return t("notchClaudeSessions.questionCodex");
   },
+  /** A question's title: the agent that asks, as on the Mac (question(for:)). */
+  questionFor(provider: Provider) {
+    if (provider === "claude") return this.question;
+    return this.codexQuestion.split("Codex").join(PROVIDER_NAMES[provider]);
+  },
   get pickAny() {
     return t("notchClaudeSessions.pickAny");
   },

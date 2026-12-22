@@ -75,7 +75,7 @@ export function useRecentCount(): number {
 
 function useShownName(now: number) {
   const names = useSessions((s) => s.names);
-  return (session: RecentSession) => recentName(session, names[session.id], now);
+  return (session: RecentSession) => recentName(session, names[session.id] ?? names[session.key], now);
 }
 
 /**
