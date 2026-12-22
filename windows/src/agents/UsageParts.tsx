@@ -153,10 +153,12 @@ export function ParticleSphere(props: { size: number; color: string; working: bo
 export const RING_SIZE = 60;
 const RING_LINE = 5;
 
-/** The ring filled by the first window's share, the sphere inside, and the share in large type under it. */
+/** The ring filled by one limit's share, the sphere inside, and the share in large type under it. */
 export function UsageRing(props: {
   /** 0…1, or null without a reading: an empty track and a dash. */
   value: number | null;
+  /** The limit and its share in words, for a screen reader. */
+  label?: string;
   tint: string;
   dots: string;
   working: boolean;
@@ -169,7 +171,12 @@ export function UsageRing(props: {
   const circumference = 2 * Math.PI * radius;
   const shown = entered ? value : 0;
   return (
-    <div className="ag-u-gauge" style={{ opacity: props.dimmed ? 0.6 : 1 }}>
+    <div
+      className="ag-u-gauge"
+      style={{ opacity: props.dimmed ? 0.6 : 1 }}
+      role={props.label ? "img" : undefined}
+      aria-label={props.label}
+    >
       <div className="ag-u-ring" style={{ width: RING_SIZE, height: RING_SIZE }}>
         <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden>
           <circle
@@ -182,7 +189,7 @@ export function UsageRing(props: {
           />
           {props.value !== null ? (
             <circle
-              className="ag-u-arc"
+              className={`ag-u-arc${shown > 0 ? "" : " is-empty"}`}
               cx={RING_SIZE / 2}
               cy={RING_SIZE / 2}
               r={radius}

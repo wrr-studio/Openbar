@@ -137,6 +137,11 @@
     opacity 0.2s ease-out;
 }
 
+/* A limit that ran out empties the ring before the arc's round end goes. */
+.ag-u-arc.is-empty {
+  transition-delay: 0s, 0s, 0.8s;
+}
+
 .ag-u-sphere {
   display: block;
 }
@@ -261,6 +266,22 @@
   min-width: 0;
 }
 
+/* Of two rows, the one in the big ring wears a small one; the other is quieter. */
+.ag-u-key {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border: 2px solid;
+  border-radius: 50%;
+  transition: border-color 0.4s ease-out;
+}
+
+.ag-u-row.is-other .ag-u-label {
+  color: rgba(255, 255, 255, 0.66);
+}
+
 .ag-u-reset {
   display: inline-flex;
   align-items: center;
@@ -334,6 +355,7 @@
     animation: none;
   }
   .ag-u-arc,
+  .ag-u-key,
   .ag-u-bar-fill {
     transition: none;
   }

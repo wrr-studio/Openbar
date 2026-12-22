@@ -141,7 +141,7 @@ enum NotchAgentSupport {
         NotchAgentLimitFocus(rawValue: defaults.string(forKey: DefaultsKey.notchAgentsLimitFocus) ?? "") ?? .mostUsed
     }
 
-    /// The allowance the closed island shows: the window the person chose,
+    /// The allowance the closed island and a card's ring show: the window the person chose,
     /// or the one closest to running out while the account reports no such
     /// window. A model's own allowance is never the chosen one.
     static func focusedLimit(_ limits: AgentLimits?, focus: NotchAgentLimitFocus, now: Date) -> AgentLimitWindow? {
@@ -420,13 +420,20 @@ enum NotchAgentSupport {
 
     /// Two rows fit: the session and whichever longer window binds first.
     /// Grok has no session, which leaves the second row for the limit in
-    /// money closest to running out (#602).
-    static func cardWindows(_ limits: AgentLimits?, now: Date) -> [AgentLimitWindow] {
+    /// money closest to running out (#602). The limit the ring shows always
+    /// keeps its row (#619).
+    static func cardWindows(_ limits: AgentLimits?, focus: NotchAgentLimitFocus = .mostUsed,
+                            now: Date) -> [AgentLimitWindow] {
         let all = (limits?.windows ?? []).map { AgentLimitSupport.current($0, at: now) }
+        let headline = focusedLimit(limits, focus: focus, now: now)?.id
+        func shown(_ windows: [AgentLimitWindow]) -> AgentLimitWindow? { windows.first { $0.id == headline } }
         let shares = all.filter { $0.spend == nil }
-        let session = shares.first { $0.kind == .session }
-        let longer = shares.filter { $0.kind != .session }.max { $0.usedPercent < $1.usedPercent }
-        let money = all.filter { $0.spend != nil }.max { $0.usedPercent < $1.usedPercent }
+        let sessions = shares.filter { $0.kind == .session }
+        let others = shares.filter { $0.kind != .session }
+        let spending = all.filter { $0.spend != nil }
+        let session = shown(sessions) ?? sessions.first
+        let longer = shown(others) ?? others.max { $0.usedPercent < $1.usedPercent }
+        let money = shown(spending) ?? spending.max { $0.usedPercent < $1.usedPercent }
         return Array([session, longer, money].compactMap { $0 }.prefix(2))
     }
 

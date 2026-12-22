@@ -206,11 +206,13 @@ final class NotchAgentSphereLayerView: NSView {
     }
 }
 
-/// The ring filled by the first window's share, the sphere inside, and the
+/// The ring filled by one limit's share, the sphere inside, and the
 /// share in large type under it; it fills from empty when it appears.
 struct NotchAgentUsageGauge: View {
     /// 0…1, or nil without a reading: an empty track and a dash.
     let value: Double?
+    /// The limit and its share in words, for VoiceOver.
+    var label: String? = nil
     let tint: Color
     let dots: NSColor
     let working: Bool
@@ -250,7 +252,9 @@ struct NotchAgentUsageGauge: View {
             guard !entered else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { entered = true }
         }
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label ?? "")
+        .accessibilityHidden(label == nil)
     }
 }
 

@@ -37,6 +37,7 @@
     "test:idle-content": "node scripts/check-island-layout.mjs --idle-content",
     "test:mascot": "node scripts/check-island-layout.mjs --mascot",
     "test:capture-controls": "node scripts/check-island-layout.mjs --capture-controls",
+    "test:usage-cards": "node scripts/check-island-layout.mjs --usage-cards",
     "test:gestures": "node scripts/check-island-layout.mjs --gestures",
     "test:timer-seconds": "node scripts/check-island-layout.mjs --timer-seconds",
     "test:scheduled": "node scripts/check-island-layout.mjs --scheduled",

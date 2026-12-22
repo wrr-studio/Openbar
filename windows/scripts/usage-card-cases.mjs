@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+/** The usage cards' ring, number and marked row follow the limit the closed island shows (#619). */
+export async function checkUsageCards({ send, evaluate, base }) {
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const motion = (value) =>
+    send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+  const load = async (query) => {
+    await send("Page.navigate", { url: `${base}island.html?${query}` });
+    for (let i = 0; ; i++) {
+      if (await evaluate(`!!document.querySelector('.ag-usage')`).catch(() => false)) break;
+      assert(i < 100, "The AI page did not open");
+      await pause(100);
+    }
+    await evaluate(`(async()=>{
+      window.island=(await import('/src/island/store.ts')).useIsland;
+      window.agents=(await import('/src/agents/store.ts')).useAgents;
+      window.prefs=await import('/src/shared/prefs.ts');
+      window.model=await import('/src/agents/model.ts');
+      island.setState({pinned:true});
+      window.spend=(provider,session,week)=>{
+        const s=structuredClone(agents.getState().snapshot);
+        const w=s.limits[provider].windows; w[0].usedPercent=session; if(w[1]) w[1].usedPercent=week;
+        agents.getState().receive(s);
+      };
+      window.card=(n)=>{
+        const c=document.querySelectorAll('.ag-usage')[n];
+        const rows=[...c.querySelectorAll('.ag-u-row')];
+        return {number:c.querySelector('.ag-u-share').textContent, spoken:c.querySelector('.ag-u-gauge').getAttribute('aria-label'),
+          stroke:c.querySelector('.ag-u-arc')?.getAttribute('stroke'),
+          offset:+(getComputedStyle(c.querySelector('.ag-u-arc')??c).strokeDashoffset.replace('px','')),
+          marked:rows.findIndex(r=>r.querySelector('.ag-u-key')), rows:rows.length,
+          shares:rows.map(r=>r.querySelector('.ag-u-used').textContent),
+          cut:rows.flatMap(r=>[...r.querySelectorAll('.ag-u-label')]).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)};
+      };
+      await document.fonts.ready;
+    })()`);
+  };
+  const capture = async (name) => {
+    const r = await evaluate(
+      `(()=>{const r=document.querySelector('.island-frame').getBoundingClientRect();return {x:r.left,width:r.width,height:r.height}})()`,
+    );
+    const clip = { x: r.x - 8, y: 0, width: r.width + 16, height: Math.min(r.height, 330) + 8, scale: 1.6 };
+    const shot = await send("Page.captureScreenshot", { format: "png", clip });
+    await mkdir(resolve("../build"), { recursive: true });
+    await writeFile(resolve(`../build/usage-card-${name}.png`), Buffer.from(shot.data, "base64"));
+  };
+  const set = (settings) => evaluate(`prefs.setPrefs({island:${JSON.stringify(settings)}})`);
+  const codex = 1;
+
+  await load("agents&open");
+  for (const [name, session, week, settings, number, marked] of [
+    ["week-low", 9, 96, {}, "4%", 1],
+    ["week-spent", 9, 100, {}, "0%", 1],
+    ["session-low", 95, 20, {}, "5%", 0],
+    ["used", 9, 96, { agentsLimitDisplay: "used" }, "96%", 1],
+    ["chosen-session", 9, 96, { agentsLimitFocus: "session" }, "91%", 0],
+    ["chosen-week", 95, 20, { agentsLimitFocus: "weekly" }, "80%", 1],
+  ]) {
+    await set({ agentsLimitDisplay: "remaining", agentsLimitFocus: "mostUsed", ...settings });
+    await evaluate(`spend('codex',${session},${week})`);
+    await pause(350);
+    const card = await evaluate(`card(${codex})`);
+    assert.equal(card.number, number, name);
+    assert.equal(card.marked, marked, name);
+    assert(card.spoken.includes(number), `${name}: a screen reader hears ${card.spoken}`);
+    assert.equal(card.shares.length, 2, name);
+    assert(card.shares[marked].includes(number), `${name}: the marked row says ${card.shares[marked]}`);
+    const closed = await evaluate(`(()=>{
+      const s=island.getState().settings, snap=structuredClone(agents.getState().snapshot);
+      delete snap.limits.claude;
+      const w=model.restingLimit(snap,s.agentsLimitFocus,Date.now()).window.usedPercent;
+      return Math.round(s.agentsLimitDisplay==='used'?w:100-w)+'%';
+    })()`);
+    assert.equal(closed, number, `${name}: the closed island disagrees`);
+    await capture(name);
+  }
+
+  await set({ agentsLimitDisplay: "remaining", agentsLimitFocus: "mostUsed", language: "de" });
+  await evaluate(`spend('codex',9,96)`);
+  await pause(500);
+  for (const n of [0, 1]) assert.deepEqual((await evaluate(`card(${n})`)).cut, [], "a German limit name is cut");
+  await capture("german");
+  await set({ language: "pl" });
+  await pause(500);
+  await capture("polish");
+  await set({ language: "en-US" });
+
+  // One limit is not marked; without a reading the card keeps its dash.
+  await evaluate(`(()=>{const s=structuredClone(agents.getState().snapshot);
+    s.limits.codex.windows.splice(0,1); delete s.limits.claude; agents.getState().receive(s);})()`);
+  await pause(350);
+  const [none, single] = [await evaluate(`card(0)`), await evaluate(`card(1)`)];
+  assert.deepEqual([none.number, none.spoken, single.number, single.marked], ["—", null, "4%", -1]);
+  await capture("single-and-none");
+
+  await load("agents=accounts&open");
+  const work = await evaluate(
+    `card([...document.querySelectorAll('.ag-usage')].findIndex(c=>c.querySelector('.ag-u-title').textContent.includes('Work')))`,
+  );
+  assert.deepEqual([work.number, work.marked], ["18%", 1], "an added account's card");
+  await capture("accounts");
+
+  // From one limit to the other: gradual with motion, at once without.
+  const travel = async () => {
+    await evaluate(`spend('codex',9,20)`);
+    await pause(1500);
+    return evaluate(`(async()=>{
+      const seen=[card(${codex})]; spend('codex',9,96);
+      const until=performance.now()+1500;
+      while(performance.now()<until){await new Promise(requestAnimationFrame);seen.push(card(${codex}));}
+      return seen.map(c=>[parseInt(c.number),c.offset]);
+    })()`);
+  };
+  const largest = (values) => Math.max(...values.slice(1).map((v, i) => Math.abs(v - values[i])));
+  await motion("no-preference");
+  await load("agents&open");
+  const moving = await travel();
+  const numbers = moving.map((f) => f[0]);
+  assert.deepEqual([numbers[0], numbers.at(-1)], [80, 4]);
+  assert(new Set(numbers).size > 8, `the number jumped: ${[...new Set(numbers)]}`);
+  assert(new Set(moving.map((f) => Math.round(f[1]))).size > 8, "the ring jumped");
+  await motion("reduce");
+  await load("agents&open");
+  const still = (await travel()).map((f) => f[0]);
+  assert.deepEqual([...new Set(still)], [80, 4], "reduced motion still counts");
+  console.log(`Usage cards: limits, settings, German, accounts and motion passed (largest step ${largest(numbers)}).`);
+}

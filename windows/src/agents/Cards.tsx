@@ -49,6 +49,7 @@ import {
   cardWindows,
   displayedReset,
   firstWeekday,
+  focusedLimit,
   fullyPriced,
   heatLevels,
   heatOpacity,
@@ -76,6 +77,7 @@ import type {
   CodexAccountFailure,
   GrokFailure,
   LimitDisplay,
+  LimitFocus,
   LimitWindow,
   LiveSession,
   Provider,
@@ -92,6 +94,7 @@ export function LimitsCard(props: {
   snapshot: AgentSnapshot;
   now: number;
   display: LimitDisplay;
+  focus: LimitFocus;
   account?: CodexAccount;
   /** Another Claude account in use, with its own card (#216). */
   claudeAccount?: ClaudeAccountLimits;
@@ -99,8 +102,8 @@ export function LimitsCard(props: {
   accountName?: string;
 }) {
   useLocale();
-  const { provider, snapshot, now, display, account, claudeAccount, accountName } = props;
-  if (account) return <AccountLimitsCard account={account} now={now} display={display} />;
+  const { provider, snapshot, now, display, focus, account, claudeAccount, accountName } = props;
+  if (account) return <AccountLimitsCard account={account} now={now} display={display} focus={focus} />;
   if (claudeAccount)
     return (
       <AccountLimitsCard
@@ -108,12 +111,14 @@ export function LimitsCard(props: {
         account={claudeAccount}
         now={now}
         display={display}
+        focus={focus}
         failureText={claudeFailureText}
         refresh={() => void bridge.agents.refreshClaudeAccount(claudeAccount.id)}
       />
     );
   const limits = snapshot.limits[provider];
-  const windows = cardWindows(limits, now);
+  const windows = cardWindows(limits, now, focus);
+  const headline = focusedLimit(limits, focus, now);
   const stale = limitsAreStale(limits, provider, now);
   const plan = snapshot.plans[provider];
   const working = snapshot.live.some((s) => s.provider === provider);
@@ -121,7 +126,7 @@ export function LimitsCard(props: {
   return (
     <UsageCard
       provider={provider}
-      windows={windows}
+      headline={headline}
       display={display}
       stale={stale}
       working={working}
@@ -143,7 +148,15 @@ export function LimitsCard(props: {
         <>
           <div className="ag-u-rows" style={{ opacity: stale ? 0.6 : 1 }}>
             {windows.map((w) => (
-              <UsageRow key={w.id} provider={provider} window={w} now={now} display={display} old={old} />
+              <UsageRow
+                key={w.id}
+                provider={provider}
+                window={w}
+                now={now}
+                display={display}
+                old={old}
+                rank={rowRank(w, windows, headline)}
+              />
             ))}
           </div>
           {windows.length === 1 && old ? <div className="ag-caption is-tertiary">{old}</div> : null}
@@ -155,11 +168,12 @@ export function LimitsCard(props: {
 
 /**
  * The usage card's frame (NotchAgentUsageCard): the ring on the leading
- * side, filled by the first window, and the title above the rows.
+ * side, filled by the limit the closed island shows too (#619), and the
+ * title above the rows.
  */
 function UsageCard(props: {
   provider: Provider;
-  windows: LimitWindow[];
+  headline: LimitWindow | null;
   display: LimitDisplay;
   stale: boolean;
   working: boolean;
@@ -168,13 +182,15 @@ function UsageCard(props: {
   children: ReactNode;
 }) {
   useLocale();
-  const { provider, windows, display } = props;
-  const first = windows[0];
-  const used = first ? usedFraction(first) : 0;
+  const { provider, headline, display } = props;
+  const used = headline ? usedFraction(headline) : 0;
+  const value = display === "remaining" ? 1 - used : used;
+  const share = display === "remaining" ? A.left(percent(value)) : A.used(percent(value));
   return (
     <Card className="ag-usage">
       <UsageRing
-        value={first ? (display === "remaining" ? 1 - used : used) : null}
+        value={headline ? value : null}
+        label={headline ? `${usageLabel(provider, headline)}: ${share}` : undefined}
         tint={usageTint(provider, used)}
         dots={USAGE_DOTS[provider]}
         working={props.working}
@@ -240,19 +256,21 @@ function AccountLimitsCard<F extends string>(props: {
   };
   now: number;
   display: LimitDisplay;
+  focus: LimitFocus;
   provider?: Provider;
   failureText?: (failure: F) => string;
   refresh?: () => void;
 }) {
   useLocale();
-  const { account, now, display } = props;
+  const { account, now, display, focus } = props;
   const provider = props.provider ?? "codex";
   // An expired window is unknown until the account is checked again, not a full allowance.
   const limits = account.limits && {
     ...account.limits,
     windows: account.limits.windows.filter((w) => w.resetsAt === null || w.resetsAt > now),
   };
-  const windows = cardWindows(limits ?? undefined, now);
+  const windows = cardWindows(limits ?? undefined, now, focus);
+  const headline = focusedLimit(limits ?? undefined, focus, now);
   const stale = limitsAreStale(limits, provider, now, true);
   const failure = account.failure
     ? (props.failureText ?? (accountFailureText as unknown as (f: F) => string))(account.failure)
@@ -266,7 +284,7 @@ function AccountLimitsCard<F extends string>(props: {
   return (
     <UsageCard
       provider={provider}
-      windows={windows}
+      headline={headline}
       display={display}
       stale={stale}
       working={false}
@@ -299,7 +317,15 @@ function AccountLimitsCard<F extends string>(props: {
       {windows.length > 0 ? (
         <div className="ag-u-rows" style={{ opacity: stale ? 0.6 : 1 }}>
           {windows.map((w) => (
-            <UsageRow key={w.id} provider={provider} window={w} now={now} display={display} old={null} />
+            <UsageRow
+              key={w.id}
+              provider={provider}
+              window={w}
+              now={now}
+              display={display}
+              old={null}
+              rank={rowRank(w, windows, headline)}
+            />
           ))}
         </div>
       ) : null}
@@ -329,6 +355,12 @@ export function usageLabel(provider: Provider, window: LimitWindow): string {
   return windowLabel(window);
 }
 
+/** Beside another row, whether this one is the limit in the ring; a row alone needs no telling apart. */
+function rowRank(window: LimitWindow, windows: LimitWindow[], headline: LimitWindow | null) {
+  if (windows.length < 2 || !headline) return undefined;
+  return window.id === headline.id ? "headline" : "other";
+}
+
 /** A window: its name and when it renews, the bar, and the share under it. */
 function UsageRow(props: {
   provider: Provider;
@@ -336,6 +368,7 @@ function UsageRow(props: {
   now: number;
   display: LimitDisplay;
   old: string | null;
+  rank?: "headline" | "other";
 }) {
   useLocale();
   const { provider, window, now, display } = props;
@@ -355,7 +388,7 @@ function UsageRow(props: {
   }
   if (props.old) help.push(props.old);
   return (
-    <div className="ag-u-row" title={help.join(" · ")}>
+    <div className={`ag-u-row${props.rank === "other" ? " is-other" : ""}`} title={help.join(" · ")}>
       <div className="ag-u-line">
         <span className="ag-u-label">{label}</span>
         {resets !== null ? (
@@ -376,7 +409,11 @@ function UsageRow(props: {
         className={`ag-u-used${window.spend ? " has-spend" : ""}`}
         style={tint === LIMIT_RED ? { color: LIMIT_RED } : undefined}
       >
-        <span>{remaining ? A.left(percent(fraction)) : A.used(percent(fraction))}</span>
+        <span>
+          {/* A small ring in the big one's color: this share is the number under it. */}
+          {props.rank === "headline" ? <span className="ag-u-key" style={{ borderColor: tint }} aria-hidden /> : null}
+          {remaining ? A.left(percent(fraction)) : A.used(percent(fraction))}
+        </span>
         {window.spend ? <span className="ag-u-spend">{spendText(window.spend)}</span> : null}
       </span>
     </div>
