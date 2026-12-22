@@ -159,7 +159,7 @@ jobs:
           ref: ${{ needs.prepare.outputs.sha }}
       - name: Newest Xcode 26
         run: |
-          xcode="$(ls -d /Applications/Xcode_26*.app | grep -viE 'beta|rc|candidate' | sort -V | tail -1)"
+          xcode="$(printf '%s\n' /Applications/Xcode_26*.app | grep -viE 'beta|rc|candidate' | sort -V | tail -1)"
           sudo xcode-select -s "$xcode"
           xcodebuild -version
       - name: Signing certificate
