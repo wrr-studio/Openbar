@@ -263,7 +263,8 @@ enum RecentSessionsTests {
             try? data.write(to: folder.appending(path: "summary.json"))
         }
         write("s-1", [:])
-        write("s-2", ended: 120, ["title_is_manual": true, "generated_title": "Mine", "session_kind": "fork", "head_branch": "fix/cart"])
+        // Renamed just now, last used two minutes ago.
+        write("s-2", ended: 5, ["last_active_at": iso.string(from: now.addingTimeInterval(-120)), "title_is_manual": true, "generated_title": "Mine", "session_kind": "fork", "head_branch": "fix/cart"])
         // Left out: opened and closed again (Grok's own opening messages
         // count as chat), a `grok -p` run, a subagent's, one hidden, one at
         // work now and one that can't be read.

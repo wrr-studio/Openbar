@@ -407,6 +407,7 @@ if (( TEST )); then
         Sources/Openbar/Services/ClaudeSessions/AgentAider.swift
         Sources/Openbar/Services/ClaudeSessions/AgentTerminalApprovals.swift
         Sources/Openbar/Services/ClaudeSessions/AgentKimi.swift
+        Sources/Openbar/Services/ClaudeSessions/AgentGrok.swift
         Sources/Openbar/Services/ClaudeSessions/AgentKiro.swift
         Sources/Openbar/Services/ClaudeSessions/AgentOpenClaw.swift
         Sources/Openbar/Services/ClaudeSessions/AgentGoose.swift

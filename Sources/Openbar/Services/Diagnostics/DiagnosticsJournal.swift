@@ -99,6 +99,9 @@ final class DiagnosticsJournal {
         case .title: return ("title", nil)
         case .usage: return ("usage", nil)
         case .client: return ("client", nil)
+        case .noAsk: return ("mode", nil)
+        case .effort: return ("effort", nil)
+        case .tasks: return ("tasks", nil)
         }
     }
 

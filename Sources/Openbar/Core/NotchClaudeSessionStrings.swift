@@ -317,12 +317,7 @@ struct NotchClaudeSessionStrings {
     var autoMark = "auto"
     var autoMarkHelpCodex = "Codex runs with approvals off here. The island lets its permission requests through and still brings you its questions."
     var autoMarkHelpClaude = "Claude Code runs with bypass permissions here. The island lets its permission requests through and still brings you its questions."
-    func autoMarkHelp(_ provider: ClaudeSessionProvider) -> String {
-        switch provider {
-        case .codex: return autoMarkHelpCodex
-        default: return autoMarkHelpClaude
-        }
-    }
+    func autoMarkHelp(_ provider: ClaudeSessionProvider) -> String { named(autoMarkHelpClaude, autoMarkHelpCodex, provider) }
     var letThroughTitle = "Let through"
     var letThroughAlways = "Always proceed"
     var moreLetThroughFormat = "%d more"

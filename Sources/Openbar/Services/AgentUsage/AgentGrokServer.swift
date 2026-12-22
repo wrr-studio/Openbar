@@ -156,14 +156,20 @@ enum AgentGrokServer {
     }
 
     /// Grok's limits, from its plan and its xAI API team: each one's last
-    /// reading stands while the other fails. The older of the two says how
-    /// old they are.
-    static func limits(plan: Reading?, team: AgentXAITeam.Reading?, now: Date) -> AgentLimits? {
-        let plan = plan.flatMap { limits($0.windows, observedAt: $0.observedAt, now: now) }
-        let team = team.flatMap { limits($0.spending.map { [$0] } ?? [], observedAt: $0.observedAt, now: now) }
+    /// reading stands while the other fails, and until one answers for the
+    /// first time since the start, what was `saved` of it. The plan's reading
+    /// says how old they are.
+    static func limits(plan: Reading?, team: AgentXAITeam.Reading?, saved: AgentLimits? = nil,
+                       planAnswered: Bool = true, teamAnswered: Bool = true, now: Date) -> AgentLimits? {
+        func kept(team: Bool) -> AgentLimits? {
+            guard let saved, !(team ? teamAnswered : planAnswered) else { return nil }
+            return limits(saved.windows.filter { ($0.id == AgentXAITeam.spending) == team }, observedAt: saved.observedAt, now: now)
+        }
+        let plan = plan.flatMap { limits($0.windows, observedAt: $0.observedAt, now: now) } ?? kept(team: false)
+        let team = team.flatMap { limits($0.spending.map { [$0] } ?? [], observedAt: $0.observedAt, now: now) } ?? kept(team: true)
         guard let plan, let team else { return plan ?? team }
         return AgentLimits(provider: .grok, windows: plan.windows + team.windows,
-                           observedAt: min(plan.observedAt, team.observedAt), source: .account)
+                           observedAt: plan.observedAt, source: .account)
     }
 
     /// The credit left beside the plan, then the API team's.
@@ -174,10 +180,16 @@ enum AgentGrokServer {
     }
 
     /// The reset of the plan's window that is all spent, the latest of them:
-    /// a session its limit stopped waits for it. Money is not waited for.
-    static func spentUntil(_ limits: AgentLimits?, now: Date) -> Date? {
-        (limits?.windows ?? [])
-            .filter { $0.spend == nil && $0.usedPercent >= 99.5 }
+    /// a session its limit stopped waits for it. Not while something else
+    /// pays, credit bought beside the plan or pay as you go with room left:
+    /// then the plan stopped nothing. Money is not waited for.
+    static func spentUntil(_ plan: Reading?, now: Date) -> Date? {
+        guard let plan, (plan.credit ?? 0) <= 0 else { return nil }
+        let windows = plan.windows.map { AgentLimitSupport.current($0, at: now) }
+        let spent = 99.5
+        guard !windows.contains(where: { $0.spend != nil && $0.usedPercent < spent }) else { return nil }
+        return windows
+            .filter { $0.spend == nil && $0.usedPercent >= spent }
             .compactMap(\.resetsAt)
             .filter { $0 > now }
             .max()
@@ -214,6 +226,16 @@ enum AgentGrokServer {
         guard case .success(let answer) = conversation.start() else { return nil }
         return modelState(answer)
     }
+}
+
+/// What is known of Grok's plan when a rate limit ends a turn (#602).
+struct AgentGrokPlanState: Equatable {
+    /// Grok CLI is asked for its plan here.
+    var asks = false
+    /// When the last check that is done began.
+    var askedAt: Date?
+    /// The reset of the plan, while it is spent and nothing else pays.
+    var spentUntil: Date?
 }
 
 private extension Double {

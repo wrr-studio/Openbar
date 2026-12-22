@@ -5,7 +5,7 @@ import Foundation
 
 /// Sessions the island lets run without asking (#234): one started in its
 /// agent's no-ask mode (Claude Code's bypass permissions, Codex with
-/// approvals off) and, for whoever opts in, every session of an agent.
+/// approvals off, Grok CLI in always-approve) and, for whoever opts in, every session of an agent.
 /// A permission such a session asks for is allowed at once, with no card,
 /// sound or wait, and listed on its page; questions still come to the island.
 enum SessionAutoMode {
@@ -23,14 +23,15 @@ enum SessionAutoMode {
     static func isAuto(codexApproval policy: String?) -> Bool { policy == codexNever }
 
     /// The agents whose no-ask mode the island can tell.
-    static let modeAgents: [ClaudeSessionProvider] = [.claude, .codex]
+    static let modeAgents: [ClaudeSessionProvider] = [.claude, .codex, .grok]
     /// The agents whose permissions the island answers itself.
-    static let proceedAgents: [ClaudeSessionProvider] = [.claude, .codex, .opencode, .vibe]
+    static let proceedAgents: [ClaudeSessionProvider] = [.claude, .codex, .opencode, .vibe, .grok]
 
     static func autoRunKey(_ provider: ClaudeSessionProvider) -> String? {
         switch provider {
         case .claude: return DefaultsKey.notchSessionsAutoRunClaude
         case .codex: return DefaultsKey.notchSessionsAutoRunCodex
+        case .grok: return DefaultsKey.notchSessionsAutoRunGrok
         default: return nil
         }
     }
@@ -41,6 +42,7 @@ enum SessionAutoMode {
         case .codex: return DefaultsKey.notchSessionsAlwaysProceedCodex
         case .opencode: return DefaultsKey.notchSessionsAlwaysProceedOpenCode
         case .vibe: return DefaultsKey.notchSessionsAlwaysProceedVibe
+        case .grok: return DefaultsKey.notchSessionsAlwaysProceedGrok
         default: return nil
         }
     }

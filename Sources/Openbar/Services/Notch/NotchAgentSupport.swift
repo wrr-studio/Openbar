@@ -394,6 +394,8 @@ enum NotchAgentSupport {
         case .refused: return text.teamRefused
         case .unreachable: return text.teamUnreachable
         case .notStored: return text.notStored
+        case .locked: return text.locked
+        case .notRemoved: return text.notRemoved
         }
     }
 

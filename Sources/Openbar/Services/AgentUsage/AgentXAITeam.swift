@@ -37,11 +37,15 @@ enum AgentXAITeam {
         case organization
         case refused
         case unreachable
+        /// The keychain is locked, or did not let the app in: the key is there.
+        case locked
         /// The keychain would not keep the key.
         case notStored
+        /// The keychain would not let go of the key, so it is still there.
+        case notRemoved
 
         /// One that a later check may not meet again, so the last reading stands.
-        var passing: Bool { self == .refused || self == .unreachable }
+        var passing: Bool { self == .refused || self == .unreachable || self == .locked }
     }
 
     struct Reading: Equatable {
@@ -63,6 +67,8 @@ enum AgentXAITeam {
     /// looking again twice a day in case they fixed it at xAI.
     static func interval(after failure: Failure?, repeated: Int = 1, pageVisible: Bool) -> TimeInterval {
         guard let failure else { return pageVisible ? 300 : 1800 }
+        // The person may unlock it any moment, and looking asks xAI nothing.
+        if failure == .locked { return 300 }
         return failure.passing ? min(1800, 300 * Double(1 << min(3, max(0, repeated - 1)))) : 43_200
     }
 
@@ -245,19 +251,27 @@ enum AgentXAITeam {
         defaults.bool(forKey: DefaultsKey.notchAgentsGrokTeam)
     }
 
-    /// Reading it may bring up the keychain's own window, so never on the
-    /// main thread.
-    static func storedKey() -> String? {
+    /// The key, from the keychain. Its own window comes up only when the
+    /// person is `asking`, and then waits for them: never on the main thread.
+    static func storedKey(asking: Bool) -> Result<String, Failure> {
         #if OPENBAR_DEVELOPMENT
         // Development builds only: a stand-in key, which never reaches the keychain.
-        if let test = ProcessInfo.processInfo.environment["OPENBAR_XAI_TEST_KEY"].flatMap(cleanKey) { return test }
+        if let test = ProcessInfo.processInfo.environment["OPENBAR_XAI_TEST_KEY"].flatMap(cleanKey) { return .success(test) }
         #endif
-        return KeychainSecret.read(secretName).flatMap(cleanKey)
+        return key(KeychainSecret.look(secretName, asking: asking))
+    }
+
+    static func key(_ answer: KeychainSecret.Answer) -> Result<String, Failure> {
+        switch answer {
+        case .found(let secret): return cleanKey(secret).map { .success($0) } ?? .failure(.noKey)
+        case .missing: return .failure(.noKey)
+        case .locked: return .failure(.locked)
+        }
     }
 
     static func store(_ key: String) -> Bool { KeychainSecret.write(key, secretName, label: secretLabel) }
 
-    static func forgetKey() { KeychainSecret.delete(secretName) }
+    static func forgetKey() -> Bool { KeychainSecret.delete(secretName) }
 }
 
 /// Why Grok's limits and money show or don't, for Settings and the card (#602).

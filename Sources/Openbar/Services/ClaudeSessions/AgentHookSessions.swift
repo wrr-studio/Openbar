@@ -55,6 +55,12 @@ final class AgentHookSessions {
         var rateLimited = false
         /// The plan's limit that stopped its last turn (Grok CLI, #602).
         var limit: ClaudeLimitStop?
+        /// The plan was looked at since that turn, and has room.
+        var planHasRoom = false
+        /// It runs in its agent's no-ask mode (Grok CLI, #602).
+        var noAsk = false
+        var effort: String?
+        var tasks: ClaudeTaskProgress?
         /// What the turn, and the whole session, changed and checked (#404).
         var turnLedger = SessionHandoffLedger()
         var sessionLedger = SessionHandoffLedger()
@@ -110,6 +116,8 @@ final class AgentHookSessions {
             entry.completed = false
             entry.clearFailure()
             entry.clearWait()
+            // A list run to its end belongs to the turns before (#215).
+            if entry.tasks?.finished == true { entry.tasks = nil }
             if let text { entry.append(.user, text, at: date, id: &messageID) }
         case .working:
             if !entry.turnOpen {
@@ -187,6 +195,9 @@ final class AgentHookSessions {
             entry.asking = false
         case .permissionSettled(let request):
             if request == nil || entry.permission?.requestID == request { entry.clearWait() }
+        // The notice that follows Grok's question names the one its card shows.
+        case .question where event.provider == .grok && entry.permission?.asksQuestions == true:
+            break
         case .question:
             entry.openTurn(at: date)
             entry.asking = true
@@ -226,6 +237,12 @@ final class AgentHookSessions {
             entry.usage[key] = (tokens, cost)
         case .client(let name):
             entry.client = name
+        case .noAsk(let noAsk):
+            entry.noAsk = noAsk
+        case .effort(let effort):
+            entry.effort = effort
+        case .tasks(let tasks):
+            entry.tasks = tasks.total > 0 ? tasks : nil
         }
         entries[id] = entry
     }
@@ -234,6 +251,8 @@ final class AgentHookSessions {
     /// why. The plan is read right after; a window spent long after that turn
     /// is not what stopped it.
     static let grokLimitLookup: TimeInterval = 900
+    /// How long the end of such a turn waits for that reading before it is told.
+    static let grokLimitHold: TimeInterval = 20
 
     /// Whether a Grok session's last turn ended, a moment ago, on a rate limit
     /// not known yet to be its plan's.
@@ -246,13 +265,26 @@ final class AgentHookSessions {
         return now.timeIntervalSince(failed) <= grokLimitLookup
     }
 
-    /// The reset of Grok's spent plan window, from the limits reading: a turn
-    /// its rate limit ended waits for it. Grok says `rate_limit` for a busy
-    /// server too, so without a spent window the turn only failed (#602).
-    func grokPlanSpent(resetsAt: Date, now: Date) {
+    /// Its turn just ended on a rate limit, and whether the plan's was it is
+    /// being asked: the turn counts as open meanwhile, so its end is told
+    /// once, as what it was (#602).
+    private static func settles(_ entry: Entry, now: Date) -> Bool {
+        guard awaitsGrokLimit(entry, now: now), !entry.planHasRoom, let failed = entry.failedAt else { return false }
+        return now.timeIntervalSince(failed) < grokLimitHold
+    }
+
+    /// What Grok's plan says of a turn its rate limit ended: while it is
+    /// spent, its reset, which that turn waits for. Grok says `rate_limit` for
+    /// a busy server too, so with room left in the plan the turn only failed;
+    /// that is known once the plan was asked after it, or when nothing asks (#602).
+    func grokPlanRead(_ plan: AgentGrokPlanState, now: Date) {
         for (id, entry) in entries where Self.awaitsGrokLimit(entry, now: now) {
-            guard let failed = entry.failedAt, failed < resetsAt else { continue }
-            entries[id]?.limit = ClaudeLimitStop(at: failed, resetsAt: resetsAt, kind: nil)
+            guard let failed = entry.failedAt else { continue }
+            if let reset = plan.spentUntil, failed < reset {
+                entries[id]?.limit = ClaudeLimitStop(at: failed, resetsAt: reset, kind: nil)
+            } else if !plan.asks || plan.askedAt.map({ $0 > failed }) == true {
+                entries[id]?.planHasRoom = true
+            }
         }
     }
 
@@ -296,6 +328,7 @@ final class AgentHookSessions {
             if let tools = entries[id]?.tools {
                 entries[id]?.tools = tools.map { var tool = $0; tool.summary = nil; tool.handoff = tool.handoff?.stripped(); return tool }
             }
+            if let tasks = entries[id]?.tasks { entries[id]?.tasks = tasks.stripped() }
             entries[id]?.turnLedger.purge()
             entries[id]?.sessionLedger.purge()
         }
@@ -341,7 +374,7 @@ final class AgentHookSessions {
     static func phase(_ entry: Entry, now: Date) -> ClaudeSessionPhase {
         if entry.permission != nil { return .waitingPermission }
         if entry.asking { return .waitingInput }
-        if entry.turnOpen { return entry.openTool != nil ? .runningTool : .generating }
+        if entry.turnOpen || settles(entry, now: now) { return entry.openTool != nil ? .runningTool : .generating }
         if let ended = entry.turnEnded, entry.completed, now.timeIntervalSince(ended) < finishedFor,
            (entry.acknowledged ?? .distantPast) < ended {
             return .finished
@@ -373,13 +406,13 @@ final class AgentHookSessions {
                 default: break
                 }
             }
-            sessions.append(session(id: id, entry, phase: phase, since: since, previews: previews,
+            sessions.append(session(id: id, entry, phase: phase, since: since, settles: Self.settles(entry, now: now), previews: previews,
                                     host: host(entry.inOpenCodeServer ? 0 : entry.pid), branch: branch(entry.cwd)))
         }
         return (sessions, events)
     }
 
-    private func session(id: String, _ entry: Entry, phase: ClaudeSessionPhase, since: Date, previews: Bool,
+    private func session(id: String, _ entry: Entry, phase: ClaudeSessionPhase, since: Date, settles: Bool, previews: Bool,
                          host: ClaudeSessionHost, branch: String?) -> ClaudeSession {
         var timeline = entry.tools
         if !previews { for index in timeline.indices { timeline[index].summary = nil } }
@@ -392,6 +425,7 @@ final class AgentHookSessions {
                         reasoning: total.reasoning + part.tokens.reasoning)
         }
         let cost = entry.usage.values.reduce(0) { $0 + $1.cost }
+        let tasks = previews ? entry.tasks : entry.tasks?.stripped()
         // A request only the agent can answer is shown as waiting there.
         // Grok's and Factory Droid's are answered with keys, where their terminal takes them.
         // Hermes's with keys in its classic terminal UI, through its gateway
@@ -436,6 +470,7 @@ final class AgentHookSessions {
         let aiderAnswers = entry.provider == .aider && ClaudeTyping.takesKeys(host) && AgentAider.readsScreen(host)
         let inAgent = entry.permission != nil
             && (!entry.answerable || (keyed && !ClaudeTyping.takesKeys(host))
+                || (entry.provider == .grok && entry.permission.map { !AgentGrok.keyable($0, oneBurst: AgentQwen.oneBurst(host)) } == true)
                 || (entry.provider == .goose && !gooseAnswers)
                 || (entry.provider == .aider && !aiderAnswers)
                 || (entry.provider == .kimi && !kimiAnswers)
@@ -446,7 +481,7 @@ final class AgentHookSessions {
                 || (entry.provider == .cline && !clineAnswers))
         var session = ClaudeSession(
             id: id, pid: entry.pid, cwd: entry.cwd, project: project, name: project, branch: branch, model: entry.model,
-            host: host, phase: phase, phaseSince: since, turnStarted: entry.turnStarted,
+            effort: entry.effort, host: host, phase: phase, phaseSince: since, turnStarted: entry.turnStarted,
             lastActive: [entry.heard, entry.turnEnded].compactMap { $0 }.max(), lookedAt: entry.acknowledged,
             waitingFor: inAgent ? CodexSessionState.answerInTerminal : (entry.asking ? CodexSessionState.answerInTerminal : nil),
             currentTool: phase == .runningTool || phase == .waitingPermission ? entry.openTool.map { var tool = $0; tool.handoff = nil; return tool } : nil,
@@ -455,12 +490,13 @@ final class AgentHookSessions {
                 permission.inputKey = permission.inputKey ?? entry.openTool?.inputKey
                 return permission
             },
-            timeline: timeline, subagents: [], tasks: nil,
+            timeline: timeline, subagents: [], tasks: tasks,
             // The same turn facts as Windows' hook_agents.rs, for the session sounds (#232).
-            failedAt: entry.failedAt, turnEndedAt: entry.turnEnded, turnCompleted: phase == .finished,
+            failedAt: settles ? nil : entry.failedAt, turnEndedAt: settles ? nil : entry.turnEnded,
+            turnCompleted: phase == .finished,
             tokens: tokens, cost: cost,
             title: previews ? entry.title : nil, lastText: previews ? entry.lastText : nil,
-            hooked: true, provider: entry.provider, limitStop: phase == .limited ? entry.limit : nil)
+            hooked: true, provider: entry.provider, limitStop: phase == .limited ? entry.limit : nil, autoMode: entry.noAsk)
         if previews { session.chat = entry.chat }
         session.via = entry.via
         if entry.provider == .cline, entry.client == AgentCline.extensionClient { session.editor = AgentCline.editorName(host) }
@@ -474,8 +510,8 @@ final class AgentHookSessions {
         if entry.provider == .deepseek { session.page = AgentDeepSeek.page(client: entry.client) }
         if inAgent { session.waitingDiffs = entry.permission?.diffs ?? [] }
         // What the turn left behind, once it ended (#404).
-        if !entry.turnOpen, entry.turnEnded != nil {
-            let built = SessionHandoff.build(turn: entry.turnLedger, session: entry.sessionLedger, tasks: nil,
+        if !entry.turnOpen, !settles, entry.turnEnded != nil {
+            let built = SessionHandoff.build(turn: entry.turnLedger, session: entry.sessionLedger, tasks: tasks,
                                              lastText: previews ? entry.lastText : nil, previews: previews, cwd: entry.cwd)
             session.handoff = built.turn
             session.sessionHandoff = built.session
@@ -490,6 +526,7 @@ private extension AgentHookSessions.Entry {
         failedAt = nil
         rateLimited = false
         limit = nil
+        planHasRoom = false
     }
 
     mutating func clearWait() {

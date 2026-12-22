@@ -1030,12 +1030,14 @@ enum DefaultsKey {
     /// per agent whose mode it tells; on by default.
     static let notchSessionsAutoRunClaude = "notchSessionsAutoRunClaude"
     static let notchSessionsAutoRunCodex = "notchSessionsAutoRunCodex"
+    static let notchSessionsAutoRunGrok = "notchSessionsAutoRunGrok"
     /// Every permission of the agent is allowed without asking (#234); off
     /// unless the person turns it on.
     static let notchSessionsAlwaysProceedClaude = "notchSessionsAlwaysProceedClaude"
     static let notchSessionsAlwaysProceedCodex = "notchSessionsAlwaysProceedCodex"
     static let notchSessionsAlwaysProceedOpenCode = "notchSessionsAlwaysProceedOpenCode"
     static let notchSessionsAlwaysProceedVibe = "notchSessionsAlwaysProceedVibe"
+    static let notchSessionsAlwaysProceedGrok = "notchSessionsAlwaysProceedGrok"
     /// Approval rules for every agent (#513), as JSON: the same list the
     /// Windows and Linux app keeps under `sessions.approvalRules`. Absent
     /// means the suggested rules, all off.
@@ -1857,10 +1859,12 @@ enum Defaults {
         DefaultsKey.notchSessionsQuietFocus: false,
         DefaultsKey.notchSessionsAutoRunClaude: true,
         DefaultsKey.notchSessionsAutoRunCodex: true,
+        DefaultsKey.notchSessionsAutoRunGrok: true,
         DefaultsKey.notchSessionsAlwaysProceedClaude: false,
         DefaultsKey.notchSessionsAlwaysProceedCodex: false,
         DefaultsKey.notchSessionsAlwaysProceedOpenCode: false,
         DefaultsKey.notchSessionsAlwaysProceedVibe: false,
+        DefaultsKey.notchSessionsAlwaysProceedGrok: false,
         DefaultsKey.notchSessionsVoiceReplies: true,
         DefaultsKey.hooksAutoRepair: true,
         DefaultsKey.notchSessionsVoiceLanguage: "",

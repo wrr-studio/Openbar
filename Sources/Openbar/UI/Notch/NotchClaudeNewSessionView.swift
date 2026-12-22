@@ -135,7 +135,14 @@ struct NotchClaudeNewSessionView: View {
     private var efforts: [NewSessionEffort] { model?.efforts ?? [] }
 
     private var effortStoreKey: String {
-        NewSessionChoices.effortKey(agent: agent.rawValue, model: model?.key ?? "")
+        NewSessionChoices.effortKey(agent: agent.rawValue, model: model?.key ?? (agent == .grok ? modelKey.wrappedValue : ""))
+    }
+
+    /// The model and effort a session starts with.
+    private var starts: (model: String?, effort: String?) {
+        let key = effortStoreKey
+        return NewSessionChoices.starts(agent: agent, model: model, effort: effort,
+                                        last: (modelKey.wrappedValue, effortChoices[key] ?? lastEfforts[key]))
     }
 
     /// The level picked for this agent and model; "" is the model's default,
@@ -1154,13 +1161,12 @@ struct NotchClaudeNewSessionView: View {
         guard let chosen, canStart else { return }
         starting = true
         problem = nil
-        let picked = model?.id
-        let pickedEffort = effort?.id
+        let starts = starts
         let configHome = agent == .claude ? self.configHome : chosen.configHome
         let safe = safeList
         let keep = choiceKeeper(for: chosen)
         service.startSession(in: chosen.path, configHome: configHome, prompt: prompt, background: background,
-                             provider: agent, model: picked, effort: pickedEffort, worktree: usesWorktree,
+                             provider: agent, model: starts.model, effort: starts.effort, worktree: usesWorktree,
                              worktreeName: worktreeName, safeCommands: safe) { failure in
             starting = false
             problem = failure
@@ -1180,9 +1186,10 @@ struct NotchClaudeNewSessionView: View {
         }
         starting = true
         problem = nil
+        let starts = starts
         let request = SessionSchedule.StartRequest(
             folder: chosen.path, configHome: agent == .claude ? configHome : chosen.configHome, prompt: prompt,
-            background: background, agent: agent.rawValue, model: model?.id, effort: effort?.id,
+            background: background, agent: agent.rawValue, model: starts.model, effort: starts.effort,
             worktree: usesWorktree, worktreeName: worktreeName, safeCommands: safeList)
         let keep = choiceKeeper(for: chosen)
         service.scheduleStart(request, at: at, limitReset: limitReset) { id in

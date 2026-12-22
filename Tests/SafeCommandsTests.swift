@@ -35,7 +35,7 @@ enum SafeCommandsTests {
                          == ["--bg", "--allowedTools", "Bash(git diff:*)", "--", "go"], "the rules come before the prompt")
             suite.expect(ClaudeCLI.startArguments(prompt: nil, background: false, allowed: [])
                          == [], "no rules, no flag")
-            suite.expect(SafeCommands.supports(.claude) && SafeCommands.supports(.codex) && !SafeCommands.supports(.gemini),
+            suite.expect(SafeCommands.supports(.claude) && SafeCommands.supports(.codex) && SafeCommands.supports(.grok) && !SafeCommands.supports(.gemini),
                          "only agents with a session allow list offer it")
         }
 

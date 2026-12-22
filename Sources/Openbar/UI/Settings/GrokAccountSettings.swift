@@ -10,12 +10,20 @@ struct GrokAccountSettings: View {
     static let keysPage = URL(string: "https://console.x.ai/team/default/management-keys")!
 
     let status: AgentGrokStatus
+    /// Grok is on, so its CLI is asked for the plan.
+    var showsPlan = true
     /// A key was added, whether or not the AI section is on to use it.
     let teamAdded: Bool
     @ObservedObject private var l10n = L10n.shared
     @State private var draft = ""
     @State private var adding = false
+    @State private var removing = false
     @State private var problem: AgentXAITeam.Failure?
+    /// The button just pressed leaves with its row: focus, VoiceOver's too,
+    /// goes on to the next control.
+    private enum Control { case key, check }
+    @FocusState private var focus: Control?
+    @AccessibilityFocusState private var spoken: Control?
 
     private var text: GrokAccountStrings { FeatureStrings.grokAccount(l10n.language) }
     private var locale: Locale { l10n.language.formattingLocale() }
@@ -23,10 +31,7 @@ struct GrokAccountSettings: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(alignment: .leading, spacing: 14) {
-                Text(text.limitsTitle).font(.subheadline.weight(.medium))
-                check(at: status.checkedAt, now: context.date,
-                      failure: status.failure.map { NotchAgentSupport.grokFailure($0, language: l10n.language) })
-                caption(text.limitsPrivacy)
+                if showsPlan { plan(now: context.date) }
                 VStack(alignment: .leading, spacing: 14) {
                     Text(text.teamCredit).font(.subheadline.weight(.medium))
                     if teamAdded { team(now: context.date) } else { newKey }
@@ -37,22 +42,38 @@ struct GrokAccountSettings: View {
         }
     }
 
+    @ViewBuilder private func plan(now: Date) -> some View {
+        Text(text.limitsTitle).font(.subheadline.weight(.medium))
+        check(at: status.checkedAt, now: now,
+              failure: status.failure.map { NotchAgentSupport.grokFailure($0, language: l10n.language) })
+        HStack(spacing: 8) {
+            Button(text.checkNow) { AgentUsageService.shared.checkGrokPlan() }.disabled(status.checking)
+            if status.checking { ProgressView().controlSize(.small) }
+        }
+        .controlSize(.small)
+        caption(text.limitsPrivacy)
+    }
+
     @ViewBuilder private func team(now: Date) -> some View {
         check(at: status.team.checkedAt, now: now,
               failure: status.team.failure.map { NotchAgentSupport.grokTeamFailure($0, language: l10n.language) })
         HStack(spacing: 8) {
             // Nothing asks while the AI section is off.
             if status.team.added {
-                Button(text.checkNow) { AgentUsageService.shared.checkGrok() }
-                    .disabled(status.team.checking || status.checking)
+                Button(text.checkNow) { AgentUsageService.shared.checkGrokTeam() }
+                    .disabled(status.team.checking)
+                    .focused($focus, equals: .check)
+                    .accessibilityFocused($spoken, equals: .check)
             }
-            Button(text.removeKey) {
-                problem = nil
-                AgentUsageService.shared.removeGrokTeamKey()
-            }
-            if status.team.checking { ProgressView().controlSize(.small) }
+            Button(text.removeKey, action: remove).disabled(removing)
+            if status.team.checking || removing { ProgressView().controlSize(.small) }
         }
         .controlSize(.small)
+        trouble
+    }
+
+    @ViewBuilder private var trouble: some View {
+        if let problem { warning(NotchAgentSupport.grokTeamFailure(problem, language: l10n.language), beneath: nil) }
     }
 
     @ViewBuilder private var newKey: some View {
@@ -65,6 +86,8 @@ struct GrokAccountSettings: View {
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
                 .disabled(adding)
+                .focused($focus, equals: .key)
+                .accessibilityFocused($spoken, equals: .key)
                 .onSubmit(add)
                 .onChange(of: draft) { _, _ in problem = nil }
             if adding {
@@ -75,7 +98,7 @@ struct GrokAccountSettings: View {
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        if let problem { warning(NotchAgentSupport.grokTeamFailure(problem, language: l10n.language), beneath: nil) }
+        trouble
     }
 
     private func add() {
@@ -85,9 +108,30 @@ struct GrokAccountSettings: View {
         problem = nil
         AgentUsageService.shared.addGrokTeamKey(key) { failure in
             adding = false
-            // The key leaves the field once it is kept.
-            if failure == nil { draft = "" }
             problem = failure
+            guard failure == nil else { return }
+            // The key leaves the field once it is kept.
+            draft = ""
+            move(to: .check)
+        }
+    }
+
+    private func remove() {
+        guard !removing else { return }
+        removing = true
+        problem = nil
+        AgentUsageService.shared.removeGrokTeamKey { failure in
+            removing = false
+            problem = failure
+            if failure == nil { move(to: .key) }
+        }
+    }
+
+    /// Once the row it is on has come up.
+    private func move(to control: Control) {
+        DispatchQueue.main.async {
+            focus = control
+            spoken = control
         }
     }
 

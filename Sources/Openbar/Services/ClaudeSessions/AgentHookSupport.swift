@@ -66,6 +66,12 @@ enum AgentGrokLog {
             .first { !$0.isEmpty }
     }
 
+    /// How hard the model thinks, as `/effort` or the start left it.
+    static func effort(summary data: Data) -> String? {
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return (json?["reasoning_effort"] as? String).flatMap { NewSessionEffort.isValid($0) ? $0 : nil }
+    }
+
     static func model(summary data: Data) -> String? {
         guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let model = json["current_model_id"] as? String,

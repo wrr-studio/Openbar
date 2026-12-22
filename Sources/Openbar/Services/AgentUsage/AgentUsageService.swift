@@ -95,6 +95,13 @@ final class AgentUsageService: ObservableObject {
     private var grokFailure: AgentGrokServer.Failure?
     private var grokUnreachable = 0
     private var grokReading: AgentGrokServer.Reading?
+    /// The plan was told, or that there is none, since the start: until then
+    /// the limits saved of it stay.
+    private var grokAnswered = false
+    /// When the last check that is done began.
+    private var grokAsked: Date?
+    /// Asked for again while a check was under way, which may have looked too early.
+    private var grokAgain = false
     /// The models Grok CLI listed at its last check, and when, kept for New session.
     private var grokModels: (at: Date, state: [String: Any])?
     /// The xAI API team whose management key was added (`AgentXAITeam`, #602).
@@ -104,10 +111,14 @@ final class AgentUsageService: ObservableObject {
     /// removed is set aside.
     private var teamTurn = 0
     private var teamChecking = false
+    /// Check now was pressed while the key was still being read quietly.
+    private var teamAgain = false
     private var teamAttempted = Date.distantPast
     private var teamFailure: AgentXAITeam.Failure?
     private var teamUnreachable = 0
     private var teamReading: AgentXAITeam.Reading?
+    /// As `grokAnswered`, of the team.
+    private var teamAnswered = false
     private var grokTurns = AgentGrokTurns()
     /// Whether the Mac has a network, as the reading queue last heard.
     private var online = true
@@ -154,9 +165,9 @@ final class AgentUsageService: ObservableObject {
     private var grokPlanReading: AgentGrokServer.Reading?
     private var grokTeamReading: AgentXAITeam.Reading?
     private var grokLive: [AgentLiveSession] = []
-    /// Grok's limits, for Sessions' own queue to tell a spent plan by.
-    private let grokLimitsLock = NSLock()
-    private var grokLimits: AgentLimits?
+    /// Grok's plan, for Sessions' own queue to tell why a turn failed.
+    private let grokPlanLock = NSLock()
+    private var grokPlan: (asks: Bool, askedAt: Date?, reading: AgentGrokServer.Reading?) = (false, nil, nil)
     private var shippedPrices: AgentPriceList?
     private var previousLimits: [AgentProvider: AgentLimits] = [:]
     /// Warned windows, each waiting for its renewal.
@@ -264,9 +275,12 @@ final class AgentUsageService: ObservableObject {
         grokFailure = nil
         grokUnreachable = 0
         grokReading = nil
+        grokAnswered = false
+        grokAsked = nil
+        grokAgain = false
         resetGrokTeam()
         grokTurns = AgentGrokTurns()
-        grokStatus = AgentGrokStatus()
+        syncGrokStatus()
         claudeAccountAttempted = .distantPast
         claudeAccountFailure = nil
         claudeAccountUnreachable = 0
@@ -308,7 +322,6 @@ final class AgentUsageService: ObservableObject {
             grokPlanReading = nil
             grokTeamReading = nil
             grokLive = []
-            grokLimitsLock.withLock { grokLimits = nil }
             savedMark = nil
             lastSave = .distantPast
         }
@@ -1008,15 +1021,18 @@ final class AgentUsageService: ObservableObject {
                 guard self.grokRequest == request else { return }
                 self.grokChecking = false
                 guard self.running, !self.paused, self.session == session else { return }
+                self.grokAsked = now
                 switch result {
                 case .success(let reading):
                     self.grokFailure = nil
                     self.grokUnreachable = 0
                     self.grokReading = reading
+                    self.grokAnswered = true
                 case .failure(let failure):
                     let passing = failure == .unreachable || failure == .refused
                     self.grokUnreachable = passing ? self.grokUnreachable + 1 : 0
                     self.grokFailure = failure
+                    if !passing { self.grokAnswered = true }
                     // Signed out, or no plan any more: the last reading is
                     // not this account's. One that did not answer keeps it
                     // until its windows renew, as Claude's, and its credit
@@ -1026,6 +1042,10 @@ final class AgentUsageService: ObservableObject {
                     }
                 }
                 self.followGrok()
+                if self.grokAgain {
+                    self.grokAgain = false
+                    self.refreshGrokLimits(asked: true)
+                }
             }
         }
     }
@@ -1035,19 +1055,19 @@ final class AgentUsageService: ObservableObject {
         guard grokChecking else { return }
         grokRequest += 1
         grokChecking = false
+        grokAgain = false
         grokAttempted = .distantPast
         syncGrokStatus()
     }
 
-    /// Asks for Grok's plan now, as when a session's rate limit may be the
-    /// plan's. Main thread.
-    func checkGrokPlan() { refreshGrokLimits(asked: true) }
-
-    /// Settings' Check now: the plan and the API team. Main thread.
-    func checkGrok() {
-        refreshGrokLimits(asked: true)
-        refreshGrokTeam(asked: true)
+    /// Asks for Grok's plan now: Settings' Check now, or a session whose rate
+    /// limit may be the plan's. Main thread.
+    func checkGrokPlan() {
+        if grokChecking { grokAgain = true } else { refreshGrokLimits(asked: true) }
     }
+
+    /// Settings' Check now for the API team. Main thread.
+    func checkGrokTeam() { refreshGrokTeam(asked: true) }
 
     /// The models Grok CLI lists, from its last check or, when that was long
     /// ago, asked for now; nil while it isn't here or doesn't say. Answers on the main thread, where
@@ -1089,6 +1109,7 @@ final class AgentUsageService: ObservableObject {
             return
         }
         defer { syncGrokStatus() }
+        if teamChecking, asked, teamKey == nil { teamAgain = true }
         guard !paused, online, !teamChecking, asked || pageVisible || pageShows || NotchAgentSupport.limitThreshold() != nil,
               asked || now.timeIntervalSince(teamAttempted) >= AgentXAITeam.interval(
                 after: teamFailure, repeated: teamUnreachable, pageVisible: pageVisible) else { return }
@@ -1096,16 +1117,23 @@ final class AgentUsageService: ObservableObject {
         teamChecking = true
         let turn = teamTurn
         let known = teamKey
+        // The first time, or when the person presses Check now: a keychain
+        // left locked is not asked about again and again.
+        let mayAsk = asked || teamFailure == nil
         teamQueue.async { [weak self] in
             // The keychain may ask the person first, so it is read here.
-            let key = known ?? AgentXAITeam.storedKey()
-            let result = key.map { AgentXAITeam.check(key: $0) } ?? .failure(.noKey)
+            let stored: Result<String, AgentXAITeam.Failure> = known.map { .success($0) } ?? AgentXAITeam.storedKey(asking: mayAsk)
+            let key = try? stored.get()
+            let result = stored.flatMap { AgentXAITeam.check(key: $0) }
             DispatchQueue.main.async {
                 // The key was replaced or removed meanwhile: not its answer.
                 guard let self, self.teamTurn == turn else { return }
                 self.teamChecking = false
                 self.teamKey = key
                 self.noteGrokTeam(result, now: Date())
+                let again = self.teamAgain && key == nil
+                self.teamAgain = false
+                if again { self.refreshGrokTeam(asked: true) }
             }
         }
     }
@@ -1116,7 +1144,9 @@ final class AgentUsageService: ObservableObject {
             teamFailure = nil
             teamUnreachable = 0
             teamReading = reading
+            teamAnswered = true
         case .failure(let failure):
+            if !failure.passing { teamAnswered = true }
             teamUnreachable = failure.passing ? teamUnreachable + 1 : 0
             teamFailure = failure
             // A key that no longer opens the team's billing takes its reading
@@ -1133,10 +1163,12 @@ final class AgentUsageService: ObservableObject {
         teamTurn += 1
         teamKey = nil
         teamChecking = false
+        teamAgain = false
         teamAttempted = .distantPast
         teamFailure = nil
         teamUnreachable = 0
         teamReading = nil
+        teamAnswered = false
     }
 
     /// Sets aside the check under way; resume asks again at once.
@@ -1144,6 +1176,7 @@ final class AgentUsageService: ObservableObject {
         guard teamChecking else { return }
         teamTurn += 1
         teamChecking = false
+        teamAgain = false
         teamAttempted = .distantPast
         syncGrokStatus()
     }
@@ -1167,6 +1200,7 @@ final class AgentUsageService: ObservableObject {
                         self.teamKey = key
                         self.teamAttempted = Date()
                         self.teamReading = reading
+                        self.teamAnswered = true
                     }
                     self.followGrok()
                     done(nil)
@@ -1175,12 +1209,19 @@ final class AgentUsageService: ObservableObject {
         }
     }
 
-    /// Forgets the xAI management key and all it brought. Main thread.
-    func removeGrokTeamKey() {
-        DispatchQueue.global(qos: .userInitiated).async { AgentXAITeam.forgetKey() }
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.notchAgentsGrokTeam)
-        resetGrokTeam()
-        followGrok()
+    /// Forgets the xAI management key and all it brought. One the keychain
+    /// would not let go of stays listed, and why is handed back. Main thread.
+    func removeGrokTeamKey(_ done: @escaping (AgentXAITeam.Failure?) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let removed = AgentXAITeam.forgetKey()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, removed else { return done(.notRemoved) }
+                UserDefaults.standard.removeObject(forKey: DefaultsKey.notchAgentsGrokTeam)
+                self.resetGrokTeam()
+                self.followGrok()
+                done(nil)
+            }
+        }
     }
 
     // MARK: Grok on the page
@@ -1196,6 +1237,8 @@ final class AgentUsageService: ObservableObject {
                                                checkedAt: teamReading?.observedAt, failure: teamFailure)
         }
         if grokStatus != status { grokStatus = status }
+        let plan = (running && providers.contains(.grok), grokAsked, grokReading)
+        grokPlanLock.withLock { grokPlan = plan }
     }
 
     /// Hands what Grok's plan and team last answered to the reading queue,
@@ -1205,12 +1248,15 @@ final class AgentUsageService: ObservableObject {
         let session = self.session
         let plan = grokReading
         let team = teamReading
+        let planAnswered = grokAnswered
+        // Nobody asks about a team without a key, or for Sessions alone.
+        let teamAnswered = teamAnswered || !checksGrokTeam
         queue.async { [self] in
             guard readerSession == session, enabled.contains(.grok) else { return }
             grokPlanReading = plan
             grokTeamReading = team
-            let limits = AgentGrokServer.limits(plan: plan, team: team, now: Date())
-            grokLimitsLock.withLock { grokLimits = limits }
+            let limits = AgentGrokServer.limits(plan: plan, team: team, saved: store.limits[.grok],
+                                                planAnswered: planAnswered, teamAnswered: teamAnswered, now: Date())
             if let limits {
                 store.setLimits(limits)
                 checkLimits()
@@ -1221,10 +1267,11 @@ final class AgentUsageService: ObservableObject {
         }
     }
 
-    /// When Grok's plan gives more, while its last reading has a window all
-    /// spent; nil otherwise. Any thread.
-    func grokSpentUntil(now: Date) -> Date? {
-        AgentGrokServer.spentUntil(grokLimitsLock.withLock { grokLimits }, now: now)
+    /// What Grok's plan said last, for a turn its rate limit ended. Any thread.
+    func grokPlanState(now: Date) -> AgentGrokPlanState {
+        let plan = grokPlanLock.withLock { grokPlan }
+        return AgentGrokPlanState(asks: plan.asks, askedAt: plan.askedAt,
+                                  spentUntil: AgentGrokServer.spentUntil(plan.reading, now: now))
     }
 
     /// Follows Grok's turns through the sessions its hooks tell of, and says

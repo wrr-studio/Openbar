@@ -33,7 +33,7 @@ enum SafeCommands {
 
     /// The agents whose sessions can start with the list.
     static func supports(_ provider: ClaudeSessionProvider) -> Bool {
-        provider == .claude || provider == .codex
+        provider == .claude || provider == .codex || provider == .grok
     }
 
     static let git = ["git status", "git diff", "git log"].map { Entry(command: $0, kind: .git) }

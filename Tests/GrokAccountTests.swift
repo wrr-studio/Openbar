@@ -2,6 +2,7 @@
 // Copyright (C) 2026 MF DEV, Adrian and the Openbar contributors
 
 import Foundation
+import Security
 
 /// Grok's money (#602): the credit and pay as you go of its plan, an xAI API
 /// team's balance and spending limit, and the AI page's cards that tell them,
@@ -153,6 +154,15 @@ enum GrokAccountTests {
         suite.expect(Team.cleanKey("  xai-token-abc123\n") == "xai-token-abc123"
                      && ["", "   ", "two words", "line\nbreak", "klucz-ą", String(repeating: "x", count: Team.keyMaximum + 1)]
                         .allSatisfy { Team.cleanKey($0) == nil }, "only what can be a key is taken for one")
+        suite.expect(Team.key(.found(" k1\n")) == .success("k1") && Team.key(.missing) == .failure(.noKey)
+                     && Team.key(.locked) == .failure(.locked), "a locked keychain is not one without the key")
+        suite.expect(KeychainSecret.answer(errSecSuccess, Data("k".utf8)) == .found("k")
+                     && KeychainSecret.answer(errSecItemNotFound, nil) == .missing
+                     && [errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled].allSatisfy {
+                         KeychainSecret.answer($0, nil) == .locked
+                     }, "nor is one the person did not open")
+        suite.expect(Team.Failure.locked.passing && Team.interval(after: .locked, repeated: 9, pageVisible: false) == 300,
+                     "it is looked at again soon, and takes no reading along")
         suite.expect(Team.interval(after: nil, pageVisible: true) == 300 && Team.interval(after: nil, pageVisible: false) == 1800
                      && Team.interval(after: .unreachable, repeated: 1, pageVisible: true) == 300
                      && Team.interval(after: .refused, repeated: 9, pageVisible: true) == 1800
@@ -178,6 +188,10 @@ enum GrokAccountTests {
         AgentLimits(provider: .grok, windows: windows, observedAt: now, source: .account)
     }
 
+    static func reading(_ windows: [AgentLimitWindow], credit: Double? = nil) -> Server.Reading {
+        Server.Reading(windows: windows, credit: credit, plan: nil, observedAt: now)
+    }
+
     static func together(_ suite: TestSuite) {
         let plan = Server.Reading(windows: [share("grok.weekly", 61), money(Server.payAsYouGo, 3.55, of: 50)], credit: 12.34,
                                   plan: "SuperGrok", observedAt: now.addingTimeInterval(-60))
@@ -185,26 +199,50 @@ enum GrokAccountTests {
         let both = Server.limits(plan: plan, team: team, now: now)
         suite.expect(both?.windows.map(\.id) == ["grok.weekly", Server.payAsYouGo, Team.spending]
                      && both?.observedAt == plan.observedAt && both?.source == .account, "the plan's windows, then the team's")
+        let later = Server.Reading(windows: plan.windows, plan: nil, observedAt: now.addingTimeInterval(60))
+        suite.expect(Server.limits(plan: later, team: team, now: now)?.observedAt == later.observedAt, "as old as the plan's reading, which comes oftener")
         suite.expect(Server.limits(plan: nil, team: team, now: now)?.windows.map(\.id) == [Team.spending]
                      && Server.limits(plan: nil, team: nil, now: now) == nil, "either stands alone")
         let balances = Server.balances(plan: plan, team: team)
         suite.expect(balances.map(\.id) == [AgentBalance.plan, AgentBalance.team] && balances.map(\.estimated) == [false, true]
                      && Server.balances(plan: nil, team: nil).isEmpty, "the plan's credit first, and a posted one is an estimate")
+        // What the last run saved stays until each source answers.
+        let saved = AgentLimits(provider: .grok, windows: [share("grok.weekly", 90), money(Server.payAsYouGo, 1, of: 50), money(Team.spending, 85, of: 100)],
+                                observedAt: now.addingTimeInterval(-3600), source: .account)
+        let first = Server.limits(plan: plan, team: nil, saved: saved, teamAnswered: false, now: now)
+        suite.expect(first?.windows.map(\.usedPercent) == [61, 7.1, 85] && first?.observedAt == plan.observedAt,
+                     "the plan answers, the team's saved limit stays: \(String(describing: first))")
+        let second = Server.limits(plan: nil, team: team, saved: saved, planAnswered: false, now: now)
+        suite.expect(second?.windows.map(\.usedPercent) == [90, 2, 21.05] && second?.observedAt == saved.observedAt,
+                     "and the other way round")
+        suite.expect(Server.limits(plan: nil, team: nil, saved: saved, planAnswered: false, teamAnswered: false, now: now)?.windows == saved.windows
+                     && Server.limits(plan: nil, team: nil, saved: saved, now: now) == nil, "all of it before, nothing after")
         let old = Server.Reading(windows: [share("grok.weekly", 61, resets: -1)], plan: nil, observedAt: now)
         suite.expect(Server.stands(plan, at: now.addingTimeInterval(86_000)) && !Server.stands(old, at: now),
                      "a reading stands until its windows renew, its credit for a day")
 
         for (windows, why) in [([share("a", 80)], "not spent"), ([share("a", 100, resets: -5)], "renewed"),
                                ([share("a", 100, resets: nil)], "no reset known"), ([money(Server.payAsYouGo, 50, of: 50)], "money")] {
-            suite.expect(Server.spentUntil(limits(windows), now: now) == nil, "nothing to wait for: \(why)")
+            suite.expect(Server.spentUntil(reading(windows), now: now) == nil, "nothing to wait for: \(why)")
         }
         suite.expect(Server.spentUntil(nil, now: now) == nil, "nothing read, nothing to wait for")
-        suite.expect(Server.spentUntil(limits([share("a", 99.6, resets: 100), share("b", 100, resets: 500)]), now: now)
-                     == now.addingTimeInterval(500), "the latest reset of the spent ones")
+        let spentPlan = [share("a", 99.6, resets: 100), share("b", 100, resets: 500)]
+        suite.expect(Server.spentUntil(reading(spentPlan), now: now) == now.addingTimeInterval(500), "the latest reset of the spent ones")
+        suite.expect(Server.spentUntil(reading(spentPlan, credit: 12.5), now: now) == nil
+                     && Server.spentUntil(reading(spentPlan + [money(Server.payAsYouGo, 3.55, of: 50)]), now: now) == nil,
+                     "Grok goes on with credit, or as pay as you go up to its limit")
+        suite.expect(Server.spentUntil(reading(spentPlan + [money(Server.payAsYouGo, 50, of: 50)], credit: 0), now: now)
+                     == now.addingTimeInterval(500), "with both used up, the plan is waited for")
 
         let past = AgentLimitWindow.spending(id: "x", used: 5, limit: 50, resetsAt: now.addingTimeInterval(-1))!
         let renewed = AgentLimitSupport.current(past, at: now)
         suite.expect(renewed.spend == AgentSpend(used: 0, limit: 50) && renewed.usedPercent == 0, "a renewed limit in money starts over")
+
+        // Raising a limit in money makes its share fall, and renews nothing.
+        let before = money(Team.spending, 90, of: 100)
+        suite.expect(!AgentLimitSupport.renewed(before, to: money(Team.spending, 90, of: 200), observedAt: now)
+                     && AgentLimitSupport.renewed(before, to: money(Team.spending, 2, of: 100), observedAt: now)
+                     && AgentLimitSupport.renewed(share("a", 90), to: share("a", 10), observedAt: now), "fewer dollars used do")
 
         // A limit in money never stands for the plan.
         let spent = money(Team.spending, 90, of: 100)

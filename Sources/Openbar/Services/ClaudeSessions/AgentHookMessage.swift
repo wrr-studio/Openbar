@@ -50,6 +50,13 @@ struct AgentHookEvent: Equatable {
         /// Where the person sees the session: Hermes's classic terminal UI
         /// (`cli`), its Ink UI (`tui`) or its app (`desktop`).
         case client(String)
+        /// Whether the session runs in its agent's no-ask mode (Grok CLI's
+        /// always-approve, #602).
+        case noAsk(Bool)
+        /// How hard the model thinks, as its session keeps it (Grok CLI).
+        case effort(String)
+        /// The agent's to-do list as it stands now (Grok CLI).
+        case tasks(ClaudeTaskProgress)
     }
 
     let provider: ClaudeSessionProvider
@@ -1427,9 +1434,10 @@ enum AgentHookMessage {
     /// input with snake_case event names. A permission is told in two steps,
     /// the tool's `PreToolUse` and then a `permission_prompt` notification
     /// with no tool in it; the island answers it with the keys of Grok's
-    /// prompt. A question is a tool of its own, answered in Grok. A turn
-    /// ends with `Stop`, or without a done with `StopFailure` or `StopCancelled`; the `Stop` Grok
-    /// runs as it shuts down ends nothing.
+    /// prompt. A question is a tool of its own, answered with the keys of its
+    /// card, or in Grok when the island can't read it. A turn ends with
+    /// `Stop`, or without a done with `StopFailure` or `StopCancelled`; the
+    /// `Stop` Grok runs as it shuts down ends nothing.
     private static func grok(_ hook: String, _ json: [String: Any], pid: Int32, now: Date,
                              policy: ClaudeContentPolicy) -> [AgentHookEvent] {
         guard let session = text(json, "sessionId") else { return [] }
@@ -1442,6 +1450,11 @@ enum AgentHookMessage {
         let tool = AgentHookTools.name(.grok, raw)
         let input = arguments(json["toolInput"])
         let event = text(json, "hookEventName") ?? hook
+        // Before the event itself, so an ask is judged by the mode it came in.
+        // Grok's last hooks close the session: they bring nothing back.
+        if event != "session_end", event != "SessionEnd", let mode = text(json, "permissionMode") {
+            add(.noAsk(AgentGrok.isAuto(mode: mode)))
+        }
         switch event {
         case "session_start", "SessionStart":
             add(.started)
@@ -1449,7 +1462,11 @@ enum AgentHookMessage {
         case "session_end", "SessionEnd": add(.ended)
         case "user_prompt_submit", "UserPromptSubmit": add(.prompt(policy.previews ? preview(json["prompt"]) : nil))
         case "pre_tool_use", "PreToolUse":
-            if raw == "ask_user_question" { add(.question); break }
+            if raw == AgentGrok.questionTool {
+                let call = text(json, "toolUseId") ?? UUID().uuidString
+                add(AgentGrok.question(call: call, input: input, at: now).map { .permission($0) } ?? .question)
+                break
+            }
             var use = toolUse(tool, input: input, at: now, policy: policy)
             if let id = text(json, "toolUseId") {
                 use = use.with(id: id, started: now)
@@ -1459,10 +1476,14 @@ enum AgentHookMessage {
         case "post_tool_use", "PostToolUse", "post_tool_use_failure", "PostToolUseFailure":
             // A tool that ran or failed was let through, here or in Grok.
             add(.permissionSettled(nil))
-            if raw == "ask_user_question" { break }
+            if raw == AgentGrok.questionTool { break }
+            if raw == AgentGrok.todoTool, let tasks = AgentGrok.tasks(json["toolResult"], previews: policy.previews) {
+                add(.tasks(tasks))
+            }
             add(.toolFinished(id: text(json, "toolUseId"), name: tool,
                               inputKey: ClaudeToolSummary.inputKey(name: tool, input: input),
-                              failed: event.hasPrefix("post_tool_use_failure") || event == "PostToolUseFailure", started: nil))
+                              failed: event == "post_tool_use_failure" || event == "PostToolUseFailure"
+                                  || AgentGrok.commandFailed(json["toolResult"]), started: nil))
         case "permission_denied", "PermissionDenied":
             add(.permissionSettled(nil))
         case "notification", "Notification":

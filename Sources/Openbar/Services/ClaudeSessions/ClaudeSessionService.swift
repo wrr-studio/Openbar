@@ -974,9 +974,10 @@ final class ClaudeSessionService: ObservableObject {
             }
             if hookAgents.owns(id), let entry = hookAgents.entry(id), entry.provider == .grok {
                 // Grok's prompt takes Return for the yes it has picked and
-                // Ctrl-C for no; its hooks tell when it moves on (#243).
-                guard let keys = AgentHookKeys.grok(decision) else { return }
-                guard let session = latest.first(where: { $0.id == id }), ClaudeTyping.takesKeys(session.host) else { return }
+                // Ctrl-C for no, its question card a choice's number (#602);
+                // its hooks tell when it moves on (#243).
+                guard let session = latest.first(where: { $0.id == id }), ClaudeTyping.takesKeys(session.host),
+                      let keys = AgentGrok.keys(decision, current, oneBurst: AgentQwen.oneBurst(session.host)) else { return }
                 actions.async { [self] in
                     guard ClaudeTerminalReply.press(keys, to: session) == nil else { return }
                     queue.async { [self] in
@@ -1637,6 +1638,11 @@ final class ClaudeSessionService: ObservableObject {
     /// Empty for an agent the island offers no models for.
     func phoneModels(_ provider: ClaudeSessionProvider, configHome: String?,
                      completion: @escaping ([NewSessionModel]) -> Void) {
+        if provider == .grok {
+            return AgentUsageService.shared.grokModelState { state in
+                completion(state.map { NewSessionModels.grok($0, defaultName: "Default") } ?? [])
+            }
+        }
         guard provider == .claude || provider == .codex else { return completion([]) }
         commands.async {
             let models = provider == .claude
@@ -2078,7 +2084,7 @@ final class ClaudeSessionService: ObservableObject {
                     return finish(text.commandFailed)
                 }
                 let arguments = provider == .grok
-                    ? AgentCLI.grokArguments(prompt: trimmed, model: model, effort: effort)
+                    ? AgentCLI.grokArguments(prompt: trimmed, model: model, effort: effort, safeCommands: safeCommands)
                     : AgentCLI.startArguments(provider, prompt: trimmed)
                 var line = CodexCLI.line(executable: executable, arguments: arguments, folder: folder)
                 // Vibe's server runs through the island's proxy, which answers its approvals and questions.
@@ -3068,8 +3074,11 @@ final class ClaudeSessionService: ObservableObject {
                let path = decoded.transcript {
                 kind = .stopped(lastText: AgentAntigravityLog.lastReply(in: path), failed: failed)
             }
+            // Grok names its mode with every hook: only a change is news.
+            if case .noAsk(let noAsk) = kind, hookAgents.entry(event.id)?.noAsk ?? false == noAsk { continue }
             // Grok's hooks name the model only for xAI's own: its session's summary names any. Its
-            // title settles over the first turns, and `/rename` changes it; only with previews on (#602).
+            // title settles over the first turns, and `/rename` changes it; only with previews on.
+            // `/effort` changes how hard it thinks between turns (#602).
             if event.provider == .grok, let path = decoded.transcript {
                 switch kind {
                 case .prompt, .stopped:
@@ -3080,6 +3089,7 @@ final class ClaudeSessionService: ObservableObject {
                     if engine.policy.previews, let title = AgentGrokLog.title(summary: summary), known?.title != title {
                         told.append(.title(title))
                     }
+                    if let effort = AgentGrokLog.effort(summary: summary), known?.effort != effort { told.append(.effort(effort)) }
                     for kind in told {
                         hookAgents.ingest(AgentHookEvent(provider: .grok, sessionID: event.sessionID, pid: agent, cwd: cwd,
                                                          date: event.date, kind: kind), now: now)
@@ -4329,8 +4339,8 @@ final class ClaudeSessionService: ObservableObject {
         }
         // A Grok turn its rate limit ended waits for the plan's reset, once the
         // reading says the plan is what ran out (#602).
-        if hookAgents.awaitsGrokLimit(now: now), let reset = AgentUsageService.shared.grokSpentUntil(now: now) {
-            hookAgents.grokPlanSpent(resetsAt: reset, now: now)
+        if hookAgents.awaitsGrokLimit(now: now) {
+            hookAgents.grokPlanRead(AgentUsageService.shared.grokPlanState(now: now), now: now)
         }
         let gateways = Set(hookAgents.entries.values.filter { $0.provider == .openclaw }.map(\.pid))
         let fromAgents = hookAgents.snapshot(now: now, previews: engine.policy.previews, host: { [self] pid in
@@ -4348,14 +4358,18 @@ final class ClaudeSessionService: ObservableObject {
             return hosts[pid] ?? .unknown
         }, branch: { [self] folder in branches.branch(of: folder, now: now) })
         let agentSessions = fromAgents.sessions.filter { shownAgents.contains($0.provider) }
-        // Asks an approval rule answers leave before anything shows them (#513).
+        // Asks the island answers itself leave before anything shows them: an
+        // approval rule's (#513), and all of a Grok session's that goes on
+        // without asking (#602).
+        let auto = SessionAutoMode.shared.settings
         let byRule = ApprovalRules.ruleAsks(NotchClaudeSessionsSupport.sorted(
             withBackground(claude, now: now) + codexSessions + agentSessions + fromCowork.sessions + (sample.map { [$0] } ?? [])
         ).map { withLiveBranch($0, now: now) }, ruled: &ruled, now: now) { session, ask in
             // The sample session only shows what a card looks like.
             guard session.id != ClaudeSessionSample.id else { return nil }
-            return ApprovalRules.ruling(agent: session.provider, cwd: session.cwd, permission: ask,
-                                        local: session.host.remoteAlias == nil)
+            let ruling = ApprovalRules.ruling(agent: session.provider, cwd: session.cwd, permission: ask,
+                                              local: session.host.remoteAlias == nil)
+            return ApprovalRules.OwnAnswer.of(session, ask, ruling: ruling, settings: auto)
         }
         sendRuled(byRule.answers)
         let sorted = PhoneAnswerLog.shared.decorate(SessionAutoMode.log.decorate(byRule.sessions))
@@ -4443,20 +4457,18 @@ final class ClaudeSessionService: ObservableObject {
         noticedDenials = listed
     }
 
-    /// Sends the answers approval rules gave to published asks (#513), as a
+    /// Sends the island's own answers to published asks (#513), as a
     /// click would, and lists each on its session's page. One that didn't go
     /// shows its card again. Queue.
-    private func sendRuled(_ answers: [(session: String, permission: ClaudePermission, outcome: ApprovalRules.Outcome)]) {
-        for answer in answers {
-            let p = answer.permission
+    private func sendRuled(_ answers: [(session: String, permission: ClaudePermission, answer: ApprovalRules.OwnAnswer)]) {
+        for (id, p, answer) in answers {
             let revision = p.content.map { $0.revision(p) }
             DispatchQueue.main.async { [self] in
-                decide(answer.session, request: p.requestID, answer.outcome.action == .deny ? .deny : .allow,
+                decide(id, request: p.requestID, answer.decision,
                        revision: revision, byRule: true) { [self] took in
                     queue.async { [self] in
                         if took {
-                            SessionAutoMode.log.add(ClaudeLetThrough(p, at: Date(), outcome: answer.outcome),
-                                                    to: answer.session)
+                            SessionAutoMode.log.add(answer.entry(p, at: Date()), to: id)
                         } else {
                             ruled[p.requestID]?.failed = true
                         }

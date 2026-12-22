@@ -1251,12 +1251,14 @@ enum AgentCLI {
         return found.first
     }
 
-    /// Grok CLI's: its model and effort for this session alone, before the
-    /// prompt (#602). As one word each, so no value reads as another option.
-    static func grokArguments(prompt: String?, model: String?, effort: String?) -> [String] {
+    /// Grok CLI's: its model, effort and the commands it may run for this
+    /// session alone, before the prompt (#602). As one word each, so no value
+    /// reads as another option.
+    static func grokArguments(prompt: String?, model: String?, effort: String?, safeCommands: [String] = []) -> [String] {
         var arguments: [String] = []
         if let model, !model.isEmpty { arguments.append("--model=\(model)") }
         if let effort, NewSessionEffort.isValid(effort) { arguments.append("--reasoning-effort=\(effort)") }
+        arguments += SafeCommands.claudeRules(safeCommands).map { "--allow=\($0)" }
         return arguments + startArguments(.grok, prompt: prompt)
     }
 

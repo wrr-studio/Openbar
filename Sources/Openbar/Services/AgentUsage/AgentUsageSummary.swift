@@ -467,8 +467,14 @@ enum AgentLimitSupport {
     /// its renewal moved on once the old one went by. A renewal that only
     /// moves before then is the same window read another way, as the Claude
     /// app's latest possible end is the account's exact one minutes later.
+    /// Of a limit in money, the dollars used fell: raising the limit makes
+    /// the share fall too, and renews nothing (#602).
     static func renewed(_ before: AgentLimitWindow, to window: AgentLimitWindow, observedAt: Date) -> Bool {
-        if window.usedPercent + 1 < before.usedPercent { return true }
+        if let was = before.spend, let spend = window.spend {
+            if spend.used + 0.005 < was.used { return true }
+        } else {
+            if window.usedPercent + 1 < before.usedPercent { return true }
+        }
         guard let was = before.resetsAt, let resets = window.resetsAt else { return false }
         return resets.timeIntervalSince(was) > 60 && observedAt >= was
     }

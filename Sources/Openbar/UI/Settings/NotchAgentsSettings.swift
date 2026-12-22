@@ -148,9 +148,10 @@ struct NotchAgentsSettingsControls: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if grok {
+            // A key stays here to be removed while Grok is off.
+            if grok || grokTeam {
                 Divider()
-                GrokAccountSettings(status: usage.grokStatus, teamAdded: grokTeam)
+                GrokAccountSettings(status: usage.grokStatus, showsPlan: grok, teamAdded: grokTeam)
             }
         }
         .toggleStyle(.switch)

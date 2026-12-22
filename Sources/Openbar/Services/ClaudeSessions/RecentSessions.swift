@@ -344,7 +344,8 @@ enum RecentSessions {
         facts.cwd = text((json["info"] as? [String: Any])?["cwd"])
         facts.branch = text(json["head_branch"])
         facts.started = text(json["created_at"]).flatMap { AgentTimestamp.parse($0) }
-        facts.ended = text(json["updated_at"]).flatMap { AgentTimestamp.parse($0) }
+        // A rename is an update too, but nothing the session did.
+        facts.ended = (text(json["last_active_at"]) ?? text(json["updated_at"])).flatMap { AgentTimestamp.parse($0) }
         if named { facts.userTitle = title }
         if previews, !named { facts.agentTitle = title ?? text(json["session_summary"]).map(oneLine) }
         // One only opened and closed has messages in its chat, and none here.

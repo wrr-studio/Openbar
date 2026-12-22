@@ -169,11 +169,29 @@ enum NotchGrokProbe {
             NotchClaudeSessionRow(session: session("3", .idle, title: "Update the docs", failed: true), name: "site", now: now, text: text, open: {})
             NotchClaudeSessionRow(session: session("4", .finished, title: "Add a test for refunds"), name: "api", now: now, text: text, open: {})
         }))
+        // Its to-do list, how hard it thinks and its no-ask mode.
+        var working = session("5", .generating, title: "Round the totals per line")
+        working.effort = "xhigh"
+        working.autoMode = true
+        working.tasks = ClaudeTaskProgress(done: 2, total: 5, current: "Run the tests")
+        save("session-row-tasks", AnyView(NotchClaudeSessionRow(session: working, name: "shop", now: now, text: text, open: {})))
+        // A question it asks, answered here.
+        var asking = session("6", .waitingPermission, title: "Fix the cart totals")
+        asking.permission = AgentGrok.question(call: "q1", input: ["questions": [
+            ["question": "How should the totals be rounded?",
+             "options": [["label": "Per line", "description": "Each line is rounded, then added up."],
+                         ["label": "Per cart", "description": "Only the sum is rounded."]]],
+            ["question": "Which tests should I add?", "multiSelect": true,
+             "options": [["label": "Unit"], ["label": "End to end"]]],
+        ]], at: now)
+        save("question-card", AnyView(NotchClaudeSessionPermissionCard(session: asking, text: text, open: {})))
     }
 
     @MainActor private static func settings(save: (String, AnyView, Bool) -> Void) {
-        func status(_ failure: AgentGrokServer.Failure? = nil, team: AgentXAITeam.Failure? = nil, added: Bool = false) -> AgentGrokStatus {
+        func status(_ failure: AgentGrokServer.Failure? = nil, team: AgentXAITeam.Failure? = nil, added: Bool = false,
+                    checking: Bool = false) -> AgentGrokStatus {
             var status = AgentGrokStatus()
+            status.checking = checking
             status.checkedAt = now.addingTimeInterval(-60)
             status.failure = failure
             status.team = AgentGrokStatus.Team(added: added, checking: false, checkedAt: now.addingTimeInterval(-180), failure: team)
@@ -192,6 +210,11 @@ enum NotchGrokProbe {
             }), dark)
             save("settings-ai-agents-\(dark ? "dark" : "light")", AnyView(NotchAgentsSettingsControls()), dark)
         }
+        for dark in [true, false] {
+            save("settings-no-ask-\(dark ? "dark" : "light")", AnyView(SessionAutoModeSettings()), dark)
+        }
+        save("settings-locked-dark", AnyView(GrokAccountSettings(status: status(team: .locked, added: true, checking: true), teamAdded: true)), true)
+        save("settings-grok-off-dark", AnyView(GrokAccountSettings(status: AgentGrokStatus(), showsPlan: false, teamAdded: true)), true)
         save("settings-problems-dark", AnyView(GrokAccountSettings(status: status(.needsSignIn, team: .notAllowed, added: true), teamAdded: true)), true)
     }
 }
