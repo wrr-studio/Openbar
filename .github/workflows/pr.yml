@@ -97,6 +97,9 @@ jobs:
               - '.github/workflows/pr.yml'
             workflows:
               - '.github/**'
+              # The release workflow's signature check and its tests.
+              - 'Tools/verify-update-signature.py'
+              - 'Tools/test_verify_update_signature.py'
               # What the nightly agent check's tests read: its list of agents
               # against the app's (agent-compat.yml).
               - 'docs/agent-compat.*'
@@ -154,6 +157,13 @@ jobs:
       # The nightly agent check's scripts (agent-compat.yml): a second or two.
       - name: Agent check scripts
         run: python3 -m unittest discover -s .github/agent-compat -p "test_*.py"
+
+      # The update signature check the release workflow runs (release.yml).
+      - name: Release signature check
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q cryptography
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s Tools -p "test_verify_update_signature.py"
 
   # A few seconds: the script people pipe into sh stays shellcheck clean.
   install-lint:
