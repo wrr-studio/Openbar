@@ -110,6 +110,20 @@ pub fn question(call: &str, input: &Map<String, Value>, at: f64) -> Option<Permi
     super::kimi::question(call, input, at)
 }
 
+/// Whether a command ended badly: Grok says a tool failed only when it could
+/// not run it, so a command's own exit code tells the rest.
+pub fn command_failed(result: Option<&Value>) -> bool {
+    let Some(result) = result else {
+        return false;
+    };
+    result
+        .get("exit_code")
+        .and_then(Value::as_i64)
+        .is_some_and(|code| code != 0)
+        || result.get("timed_out").and_then(Value::as_bool) == Some(true)
+        || result.get("signal").is_some_and(|signal| !signal.is_null())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,5 +235,21 @@ mod tests {
         for mode in [None, Some("auto"), Some("default"), Some("plan")] {
             assert!(!is_auto(mode), "{mode:?}");
         }
+    }
+
+    #[test]
+    fn a_command_that_exits_badly_has_failed() {
+        let ended = |code: Value, timed_out: bool, signal: Value| {
+            command_failed(Some(&json!({
+                "type": "Bash", "exit_code": code, "timed_out": timed_out, "signal": signal,
+            })))
+        };
+        assert!(!ended(json!(0), false, Value::Null));
+        assert!(ended(json!(1), false, Value::Null));
+        assert!(ended(Value::Null, true, Value::Null));
+        assert!(ended(Value::Null, false, json!("SIGKILL")));
+        assert!(!ended(Value::Null, false, Value::Null));
+        assert!(!command_failed(Some(&json!({ "type": "Read" }))));
+        assert!(!command_failed(None));
     }
 }

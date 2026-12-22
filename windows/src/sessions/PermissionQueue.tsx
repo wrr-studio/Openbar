@@ -84,8 +84,9 @@ function QueueRowView({ row, now }: { row: QueueRow; now: number }) {
     return () => clearTimeout(timer);
   }, [row.id]);
   const name = displayName(session, custom);
-  const title = ask.questions.length ? S.question : ask.tool === PLAN_TOOL ? S.plan : ask.tool;
-  const risk = S.risk(ask.risk);
+  const title = ask.questions.length ? S.questionFor(session.provider) : ask.tool === PLAN_TOOL ? S.plan : ask.tool;
+  // A question does nothing until it is answered.
+  const risk = ask.questions.length ? null : S.risk(ask.risk);
   const line = rowLine(ask);
   const prose = ask.tool === PLAN_TOOL || ask.questions.length > 0;
   const shown = { ...session, permission: ask };

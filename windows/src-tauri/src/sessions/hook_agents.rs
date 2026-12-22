@@ -2841,7 +2841,7 @@ fn grok(
                     failed: matches!(
                         event.as_str(),
                         "post_tool_use_failure" | "PostToolUseFailure"
-                    ),
+                    ) || super::grok::command_failed(json.get("toolResult")),
                     started: None,
                 });
             }

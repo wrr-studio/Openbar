@@ -101,7 +101,7 @@ answer the new one.
   several, the bot asks which and keeps your text until you tap one.
 - `/sessions` lists what runs, with Write and Stop.
 - `/new` starts a session: pick a folder you started sessions in before, then
-  the agent, then, for Claude Code and Codex, the model and its effort, then
+  the agent, then, for Claude Code, Codex and Grok CLI, the model and its effort, then
   send the prompt. The model and effort it last started with come first,
   marked ✓; a model that takes no effort skips that step. On the Mac it starts
   the way the island's New session would in that folder, with its last

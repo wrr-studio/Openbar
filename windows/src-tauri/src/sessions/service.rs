@@ -2918,7 +2918,15 @@ impl Service {
                 }
                 _ => Decision::Allow,
             };
-            if self.answer(&session, &ask.request_id, decision) {
+            let revision = ask.content.as_ref().map(|c| c.metadata(&ask).revision);
+            if self.answer_inspected(
+                &session,
+                &ask.request_id,
+                decision,
+                revision.as_deref(),
+                None,
+                Origin::Standing,
+            ) {
                 let through = match &answer {
                     OwnAnswer::Rule(outcome) => LetThrough::ruled(&ask, now(), outcome),
                     OwnAnswer::Proceed(reason) => LetThrough::of(&ask, now(), *reason),
