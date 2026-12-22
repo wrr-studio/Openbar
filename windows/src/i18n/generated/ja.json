@@ -1731,7 +1731,7 @@
   },
   "notchIslandStyle": {
     "classic": "クラシック",
-    "glassIcons": "ガラスアイコン",
+    "edgeLight": "エッジライト",
     "hint": "セクションギャラリーのタイルの見た目を変更します。",
     "sectionTileStyle": "セクションタイルのスタイル",
     "showSectionLabels": "セクション名とショートカットを表示"

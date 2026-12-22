@@ -1731,7 +1731,7 @@
   },
   "notchIslandStyle": {
     "classic": "Klasik",
-    "glassIcons": "Cam simgeler",
+    "edgeLight": "Işıklı kenar",
     "hint": "Bölüm galerisindeki kutucukların görünümünü değiştirir.",
     "sectionTileStyle": "Bölüm kutucuğu stili",
     "showSectionLabels": "Bölüm adlarını ve kısayollarını göster"

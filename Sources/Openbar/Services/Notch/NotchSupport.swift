@@ -129,10 +129,10 @@ enum NotchSilhouette: String, CaseIterable {
 }
 
 /// Section tile style: how the section gallery draws its tiles. Classic keeps
-/// the flat cards with coloured icons; Glass Icons gives each tile a lit rim,
-/// a soft shadow and plain light icons, as Windows and Linux do
-/// (windows/src/island/views/section-tiles.css). Only the gallery changes;
-/// the rest of the island keeps its own look.
+/// the flat cards with coloured icons; Edge Light, stored as "glass", gives
+/// each tile a plain light icon under a thin rim that lights up near the
+/// pointer, as Windows and Linux do (windows/src/island/views/section-tiles.css).
+/// Only the gallery changes; the rest of the island keeps its own look.
 enum NotchIslandStyle: String, CaseIterable {
     case classic, glass
 

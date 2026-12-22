@@ -3,14 +3,14 @@
 
 import Foundation
 
-/// The section gallery's tile style (Classic or Glass Icons) and its names,
-/// as Windows and Linux store them: Glass Icons and no names unless chosen,
-/// and a value this version does not know reads as Glass Icons.
+/// The section gallery's tile style (Classic or Edge Light) and its names,
+/// as Windows and Linux store them: Edge Light and no names unless chosen,
+/// and a value this version does not know reads as Edge Light.
 enum NotchIslandStyleTests {
     static func run(_ suite: TestSuite) {
-        suite.run("Section tiles start in Glass Icons without names, and unknown styles read as Glass Icons") {
+        suite.run("Section tiles start in Edge Light without names, and unknown styles read as Edge Light") {
             let defaults = UserDefaults(suiteName: "com.openbar.tests.island-style-\(UUID().uuidString)")!
-            suite.expect(NotchIslandStyle.current(in: defaults) == .glass, "a new install draws Glass Icons tiles")
+            suite.expect(NotchIslandStyle.current(in: defaults) == .glass, "a new install draws Edge Light tiles")
             suite.expect(!NotchIslandStyle.showsSectionLabels(in: defaults), "section names are opt-in")
             defaults.set("classic", forKey: DefaultsKey.notchIslandStyle)
             suite.expect(NotchIslandStyle.current(in: defaults) == .classic, "Classic is kept once chosen")
@@ -46,17 +46,17 @@ enum NotchIslandStyleTests {
         suite.run("Section tile style is worded in every language the Mac speaks") {
             let english = FeatureStrings.notchIslandStyle(.enUS)
             suite.expect(english.sectionTileStyle == "Section tile style" && english.classic == "Classic"
-                         && english.glassIcons == "Glass Icons"
+                         && english.edgeLight == "Edge Light"
                          && english.showSectionLabels == "Show section names and shortcuts",
                          "English matches the Windows island's wording")
             for language in AppLanguage.allCases {
                 let words = FeatureStrings.notchIslandStyle(language)
-                let all = [words.sectionTileStyle, words.classic, words.glassIcons, words.hint, words.showSectionLabels]
+                let all = [words.sectionTileStyle, words.classic, words.edgeLight, words.hint, words.showSectionLabels]
                 suite.expect(all.allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
                              "\(language.rawValue) has every section tile style string")
                 guard language != .enUS else { continue }
                 suite.expect(words.sectionTileStyle != english.sectionTileStyle && words.classic != english.classic
-                             && words.glassIcons != english.glassIcons && words.hint != english.hint
+                             && words.edgeLight != english.edgeLight && words.hint != english.hint
                              && words.showSectionLabels != english.showSectionLabels,
                              "\(language.rawValue) translates the section tile style strings")
             }
