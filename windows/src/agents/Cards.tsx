@@ -346,7 +346,9 @@ function UsageRow(props: {
   const elapsed = pace(window, now);
   const resets = displayedReset(window, now);
   const label = usageLabel(provider, window);
-  const help = [label, A.used(percent(used)), A.left(percent(1 - used))];
+  const help = [label];
+  if (window.spend) help.push(spendText(window.spend));
+  help.push(A.used(percent(used)), A.left(percent(1 - used)));
   if (resets !== null) {
     help.push(`${dateTime(resets)} (${countdown(resets, now)})`);
     if (window.estimatedResetsAt !== null) help.push(A.estimated);

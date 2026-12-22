@@ -406,24 +406,35 @@ struct NotchAgentLimitsCard: View {
         return VStack(alignment: .leading, spacing: 4) {
             resetLine(window)
             NotchAgentUsageBar(value: fraction, pace: pace.map { remaining ? 1 - $0.elapsed : $0.elapsed }, tint: tint)
-            HStack(spacing: 4) {
-                Text(remaining ? text.left(share) : text.usedShare(share))
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(window.usedFraction >= 0.95 ? Color.red : Color.white.opacity(0.78))
-                    .layoutPriority(1)
-                Spacer(minLength: 0)
-                // A limit in money also says how much of it was spent.
-                if let spend = window.spend {
-                    Text(NotchAgentSupport.spendText(spend, locale: locale))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.62))
-                        .minimumScaleFactor(0.85)
+            // A limit in money also says how much of it was spent, whole or
+            // not at all: half an amount reads as another one. The tooltip
+            // always has it.
+            if let spend = window.spend {
+                ViewThatFits(in: .horizontal) {
+                    shareLine(window, share: share, spend: NotchAgentSupport.spendText(spend, locale: locale))
+                    shareLine(window, share: share, spend: nil)
                 }
+            } else {
+                shareLine(window, share: share, spend: nil)
             }
-            .monospacedDigit()
-            .lineLimit(1)
         }
         .help(help(window))
+    }
+
+    private func shareLine(_ window: AgentLimitWindow, share: String, spend: String?) -> some View {
+        HStack(spacing: 4) {
+            Text(display == .remaining ? text.left(share) : text.usedShare(share))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(window.usedFraction >= 0.95 ? Color.red : Color.white.opacity(0.78))
+            Spacer(minLength: 0)
+            if let spend {
+                Text(spend)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.62))
+            }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
     }
 
     /// The window's name, and when it renews: with the clock and weekday

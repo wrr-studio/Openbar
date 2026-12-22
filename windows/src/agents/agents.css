@@ -311,15 +311,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A limit in money tells it beside its share. */
+/* A limit in money tells it beside its share, whole or not at all: without
+   room the amount wraps to a line of no height and is clipped. The tooltip
+   always has it. */
 .ag-u-used.has-spend {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 4px;
-  white-space: nowrap;
+  column-gap: 4px;
+  overflow-y: clip;
 }
 
 .ag-u-spend {
+  height: 0;
   letter-spacing: 0;
   color: rgba(255, 255, 255, 0.62);
 }
