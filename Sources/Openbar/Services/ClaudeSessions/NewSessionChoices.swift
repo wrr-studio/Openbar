@@ -27,6 +27,15 @@ struct NewSessionChoices: Codable, Equatable {
     /// Where an effort is kept: the agent's raw value and the model's key
     /// ("" for the agent's default model).
     static func effortKey(agent: String, model: String) -> String { "\(agent)|\(model)" }
+
+    /// What a session starts with. Grok CLI takes a moment to say which
+    /// models it has: until then, what it last started with goes along, and
+    /// Grok itself falls back to its default if it no longer has it (#602).
+    static func starts(agent: ClaudeSessionProvider, model: NewSessionModel?, effort: NewSessionEffort?,
+                       last: (model: String, effort: String?)) -> (model: String?, effort: String?) {
+        guard model == nil, agent == .grok else { return (model?.id, effort?.id) }
+        return (last.model.isEmpty ? nil : last.model, last.effort.flatMap { $0.isEmpty ? nil : $0 })
+    }
 }
 
 /// The choices of each project, kept by its path in one defaults entry.
@@ -77,6 +86,7 @@ enum NewSessionChoiceStore {
         switch agent {
         case ClaudeSessionProvider.claude.rawValue: return defaults.string(forKey: DefaultsKey.notchNewSessionClaudeModel)
         case ClaudeSessionProvider.codex.rawValue: return defaults.string(forKey: DefaultsKey.notchNewSessionCodexModel)
+        case ClaudeSessionProvider.grok.rawValue: return defaults.string(forKey: DefaultsKey.notchNewSessionGrokModel)
         default: return nil
         }
     }
@@ -104,5 +114,6 @@ enum NewSessionChoiceStore {
         defaults.set(agent, forKey: DefaultsKey.notchNewSessionAgent)
         if agent == ClaudeSessionProvider.claude.rawValue { defaults.set(model, forKey: DefaultsKey.notchNewSessionClaudeModel) }
         if agent == ClaudeSessionProvider.codex.rawValue { defaults.set(model, forKey: DefaultsKey.notchNewSessionCodexModel) }
+        if agent == ClaudeSessionProvider.grok.rawValue { defaults.set(model, forKey: DefaultsKey.notchNewSessionGrokModel) }
     }
 }

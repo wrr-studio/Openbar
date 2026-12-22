@@ -1,9 +1,9 @@
 {
-  "files": 120,
-  "structs": 94,
-  "accessors": 92,
-  "fields": 3797,
-  "values": 60352,
+  "files": 121,
+  "structs": 95,
+  "accessors": 93,
+  "fields": 3826,
+  "values": 60816,
   "unresolved": 0,
   "format_specifiers": {
     "%@": 2450,

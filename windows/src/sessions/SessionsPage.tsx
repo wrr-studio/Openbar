@@ -20,6 +20,7 @@ import { GroupingSwitch } from "./SessionGroups";
 import { RecentClear, RecentPage, RecentToggle, useRecentCount, useRecentFeed } from "./RecentSessions";
 import { useRecent } from "./recentStore";
 import { PageEnter } from "../shared/ui/motionKit";
+import { startsSessions } from "./types";
 import { displayName } from "./format";
 import { S } from "./strings";
 import { useSessions } from "./store";
@@ -112,7 +113,7 @@ function Trailing() {
   const detached = useSessions((s) => s.detached);
   const renaming = useSessions((s) => s.renaming);
   const composing = useSessions((s) => s.composing);
-  const canStart = useSessions((s) => s.snapshot.canStart === true || s.snapshot.canStartCodex === true);
+  const canStart = useSessions((s) => startsSessions(s.snapshot));
   const away = useSessions((s) => s.away !== null);
   const [, tick] = useState(0);
   useEffect(() => {

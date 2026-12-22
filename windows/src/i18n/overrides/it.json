@@ -1029,7 +1029,7 @@
   "windows.sessions.letThroughAlways": "Procedi sempre",
   "windows.sessions.moreLetThrough": "Altre %@",
   "windows.settings.sessions.autoMode": "Lascia che le sessioni in modalità automatica girino senza l'isola",
-  "windows.settings.sessions.autoModeCaption": "Una sessione avviata nella modalità senza domande del suo agente non aspetta mai l'isola: Claude Code con bypass permissions, Codex con le approvazioni disattivate (yolo). Le sue richieste vanno avanti subito e sono elencate nella sua pagina. Le domande arrivano comunque a te.",
+  "windows.settings.sessions.autoModeCaption": "Una sessione avviata nella modalità senza domande del suo agente non aspetta mai l'isola: Claude Code con bypass permissions, Codex con le approvazioni disattivate (yolo), Grok CLI in always-approve. Le sue richieste vanno avanti subito e sono elencate nella sua pagina. Le domande arrivano comunque a te.",
   "windows.settings.sessions.alwaysProceed": "Procedi sempre",
   "windows.settings.sessions.alwaysProceedCaption": "L'isola consente ogni richiesta di autorizzazione degli agenti che scegli, in qualsiasi modalità, senza chiedere. Le domande arrivano comunque a te.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "Procedere sempre per %@?",

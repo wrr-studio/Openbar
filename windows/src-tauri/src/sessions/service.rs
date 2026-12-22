@@ -291,7 +291,7 @@ struct Inner {
     /// shows its card again.
     ruled: HashMap<String, RuledAsk>,
     /// Their answers, sent once the lock is let go: (session, request, rule).
-    rule_queue: Vec<(String, models::Permission, super::rules::Outcome)>,
+    rule_queue: Vec<(String, models::Permission, OwnAnswer)>,
     /// The Gemini CLI release each agent process runs, once read (#417).
     gemini_versions: HashMap<i32, Option<String>>,
     /// Cline's sessions, read from its own store (#241).
@@ -1705,24 +1705,62 @@ impl Service {
                     };
                 }
             }
+            // Grok names its mode with every hook: only a change is news.
+            if let hook_agents::Kind::NoAsk(no_ask) = event.kind
+                && inner
+                    .hook_agents
+                    .entry(&event.id())
+                    .map_or(!no_ask, |e| e.no_ask() == no_ask)
+            {
+                continue;
+            }
             // Grok's hooks name the model only for xAI's own: its session's summary names any.
             if provider == models::Provider::Grok
                 && matches!(
                     event.kind,
                     hook_agents::Kind::Prompt(_) | hook_agents::Kind::Stopped { .. }
                 )
-                && inner
-                    .hook_agents
-                    .entry(&event.id())
-                    .is_none_or(|e| e.model().is_none())
-                && let Some(model) = decoded
+                && let Some(summary) = decoded
                     .transcript
                     .as_deref()
-                    .and_then(|path| hook_agents::grok_model(Path::new(path)))
+                    .and_then(|path| hook_agents::grok_summary(Path::new(path)))
             {
-                let mut named = event.clone();
-                named.kind = hook_agents::Kind::Model(model);
-                inner.hook_agents.ingest(named, t);
+                let known = inner.hook_agents.entry(&event.id());
+                let model = known
+                    .is_none_or(|e| e.model().is_none())
+                    .then(|| hook_agents::grok_model_in(&summary))
+                    .flatten();
+                // Its title settles over the first turns, and `/rename` changes it.
+                let title = previews
+                    .then(|| hook_agents::grok_title_in(&summary))
+                    .flatten()
+                    .filter(|title| known.and_then(|e| e.title()) != Some(title));
+                // `/effort` changes how hard it thinks between turns.
+                let effort = hook_agents::grok_effort_in(&summary)
+                    .filter(|effort| known.and_then(|e| e.effort()) != Some(effort));
+                for kind in model
+                    .map(hook_agents::Kind::Model)
+                    .into_iter()
+                    .chain(title.map(hook_agents::Kind::Title))
+                    .chain(effort.map(hook_agents::Kind::Effort))
+                {
+                    let mut named = event.clone();
+                    named.kind = kind;
+                    inner.hook_agents.ingest(named, t);
+                }
+            }
+            // What the session used so far, once a turn ended; a limit it ran
+            // into is looked up in the plan (#602).
+            if provider == models::Provider::Grok {
+                match event.kind {
+                    hook_agents::Kind::Stopped { .. } => self.read_grok_usage(&event),
+                    hook_agents::Kind::Failed { rate_limited: true } => {
+                        if let Some(usage) = self.app.try_state::<crate::agent_usage::State>() {
+                            crate::agent_usage::check_grok(&usage);
+                        }
+                    }
+                    _ => {}
+                }
             }
             // Vibe's hooks carry no reply: with previews on, its session's log tells the last one.
             if provider == models::Provider::Vibe
@@ -2020,6 +2058,13 @@ impl Service {
                     .map(|(b, _)| b.clone());
                 fresh.unwrap_or_else(|| hook_agents::read_branch(folder))
             };
+            if hook_agents.awaits_grok_limit(t) {
+                let plan = self
+                    .app
+                    .try_state::<crate::agent_usage::State>()
+                    .and_then(|usage| crate::agent_usage::grok_plan(&usage, t));
+                hook_agents.grok_plan_read(plan, t);
+            }
             let (sessions, events) = hook_agents.snapshot(
                 t,
                 policy,
@@ -2183,6 +2228,7 @@ impl Service {
                 ruled, rule_queue, ..
             } = &mut *inner;
             let queued = rule_queue.len();
+            let choices = super::auto_mode::settings();
             rule_asks(
                 ruled,
                 rule_queue,
@@ -2190,12 +2236,13 @@ impl Service {
                 &mut snapshot.events,
                 t,
                 |session, ask| {
-                    super::rules::ruling(
+                    let ruling = super::rules::ruling(
                         session.provider,
                         &session.cwd,
                         ask,
                         session.remote.is_none(),
-                    )
+                    );
+                    OwnAnswer::of(session, ask, ruling, &choices)
                 },
             );
             if rule_queue.len() > queued
@@ -2306,8 +2353,48 @@ impl Service {
             }
         }
         crate::usage_stats::note_sessions(&sessions);
+        // The AI page shows Grok's turns as these hooks tell them: its own
+        // files say only what a turn that ended used (#602).
+        if let Some(usage) = self.app.try_state::<crate::agent_usage::State>() {
+            crate::agent_usage::follow_grok_turns(&usage, &sessions);
+        }
         inner.sessions = sessions;
         busy
+    }
+
+    /// Asks Grok CLI what a session used, on a thread of its own: `grok usage`
+    /// reads the session's own ledger and tells nobody (#602).
+    fn read_grok_usage(&self, event: &hook_agents::AgentEvent) {
+        let Some(service) = self.app.try_state::<Shared>().map(|s| s.inner().clone()) else {
+            return;
+        };
+        let mut told = event.clone();
+        thread::spawn(move || {
+            // The CLI writes the turn into the ledger as it ends.
+            thread::sleep(Duration::from_millis(700));
+            let Some((tokens, cost)) = crate::agent_usage::grok_session(&told.session_id) else {
+                return;
+            };
+            told.kind = hook_agents::Kind::Usage {
+                key: "grok".to_owned(),
+                tokens: models::Tokens {
+                    input: tokens.input,
+                    output: tokens.output,
+                    cache_read: tokens.cache_read,
+                    cache_write: tokens.cache_write,
+                    reasoning: tokens.reasoning,
+                },
+                cost,
+            };
+            let mut inner = service.inner.lock().unwrap();
+            // Closed meanwhile: nothing brings it back.
+            if inner.hook_agents.entry(&told.id()).is_none() {
+                return;
+            }
+            let t = now();
+            inner.hook_agents.ingest(told, t);
+            service.publish(&mut inner, t);
+        });
     }
 
     /// Plans each continue after a limit and sends the ones due (#511). The
@@ -2823,17 +2910,28 @@ impl Service {
             return;
         }
         let mut failed = Vec::new();
-        for (session, ask, outcome) in queued {
-            let decision = if outcome.action == super::rules::Action::Deny {
-                Decision::Deny
-            } else {
-                Decision::Allow
+        for (session, ask, answer) in queued {
+            use super::auto_mode::LetThrough;
+            let decision = match &answer {
+                OwnAnswer::Rule(outcome) if outcome.action == super::rules::Action::Deny => {
+                    Decision::Deny
+                }
+                _ => Decision::Allow,
             };
-            if self.answer(&session, &ask.request_id, decision) {
-                super::auto_mode::LOG.add(
-                    super::auto_mode::LetThrough::ruled(&ask, now(), &outcome),
-                    &session,
-                );
+            let revision = ask.content.as_ref().map(|c| c.metadata(&ask).revision);
+            if self.answer_inspected(
+                &session,
+                &ask.request_id,
+                decision,
+                revision.as_deref(),
+                None,
+                Origin::Standing,
+            ) {
+                let through = match &answer {
+                    OwnAnswer::Rule(outcome) => LetThrough::ruled(&ask, now(), outcome),
+                    OwnAnswer::Proceed(reason) => LetThrough::of(&ask, now(), *reason),
+                };
+                super::auto_mode::LOG.add(through, &session);
             } else {
                 failed.push(ask.request_id);
             }
@@ -4107,21 +4205,28 @@ impl Service {
                     return true;
                 }
                 // Grok's prompt takes Return for the yes it has picked and
-                // Ctrl-C for no; its hooks tell when it moves on (#243).
+                // Ctrl-C for no, its question card a choice's number (#602);
+                // its hooks tell when it moves on (#243).
                 if let Some(entry) = inner
                     .hook_agents
                     .entry(session)
                     .filter(|e| e.provider == models::Provider::Grok)
                     .cloned()
                 {
-                    let Some(keys) = grok_keys(&decision) else {
-                        return false;
-                    };
                     let Some(located) = inner.hosts.get(&entry.pid).cloned() else {
                         return false;
                     };
-                    drop(inner);
-                    if hosts::press_all(entry.pid as u32, &located, &keys).is_err() {
+                    let pid = entry.pid as u32;
+                    let pressed = if p.asks_questions() {
+                        let steps = super::grok::question_keys(&decision, &p.questions);
+                        drop(inner);
+                        steps.is_some_and(|steps| press_qwen(pid, &located, &steps).is_ok())
+                    } else {
+                        let keys = grok_keys(&decision);
+                        drop(inner);
+                        keys.is_some_and(|keys| hosts::press_all(pid, &located, &keys).is_ok())
+                    };
+                    if !pressed {
                         return false;
                     }
                     let mut inner = self.inner.lock().unwrap();
@@ -6696,17 +6801,46 @@ struct RuledAsk {
     at: Time,
 }
 
+/// How the island answers an ask by itself: an approval rule's word, or yes
+/// to all of a session's (#513, #602).
+#[derive(Clone, Debug)]
+enum OwnAnswer {
+    Rule(super::rules::Outcome),
+    Proceed(super::auto_mode::Reason),
+}
+
+impl OwnAnswer {
+    /// The rules come first, and one that says Ask keeps the card. Then the
+    /// no-ask mode and Always proceed, for an agent asked with keys: the
+    /// hooks the others hold were answered as they came.
+    fn of(
+        session: &models::Session,
+        ask: &models::Permission,
+        ruling: Option<super::rules::Outcome>,
+        choices: &super::auto_mode::Settings,
+    ) -> Option<Self> {
+        match ruling {
+            Some(outcome) if outcome.action == super::rules::Action::Ask => None,
+            Some(outcome) => Some(Self::Rule(outcome)),
+            None if session.provider == models::Provider::Grok && !ask.asks_questions() => choices
+                .passes(session.provider, session.auto_mode)
+                .map(Self::Proceed),
+            None => None,
+        }
+    }
+}
+
 /// Takes out of the snapshot each ask an approval rule allows or denies,
 /// before anything shows it, sounds for it or sends it to the phone, and
 /// queues its answer. An ask whose answer didn't go (a terminal that takes
 /// no keys) keeps its card, which says to answer there.
 fn rule_asks(
     ruled: &mut HashMap<String, RuledAsk>,
-    queue: &mut Vec<(String, models::Permission, super::rules::Outcome)>,
+    queue: &mut Vec<(String, models::Permission, OwnAnswer)>,
     sessions: &mut [models::Session],
     events: &mut Vec<SessionEvent>,
     t: Time,
-    decide: impl Fn(&models::Session, &models::Permission) -> Option<super::rules::Outcome>,
+    decide: impl Fn(&models::Session, &models::Permission) -> Option<OwnAnswer>,
 ) {
     let mut present: HashSet<String> = HashSet::new();
     for session in sessions.iter_mut() {
@@ -6724,7 +6858,7 @@ fn rule_asks(
                 Some(r) if r.failed => kept.push(ask),
                 Some(_) => {}
                 None => match decide(session, &ask) {
-                    Some(outcome) if outcome.action != super::rules::Action::Ask => {
+                    Some(outcome) => {
                         ruled.insert(
                             ask.request_id.clone(),
                             RuledAsk {
@@ -7280,6 +7414,21 @@ pub async fn sessions_new_models(config_home: Option<String>) -> Result<NewSessi
         .map_err(|_| ())
 }
 
+/// The models Grok CLI can start with, as it lists them itself; empty while
+/// it isn't here or doesn't say (#602).
+#[tauri::command]
+pub async fn sessions_grok_models() -> Result<Vec<background::NewSessionModel>, ()> {
+    tauri::async_runtime::spawn_blocking(grok_models)
+        .await
+        .map_err(|_| ())
+}
+
+fn grok_models() -> Vec<background::NewSessionModel> {
+    crate::agent_usage::grok_models()
+        .map(|state| background::grok_models(&state))
+        .unwrap_or_default()
+}
+
 /// The models one agent can start with, for the phone (#497): New
 /// session's list, empty for an agent it offers no models for.
 pub(crate) fn phone_models(
@@ -7289,6 +7438,7 @@ pub(crate) fn phone_models(
     match agent {
         models::Provider::Claude => new_session_models(config_home).claude,
         models::Provider::Codex => new_session_models(None).codex,
+        models::Provider::Grok => grok_models(),
         _ => Vec::new(),
     }
 }
@@ -7455,11 +7605,17 @@ fn start_session(service: &Shared, request: super::scheduled::StartRequest) -> O
                             Some(&folder),
                         );
                     }
-                    self::background::agent_in_terminal(
-                        &exe,
-                        &hook_agents::start_arguments(provider, &prompt),
-                        Some(&folder),
-                    )
+                    let arguments = if provider == models::Provider::Grok {
+                        hook_agents::grok_start_arguments(
+                            &prompt,
+                            model,
+                            effort,
+                            &super::safe_commands::claude_rules(&safe_commands),
+                        )
+                    } else {
+                        hook_agents::start_arguments(provider, &prompt)
+                    };
+                    self::background::agent_in_terminal(&exe, &arguments, Some(&folder))
                 });
             return (!started).then(|| "unavailable".to_owned());
         }
@@ -7632,11 +7788,13 @@ pub async fn sessions_recent(
         };
         let claude = registry::homes(&user);
         let codex = recent_codex_homes(&prefs);
+        let grok = hook_agents::installer::grok_folder(&user);
         let mut rows = {
             let mut cache = RECENT_CACHE.lock().unwrap();
             super::recent::scan(
                 &claude,
                 &codex,
+                &grok,
                 super::recent::clamp_days(days),
                 previews,
                 &live,
@@ -7782,6 +7940,15 @@ pub async fn sessions_recent_resume(
                 (!self::background::in_terminal(&arguments, Some(&row.home), Some(&place)))
                     .then(|| "unavailable".to_owned())
             }
+            (Agent::Grok, Mode::Background) => Some("unavailable".to_owned()),
+            (Agent::Grok, mode) => {
+                let arguments = super::recent::arguments(Agent::Grok, &row.id, mode, None, None);
+                let started =
+                    crate::agent_usage::agent_executable("grok").is_some_and(|executable| {
+                        self::background::agent_in_terminal(&executable, &arguments, Some(&place))
+                    });
+                (!started).then(|| "unavailable".to_owned())
+            }
             (Agent::Codex, mode) => {
                 let arguments = super::recent::arguments(Agent::Codex, &row.id, mode, None, None);
                 let variables: Vec<(String, String)> =
@@ -7858,6 +8025,7 @@ pub async fn sessions_recent_command(key: String) -> Result<Option<String>, ()> 
                     .map(|v| (registry::CONFIG_VARIABLE.to_owned(), v))
             }
             super::recent::Agent::Codex => codex_variable(&row.home),
+            super::recent::Agent::Grok => None,
         };
         Some(super::recent::command_line(
             row.provider,
@@ -8657,6 +8825,64 @@ mod tests {
         assert_eq!(codex_refusal(&[], "idle"), "unreachable");
     }
 
+    /// Grok asks with keys, so Always proceed answers it from the snapshot
+    /// (#602): after the rules, and never a question.
+    #[test]
+    fn always_proceed_answers_grok_after_the_rules_and_no_question() {
+        use crate::sessions::auto_mode::{Reason, settings_from_prefs};
+        use crate::sessions::rules::{Action, Outcome, Rule, Target};
+        let ruling = |action| {
+            Some(Outcome {
+                action,
+                rule: Rule {
+                    id: "r".into(),
+                    action,
+                    target: Target::Command,
+                    pattern: "x".into(),
+                    outside: false,
+                    folder: None,
+                    agents: Vec::new(),
+                    on: true,
+                },
+            })
+        };
+        let on = settings_from_prefs(&serde_json::json!({"sessions": {
+            "alwaysProceedGrok": true, "alwaysProceedClaude": true,
+        }}));
+        let off = settings_from_prefs(&serde_json::json!({}));
+        let mut session = crate::sessions::sample::waiting(1, "/w/app", 1.0);
+        session.provider = models::Provider::Grok;
+        let mut ask = session.permission.clone().unwrap();
+        ask.questions.clear();
+        let proceeds = |answer: Option<OwnAnswer>, why| matches!(answer, Some(OwnAnswer::Proceed(reason)) if reason == why);
+        assert!(proceeds(
+            OwnAnswer::of(&session, &ask, None, &on),
+            Reason::AlwaysProceed
+        ));
+        assert!(OwnAnswer::of(&session, &ask, None, &off).is_none());
+        assert!(OwnAnswer::of(&session, &ask, ruling(Action::Ask), &on).is_none());
+        for action in [Action::Allow, Action::Deny] {
+            assert!(matches!(
+                OwnAnswer::of(&session, &ask, ruling(action), &on),
+                Some(OwnAnswer::Rule(outcome)) if outcome.action == action
+            ));
+        }
+        session.auto_mode = true;
+        assert!(proceeds(
+            OwnAnswer::of(&session, &ask, None, &off),
+            Reason::AutoMode
+        ));
+        let mut question = ask.clone();
+        question.questions = vec![models::Question {
+            question: "Which?".into(),
+            ..Default::default()
+        }];
+        assert!(OwnAnswer::of(&session, &question, None, &on).is_none());
+        // Claude Code's hook was answered as it came.
+        session.provider = models::Provider::Claude;
+        assert!(OwnAnswer::of(&session, &ask, None, &on).is_none());
+    }
+
     #[test]
     fn a_ruled_ask_leaves_the_snapshot_and_comes_back_if_its_answer_didnt_go() {
         use crate::sessions::rules::{Action, Outcome, Rule, Target};
@@ -8688,12 +8914,18 @@ mod tests {
         let mut ruled = HashMap::new();
         let mut queue = Vec::new();
         // The first is denied by a rule, the second asks.
-        let decide = |_: &Session, ask: &models::Permission| {
-            Some(rule(if ask.request_id == "second" {
+        let decide = |session: &Session, ask: &models::Permission| {
+            let ruling = rule(if ask.request_id == "second" {
                 Action::Ask
             } else {
                 Action::Deny
-            }))
+            });
+            OwnAnswer::of(
+                session,
+                ask,
+                Some(ruling),
+                &crate::sessions::auto_mode::Settings::none(),
+            )
         };
         rule_asks(
             &mut ruled,

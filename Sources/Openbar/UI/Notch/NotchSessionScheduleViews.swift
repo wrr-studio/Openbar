@@ -38,7 +38,7 @@ enum NotchSessionSchedule {
     /// section already reads. Nil for agents with no limits, or before a
     /// reading; a Claude account the reading doesn't follow counts its own.
     static func accountReset(_ agent: ClaudeSessionProvider, accountPath: String?, now: Date) -> Date? {
-        guard agent == .claude || agent == .codex, let provider = agent.agent else { return nil }
+        guard agent == .claude || agent == .codex || agent == .grok, let provider = agent.agent else { return nil }
         let usage = AgentUsageService.shared
         var windows = usage.snapshot.limits[provider]?.windows ?? []
         if agent == .claude, let accountPath, let followed = usage.claudeAccountID {
@@ -48,7 +48,7 @@ enum NotchSessionSchedule {
                 windows = other.windows
             }
         }
-        return SessionSchedule.accountReset(windows, now: now)
+        return SessionSchedule.accountReset(windows, now: now, anyWindow: agent == .grok)
     }
 
     /// Rows growing in under the list's spring, or only fading with reduced motion.

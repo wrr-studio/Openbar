@@ -23,7 +23,7 @@ struct SessionRulesSettings: View {
 
     /// The agents a rule can name; the same list as RULE_AGENTS on Windows.
     static let agentChoices: [ClaudeSessionProvider] = [
-        .claude, .codex, .gemini, .copilot, .opencode, .vibe, .goose, .droid, .qwen, .kiro,
+        .claude, .codex, .gemini, .copilot, .opencode, .vibe, .goose, .droid, .qwen, .kiro, .grok,
     ]
 
     private var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(l10n.language) }
@@ -177,7 +177,7 @@ struct SessionRulesSettings: View {
         let rule = ApprovalRules.Rule(
             id: "rule.\(UUID().uuidString)", action: action, target: target, pattern: cleaned,
             outside: target == .command && action != .allow && outside, folder: place.isEmpty ? nil : place,
-            agents: Self.agentChoices.map(\.rawValue).filter(agents.contains))
+            agents: ApprovalRules.agentOrder(agents, choices: Self.agentChoices.map(\.rawValue)))
         save(rules + [rule])
         pattern = ""
         outside = false

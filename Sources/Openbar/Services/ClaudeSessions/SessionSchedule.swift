@@ -567,14 +567,17 @@ struct SessionSchedule {
 
     /// When the limit of the agent's account lifts: the latest reset among
     /// its spent windows, since the work waits for all of them; with none
-    /// spent, the session window's next reset. Nil for agents with no
+    /// spent, the session window's next reset, or the plan's for an agent
+    /// without one (`anyWindow`: Grok's week or month). Never a limit in
+    /// money: the work waits for the plan (#602). Nil for agents with no
     /// limits, or before a reading. Read from the limits the island already
     /// keeps; nothing is asked of the agent.
-    static func accountReset(_ windows: [AgentLimitWindow], now: Date) -> Date? {
+    static func accountReset(_ windows: [AgentLimitWindow], now: Date, anyWindow: Bool = false) -> Date? {
+        let windows = windows.filter { $0.spend == nil }
         let spent = windows.filter { $0.usedPercent >= NotchSessionLimitsSupport.spentPercent }
             .compactMap { AgentLimitSupport.displayedReset($0, now: now) }.filter { $0 > now }
         if let latest = spent.max() { return latest }
-        return windows.filter { $0.kind == .session }
+        return windows.filter { $0.kind == .session || anyWindow }
             .compactMap { AgentLimitSupport.displayedReset($0, now: now) }.filter { $0 > now }.min()
     }
 }

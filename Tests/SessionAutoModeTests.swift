@@ -35,7 +35,7 @@ enum SessionAutoModeTests {
         defer { defaults.removePersistentDomain(forName: "com.openbar.tests.auto-mode") }
         defaults.removePersistentDomain(forName: "com.openbar.tests.auto-mode")
         let fresh = SessionAutoMode.Settings(defaults: defaults)
-        suite.expect(fresh.autoRun == [.claude, .codex] && fresh.alwaysProceed.isEmpty,
+        suite.expect(fresh.autoRun == [.claude, .codex, .grok] && fresh.alwaysProceed.isEmpty,
                      "auto-mode sessions run on their own by default; Always proceed is off")
         suite.expect(fresh.passes(.claude, autoMode: true) == .autoMode && fresh.passes(.codex, autoMode: true) == .autoMode,
                      "a no-ask session goes through")
@@ -52,6 +52,15 @@ enum SessionAutoModeTests {
         defaults.set(true, forKey: DefaultsKey.notchSessionsAlwaysProceedClaude)
         suite.expect(SessionAutoMode.Settings(defaults: defaults).passes(.claude, autoMode: true) == .alwaysProceed,
                      "Always proceed covers a bypass session even with the auto switch off")
+        defaults.set(false, forKey: DefaultsKey.notchSessionsAutoRunGrok)
+        suite.expect(SessionAutoMode.Settings(defaults: defaults).passes(.grok, autoMode: true) == nil, "Grok has a switch of its own")
+        defaults.set(true, forKey: DefaultsKey.notchSessionsAlwaysProceedGrok)
+        suite.expect(SessionAutoMode.Settings(defaults: defaults).passes(.grok, autoMode: false) == .alwaysProceed,
+                     "and an Always proceed")
+        let words = FeatureStrings.notchClaudeSessions(.enUS)
+        suite.expect(words.autoMarkHelp(.grok).hasPrefix("Grok CLI runs with approvals off here.")
+                     && words.autoMarkHelp(.claude) == words.autoMarkHelpClaude && words.autoMarkHelp(.codex) == words.autoMarkHelpCodex,
+                     "its mark says whose mode it is")
         suite.expect(SessionAutoMode.alwaysProceedKey(.gemini) == nil && !SessionAutoMode.proceedAgents.contains(.gemini),
                      "an agent the island cannot answer has no Always proceed")
     }

@@ -22,13 +22,13 @@ pub mod discord;
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub mod files;
 #[cfg(any(windows, target_os = "linux"))]
-mod http;
+pub(crate) mod http;
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub mod messages;
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub mod notifier;
 #[cfg(any(windows, target_os = "linux"))]
-mod secret;
+pub(crate) mod secret;
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub mod steps;
 #[cfg(any(windows, target_os = "linux"))]

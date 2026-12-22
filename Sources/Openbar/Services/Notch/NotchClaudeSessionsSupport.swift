@@ -140,6 +140,13 @@ enum NotchClaudeSessionsSupport {
         })
     }
 
+    /// Whether New session has an agent to start: Claude Code, Codex, or
+    /// another that is installed and shown, as Grok CLI alone (#602).
+    static func startsSessions(claude: Bool, codex: Bool, others: Set<ClaudeSessionProvider>,
+                               shown: Set<ClaudeSessionProvider> = shownAgents()) -> Bool {
+        claude || codex || !others.isDisjoint(with: shown)
+    }
+
     /// Whether the Claude app's Code tab sessions are listed (#246).
     static func showsClaudeDesktop(in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: DefaultsKey.notchSessionsClaudeDesktop) as? Bool ?? true

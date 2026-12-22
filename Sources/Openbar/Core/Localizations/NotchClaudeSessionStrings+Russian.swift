@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "Копировать"
         $0.unsentCopied = "Скопировано"
         $0.autoModeSetting = "Позволять сессиям в авторежиме работать без острова"
-        $0.autoModeSettingHint = "Сессия, запущенная в режиме агента без вопросов, никогда не ждёт в острове: Claude Code с bypass permissions, Codex с выключенными подтверждениями (yolo). Её запросы выполняются сразу и перечисляются на её странице. Вопросы по-прежнему приходят вам."
+        $0.autoModeSettingHint = "Сессия, запущенная в режиме агента без вопросов, никогда не ждёт в острове: Claude Code с bypass permissions, Codex с выключенными подтверждениями (yolo), Grok CLI в режиме always-approve. Её запросы выполняются сразу и перечисляются на её странице. Вопросы по-прежнему приходят вам."
         $0.alwaysProceedSetting = "Всегда продолжать"
         $0.alwaysProceedSettingHint = "Остров разрешает любой запрос выбранных агентов в любом режиме, не спрашивая вас. Вопросы по-прежнему приходят вам."
         $0.alwaysProceedConfirmTitleFormat = "Всегда продолжать для %@?"

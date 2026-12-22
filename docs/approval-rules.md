@@ -69,7 +69,7 @@ suggested rules there are the ones both apps offer.
 | Claude Code | The PermissionRequest hook's reply: `allow`, or `deny` with the rule's message. |
 | Codex | The app-server's approval: `accept`, or `decline` (Codex gets no custom reason). |
 | Hook agents (OpenCode, Mistral Vibe, Qwen Code, Kiro, ZCode, Qoder, TRAE, CodeBuddy, MiniMax, DeepSeek, Command Code, MiMo, Kilo, Oh My Pi) | Their own hook reply, as a click sends. |
-| Gemini CLI, Copilot CLI, Goose (answered with keys) | The keys a click sends, in the session's terminal. When the terminal takes no keys, the card shows again and says to answer there. |
+| Gemini CLI, Copilot CLI, Goose, Grok CLI (answered with keys) | The keys a click sends, in the session's terminal. When the terminal takes no keys, the card shows again and says to answer there. |
 
 A rule made after a card showed answers that card at the next refresh.
 

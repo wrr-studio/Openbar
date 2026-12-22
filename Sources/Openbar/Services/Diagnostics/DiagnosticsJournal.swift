@@ -93,11 +93,15 @@ final class DiagnosticsJournal {
         case .question: return ("question", nil)
         case .reply: return ("reply", nil)
         case .stopped(_, let failed): return ("stopped", failed ? "failed" : nil)
+        case .failed(let rateLimited): return ("failed", rateLimited ? "rate_limit" : nil)
         case .model: return ("model", nil)
         case .mayAsk: return ("mayAsk", nil)
         case .title: return ("title", nil)
         case .usage: return ("usage", nil)
         case .client: return ("client", nil)
+        case .noAsk: return ("mode", nil)
+        case .effort: return ("effort", nil)
+        case .tasks: return ("tasks", nil)
         }
     }
 

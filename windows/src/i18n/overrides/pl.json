@@ -1029,7 +1029,7 @@
   "windows.sessions.letThroughAlways": "Zawsze kontynuuj",
   "windows.sessions.moreLetThrough": "jeszcze %@",
   "windows.settings.sessions.autoMode": "Nie zatrzymuj na wyspie sesji w trybie automatycznym",
-  "windows.settings.sessions.autoModeCaption": "Sesja uruchomiona w trybie bez pytań nigdy nie czeka na wyspę: Claude Code z pominięciem uprawnień, Codex z wyłączonymi zgodami (yolo). Jej prośby przechodzą od razu i są wymienione na jej stronie. Pytania nadal trafiają do Ciebie.",
+  "windows.settings.sessions.autoModeCaption": "Sesja uruchomiona w trybie bez pytań nigdy nie czeka na wyspę: Claude Code z pominięciem uprawnień, Codex z wyłączonymi zgodami (yolo), Grok CLI w trybie always-approve. Jej prośby przechodzą od razu i są wymienione na jej stronie. Pytania nadal trafiają do Ciebie.",
   "windows.settings.sessions.alwaysProceed": "Zawsze kontynuuj",
   "windows.settings.sessions.alwaysProceedCaption": "Wyspa bez pytania zezwala na każdą prośbę o zgodę wybranych agentów, w każdym trybie. Pytania nadal trafiają do Ciebie.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "Zawsze kontynuować dla %@?",

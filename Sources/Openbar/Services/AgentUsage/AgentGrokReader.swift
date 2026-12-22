@@ -154,6 +154,33 @@ enum AgentGrokReader {
         line(output)
     }
 
+    /// What a session used so far, all its turns together, and its cost when
+    /// Grok reported all of it, else 0. For the Sessions page (#602).
+    static func sessionTotal(_ session: String, home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                             locate: (URL) -> String? = { executable(home: $0) },
+                             run: (String, [String]) -> BoundedProcessRunner.Result = defaultRun) -> (tokens: AgentTokens, cost: Double)? {
+        // An id goes on a command line: nothing in it may read as an option.
+        guard !session.isEmpty, !session.hasPrefix("-"),
+              session.unicodeScalars.allSatisfy({ $0.isASCII && ($0.properties.isAlphabetic || $0.properties.numericType != nil || $0 == "-" || $0 == "_") }),
+              let executable = locate(home) else { return nil }
+        let result = run(executable, ["usage", session])
+        guard !result.timedOut, result.status == 0, let output = json(from: result.output) else { return nil }
+        return total(output)
+    }
+
+    static func total(_ output: Data) -> (tokens: AgentTokens, cost: Double)? {
+        var state = AgentLogState()
+        var tokens = AgentTokens()
+        var cost: Double? = 0
+        var turns = 0
+        for case .usage(_, let record, _) in GrokReader().parse(output, state: &state, now: Date(timeIntervalSince1970: 0)) {
+            turns += 1
+            tokens += record.tokens
+            cost = record.cost.flatMap { one in cost.map { $0 + one } }
+        }
+        return turns > 0 ? (tokens, cost ?? 0) : nil
+    }
+
     static func defaultRun(_ executable: String, _ arguments: [String]) -> BoundedProcessRunner.Result {
         // Only stdout is the JSON: a warning on stderr is left out of it.
         BoundedProcessRunner.run(executable, arguments, timeout: timeout, maxOutputBytes: maximumOutput,

@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "复制"
         $0.unsentCopied = "已复制"
         $0.autoModeSetting = "让自动模式的会话无需经过 Dynamic Island"
-        $0.autoModeSettingHint = "以智能体的免询问模式启动的会话从不在 Dynamic Island 上等待：Claude Code 使用 bypass permissions，Codex 关闭审批（yolo）。它的请求会立即执行，并列在其页面上。问题仍会交给你。"
+        $0.autoModeSettingHint = "以智能体的免询问模式启动的会话从不在 Dynamic Island 上等待：Claude Code 使用 bypass permissions，Codex 关闭审批（yolo），Grok CLI 处于 always-approve。它的请求会立即执行，并列在其页面上。问题仍会交给你。"
         $0.alwaysProceedSetting = "始终继续"
         $0.alwaysProceedSettingHint = "Dynamic Island 会在任何模式下直接允许你所选智能体的所有权限请求，不再询问。问题仍会交给你。"
         $0.alwaysProceedConfirmTitleFormat = "要对 %@ 始终继续吗？"

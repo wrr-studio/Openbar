@@ -78,6 +78,21 @@ export const A = {
   get waitingForLimits() {
     return t("notchAgents.waitingForLimits");
   },
+  get payAsYouGo() {
+    return t("grokAccount.payAsYouGo");
+  },
+  get spendingLimit() {
+    return t("grokAccount.spendingLimit");
+  },
+  get planCredit() {
+    return t("grokAccount.planCredit");
+  },
+  get teamCredit() {
+    return t("grokAccount.teamCredit");
+  },
+  get creditEstimated() {
+    return t("grokAccount.estimated");
+  },
   get grokWaitingForLimits() {
     return t("notchAgents.grokWaitingForLimits");
   },

@@ -108,6 +108,12 @@ struct AgentUsageRecord: Equatable {
     }
 }
 
+/// Money spent of a limit in money, in US dollars.
+struct AgentSpend: Equatable {
+    let used: Double
+    let limit: Double
+}
+
 /// A usage allowance and how much of it is spent, as the provider reports it.
 struct AgentLimitWindow: Equatable, Identifiable {
     enum Kind: String {
@@ -124,9 +130,34 @@ struct AgentLimitWindow: Equatable, Identifiable {
     let resetsAt: Date?
     /// A presentation estimate, never a deadline for clearing usage or alerts.
     var estimatedResetsAt: Date? = nil
+    /// A limit in money rather than a share of a plan (Grok's, #602).
+    var spend: AgentSpend? = nil
 
     var usedFraction: Double { min(1, max(0, usedPercent / 100)) }
     var remainingFraction: Double { 1 - usedFraction }
+
+    /// A limit in money, `used` of `limit` US dollars; nil without a limit,
+    /// which leaves nothing to measure against.
+    static func spending(id: String, used: Double, limit: Double, resetsAt: Date?) -> AgentLimitWindow? {
+        guard limit > 0, used.isFinite, limit.isFinite else { return nil }
+        return AgentLimitWindow(id: id, kind: .other, minutes: nil, scope: nil,
+                                usedPercent: min(100, max(0, used / limit * 100)), resetsAt: resetsAt,
+                                spend: AgentSpend(used: max(0, used), limit: limit))
+    }
+}
+
+/// Money paid ahead and not spent yet, in US dollars (#602).
+struct AgentBalance: Equatable, Identifiable {
+    /// Credit bought beside a Grok plan.
+    static let plan = "grok.plan"
+    /// An xAI API team's prepaid credit.
+    static let team = "grok.team"
+
+    let id: String
+    let provider: AgentProvider
+    let amount: Double
+    /// What this month took from it is not known, so it may be less.
+    let estimated: Bool
 }
 
 struct AgentLimits: Equatable {

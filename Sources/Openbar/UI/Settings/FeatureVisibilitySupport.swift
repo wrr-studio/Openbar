@@ -71,6 +71,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case notchCalendar
     case notchTimer
     case notchAgents
+    case notchAgentsTeam
     case notchSessions
     case notchSessionHooks
     case notchSessionBridge
@@ -87,7 +88,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     static let searchSections: Set<SettingsSectionAnchor> = [
         .notchIslandStyle, .notchShape, .notchCameraFit, .notchFeedback, .notchLockScreen,
         .notchDestinations, .notchKeepAwakeActivity, .notchMusic, .notchCamera, .notchClipboard,
-        .notchCalendar, .notchTimer, .notchAgents, .notchSessions, .notchSessionHooks,
+        .notchCalendar, .notchTimer, .notchAgents, .notchAgentsTeam, .notchSessions, .notchSessionHooks,
         .notchSessionBridge, .notchSessionBuddies, .notchSessionAgentWork, .notchSessionLimitResume,
         .notchSessionDiagnostics, .notchAwayNotifications, .whatsAppDownloads,
     ]
@@ -114,7 +115,7 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
         case .windowMaximizer: return .windowLayout
         case .notchIslandStyle, .notchShape, .notchCameraFit, .notchFeedback, .notchLockScreen,
              .notchDestinations, .notchKeepAwakeActivity, .notchMusic, .notchCamera, .notchClipboard,
-             .notchCalendar, .notchTimer, .notchAgents, .notchSessions, .notchSessionHooks,
+             .notchCalendar, .notchTimer, .notchAgents, .notchAgentsTeam, .notchSessions, .notchSessionHooks,
              .notchSessionBridge, .notchSessionBuddies, .notchSessionAgentWork, .notchSessionLimitResume,
              .notchSessionDiagnostics, .notchAwayNotifications:
             return .notch

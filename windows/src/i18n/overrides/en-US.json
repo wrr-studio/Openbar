@@ -1029,7 +1029,7 @@
   "windows.sessions.letThroughAlways": "Always proceed",
   "windows.sessions.moreLetThrough": "%@ more",
   "windows.settings.sessions.autoMode": "Let auto-mode sessions run without the island",
-  "windows.settings.sessions.autoModeCaption": "A session started in its agent's no-ask mode never waits on the island: Claude Code with bypass permissions, Codex with approvals off (yolo). Its requests go ahead at once and are listed on its page. Questions still come to you.",
+  "windows.settings.sessions.autoModeCaption": "A session started in its agent's no-ask mode never waits on the island: Claude Code with bypass permissions, Codex with approvals off (yolo), Grok CLI in always-approve. Its requests go ahead at once and are listed on its page. Questions still come to you.",
   "windows.settings.sessions.alwaysProceed": "Always proceed",
   "windows.settings.sessions.alwaysProceedCaption": "The island allows every permission request of the agents you pick, in any mode, without asking. Questions still come to you.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "Always proceed for %@?",

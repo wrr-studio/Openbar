@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import SwiftUI
 
 /// The makers' own marks of Gemini CLI, GitHub Copilot, OpenCode, Cursor,
@@ -21,13 +22,15 @@ struct NotchHookAgentMark: View {
     let provider: ClaudeSessionProvider
     var size: CGFloat = 13
     var working = true
+    /// Off the island, whose black the light marks are made for: the text's color.
+    var ink = NotchHookAgentMarkPaths.light
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breathing = false
 
     var body: some View {
         let animates = working && !reduceMotion
         Canvas { context, canvas in
-            Self.draw(provider, in: CGRect(origin: .zero, size: canvas), context: &context)
+            Self.draw(provider, in: CGRect(origin: .zero, size: canvas), ink: ink, context: &context)
         }
         .frame(width: size, height: size)
         .scaleEffect(animates && breathing ? 1.08 : 1)
@@ -39,7 +42,8 @@ struct NotchHookAgentMark: View {
         .allowsHitTesting(false)
     }
 
-    static func draw(_ provider: ClaudeSessionProvider, in rect: CGRect, context: inout GraphicsContext) {
+    static func draw(_ provider: ClaudeSessionProvider, in rect: CGRect, ink: Color = NotchHookAgentMarkPaths.light,
+                     context: inout GraphicsContext) {
         guard let mark = NotchHookAgentMarkPaths.mark(provider), rect.width > 0, rect.height > 0 else { return }
         let scale = min(rect.width, rect.height) / NotchHookAgentMarkPaths.side
         let transform = CGAffineTransform(translationX: rect.midX - NotchHookAgentMarkPaths.side * scale / 2,
@@ -48,6 +52,8 @@ struct NotchHookAgentMark: View {
         for layer in mark.layers {
             let path = Path(layer.path).applying(transform)
             switch layer.fill {
+            case .ink:
+                context.fill(path, with: .color(ink), style: FillStyle(eoFill: true))
             case .solid(let color):
                 context.fill(path, with: .color(color), style: FillStyle(eoFill: true))
             case .gradient(let colors, let start, let end):
@@ -64,6 +70,9 @@ enum NotchHookAgentMarkPaths {
     static let side: CGFloat = 24
 
     enum Fill {
+        /// The light part of a mark, which takes the text's color where the
+        /// background may be light, as in Settings.
+        case ink
         case solid(Color)
         case gradient([(color: Color, location: CGFloat)], start: CGPoint, end: CGPoint)
     }
@@ -198,9 +207,9 @@ enum NotchHookAgentMarkPaths {
                                                             start: CGPoint(x: 24, y: 6.587), end: CGPoint(x: 0, y: 16.494))),
             Layer(path: path(geminiFace), fill: .solid(Color(red: 0x1E / 255, green: 0x1E / 255, blue: 0x2E / 255))),
         ]),
-        .copilot: Mark(layers: [Layer(path: path(copilot), fill: .solid(light))]),
-        .opencode: Mark(layers: [Layer(path: path(opencode), fill: .solid(light))]),
-        .cursor: Mark(layers: [Layer(path: path(cursor), fill: .solid(light))]),
+        .copilot: Mark(layers: [Layer(path: path(copilot), fill: .ink)]),
+        .opencode: Mark(layers: [Layer(path: path(opencode), fill: .ink)]),
+        .cursor: Mark(layers: [Layer(path: path(cursor), fill: .ink)]),
         .pi: Mark(layers: [
             Layer(path: path(piBowl), fill: .solid(Color(red: 0xF0 / 255, green: 0x90 / 255, blue: 0x82 / 255))),
             Layer(path: path(piStem), fill: .solid(Color(red: 0x4D / 255, green: 0x9A / 255, blue: 0xBF / 255))),
@@ -222,17 +231,17 @@ enum NotchHookAgentMarkPaths {
                                                             (Color(red: 0x31 / 255, green: 0x86 / 255, blue: 0xFF / 255), 1)],
                                                            start: CGPoint(x: 0, y: 4), end: CGPoint(x: 24, y: 20))),
         ]),
-        .custom: Mark(layers: [Layer(path: path(custom), fill: .solid(light))]),
-        .grok: Mark(layers: [Layer(path: path(grok), fill: .solid(light))]),
-        .zcode: Mark(layers: [Layer(path: path(zcode), fill: .solid(light))]),
+        .custom: Mark(layers: [Layer(path: path(custom), fill: .ink)]),
+        .grok: Mark(layers: [Layer(path: path(grok), fill: .ink)]),
+        .zcode: Mark(layers: [Layer(path: path(zcode), fill: .ink)]),
         .qwen: Mark(layers: [Layer(path: path(qwen), fill: .solid(Color(red: 0x6F / 255, green: 0x69 / 255, blue: 0xF7 / 255)))]),
-        .droid: Mark(layers: [Layer(path: path(droid), fill: .solid(light))]),
-        .cline: Mark(layers: [Layer(path: path(cline), fill: .solid(light))]),
+        .droid: Mark(layers: [Layer(path: path(droid), fill: .ink)]),
+        .cline: Mark(layers: [Layer(path: path(cline), fill: .ink)]),
         // The head and the dot in its blue, lifted for the dark island; the bar white.
         .kimi: Mark(layers: [Layer(path: path(kimiHead + kimiDot), fill: .solid(Color(red: 0x3D / 255, green: 0x97 / 255, blue: 0xFF / 255))),
-                             Layer(path: path(kimiBar), fill: .solid(light))]),
+                             Layer(path: path(kimiBar), fill: .ink)]),
         // The ghost white, as Kiro draws it on its violet.
-        .kiro: Mark(layers: [Layer(path: path(kiro), fill: .solid(light))]),
+        .kiro: Mark(layers: [Layer(path: path(kiro), fill: .ink)]),
         // The "a" in the spring green it glows in on Aider's site.
         .aider: Mark(layers: [Layer(path: path(aider), fill: .solid(Color(red: 0x00 / 255, green: 0xFF / 255, blue: 0x9B / 255)))]),
         // The lobster in OpenClaw's red, darker toward its tail as OpenClaw draws it.
@@ -246,7 +255,7 @@ enum NotchHookAgentMarkPaths {
             Layer(path: path(openclawLights), fill: .solid(Color(red: 0x00 / 255, green: 0xE5 / 255, blue: 0xCC / 255))),
         ]),
         // The goose white, as Block draws it on dark.
-        .goose: Mark(layers: [Layer(path: path(goose), fill: .solid(light))]),
+        .goose: Mark(layers: [Layer(path: path(goose), fill: .ink)]),
         // The strokes in Amp's coral, as it draws them on dark.
         .amp: Mark(layers: [Layer(path: path(amp), fill: .solid(Color(red: 0xF3 / 255, green: 0x4E / 255, blue: 0x3F / 255)))]),
         .deepseek: Mark(layers: [Layer(path: path(deepseek), fill: .solid(Color(red: 0x4D / 255, green: 0x6B / 255, blue: 0xFE / 255)))]),
@@ -258,7 +267,7 @@ enum NotchHookAgentMarkPaths {
             Layer(path: path(codebuddyHead + codebuddyEyes), fill: .solid(light)),
         ]),
         // Its key white, as Command Code draws it black on light, the ⌘ cut out of it.
-        .commandcode: Mark(layers: [Layer(path: path(commandcode), fill: .solid(light))]),
+        .commandcode: Mark(layers: [Layer(path: path(commandcode), fill: .ink)]),
         .minimax: Mark(layers: [
             Layer(path: path(minimax), fill: .gradient([(Color(red: 0xE2 / 255, green: 0x16 / 255, blue: 0x7E / 255), 0),
                                                         (Color(red: 0xFE / 255, green: 0x60 / 255, blue: 0x3C / 255), 1)],
@@ -273,14 +282,14 @@ enum NotchHookAgentMarkPaths {
                                                       start: CGPoint(x: 1, y: 1.73), end: CGPoint(x: 23, y: 22.27))),
         ]),
         // The arch light, as on dark; the face in Qoder's green over it.
-        .qoder: Mark(layers: [Layer(path: path(qoderBack), fill: .solid(light)),
+        .qoder: Mark(layers: [Layer(path: path(qoderBack), fill: .ink),
                               Layer(path: path(qoderFace), fill: .solid(Color(red: 0x2A / 255, green: 0xDB / 255, blue: 0x5C / 255)))]),
         // Kilo's letters in its yellow, as its logo draws them on black.
         .kilo: Mark(layers: [Layer(path: path(kilo), fill: .solid(Color(red: 0xFF / 255, green: 0xDD / 255, blue: 0x00 / 255)))]),
         // The screen in Trae's own green, as it shows it on dark; TRAE CLI's sessions wear it too.
         .trae: Mark(layers: [Layer(path: path(trae), fill: .solid(Color(red: 0x32 / 255, green: 0xF0 / 255, blue: 0x8C / 255)))]),
         .traecli: Mark(layers: [Layer(path: path(trae), fill: .solid(Color(red: 0x32 / 255, green: 0xF0 / 255, blue: 0x8C / 255)))]),
-        .hermes: Mark(layers: [Layer(path: path(hermes0), fill: .solid(light)), Layer(path: path(hermes1), fill: .solid(light))]),
+        .hermes: Mark(layers: [Layer(path: path(hermes0), fill: .ink), Layer(path: path(hermes1), fill: .ink)]),
         .devin: Mark(layers: [
             Layer(path: path(devin0), fill: .solid(Color(red: 0x39 / 255, green: 0x69 / 255, blue: 0xCA / 255))),
             Layer(path: path(devin1), fill: .solid(Color(red: 0x21 / 255, green: 0xC1 / 255, blue: 0x9A / 255))),
@@ -289,4 +298,23 @@ enum NotchHookAgentMarkPaths {
     ]
 
     static func mark(_ provider: ClaudeSessionProvider) -> Mark? { marks[provider] }
+
+    /// A one-color mark as a template image, drawn at whatever size it is
+    /// shown, for the views that color each agent's mark themselves.
+    static func template(_ provider: ClaudeSessionProvider) -> NSImage? {
+        guard let mark = mark(provider) else { return nil }
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.translateBy(x: rect.minX, y: rect.minY)
+            context.scaleBy(x: rect.width / side, y: rect.height / side)
+            context.setFillColor(.black)
+            for layer in mark.layers {
+                context.addPath(layer.path)
+                context.fillPath(using: .evenOdd)
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
 }

@@ -113,7 +113,7 @@ struct NotchPermissionQueueRow: View {
                                 .foregroundStyle(.white.opacity(0.55))
                                 .lineLimit(1)
                                 .layoutPriority(1)
-                            if let risk = text.risk(ask.risk) { NotchPermissionRiskTag(title: risk) }
+                            if let risk { NotchPermissionRiskTag(title: risk) }
                         }
                         if !row.line.isEmpty {
                             Text(verbatim: row.line)
@@ -131,7 +131,7 @@ struct NotchPermissionQueueRow: View {
             }
             .buttonStyle(NotchButtonStyle(cornerRadius: 10, lifts: false))
             .help(text.queueOpenHelp)
-            .accessibilityLabel([name, title, text.risk(ask.risk), row.line].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([name, title, risk, row.line].compactMap { $0 }.joined(separator: ", "))
             buttons.disabled(settling)
         }
         .padding(.trailing, 6)
@@ -142,6 +142,9 @@ struct NotchPermissionQueueRow: View {
             settling = false
         }
     }
+
+    /// A question does nothing until it is answered.
+    private var risk: String? { ask.asksQuestions ? nil : text.risk(ask.risk) }
 
     private var title: String {
         if ask.asksQuestions { return text.question(for: session.provider) }

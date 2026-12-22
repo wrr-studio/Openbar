@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "Copier"
         $0.unsentCopied = "Copié"
         $0.autoModeSetting = "Laisser les sessions en mode auto tourner sans l’île"
-        $0.autoModeSettingHint = "Une session lancée dans le mode sans confirmation de son agent n’attend jamais sur l’île\u{00A0}: Claude Code avec bypass permissions, Codex avec les approbations désactivées (yolo). Ses demandes passent aussitôt et sont listées sur sa page. Les questions vous parviennent toujours."
+        $0.autoModeSettingHint = "Une session lancée dans le mode sans confirmation de son agent n’attend jamais sur l’île\u{00A0}: Claude Code avec bypass permissions, Codex avec les approbations désactivées (yolo), Grok CLI en always-approve. Ses demandes passent aussitôt et sont listées sur sa page. Les questions vous parviennent toujours."
         $0.alwaysProceedSetting = "Toujours continuer"
         $0.alwaysProceedSettingHint = "L’île autorise chaque demande d’autorisation des agents que vous choisissez, dans n’importe quel mode, sans demander. Les questions vous parviennent toujours."
         $0.alwaysProceedConfirmTitleFormat = "Toujours continuer pour %@\u{00A0}?"

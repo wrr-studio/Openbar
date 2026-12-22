@@ -900,6 +900,7 @@ enum DefaultsKey {
     static let notchAgentsOpenCode = "notchAgentsOpenCode"
     static let notchAgentsCopilot = "notchAgentsCopilot"
     static let notchAgentsGrok = "notchAgentsGrok"
+    static let notchAgentsGrokTeam = "notchAgentsGrokTeam" // an xAI management key was added (#602); the key is in the keychain
     static let notchAgentsCardOrder = "notchAgentsCardOrder"
     static let notchAgentsHiddenCards = "notchAgentsHiddenCards"
     static let notchAgentsPeriod = "notchAgentsPeriod"
@@ -1029,12 +1030,14 @@ enum DefaultsKey {
     /// per agent whose mode it tells; on by default.
     static let notchSessionsAutoRunClaude = "notchSessionsAutoRunClaude"
     static let notchSessionsAutoRunCodex = "notchSessionsAutoRunCodex"
+    static let notchSessionsAutoRunGrok = "notchSessionsAutoRunGrok"
     /// Every permission of the agent is allowed without asking (#234); off
     /// unless the person turns it on.
     static let notchSessionsAlwaysProceedClaude = "notchSessionsAlwaysProceedClaude"
     static let notchSessionsAlwaysProceedCodex = "notchSessionsAlwaysProceedCodex"
     static let notchSessionsAlwaysProceedOpenCode = "notchSessionsAlwaysProceedOpenCode"
     static let notchSessionsAlwaysProceedVibe = "notchSessionsAlwaysProceedVibe"
+    static let notchSessionsAlwaysProceedGrok = "notchSessionsAlwaysProceedGrok"
     /// Approval rules for every agent (#513), as JSON: the same list the
     /// Windows and Linux app keeps under `sessions.approvalRules`. Absent
     /// means the suggested rules, all off.
@@ -1116,6 +1119,7 @@ enum DefaultsKey {
     static let notchNewSessionAgent = "notchNewSessionAgent"
     static let notchNewSessionClaudeModel = "notchNewSessionClaudeModel"
     static let notchNewSessionCodexModel = "notchNewSessionCodexModel"
+    static let notchNewSessionGrokModel = "notchNewSessionGrokModel"
     /// The effort New session last started each agent's model at (#289),
     /// a dictionary by `NewSessionChoices.effortKey`; "" is the default.
     static let notchNewSessionEfforts = "notchNewSessionEfforts"
@@ -1764,6 +1768,7 @@ enum Defaults {
         DefaultsKey.notchAgentsOpenCode: true,
         DefaultsKey.notchAgentsCopilot: true,
         DefaultsKey.notchAgentsGrok: true,
+        DefaultsKey.notchAgentsGrokTeam: false,
         DefaultsKey.notchAgentsCardOrder: "",
         DefaultsKey.notchAgentsHiddenCards: "",
         DefaultsKey.notchAgentsPeriod: AgentPeriod.today.rawValue,
@@ -1854,10 +1859,12 @@ enum Defaults {
         DefaultsKey.notchSessionsQuietFocus: false,
         DefaultsKey.notchSessionsAutoRunClaude: true,
         DefaultsKey.notchSessionsAutoRunCodex: true,
+        DefaultsKey.notchSessionsAutoRunGrok: true,
         DefaultsKey.notchSessionsAlwaysProceedClaude: false,
         DefaultsKey.notchSessionsAlwaysProceedCodex: false,
         DefaultsKey.notchSessionsAlwaysProceedOpenCode: false,
         DefaultsKey.notchSessionsAlwaysProceedVibe: false,
+        DefaultsKey.notchSessionsAlwaysProceedGrok: false,
         DefaultsKey.notchSessionsVoiceReplies: true,
         DefaultsKey.hooksAutoRepair: true,
         DefaultsKey.notchSessionsVoiceLanguage: "",

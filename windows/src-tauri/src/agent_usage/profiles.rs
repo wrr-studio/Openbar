@@ -862,6 +862,7 @@ mod tests {
                 used_percent: 40.0,
                 resets_at: resets,
                 estimated_resets_at: None,
+                spend: None,
             }],
             observed_at: observed,
             source: LimitSource::Account,

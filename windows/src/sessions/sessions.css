@@ -1504,6 +1504,10 @@
   user-select: text;
 }
 
+.s-question > .s-secondary {
+  font-size: 10px;
+}
+
 .s-options {
   display: flex;
   flex-direction: column;
@@ -2198,6 +2202,9 @@
 }
 .s-new-session[data-agent="opencode"] {
   --agent: 15, 186, 130;
+}
+.s-new-session[data-agent="grok"] {
+  --agent: 140, 204, 102;
 }
 .s-new-session[data-agent="cursor"] {
   --agent: 204, 209, 230;

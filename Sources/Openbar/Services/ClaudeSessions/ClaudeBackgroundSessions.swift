@@ -1052,6 +1052,39 @@ enum NewSessionModels {
         return efforts
     }
 
+    /// The models Grok CLI lists as it starts (`modelState` in its answer to
+    /// `initialize`), its default first (#602).
+    static func grok(_ state: [String: Any], defaultName: String) -> [NewSessionModel] {
+        func text(_ value: Any?) -> String? {
+            guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return text
+        }
+        let listed = (state["availableModels"] as? [Any] ?? []).compactMap { entry -> NewSessionModel? in
+            // It goes on a command line; a model of the person's own may name its maker.
+            guard let entry = entry as? [String: Any], let id = text(entry["modelId"]),
+                  ClaudeModelCommands.isModel(id.replacingOccurrences(of: "/", with: "-")) else { return nil }
+            var model = NewSessionModel(id: id, name: text(entry["name"]) ?? id)
+            guard let meta = entry["_meta"] as? [String: Any], meta["supportsReasoningEffort"] as? Bool != false else { return model }
+            for case let effort as [String: Any] in meta["reasoningEfforts"] as? [Any] ?? [] {
+                guard let level = text(effort["value"]) ?? text(effort["id"]), NewSessionEffort.isValid(level),
+                      !model.efforts.contains(where: { $0.id == level }) else { continue }
+                model.efforts.append(NewSessionEffort(id: level, name: NewSessionEffort.name(level),
+                                                      detail: effort["default"] as? Bool == true ? "default" : nil))
+            }
+            model.defaultEffort = text(meta["reasoningEffort"]).flatMap { level in
+                model.efforts.contains { $0.id == level } ? level : nil
+            }
+            return model
+        }
+        guard !listed.isEmpty else { return [] }
+        let current = text(state["currentModelId"])
+        let resolved = listed.first { $0.id == current }
+        var fallback = NewSessionModel(id: nil, name: defaultName, detail: resolved?.name ?? current)
+        fallback.efforts = resolved?.efforts ?? []
+        fallback.defaultEffort = resolved?.defaultEffort
+        return [fallback] + listed
+    }
+
     /// A top-level `key = "…"` of a `config.toml` (`model` by default); one
     /// inside a table is a profile's or a provider's, not the default.
     static func codexSetting(_ toml: String, key: String = "model") -> String? {
@@ -1216,6 +1249,17 @@ enum AgentCLI {
         let ownGrok = home.appending(path: ".grok/bin/grok").path
         if provider == .grok, found.contains(ownGrok) { return ownGrok }
         return found.first
+    }
+
+    /// Grok CLI's: its model, effort and the commands it may run for this
+    /// session alone, before the prompt (#602). As one word each, so no value
+    /// reads as another option.
+    static func grokArguments(prompt: String?, model: String?, effort: String?, safeCommands: [String] = []) -> [String] {
+        var arguments: [String] = []
+        if let model, !model.isEmpty { arguments.append("--model=\(model)") }
+        if let effort, NewSessionEffort.isValid(effort) { arguments.append("--reasoning-effort=\(effort)") }
+        arguments += SafeCommands.claudeRules(safeCommands).map { "--allow=\($0)" }
+        return arguments + startArguments(.grok, prompt: prompt)
     }
 
     /// The arguments that open the agent's terminal UI with a first prompt

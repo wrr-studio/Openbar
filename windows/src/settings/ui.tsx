@@ -257,9 +257,11 @@ export function Button(props: {
     <button
       type="button"
       className={`st-button${props.accent ? " is-accent" : ""}`}
-      disabled={props.disabled || props.busy}
+      disabled={props.disabled}
+      // Busy, it takes no press but keeps the keyboard focus.
+      aria-disabled={props.busy || undefined}
       aria-busy={props.busy || undefined}
-      onClick={props.onClick}
+      onClick={props.busy ? undefined : props.onClick}
     >
       {props.children}
     </button>

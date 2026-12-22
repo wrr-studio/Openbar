@@ -18,6 +18,10 @@ if NotchCompanionProbe.isRequested(by: CommandLine.arguments) {
 if NotchSessionHandoffProbe.isRequested(by: CommandLine.arguments) {
     NotchSessionHandoffProbe.runAndExit()
 }
+// What the island and Settings show of Grok, drawn to PNGs (#602).
+if NotchGrokProbe.isRequested(by: CommandLine.arguments) {
+    NotchGrokProbe.runAndExit()
+}
 // Editing shortcuts pressed on a reply box in the island's panel (#442).
 if NotchReplyPasteProbe.isRequested(by: CommandLine.arguments) {
     NotchReplyPasteProbe.runAndExit()

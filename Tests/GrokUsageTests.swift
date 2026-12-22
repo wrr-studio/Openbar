@@ -16,6 +16,7 @@ enum GrokUsageTests {
         askingTheCLI(suite)
         discovery(suite)
         planLimit(suite)
+        sessionTotal(suite)
     }
 
     private static let now = Date(timeIntervalSince1970: 1_790_000_000)
@@ -376,6 +377,29 @@ enum GrokUsageTests {
         }
     }
 
+    // MARK: A session's total
+
+    private static func sessionTotal(_ suite: TestSuite) {
+        suite.run("grok: a session's use is all its turns, with a cost only when each has one") {
+            let turns = Data(#"{"sessionId":"s","turns":[{"turnNumber":1,"inputTokens":10,"outputTokens":5,"costUsdTicks":10000000000,"endedAt":"2026-12-15T20:00:00Z"},{"turnNumber":2,"inputTokens":20,"outputTokens":7,"costUsdTicks":5000000000,"endedAt":"2026-12-15T20:01:00Z"}]}"#.utf8)
+            let all = AgentGrokReader.total(turns)
+            suite.expect(all?.tokens.input == 30 && all?.tokens.output == 12 && all?.cost == 1.5, "summed up: \(String(describing: all))")
+            let part = Data(#"{"turns":[{"turnNumber":1,"inputTokens":10,"costUsdTicks":10000000000},{"turnNumber":2,"inputTokens":20}]}"#.utf8)
+            suite.expect(AgentGrokReader.total(part)?.cost == 0 && AgentGrokReader.total(part)?.tokens.input == 30,
+                         "a cost not told in full is none")
+            suite.expect(AgentGrokReader.total(Data(#"{"turns":[]}"#.utf8)) == nil, "no turn, nothing used")
+            var asked: [[String]] = []
+            func cost(_ id: String) -> Double? {
+                AgentGrokReader.sessionTotal(id, locate: { _ in "/bin/grok" }, run: { _, arguments in
+                    asked.append(arguments)
+                    return ok(turns)
+                })?.cost
+            }
+            suite.expect(cost("01a1-b_c") == 1.5 && cost("--help") == nil && cost("a b") == nil && cost("") == nil
+                         && asked == [["usage", "01a1-b_c"]], "asked by an id that can't read as an option: \(asked)")
+        }
+    }
+
     // MARK: Plan limit
 
     /// `grok agent stdio` answers `x.ai/billing` with the allowance Grok's
@@ -387,24 +411,25 @@ enum GrokUsageTests {
         suite.run("grok's weekly allowance is a weekly window that resets at the period end") {
             let reading = try? AgentGrokServer.reading(answer(#"{"config":{"creditUsagePercent":37.5,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","start":"2026-12-14T00:00:00Z","end":"2026-12-21T00:00:00Z"}},"subscription_tier":"SuperGrok"}"#),
                                                        observed: now).get()
-            let window = reading?.limits.windows.first
+            let window = reading?.windows.first
             suite.expect(reading?.plan == "SuperGrok", "the plan's name comes along")
-            suite.expect(reading?.limits.provider == .grok && reading?.limits.source == .account, "asked of the account")
+            let limits = reading.flatMap { AgentGrokServer.limits($0.windows, observedAt: $0.observedAt, now: now) }
+            suite.expect(limits?.provider == .grok && limits?.source == .account && reading?.credit == nil, "asked of the account")
             suite.expect(window?.id == "grok.weekly" && window?.kind == .weekly && window?.minutes == 10_080,
                          "a week long")
             suite.expect(window?.usedPercent == 37.5 && window?.scope == nil, "the share Grok shows")
             suite.expect(window?.resetsAt == Date(timeIntervalSince1970: 1_797_811_200), "it renews at the period end")
         }
         suite.run("grok's older fields and a monthly period still read") {
-            let older = AgentGrokServer.limits(answer(#"{"config":{"monthlyLimit":{"val":-5000},"used":{"val":-1250},"billingPeriodStart":"2026-12-01T00:00:00Z","billingPeriodEnd":"2026-12-31T00:00:00Z"}}"#),
-                                               observed: now)?.windows.first
+            func read(_ answer: [String: Any]) -> AgentLimitWindow? {
+                (try? AgentGrokServer.reading(answer, observed: now).get())?.windows.first
+            }
+            let older = read(answer(#"{"config":{"monthlyLimit":{"val":-5000},"used":{"val":-1250},"billingPeriodStart":"2026-12-01T00:00:00Z","billingPeriodEnd":"2026-12-31T00:00:00Z"}}"#))
             suite.expect(older?.usedPercent == 25 && older?.minutes == 30 * 1440 && older?.kind == .other,
                          "used of the monthly limit, over the period's length")
-            let monthly = AgentGrokServer.limits(answer(#"{"config":{"creditUsagePercent":120,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_MONTHLY","end":"2026-12-31T00:00:00Z"}}}"#),
-                                                 observed: now)?.windows.first
+            let monthly = read(answer(#"{"config":{"creditUsagePercent":120,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_MONTHLY","end":"2026-12-31T00:00:00Z"}}}"#))
             suite.expect(monthly?.id == "grok.monthly" && monthly?.usedPercent == 100, "a month, capped at 100%")
-            let fresh = AgentGrokServer.limits(answer(#"{"config":{"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY"}}}"#),
-                                               observed: now)?.windows.first
+            let fresh = read(answer(#"{"config":{"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY"}}}"#))
             suite.expect(fresh?.usedPercent == 0, "Grok leaves out a zero: nothing used yet")
             for none in [#"{}"#, #"{"config":null}"#, #"{"config":{"history":[]}}"#] {
                 suite.expect(AgentGrokServer.reading(answer(none), observed: now) == .failure(.noPlan), "no allowance: \(none)")
@@ -434,7 +459,7 @@ enum GrokUsageTests {
             echo 'not json'
             while IFS= read -r line; do
               case "$line" in
-                *'"initialize"'*) echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}' ;;
+                *'"initialize"'*) echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"_meta":{"modelState":{"currentModelId":"grok-4.6"}}}}' ;;
                 *'"_x.ai/billing"'*) echo '{"jsonrpc":"2.0","method":"_x.ai/notice","params":{}}'; echo '\(billing)' ;;
               esac
             done
@@ -442,9 +467,14 @@ enum GrokUsageTests {
             """
             try? Data(script.utf8).write(to: grok)
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: grok.path)
-            let reading = try? AgentGrokServer.check(grok, environment: ["PATH": "/usr/bin:/bin"], now: { now }).get()
-            suite.expect(reading?.plan == "SuperGrok Heavy" && reading?.limits.windows.first?.usedPercent == 61
-                         && reading?.limits.observedAt == now, "initialize, then x.ai/billing")
+            var models: [String: Any]?
+            let reading = try? AgentGrokServer.check(grok, environment: ["PATH": "/usr/bin:/bin"], now: { now },
+                                                     models: { models = $0 }).get()
+            suite.expect(reading?.plan == "SuperGrok Heavy" && reading?.windows.first?.usedPercent == 61
+                         && reading?.observedAt == now, "initialize, then x.ai/billing")
+            suite.expect(models?["currentModelId"] as? String == "grok-4.6"
+                         && AgentGrokServer.models(grok, environment: ["PATH": "/usr/bin:/bin"])?["currentModelId"] as? String == "grok-4.6",
+                         "and the models it lists as it starts")
         }
     }
 

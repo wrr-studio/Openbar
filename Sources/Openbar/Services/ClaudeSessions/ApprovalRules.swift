@@ -340,22 +340,52 @@ enum ApprovalRules {
         let at: Date
     }
 
-    /// What a rule answers among published asks, and the sessions without them.
+    /// How the island answers an ask by itself: an approval rule's word, or
+    /// yes to all of a session's (#513, #602).
+    enum OwnAnswer: Equatable {
+        case rule(Outcome)
+        case proceed(ClaudeLetThrough.Reason)
+
+        var decision: ClaudeHookMessage.Decision {
+            if case .rule(let outcome) = self, outcome.action == .deny { return .deny }
+            return .allow
+        }
+
+        /// As the session's page lists it.
+        func entry(_ permission: ClaudePermission, at date: Date) -> ClaudeLetThrough {
+            switch self {
+            case .rule(let outcome): return ClaudeLetThrough(permission, at: date, outcome: outcome)
+            case .proceed(let reason): return ClaudeLetThrough(permission, at: date, reason: reason)
+            }
+        }
+
+        /// The rules come first, and one that says Ask keeps the card. Then
+        /// the no-ask mode and Always proceed, for an agent asked with keys:
+        /// the hooks the others hold were answered as they came.
+        static func of(_ session: ClaudeSession, _ ask: ClaudePermission, ruling: Outcome?,
+                       settings: SessionAutoMode.Settings) -> OwnAnswer? {
+            if let ruling { return ruling.action == .ask ? nil : .rule(ruling) }
+            guard session.provider == .grok, !ask.asksQuestions else { return nil }
+            return settings.passes(session.provider, autoMode: session.autoMode).map { .proceed($0) }
+        }
+    }
+
+    /// What the island answers itself among published asks, and the sessions without them.
     struct RuledOut {
         var sessions: [ClaudeSession]
-        var answers: [(session: String, permission: ClaudePermission, outcome: ApprovalRules.Outcome)]
-        /// Sessions a rule left with no ask: their "needs permission" rings for nothing.
+        var answers: [(session: String, permission: ClaudePermission, answer: OwnAnswer)]
+        /// Sessions left with no ask: their "needs permission" rings for nothing.
         var cleared: Set<String>
     }
 
-    /// Takes out of the sessions each ask an approval rule allows or denies,
+    /// Takes out of the sessions each ask the island answers itself,
     /// before anything shows it, sounds for it or sends it to the phone,
     /// and lists its answer: the agents answered with keys (Gemini CLI,
-    /// Copilot CLI), and a card already shown when the rule was made. An ask
+    /// Copilot CLI, Grok CLI), and a card already shown when the rule was made. An ask
     /// whose answer didn't go (a terminal that takes no keys) keeps its card,
     /// which says to answer there.
     static func ruleAsks(_ sessions: [ClaudeSession], ruled: inout [String: RuledAsk], now: Date,
-                         decide: (ClaudeSession, ClaudePermission) -> ApprovalRules.Outcome?) -> RuledOut {
+                         decide: (ClaudeSession, ClaudePermission) -> OwnAnswer?) -> RuledOut {
         var out = RuledOut(sessions: [], answers: [], cleared: [])
         var present: Set<String> = []
         for var session in sessions {
@@ -367,9 +397,9 @@ enum ApprovalRules {
                     if known.failed { kept.append(ask) }
                     continue
                 }
-                if let outcome = decide(session, ask), outcome.action != .ask {
+                if let answer = decide(session, ask) {
                     ruled[ask.requestID] = RuledAsk(at: now)
-                    out.answers.append((session.id, ask, outcome))
+                    out.answers.append((session.id, ask, answer))
                 } else {
                     kept.append(ask)
                 }
@@ -433,6 +463,13 @@ enum ApprovalRules {
         }
         return Rule(id: "rule.\(UUID().uuidString)", action: .allow, target: target, pattern: pattern,
                     folder: cwd.isEmpty ? nil : cwd, agents: [agent.rawValue])
+    }
+
+    /// The agents a rule keeps, in the picker's order. One the picker doesn't
+    /// list stays too: without it, a rule made from that agent's own card
+    /// would hold for every agent.
+    static func agentOrder(_ picked: Set<String>, choices: [String]) -> [String] {
+        choices.filter(picked.contains) + picked.subtracting(choices).sorted()
     }
 
     /// A path's folder, from the project when it lies in it; a file at the

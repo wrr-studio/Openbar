@@ -397,6 +397,9 @@ enum SettingsDirectory {
                                         (.notchAgents, [FeatureStrings.notchAgents(language).title, "Claude", "Codex", "OpenCode",
                                                         "GitHub Copilot", "Grok", "AI", "tokens",
                                                         FeatureStrings.notchAgents(language).resetsCard]),
+                                        // An xAI API team's credit, found by what its key and the money are called too (#602).
+                                        (.notchAgentsTeam, [FeatureStrings.grokAccount(language).teamCredit, "Grok API", "xAI",
+                                                            "management key", "prepaid", "balance", "billing"]),
                                         (.notchSessions, [FeatureStrings.notchClaudeSessions(language).title, "Claude Code",
                                                           "permission", "Terminal", "iTerm2", "Ghostty", "tmux", "zellij",
                                                           "Herdr", "cmux", "Warp", "Orca", "WezTerm", "kitty"]),

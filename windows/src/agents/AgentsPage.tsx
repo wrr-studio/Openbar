@@ -27,6 +27,8 @@ import {
   rowHeight,
   rows as pairRows,
   showsCodexAccounts,
+  limitsProviders,
+  shownBalances,
   shownCards,
   SPACING,
   type Tile,
@@ -66,7 +68,14 @@ function usePageTiles(): { providers: Provider[]; tiles: Tile[] } {
     const providers = pageProviders(snapshot, enabled, accounts.length > 0);
     return {
       providers,
-      tiles: tiles(shownCards(order, hidden), providers, accounts, claudeAccountTiles(snapshot)),
+      tiles: tiles(
+        shownCards(order, hidden),
+        providers,
+        accounts,
+        claudeAccountTiles(snapshot),
+        shownBalances(snapshot, providers).length,
+        limitsProviders(snapshot, providers),
+      ),
     };
   }, [snapshot, enabled, order, hidden]);
 }

@@ -4,17 +4,19 @@
 //! Grok's plan limit, asked of Grok CLI's own agent server (AgentGrokServer.swift).
 //! `grok agent stdio` speaks the Agent Client Protocol over stdio, and its
 //! `x.ai/billing` method is what Grok's own `/usage` shows: the share of the
-//! plan's weekly or monthly allowance used and when that period ends
+//! plan's weekly or monthly allowance used and when that period ends, the
+//! credit bought on top of it, and what was spent of a pay-as-you-go limit
 //! (`xai-grok-shell/src/extensions/billing.rs` and `credit_balance_from_config`
 //! in `xai-grok-pager` in xai-org/grok-build). Grok signs in with its own
 //! credentials, which Openbar never reads, and hears only these questions.
 
 use super::cli::{self, Conversation};
-use super::model::{LimitSource, LimitWindow, Limits, Provider, Time, WindowKind};
+use super::model::{LimitWindow, Time, WindowKind};
 use super::parse::{timestamp, window_kind};
 use serde_json::{Value, json};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 const SERVER_ARGS: [&str; 2] = ["agent", "stdio"];
@@ -22,6 +24,8 @@ const SERVER_ARGS: [&str; 2] = ["agent", "stdio"];
 const PROTOCOL_VERSION: i64 = 1;
 /// An extension method goes over the wire with a leading underscore.
 pub const BILLING: &str = "_x.ai/billing";
+/// The window of what is spent past the plan's allowance.
+pub const PAY_AS_YOU_GO: &str = "grok.payg";
 const WEEK_MINUTES: i64 = 7 * 24 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,7 +33,7 @@ pub enum Failure {
     Missing,
     /// Signed out, or signed in with an API key, which has no plan.
     NeedsSignIn,
-    /// Signed in, with no allowance to show.
+    /// Signed in, with no allowance, credit or limit to show.
     NoPlan,
     /// A Grok from before `x.ai/billing`.
     Outdated,
@@ -52,9 +56,33 @@ impl Failure {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reading {
-    pub limits: Limits,
+    /// The plan's allowance, then the pay-as-you-go limit.
+    pub windows: Vec<LimitWindow>,
+    /// Credit bought beside the plan and not spent yet, in US dollars; None
+    /// without any, as Grok's `/usage` leaves it out.
+    pub credit: Option<f64>,
     /// The plan's name, as Grok shows it ("SuperGrok").
     pub plan: Option<String>,
+    pub observed_at: Time,
+}
+
+impl Reading {
+    /// When the plan lets Grok work again: the latest reset among its spent
+    /// windows. None while something else pays: Grok goes on with prepaid
+    /// credit, or as pay as you go up to its limit.
+    pub fn spent_until(&self) -> Option<Time> {
+        const SPENT: f64 = 99.5;
+        let paid = self.credit.is_some_and(|c| c > 0.0)
+            || self
+                .windows
+                .iter()
+                .any(|w| w.spend.is_some() && w.used_percent < SPENT);
+        self.windows
+            .iter()
+            .filter(|w| !paid && w.spend.is_none() && w.used_percent >= SPENT)
+            .filter_map(|w| w.resets_at)
+            .reduce(f64::max)
+    }
 }
 
 /// Every minute while the page shows, every five otherwise, as Claude's; a
@@ -96,41 +124,53 @@ pub fn failure(error: Option<&Value>) -> Failure {
     }
 }
 
+/// An amount in the answer's `config`, in cents. Grok keeps what the person
+/// has as a negative number, so only its size counts, and leaves out a zero.
+fn cents(config: &Value, key: &str) -> f64 {
+    config
+        .get(key)
+        .and_then(|c| c.get("val"))
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0)
+        .abs()
+}
+
+/// When the answer's period began and ends: the newer `currentPeriod` first.
+fn period(config: &Value) -> (Option<Time>, Option<Time>) {
+    let current = config.get("currentPeriod").filter(|p| p.is_object());
+    let edge = |key: &str, older: &str| {
+        current
+            .and_then(|p| timestamp(p.get(key)))
+            .or_else(|| timestamp(config.get(older)))
+    };
+    (
+        edge("start", "billingPeriodStart"),
+        edge("end", "billingPeriodEnd"),
+    )
+}
+
 /// The allowance in an `x.ai/billing` answer, read as Grok reads it: the
 /// newer `creditUsagePercent` and `currentPeriod` first, then the older
 /// `used` of `monthlyLimit` and `billingPeriodEnd`. Grok leaves out a field
 /// that is zero, so an allowance with nothing used yet has no percent.
-pub fn limits(answer: &Value, observed: Time) -> Option<Limits> {
-    let config = answer.get("config").filter(|c| c.is_object())?;
-    let cents = |key: &str| {
-        config
-            .get(key)
-            .and_then(|c| c.get("val"))
-            .and_then(Value::as_f64)
-            .unwrap_or(0.0)
-            .abs()
-    };
-    let period = config.get("currentPeriod").filter(|p| p.is_object());
-    let end = period
-        .and_then(|p| timestamp(p.get("end")))
-        .or_else(|| timestamp(config.get("billingPeriodEnd")));
-    let start = period
-        .and_then(|p| timestamp(p.get("start")))
-        .or_else(|| timestamp(config.get("billingPeriodStart")));
-    let limit = cents("monthlyLimit");
+fn allowance(config: &Value) -> Option<LimitWindow> {
+    let current = config.get("currentPeriod").filter(|p| p.is_object());
+    let (start, end) = period(config);
+    let limit = cents(config, "monthlyLimit");
     let percent = config
         .get("creditUsagePercent")
         .and_then(Value::as_f64)
         .filter(|p| p.is_finite());
-    if percent.is_none() && limit <= 0.0 && period.is_none() && end.is_none() {
+    if percent.is_none() && limit <= 0.0 && current.is_none() && end.is_none() {
         return None;
     }
     let used = percent.unwrap_or(if limit > 0.0 {
-        cents("used") / limit * 100.0
+        cents(config, "used") / limit * 100.0
     } else {
         0.0
     });
-    let named = period
+    let named = current
         .and_then(|p| p.get("type"))
         .and_then(Value::as_str)
         .unwrap_or("");
@@ -149,12 +189,27 @@ pub fn limits(answer: &Value, observed: Time) -> Option<Limits> {
     } else {
         ("grok.period", window_kind(span), span)
     };
-    Some(Limits {
-        provider: Provider::Grok,
-        windows: vec![LimitWindow::new(id, kind, minutes, None, used, end)],
-        observed_at: observed,
-        source: LimitSource::Account,
-    })
+    Some(LimitWindow::new(id, kind, minutes, None, used, end))
+}
+
+/// What was spent past the allowance, of the limit the person set for it:
+/// `onDemandUsed` of `onDemandCap`. An older answer has no `onDemandUsed`,
+/// only a `used` past the `monthlyLimit`. None while it is off.
+fn pay_as_you_go(answer: &Value, config: &Value) -> Option<LimitWindow> {
+    if answer.get("on_demand_enabled").and_then(Value::as_bool) == Some(false) {
+        return None;
+    }
+    let used = if config.get("onDemandUsed").is_some_and(Value::is_object) {
+        cents(config, "onDemandUsed")
+    } else {
+        (cents(config, "used") - cents(config, "monthlyLimit")).max(0.0)
+    };
+    LimitWindow::spending(
+        PAY_AS_YOU_GO,
+        used / 100.0,
+        cents(config, "onDemandCap") / 100.0,
+        period(config).1,
+    )
 }
 
 /// The plan's name Grok shows beside the allowance.
@@ -168,10 +223,23 @@ pub fn plan(answer: &Value) -> Option<String> {
 }
 
 pub fn reading(answer: &Value, observed: Time) -> Result<Reading, Failure> {
-    let limits = limits(answer, observed).ok_or(Failure::NoPlan)?;
+    let config = answer
+        .get("config")
+        .filter(|c| c.is_object())
+        .ok_or(Failure::NoPlan)?;
+    let windows: Vec<LimitWindow> = [allowance(config), pay_as_you_go(answer, config)]
+        .into_iter()
+        .flatten()
+        .collect();
+    let credit = Some(cents(config, "prepaidBalance") / 100.0).filter(|c| *c > 0.0);
+    if windows.is_empty() && credit.is_none() {
+        return Err(Failure::NoPlan);
+    }
     Ok(Reading {
-        limits,
+        windows,
+        credit,
         plan: plan(answer),
+        observed_at: observed,
     })
 }
 
@@ -190,6 +258,55 @@ pub fn response(next: &mut dyn FnMut() -> Option<Value>, id: i64) -> Result<Valu
     Err(Failure::Unreachable)
 }
 
+/// The models `initialize` listed (`_meta.modelState`), and when, for New
+/// session: a check of the plan keeps them, so most often nothing more is asked.
+static MODELS: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
+const MODELS_FRESH: Duration = Duration::from_secs(6 * 60 * 60);
+
+fn keep_models(hello: &Value) {
+    if let Some(state) = hello.pointer("/_meta/modelState").filter(|s| s.is_object()) {
+        *MODELS.lock().unwrap() = Some((Instant::now(), state.clone()));
+    }
+}
+
+/// Grok's models as it last listed them, asked for when that was long ago.
+pub fn models() -> Option<Value> {
+    let kept = MODELS.lock().unwrap().clone();
+    if let Some((at, state)) = &kept
+        && at.elapsed() < MODELS_FRESH
+    {
+        return Some(state.clone());
+    }
+    if let Some(executable) = super::grok::executable()
+        && let Some(mut channel) = open(&executable)
+    {
+        let hello = initialize(&mut channel);
+        channel.end(Duration::from_secs(2));
+        if let Ok(hello) = hello {
+            keep_models(&hello);
+        }
+    }
+    MODELS.lock().unwrap().as_ref().map(|(_, s)| s.clone())
+}
+
+fn open(executable: &Path) -> Option<Conversation> {
+    let env = vec![("PATH".to_string(), cli::child_path(executable))];
+    Conversation::start(executable, &SERVER_ARGS, &env, &[], CHECK_TIMEOUT)
+}
+
+fn initialize(channel: &mut Conversation) -> Result<Value, Failure> {
+    ask(
+        channel,
+        1,
+        "initialize",
+        json!({
+            "protocolVersion": PROTOCOL_VERSION,
+            "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
+            "clientInfo": {"name": "openbar", "title": "Openbar", "version": env!("CARGO_PKG_VERSION")},
+        }),
+    )
+}
+
 fn ask(channel: &mut Conversation, id: i64, method: &str, params: Value) -> Result<Value, Failure> {
     if !channel.send(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})) {
         return Err(Failure::Unreachable);
@@ -204,21 +321,11 @@ pub fn check(now: &dyn Fn() -> Time) -> Result<Reading, Failure> {
 }
 
 pub fn check_with(executable: &Path, now: &dyn Fn() -> Time) -> Result<Reading, Failure> {
-    let env = vec![("PATH".to_string(), cli::child_path(executable))];
-    let mut channel = Conversation::start(executable, &SERVER_ARGS, &env, &[], CHECK_TIMEOUT)
-        .ok_or(Failure::Unreachable)?;
-    let result = ask(
-        &mut channel,
-        1,
-        "initialize",
-        json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
-            "clientInfo": {"name": "openbar", "title": "Openbar", "version": env!("CARGO_PKG_VERSION")},
-        }),
-    )
-    .and_then(|_| ask(&mut channel, 2, BILLING, json!({})))
-    .and_then(|answer| reading(&answer, now()));
+    let mut channel = open(executable).ok_or(Failure::Unreachable)?;
+    let result = initialize(&mut channel)
+        .inspect(keep_models)
+        .and_then(|_| ask(&mut channel, 2, BILLING, json!({})))
+        .and_then(|answer| reading(&answer, now()));
     channel.end(Duration::from_secs(2));
     result
 }
@@ -233,6 +340,10 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
 
+    fn windows(json: &str) -> Vec<LimitWindow> {
+        reading(&answer(json), OBSERVED).unwrap().windows
+    }
+
     #[test]
     fn a_weekly_allowance_is_a_weekly_window_that_resets_at_the_period_end() {
         let a = answer(
@@ -240,10 +351,10 @@ mod tests {
         );
         let r = reading(&a, OBSERVED).unwrap();
         assert_eq!(r.plan.as_deref(), Some("SuperGrok"));
-        assert_eq!(r.limits.provider, Provider::Grok);
-        assert_eq!(r.limits.source, LimitSource::Account);
-        let w = &r.limits.windows[0];
-        assert_eq!(r.limits.windows.len(), 1);
+        assert_eq!(r.observed_at, OBSERVED);
+        assert_eq!(r.credit, None);
+        let w = &r.windows[0];
+        assert_eq!(r.windows.len(), 1);
         assert_eq!(
             (w.id.as_str(), w.kind, w.minutes),
             ("grok.weekly", WindowKind::Weekly, Some(WEEK_MINUTES))
@@ -255,18 +366,16 @@ mod tests {
 
     #[test]
     fn a_monthly_allowance_keeps_its_length_and_the_older_fields_still_count() {
-        let a = answer(
+        let w = &windows(
             r#"{"config":{"monthlyLimit":{"val":-5000},"used":{"val":-1250},"billingPeriodStart":"2026-12-01T00:00:00Z","billingPeriodEnd":"2026-12-31T00:00:00Z"}}"#,
-        );
-        let w = &limits(&a, OBSERVED).unwrap().windows[0];
+        )[0];
         assert_eq!((w.id.as_str(), w.kind), ("grok.period", WindowKind::Other));
         assert_eq!(w.minutes, Some(30 * 24 * 60));
         assert_eq!(w.used_percent, 25.0);
         assert!(w.resets_at.is_some());
-        let monthly = answer(
+        let w = &windows(
             r#"{"config":{"creditUsagePercent":120,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_MONTHLY","end":"2026-12-31T00:00:00Z"}}}"#,
-        );
-        let w = &limits(&monthly, OBSERVED).unwrap().windows[0];
+        )[0];
         assert_eq!(
             (w.id.as_str(), w.kind, w.minutes),
             ("grok.monthly", WindowKind::Other, None)
@@ -277,17 +386,16 @@ mod tests {
     #[test]
     fn nothing_used_yet_is_zero_and_no_allowance_is_no_plan() {
         // Grok leaves out a zero, so a fresh week has no percent at all.
-        let fresh = answer(
+        let fresh = windows(
             r#"{"config":{"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","end":"2026-12-21T00:00:00Z"}}}"#,
         );
-        assert_eq!(
-            limits(&fresh, OBSERVED).unwrap().windows[0].used_percent,
-            0.0
-        );
+        assert_eq!(fresh[0].used_percent, 0.0);
         for none in [
             r#"{}"#,
             r#"{"config":null}"#,
             r#"{"config":{"history":[]}}"#,
+            // A zero amount arrives as an empty object.
+            r#"{"config":{"prepaidBalance":{},"onDemandCap":{},"onDemandUsed":{}}}"#,
         ] {
             assert_eq!(
                 reading(&answer(none), OBSERVED),
@@ -296,6 +404,48 @@ mod tests {
             );
         }
         assert_eq!(plan(&answer(r#"{"subscription_tier":"  "}"#)), None);
+    }
+
+    #[test]
+    fn credit_and_a_pay_as_you_go_limit_come_beside_the_allowance() {
+        let r = reading(
+            &answer(
+                r#"{"config":{"creditUsagePercent":100,"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","end":"2026-12-21T00:00:00Z"},"prepaidBalance":{"val":-1234},"onDemandCap":{"val":5000},"onDemandUsed":{"val":355}},"on_demand_enabled":true}"#,
+            ),
+            OBSERVED,
+        )
+        .unwrap();
+        assert_eq!(r.credit, Some(12.34));
+        assert_eq!(r.windows.len(), 2);
+        let w = &r.windows[1];
+        assert_eq!((w.id.as_str(), w.kind), (PAY_AS_YOU_GO, WindowKind::Other));
+        let spend = w.spend.unwrap();
+        assert_eq!((spend.used, spend.limit), (3.55, 50.0));
+        assert!((w.used_percent - 7.1).abs() < 1e-9);
+        assert_eq!(w.resets_at, Some(1_797_811_200.0));
+        // Nothing spent of it yet, which Grok leaves out.
+        let unused = windows(r#"{"config":{"onDemandCap":{"val":5000},"onDemandUsed":{}}}"#);
+        assert_eq!(unused.len(), 1);
+        assert_eq!(unused[0].spend.unwrap().used, 0.0);
+        // Off, or without a limit: nothing to measure.
+        for off in [
+            r#"{"config":{"creditUsagePercent":5,"onDemandCap":{"val":5000}},"on_demand_enabled":false}"#,
+            r#"{"config":{"creditUsagePercent":5,"onDemandUsed":{"val":355}}}"#,
+        ] {
+            assert_eq!(windows(off).len(), 1, "{off}");
+        }
+        // An older answer tells it only as use past the plan's own limit.
+        let older = windows(
+            r#"{"config":{"monthlyLimit":{"val":2000},"used":{"val":2600},"onDemandCap":{"val":1000}}}"#,
+        );
+        assert_eq!(older[1].spend.unwrap().used, 6.0);
+        // Credit alone, with no plan, is still a reading.
+        let credit = reading(
+            &answer(r#"{"config":{"prepaidBalance":{"val":500}}}"#),
+            OBSERVED,
+        )
+        .unwrap();
+        assert_eq!((credit.credit, credit.windows.len()), (Some(5.0), 0));
     }
 
     #[test]
@@ -367,8 +517,8 @@ mod tests {
         );
         let r = check_with(&grok, &|| OBSERVED).unwrap();
         assert_eq!(r.plan.as_deref(), Some("SuperGrok Heavy"));
-        assert_eq!(r.limits.windows[0].used_percent, 61.0);
-        assert_eq!(r.limits.observed_at, OBSERVED);
+        assert_eq!(r.windows[0].used_percent, 61.0);
+        assert_eq!(r.observed_at, OBSERVED);
         let signed_out = server(
             "signed-out",
             r#"{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"Authentication required","data":"Run `grok login` to authenticate."}}"#,

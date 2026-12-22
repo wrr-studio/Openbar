@@ -368,6 +368,41 @@ pub fn run(executable: &Path, session: &str) -> Output {
     }
 }
 
+/// What a session used so far, all its turns together, and its cost when Grok
+/// reported all of it, else 0. For the Sessions page.
+pub fn session_total(session: &str) -> Option<(Tokens, f64)> {
+    // An id goes on a command line: nothing in it may read as an option.
+    if session.is_empty()
+        || !session
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        || session.starts_with('-')
+    {
+        return None;
+    }
+    let output = run(&executable()?, session);
+    output.success.then_some(())?;
+    total(json_from(&output.stdout)?)
+}
+
+fn total(json: &[u8]) -> Option<(Tokens, f64)> {
+    let mut tokens = Tokens::default();
+    let mut cost = Some(0.0);
+    let mut turns = 0;
+    for entry in parse(json, &mut LogState::default(), 0.0) {
+        if let Entry::Usage { record, .. } = entry {
+            turns += 1;
+            tokens.input += record.tokens.input;
+            tokens.cache_write += record.tokens.cache_write;
+            tokens.cache_read += record.tokens.cache_read;
+            tokens.output += record.tokens.output;
+            tokens.reasoning += record.tokens.reasoning;
+            cost = cost.zip(record.cost).map(|(all, one)| all + one);
+        }
+    }
+    (turns > 0).then_some((tokens, cost.unwrap_or(0.0)))
+}
+
 /// Asks the CLI about the session `cursor` follows, when it changed since the
 /// last look, and hands over what it printed when that is news.
 ///
@@ -455,6 +490,22 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_sessions_total_is_all_its_turns_and_a_cost_only_when_each_has_one() {
+        let one = read("grok-usage-one-turn.json");
+        let (tokens, cost) = total(&fixture("grok-usage-one-turn.json")).unwrap();
+        assert_eq!(tokens, one[0].tokens);
+        assert_eq!(Some(cost), one[0].cost);
+        let turns = br#"{"sessionId":"s","turns":[
+            {"turnNumber":1,"inputTokens":10,"outputTokens":5,"costUsdTicks":10000000000,"endedAt":"2026-12-15T20:00:00Z"},
+            {"turnNumber":2,"inputTokens":20,"outputTokens":7,"endedAt":"2026-12-15T20:01:00Z"}]}"#;
+        let (tokens, cost) = total(turns).unwrap();
+        assert_eq!((tokens.input, tokens.output, cost), (30, 12, 0.0));
+        assert_eq!(total(br#"{"sessionId":"s","turns":[]}"#), None);
+        assert_eq!(session_total("--help"), None);
+        assert_eq!(session_total("a b"), None);
     }
 
     #[test]

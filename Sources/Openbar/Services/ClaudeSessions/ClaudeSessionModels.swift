@@ -248,7 +248,8 @@ extension ClaudeSessionProvider {
         case .codex: return .codex
         case .opencode: return .opencode
         case .copilot: return .copilot
-        case .gemini, .cursor, .pi, .vibe, .devin, .antigravity, .grok, .zcode, .hermes, .qwen, .droid, .cline, .kimi, .kiro, .openclaw, .goose, .aider, .amp, .deepseek, .codebuddy, .minimax, .mimo, .commandcode, .ohmypi, .qoder, .kilo, .trae, .traecli, .custom: return nil
+        case .grok: return .grok
+        case .gemini, .cursor, .pi, .vibe, .devin, .antigravity, .zcode, .hermes, .qwen, .droid, .cline, .kimi, .kiro, .openclaw, .goose, .aider, .amp, .deepseek, .codebuddy, .minimax, .mimo, .commandcode, .ohmypi, .qoder, .kilo, .trae, .traecli, .custom: return nil
         }
     }
 

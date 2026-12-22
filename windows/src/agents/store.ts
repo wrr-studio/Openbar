@@ -33,6 +33,13 @@ export function emptySnapshot(): AgentSnapshot {
     seen: [],
     found: { claude: false, codex: false, opencode: false, copilot: false, grok: false },
     claude: { accountAt: null, appAt: null, appInstalled: false, failure: null },
+    grok: {
+      checkedAt: null,
+      failure: null,
+      checking: false,
+      team: { added: false, checking: false, checkedAt: null, failure: null },
+    },
+    balances: [],
     resets: { checking: false, count: null, credits: [], failure: null, checkedAt: null },
     codexAccounts: [],
     claudeAccounts: [],

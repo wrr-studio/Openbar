@@ -31,7 +31,8 @@ Path abbreviations used in `file:line` refs:
   2. **Codex account limits and banked resets.** The app spawns `codex app-server` and speaks JSON-RPC: `account/read`, `account/rateLimits/read` and `account/rateLimitResetCredit/consume` (§3.3). Again no credential is read by the app.
   3. **Price list.** The app does one HTTPS GET per day of a JSON file on GitHub (§6).
   4. **Grok usage and plan limit.** The app runs `grok agent stdio` and asks it `x.ai/billing` for the plan's limit (§5.1), and runs the user's own `grok usage <session-id>` (xAI's own `~/.grok/bin/grok` first) for a session folder whose `summary.json` or `updates.jsonl` changed, at most every 10 s per session, with only the environment it needs to find its folder.
-* **The Mac build reads no credentials and makes no Keychain calls** in this section. All auth is delegated to the vendor CLIs, which find their own sign-in. On Windows that means **Windows Credential Manager does not need to be touched**: `claude.exe` and `codex` resolve their own credentials. On Windows Claude Code keeps OAuth credentials in `%USERPROFILE%\.claude\.credentials.json` (needs verification), and Codex keeps them in `%USERPROFILE%\.codex\auth.json` or the OS keyring, depending on its `cli_auth_credentials_store` config (needs verification).
+  5. **An xAI API team's credit (#602).** Only with a management key the person pasted: HTTPS GETs to `management-api.x.ai` (§5.2).
+* **The Mac build reads no agent's credentials** in this section; its one Keychain item is the xAI management key the person pasted (§5.2). All auth is delegated to the vendor CLIs, which find their own sign-in. On Windows that means **Windows Credential Manager does not need to be touched**: `claude.exe` and `codex` resolve their own credentials. On Windows Claude Code keeps OAuth credentials in `%USERPROFILE%\.claude\.credentials.json` (needs verification), and Codex keeps them in `%USERPROFILE%\.codex\auth.json` or the OS keyring, depending on its `cli_auth_credentials_store` config (needs verification).
 * **Costs are "API value".** Tokens are priced at public API list prices. This is not what the user pays on a plan (`STR` `valueNote`).
 * History covers 91 days (13 weeks) (`AU/AgentUsageSummary.swift:85`). Counters persist in a binary archive so a relaunch only reads newly appended bytes (§7).
 
@@ -455,10 +456,22 @@ Line types used (shapes observed on this Mac, Codex CLI 2026-09):
 * `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"openbar",…}}}`, then `{"jsonrpc":"2.0","id":2,"method":"_x.ai/billing","params":{}}`. Notifications and other ids are skipped. Grok's `/usage` reads the same method (`xai-grok-shell/src/extensions/billing.rs`, `credit_balance_from_config` in `xai-grok-pager`).
 * Answer: `config.creditUsagePercent` (0–100, left out when 0) and `config.currentPeriod {type, start, end}` (RFC 3339; `type` is `USAGE_PERIOD_TYPE_WEEKLY` or `…_MONTHLY`), else the older `used.val` / `monthlyLimit.val` (cents, sign ignored) and `billingPeriodStart`/`billingPeriodEnd`; `subscription_tier` names the plan.
   * One window, scope none, `resetsAt` = the period's end, minutes = end − start (a week when weekly and unknown): weekly → id `grok.weekly`, kind weekly, labelled "Weekly limit"; monthly → `grok.monthly`, kind other; otherwise `grok.period`, kind by length. Source `account`.
+  * Money (#602), from the same answer: `prepaidBalance.val` is the credit bought on top of the plan (cents, sign ignored), a balance `grok.plan` on the Spend card; `onDemandUsed.val` of `onDemandCap.val` above 0 is the window `grok.payg`, "Pay as you go", with `spend {used, limit}` in dollars.
   * No `config`, or none of those fields: no plan (no limits, no plan chip).
 * Errors: `-32601` / "method not found" → outdated; `-32000` or auth wording → needs sign-in (API-key sign-ins have no plan); other → refused; no answer → unreachable.
-* Cadence as Claude's (§2.2): every 60 s with the page visible, 300 s otherwise, only while limits are in use and Grok is on; needs sign-in, no plan, missing or outdated wait 1800 s; unreachable and refused double from 300 s to 1800 s and keep the last reading until its windows renew (`claude::current`), the others drop it and the plan. Reading starts over (no wait) when the reader restarts or the Mac comes back online. Like Claude's, a reading 30 min old shows dimmed (`limitsAreStale`). With none, the card says "Limits appear once Grok CLI is signed in with a plan" (`grokWaitingForLimits`).
-* With the AI section off and Sessions showing limits, Grok (when its toggle is on) is read for its limit only: no Grok session folder is read and `grok usage` is never run. Switching between that and the full section with Grok on restarts the reader, so its session folders are read again or let go. The Sessions strip considers Claude, Codex and Grok (`NotchSessionLimitsSupport.providers`, `LIMIT_PROVIDERS`), and the phone's `/usage` lists Grok after Codex (`phone/control.rs` `usage_entries`, `TelegramBridge`).
+* Cadence as Claude's (§2.2): every 60 s with the page visible, 300 s otherwise, only while limits are in use and Grok is on; needs sign-in, no plan, missing or outdated wait 1800 s; unreachable and refused double from 300 s to 1800 s and keep the last reading until its windows renew (`claude::current`), the others drop it and the plan. Reading starts over (no wait) when the reader restarts or the Mac comes back online. Like Claude's, a reading 30 min old shows dimmed (`limitsAreStale`). With none, the card says what is in the way (signed out, no plan, too old, not found) or "Limits appear once Grok CLI is signed in with a plan" (`grokWaitingForLimits`).
+* With the AI section off and Sessions showing limits, Grok (when its toggle is on) is read for its limit only: no Grok session folder is read and `grok usage` is never run for the section. Switching between that and the full section with Grok on restarts the reader, so its session folders are read again or let go. The Sessions strip considers Claude, Codex and Grok (`NotchSessionLimitsSupport.providers`, `LIMIT_PROVIDERS`), and the phone's `/usage` lists Grok after Codex (`phone/control.rs` `usage_entries`, `TelegramBridge`).
+
+### 5.2 xAI API team (#602) (`AU/AgentXAITeam.swift`, `agent_usage/xai_team.rs`)
+
+* The bill of `api.x.ai`, apart from a SuperGrok plan. Off until the person pastes a management key in Settings › AI Agents › Grok. The key is one of the system store's items (`xai-management`), as the bot tokens are; the preference `agentsGrokTeam` / `notchAgentsGrokTeam` only says that one was added, and stays out of the settings export.
+* `GET /auth/management-keys/validation` names the team, `GET /v1/billing/teams/{team}/prepaid/balance` its ledger, `GET /v1/billing/teams/{team}/postpaid/invoice/preview` this month so far. No cookies, no redirects, the key to that host alone.
+* Credit left = −`total` − |`prepaidCreditsUsed`| (cents; the ledger settles when a month closes), a balance `grok.team` on the Spend card. Without the right to see the invoice it is the posted balance, marked as an estimate. Invoiced of `effectiveSpendingLimit`, before tax, is the window `grok.spending`, "API spending limit", which resets when the month ends (UTC).
+* Checked when the key is added, on Check now, every 300 s with the page visible and, while limit alerts are on, 1800 s otherwise; failures that pass double their wait, ones only the person can fix look again after 12 h.
+* A store that did not open (`locked`, or `noKeyring` on Linux) is not a missing key (`noKey`). It may ask the person to unlock it at the first read and on Check now; every 300 s in between it is looked at without a prompt. Remove key keeps the key and its flag when the store would not delete it (`notRemoved`).
+* After a restart the limits the archive kept stand, the plan's and the team's apart, until each of the two first answers. The plan's reading says how old both are.
+* A limit in money renews only when the dollars used fall: raising it lowers the share and says nothing.
+* A window in money never stands for the plan. The resting island and the Sessions strip take one only for an agent with no plan window (an API team alone); Continue after the limit and Start at my reset always skip it.
 
 ---
 
@@ -530,6 +543,7 @@ An aggregate record with 0 tokens costs 0. An unknown model gets `cost=nil`, and
 ### 6.5 Display names (`AU/AgentPricing.swift:269-299`)
 * Claude: `claude-opus-5-5` → "Opus 5.5". Date and `v`-suffix parts are dropped, and so is `latest`.
 * GPT: `gpt-6-astra` → "GPT-6 Astra". Dated snapshots and `latest` are dropped.
+* Grok: `grok-4.6` → "Grok 4.6", `grok-4.7-build` → "Grok 4.7 Build". Dates and `latest` are dropped.
 * Anything else is shown raw (normalized).
 
 ---
@@ -601,6 +615,7 @@ All colors are SwiftUI `Color(red:green:blue:)` in the 0–1 range, sRGB. The is
 | Codex | 0.49, 0.60, 1.00 | `#7D99FF` |
 | OpenCode | 0.06, 0.73, 0.51 | `#0FBA82` |
 | Copilot | 0.30, 0.78, 0.68 | `#4DC7AD` |
+| Grok | 0.55, 0.80, 0.40 | `#8CCC66` |
 
 * Limit tint (`NAC:21-25`): used ≥ 95 % → red, ≥ 80 % → orange, otherwise the provider tint.
 * Fallback SF Symbols when the vendor app is not installed: Claude `sparkle`, Codex `chevron.left.forwardslash.chevron.right`, OpenCode `terminal`, Copilot `infinity` (`AU/AgentUsageModels.swift:22-29`).
@@ -653,6 +668,8 @@ All colors are SwiftUI `Color(red:green:blue:)` in the 0–1 range, sRGB. The is
 * Below it, a 4 pt stacked split bar of providers in their tints. Each provider gets a minimum 4 pt sliver, with 2 pt gaps.
 * Footer: "1.2M tokens · 87% from cache", 10 pt secondary. Tooltip "$X saved by the cache".
 * In the 30-day period only, the header shows plan-multiple chips per provider, e.g. `3.4×`. The multiple is API value ÷ plan monthly price, shown only when the price is > 0. Tooltip "3.4× the price of Claude Max 20×".
+
+* Credit left (#602): under the footer, a line per balance, up to two, "Grok credit $12.40" and "xAI API credit $87.10", with `≈` when it is an estimate. The card shows for a balance alone too.
 
 **Now card** (`NAV:553-627`):
 * Up to 2 live turns, with a `+N` chip and a pulse.
@@ -728,6 +745,7 @@ Registered defaults: `DEF:1479-1497`. Keys: `DEF:870-889`.
 |---|---|---|---|
 | `notchAgentsEnabled` | Bool | `false` (migrated to `true` for existing island profiles, `DEF:2044-2054`) | section on |
 | `notchAgentsClaude` / `…Codex` / `…OpenCode` / `…Copilot` / `…Grok` | Bool | `true` | read this provider (at least one must stay on) |
+| `notchAgentsGrokTeam` | Bool | `false` | an xAI management key was added (§5.2); left out of the settings export |
 | `notchAgentsCodexProfiles` | String (JSON array) | `""` | CODEX_HOME accounts (§3.5) |
 | `notchAgentsCardOrder` | String CSV | `""` | card order |
 | `notchAgentsHiddenCards` | String CSV (sorted) | `""` | hidden cards |

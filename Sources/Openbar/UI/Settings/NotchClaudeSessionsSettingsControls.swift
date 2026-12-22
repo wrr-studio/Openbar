@@ -519,7 +519,7 @@ struct NotchSessionsAgentSettingsRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                NotchHookAgentMark(provider: provider, size: 14, working: false)
+                NotchHookAgentMark(provider: provider, size: 14, working: false, ink: .primary)
                     .frame(width: 18, height: 18)
                 Text(provider.displayName)
                     .font(.callout)

@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "Kopyala"
         $0.unsentCopied = "Kopyalandı"
         $0.autoModeSetting = "Otomatik moddaki oturumlar adayı beklemeden çalışsın"
-        $0.autoModeSettingHint = "Ajanının sormayan modunda başlatılan bir oturum adada hiç beklemez: bypass permissions ile Claude Code, onaylar kapalı (yolo) Codex. İstekleri hemen yürütülür ve sayfasında listelenir. Sorular yine size gelir."
+        $0.autoModeSettingHint = "Ajanının sormayan modunda başlatılan bir oturum adada hiç beklemez: bypass permissions ile Claude Code, onaylar kapalı (yolo) Codex, always-approve ile Grok CLI. İstekleri hemen yürütülür ve sayfasında listelenir. Sorular yine size gelir."
         $0.alwaysProceedSetting = "Her zaman devam et"
         $0.alwaysProceedSettingHint = "Ada, seçtiğiniz ajanların her izin isteğine, hangi modda olursa olsun, sormadan izin verir. Sorular yine size gelir."
         $0.alwaysProceedConfirmTitleFormat = "%@ için her zaman devam edilsin mi?"

@@ -296,6 +296,7 @@ enum AgentUsageArchive {
                 double(window.usedPercent)
                 optional(window.resetsAt) { $0.date($1) }
                 optional(window.estimatedResetsAt) { $0.date($1) }
+                optional(window.spend) { $0.double($1.used); $0.double($1.limit) }
             }
             date(value.observedAt)
             switch value.source {
@@ -459,7 +460,8 @@ enum AgentUsageArchive {
                 windows.append(AgentLimitWindow(id: id, kind: kind, minutes: try optional { try $0.int() },
                                                 scope: try optional { try $0.string() }, usedPercent: try double(),
                                                 resetsAt: try optional { try $0.date() },
-                                                estimatedResetsAt: try optional { try $0.date() }))
+                                                estimatedResetsAt: try optional { try $0.date() },
+                                                spend: try optional { AgentSpend(used: try $0.double(), limit: try $0.double()) }))
             }
             let observed = try date()
             let source: AgentLimits.Source

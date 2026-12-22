@@ -217,7 +217,8 @@ struct NotchClaudeNoticeClawd: View {
 
     var body: some View {
         let session = service.sessions.first { $0.id == sessionID }
-        let character = session?.provider.character ?? (agent == .codex ? .codex : .clawd)
+        let character = session?.provider.character
+            ?? agent.flatMap { ClaudeSessionProvider(rawValue: $0.rawValue)?.character } ?? .clawd
         NotchClawd(costume: ClawdCostume.resolved(key: sessionID, kept: service.costumes[sessionID], character: character),
                    character: character, motion: NotchClaudeSessionsSupport.noticeMotion(symbol: symbol), seed: ClawdCostume.seed(sessionID),
                    since: session?.phaseSince, cheer: session.flatMap(NotchClaudeSessionsSupport.cheer), bubbles: false,

@@ -94,7 +94,8 @@ enum NotchSessionLimitsSupport {
         let other = session.provider == .claude ? session.account.flatMap { accounts[ClaudeAccounts.canonical($0)] } : nil
         let windows = other.map { $0.current(at: now)?.windows ?? [] }
             ?? session.provider.agent.flatMap { snapshot.limits[$0]?.windows } ?? []
-        return windows.filter { $0.usedPercent >= spentPercent && (stop.kind == nil || $0.kind == stop.kind) }
+        // A session waits for its plan, not for a limit in money (#602).
+        return windows.filter { $0.spend == nil && $0.usedPercent >= spentPercent && (stop.kind == nil || $0.kind == stop.kind) }
             .compactMap { AgentLimitSupport.displayedReset($0, now: now) }.max()
     }
 

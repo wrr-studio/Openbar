@@ -263,8 +263,8 @@ enum AgentPricing {
         return (cost, savings)
     }
 
-    /// Readable model names: "claude-opus-5-5" reads "Opus 5.5" and
-    /// "gpt-6-astra" reads "GPT-6 Astra". Built from the name itself, so a
+    /// Readable model names: "claude-opus-5-5" reads "Opus 5.5",
+    /// "gpt-6-astra" reads "GPT-6 Astra" and "grok-4.6" "Grok 4.6". Built from the name itself, so a
     /// model no list knows yet still reads well.
     static func displayName(_ model: String) -> String {
         let id = normalized(model)
@@ -282,6 +282,12 @@ enum AgentPricing {
             let version = versions.joined(separator: ".")
             let name = [words.first?.capitalized ?? "", version] + words.dropFirst().map(\.capitalized)
             return name.filter { !$0.isEmpty }.joined(separator: " ")
+        }
+        if id.hasPrefix("grok-") {
+            var parts = id.dropFirst(5).split(separator: "-").map(String.init)
+            // A snapshot's date, "0709" or "20261001", says nothing to a reader.
+            parts.removeAll { $0 == "latest" || ($0.count >= 4 && $0.allSatisfy(\.isNumber)) }
+            return (["Grok"] + parts.map(\.capitalized)).joined(separator: " ")
         }
         guard id.hasPrefix("gpt-") else { return id }
         var parts = id.dropFirst(4).split(separator: "-").map(String.init)

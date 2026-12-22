@@ -23,6 +23,7 @@ enum AgentClaudeServerTests {
         var claudeAccountFailure: AgentClaudeServer.Failure?
         var claudeAccountUnreachable = 0
         var grokUnreachable = 0
+        var teamUnreachable = 0
         var home = FileManager.default.temporaryDirectory
         var enabled: Set<AgentProvider> = [.claude]
         var claudeOrganization: String? = "account"
