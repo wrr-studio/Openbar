@@ -299,7 +299,31 @@ pub fn git_with(
         .args(arguments)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .envs(extra.iter().copied())
+        .envs(extra.iter().copied());
+    output_of(command, timeout)
+}
+
+/// Ends a command that took too long: asked first where that can be done, as
+/// git killed outright leaves the index locked.
+fn stop(child: &mut std::process::Child) {
+    #[cfg(target_os = "linux")]
+    {
+        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
+        let asked = Instant::now();
+        while asked.elapsed() < Duration::from_secs(2) {
+            if let Ok(Some(_)) = child.try_wait() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let _ = child.kill();
+}
+
+/// Runs a command with no window and nothing to ask, and ends it when it
+/// takes longer than `timeout`.
+pub fn output_of(mut command: Command, timeout: Duration) -> Option<Output> {
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -326,7 +350,7 @@ pub fn git_with(
             break status;
         }
         if started.elapsed() > timeout {
-            let _ = child.kill();
+            stop(&mut child);
             return None;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -585,8 +609,27 @@ pub enum Removal {
 /// `force` says to lose them. Its branch is kept, so commits on it never go
 /// with it.
 pub fn remove(path: &str, force: bool) -> Removal {
+    if !is_own(path) {
+        return Removal::Failed {
+            message: String::new(),
+        };
+    }
+    remove_made(path, force)
+}
+
+/// Whether the island or Claude Code made the worktree `cwd` is in.
+pub fn is_made(cwd: &str) -> bool {
+    is_own(cwd)
+        || cwd
+            .replace('\\', "/")
+            .to_ascii_lowercase()
+            .contains("/.claude/worktrees/")
+}
+
+/// The same for one Claude Code made too, once its work is merged (#618).
+pub fn remove_made(path: &str, force: bool) -> Removal {
     let failed = |message: String| Removal::Failed { message };
-    let (true, Some(folder)) = (is_own(path), worktree_folder(path)) else {
+    let (true, Some(folder)) = (is_made(path), worktree_folder(path)) else {
         return failed(String::new());
     };
     let root = repository_of(&folder).to_owned();
@@ -594,8 +637,14 @@ pub fn remove(path: &str, force: bool) -> Removal {
         let _ = git(&["worktree", "prune"], &root, QUICK);
         return Removal::Done;
     }
-    let unsaved =
-        || text(git(&["status", "--porcelain"], &folder, QUICK)).is_some_and(|c| !c.is_empty());
+    let unsaved = || {
+        text(git(
+            &["status", "--porcelain", "--untracked-files=normal"],
+            &folder,
+            QUICK,
+        ))
+        .is_some_and(|c| !c.is_empty())
+    };
     if !force && unsaved() {
         return Removal::Unsaved;
     }

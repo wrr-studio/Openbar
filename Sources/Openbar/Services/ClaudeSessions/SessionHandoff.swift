@@ -42,6 +42,9 @@ struct SessionHandoff: Equatable {
     var changed: [File] = []
     /// Distinct files edited, previews on or off.
     var changedCount = 0
+    /// The files' keys, which tell what the session changed without their
+    /// paths (#618).
+    var changedKeys: [UInt64] = []
     var added = 0
     var removed = 0
     var checks: [Check] = []
@@ -218,6 +221,7 @@ struct SessionHandoffLedger: Equatable {
     var isEmpty: Bool { files.isEmpty && checks.isEmpty }
     /// Distinct files edited, listed or not.
     var changedCount: Int { files.count + moreFiles.count }
+    var changedKeys: [UInt64] { files.map(\.key) + moreFiles.sorted() }
     var added: Int { files.reduce(moreAdded) { $0 + $1.added } }
     var removed: Int { files.reduce(moreRemoved) { $0 + $1.removed } }
 
@@ -363,6 +367,7 @@ extension SessionHandoff {
         handoff.changed = ledger.files.map { File(path: previews ? $0.path.map { relative($0, to: cwd) } : nil,
                                                   added: $0.added, removed: $0.removed) }
         handoff.changedCount = ledger.changedCount
+        handoff.changedKeys = ledger.changedKeys
         handoff.added = ledger.added
         handoff.removed = ledger.removed
         // The turn ended: a check nobody told the end of went unknown.

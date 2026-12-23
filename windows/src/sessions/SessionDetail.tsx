@@ -54,6 +54,7 @@ import {
 } from "./format";
 import { answerMarks, messageTime } from "./conversation";
 import { RichText } from "./RichText";
+import { CheckoutDiffPage, FinishStrip } from "./FinishStrip";
 import { HandoffBlock, OpenMark, TurnDiffPage } from "./Handoff";
 import { MessageImages } from "./MessageImages";
 import { useNow } from "./useNow";
@@ -173,6 +174,9 @@ export function SessionDetail({ session, enlarged = false }: { session: Session;
   const [diffFor, setDiffFor] = useState<string | null>(null);
   const diffing = diffFor === turnKey;
   const setDiffing = (on: boolean) => setDiffFor(on ? turnKey : null);
+  // Everything uncommitted, opened from the strip (#618).
+  const [checkoutFor, setCheckoutFor] = useState<string | null>(null);
+  const onChanges = () => setCheckoutFor(turnKey);
   const character = characterOf(session.provider);
 
   // Escape closes the wardrobe before it reaches the island.
@@ -189,6 +193,9 @@ export function SessionDetail({ session, enlarged = false }: { session: Session;
 
   if (diffing && session.handoff?.diffs?.length) {
     return <TurnDiffPage handoff={session.handoff} onBack={() => setDiffing(false)} />;
+  }
+  if (checkoutFor === turnKey) {
+    return <CheckoutDiffPage session={session} onBack={() => setCheckoutFor(null)} />;
   }
   if (wardrobe) {
     return (
@@ -354,6 +361,7 @@ export function SessionDetail({ session, enlarged = false }: { session: Session;
               enlarged
               layoutKey={`${layoutHidden}:${textSize}`}
               onDiff={() => setDiffing(true)}
+              onChanges={onChanges}
             />
           ) : null}
           <div className={enlarged ? "s-sidebar-layer" : "s-details-wrapper"}>
@@ -438,6 +446,7 @@ export function SessionDetail({ session, enlarged = false }: { session: Session;
               onDiff={() => setDiffing(true)}
             />
           ) : null}
+          {!enlarged ? <FinishStrip key={session.id} session={session} onChanges={onChanges} /> : null}
           {!enlarged ? (
             previews ? (
               session.lastText ? (
@@ -467,12 +476,14 @@ function Conversation({
   enlarged = false,
   layoutKey,
   onDiff,
+  onChanges,
 }: {
   session: Session;
   previews: boolean;
   enlarged?: boolean;
   layoutKey?: string;
   onDiff?: () => void;
+  onChanges?: () => void;
 }) {
   useLocale();
   const marks = answerMarks(session.chat);
@@ -531,6 +542,7 @@ function Conversation({
       {!previews ? (
         <>
           {enlarged ? <HandoffBlock key={`${session.id}:${session.turnEndedAt ?? ""}`} session={session} /> : null}
+          {enlarged ? <FinishStrip key={session.id} session={session} onChanges={onChanges} /> : null}
           <div className="s-tertiary">{S.previewsOffFor(session.provider)}</div>
           <button type="button" className="s-enable-previews" disabled={enabling} onClick={() => void enable()}>
             {S.enablePreviews}
@@ -545,7 +557,10 @@ function Conversation({
               className={`s-message is-${message.role}${marks.answers.has(message.id) ? " is-answer" : ""}${marks.onTheWay.has(message.id) ? " is-on-the-way" : ""}`}
             >
               {enlarged && message.id === lastAnswer ? (
-                <HandoffBlock key={`${session.id}:${session.turnEndedAt ?? ""}`} session={session} onDiff={onDiff} />
+                <>
+                  <HandoffBlock key={`${session.id}:${session.turnEndedAt ?? ""}`} session={session} onDiff={onDiff} />
+                  <FinishStrip key={session.id} session={session} onChanges={onChanges} />
+                </>
               ) : null}
               {marks.answers.has(message.id) ? (
                 <div className="s-answer-rule">
@@ -566,11 +581,18 @@ function Conversation({
               )}
             </div>
           ))}
+          {/* A turn that ended on no words of its own has its steps last (#618). */}
+          {enlarged && lastAnswer === undefined ? (
+            <FinishStrip key={session.id} session={session} onChanges={onChanges} />
+          ) : null}
         </div>
       ) : session.lastText ? (
         <div className="s-message is-assistant is-answer">
           {enlarged ? (
-            <HandoffBlock key={`${session.id}:${session.turnEndedAt ?? ""}`} session={session} onDiff={onDiff} />
+            <>
+              <HandoffBlock key={`${session.id}:${session.turnEndedAt ?? ""}`} session={session} onDiff={onDiff} />
+              <FinishStrip key={session.id} session={session} onChanges={onChanges} />
+            </>
           ) : null}
           <div className="s-answer-rule">
             <span>{S.answer}</span>
@@ -579,7 +601,10 @@ function Conversation({
           <RichText text={session.lastText} />
         </div>
       ) : (
-        <div className="s-tertiary">{S.noMessages}</div>
+        <>
+          {enlarged ? <FinishStrip key={session.id} session={session} onChanges={onChanges} /> : null}
+          <div className="s-tertiary">{S.noMessages}</div>
+        </>
       )}
       {enlarged && previews && isWorking(session.phase) ? <ThinkingRow session={session} size={15} now={now} /> : null}
     </div>

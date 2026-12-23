@@ -266,6 +266,8 @@ enum PhoneAction: Equatable {
     case resume(step: Int, index: Int)
     /// /resume: how the row picked comes back.
     case resumeHow(step: Int, background: Bool)
+    /// A step of finishing the session's work (#618).
+    case finish(PhoneFinishing.Take)
     /// The test message's buttons, which answer nothing.
     case test(allow: Bool)
 }

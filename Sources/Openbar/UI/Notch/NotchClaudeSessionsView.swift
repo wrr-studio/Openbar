@@ -98,7 +98,10 @@ struct NotchClaudeSessionsView: View {
             let close: (() -> Void)?
             switch NotchClaudeSessionsSupport.pageLayer(focused: focused?.id, dressing: dressing?.id) {
             case .wardrobe: close = { service.dress(nil) }
-            case .session: close = { service.focus(nil) }
+            case .session: close = {
+                // What is open on the page closes before the page does (#618).
+                if let step = NotchSessionsHost.pageStep { step.close() } else { service.focus(nil) }
+            }
             case nil: close = nil
             }
             NotchSessionsHost.setPageLayer(inPanel: inPanel, close: close)

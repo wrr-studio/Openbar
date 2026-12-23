@@ -25,6 +25,8 @@ use super::codex::client::CodexClient;
 use super::codex::state::Answer as CodexAnswer;
 use super::containers;
 use super::engine::Engine;
+use super::file_diff::FileDiff;
+use super::finish;
 use super::hook_agents::{self, Tracker as HookAgents};
 use super::hook_message::{self, Decision, HookMessage};
 use super::inspection::Origin;
@@ -429,6 +431,15 @@ impl Service {
         if let Ok(dir) = app.path().app_config_dir() {
             super::batch_log::LOG.set_path(dir.join("sessions").join("batch-approvals.json"));
         }
+        // Merged worktrees the person kept, and who hears of a finished step (#618).
+        if let Ok(dir) = app.path().app_config_dir() {
+            finish::load_kept(dir.join("sessions").join("finish-kept.json"));
+        }
+        let telling = app.clone();
+        finish::on_action(move || {
+            let _ = telling.emit("sessions://finish", ());
+            crate::phone::finish_changed();
+        });
         // Starts and prompts waiting for later outlive a restart (#512).
         let schedule = app
             .path()
@@ -7794,6 +7805,271 @@ pub async fn sessions_worktree_open(
     })
     .await
     .map_err(|_| ())
+}
+
+/// The folder a session's finished work is in and the files it changed
+/// (#618); None while its agent works, and for one on another computer or in
+/// a container.
+fn finished_work(service: &Shared, session: &str) -> Option<(String, HashSet<u64>)> {
+    let inner = service.inner.lock().unwrap();
+    let session = inner.sessions.iter().find(|s| s.id == session)?;
+    let done = matches!(
+        session.phase,
+        super::models::SessionPhase::Finished | super::models::SessionPhase::Idle
+    );
+    if !done || session.remote.is_some() {
+        return None;
+    }
+    let keys = session
+        .session_handoff
+        .iter()
+        .chain(session.handoff.iter())
+        .flat_map(|h| h.changed_keys.iter().copied())
+        .collect();
+    Some((session.cwd.clone(), keys))
+}
+
+/// Runs `action` with this computer's `gh`, when it has one.
+fn with_gh<T>(action: impl FnOnce(Option<finish::Gh>) -> T) -> T {
+    match finish::gh_executable() {
+        Some(gh) => action(Some(&|arguments, folder| {
+            finish::run_gh(&gh, arguments, folder)
+        })),
+        None => action(None),
+    }
+}
+
+/// Which step a session's finished work is at (#618); null when nothing is
+/// left to do. `online` asks GitHub about its pull request.
+#[tauri::command]
+pub async fn sessions_finish_status(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    name: String,
+    online: bool,
+) -> Result<Option<finish::Status>, ()> {
+    let service = service.inner().clone();
+    let look = if online {
+        finish::Look::Online
+    } else {
+        finish::Look::Here
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        finish_status(&service, &session_id, Some(&name), look)
+    })
+    .await
+    .map_err(|_| ())
+}
+
+/// The same for the phone; without a name, the session's own.
+pub(crate) fn finish_status(
+    service: &Shared,
+    session: &str,
+    name: Option<&str>,
+    look: finish::Look,
+) -> Option<finish::Status> {
+    let (folder, keys) = finished_work(service, session)?;
+    let name = match name {
+        Some(name) => name.to_owned(),
+        None => {
+            let inner = service.inner.lock().unwrap();
+            inner
+                .sessions
+                .iter()
+                .find(|s| s.id == session)?
+                .name
+                .clone()
+        }
+    };
+    if look == finish::Look::Fresh {
+        finish::ask_again(&folder);
+    }
+    with_gh(|gh| finish::status(&folder, &keys, &name, look != finish::Look::Here, gh))
+}
+
+/// Everything uncommitted in the session's checkout, for See changes.
+#[tauri::command]
+pub async fn sessions_finish_changes(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+) -> Result<Option<Vec<FileDiff>>, ()> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        finish::changes(&finished_work(&service, &session_id)?.0)
+    })
+    .await
+    .map_err(|_| ())
+}
+
+/// Commits the picked files; the new commit, or why not.
+#[tauri::command]
+pub async fn sessions_finish_commit(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    head: String,
+    files: Vec<String>,
+    message: String,
+    branch: Option<String>,
+) -> Result<String, finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        finish_commit(
+            &service,
+            &session_id,
+            &head,
+            &files,
+            &message,
+            branch.as_deref(),
+        )
+    })
+    .await
+    .map_err(|_| finish::Problem::Working)?
+}
+
+pub(crate) fn finish_commit(
+    service: &Shared,
+    session: &str,
+    head: &str,
+    files: &[String],
+    message: &str,
+    branch: Option<&str>,
+) -> Result<String, finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    finish::commit(&folder, head, files, message, branch)
+}
+
+/// Pushes the branch and opens its draft pull request, or the host's page
+/// for one where `gh` can't.
+#[tauri::command]
+pub async fn sessions_finish_open_pr(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    head: String,
+    branch: Option<String>,
+) -> Result<finish::Opened, finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let opened = finish_open_pr(&service, &session_id, &head, branch.as_deref())?;
+        if let finish::Opened::Pushed { url: Some(url) } = &opened {
+            let _ = tauri_plugin_opener::open_url(url, None::<&str>);
+        }
+        Ok(opened)
+    })
+    .await
+    .map_err(|_| finish::Problem::Working)?
+}
+
+/// The page of a pushed branch opens where the person is: the phone gets its address.
+pub(crate) fn finish_open_pr(
+    service: &Shared,
+    session: &str,
+    head: &str,
+    branch: Option<&str>,
+) -> Result<finish::Opened, finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    with_gh(|gh| finish::open_pr(&folder, head, branch, gh))
+}
+
+/// The end of a failed check's log.
+#[tauri::command]
+pub async fn sessions_finish_log(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    check: String,
+) -> Result<String, finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || finish_log(&service, &session_id, &check))
+        .await
+        .map_err(|_| finish::Problem::Working)?
+}
+
+pub(crate) fn finish_log(
+    service: &Shared,
+    session: &str,
+    check: &str,
+) -> Result<String, finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    with_gh(|gh| finish::log(&folder, check, gh))
+}
+
+/// Removes a merged session's worktree and its local branch.
+#[tauri::command]
+pub async fn sessions_finish_clean_up(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    head: String,
+    anyway: bool,
+) -> Result<(), finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        finish_clean_up(&service, &session_id, &head, anyway)
+    })
+    .await
+    .map_err(|_| finish::Problem::Working)?
+}
+
+/// Whether any session's agent is at work in the worktree `folder` is in.
+fn worked_in(service: &Shared, folder: &str) -> bool {
+    let place = super::worktree::worktree_folder(folder);
+    let inner = service.inner.lock().unwrap();
+    inner.sessions.iter().any(|s| {
+        s.remote.is_none()
+            && (s.phase.is_active() || s.phase.is_waiting())
+            && place.is_some()
+            && super::worktree::worktree_folder(&s.cwd) == place
+    })
+}
+
+pub(crate) fn finish_clean_up(
+    service: &Shared,
+    session: &str,
+    head: &str,
+    anyway: bool,
+) -> Result<(), finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    if worked_in(service, &folder) {
+        return Err(finish::Problem::Working);
+    }
+    // A background session of Claude Code's goes with its worktree, as its
+    // Remove does; the island's own and a terminal's lose only the folder.
+    let job = !super::worktree::is_own(&folder) && service.background_of(session).is_some();
+    let remove = |anyway: bool| {
+        // GitHub took a moment to answer: its agent, or another one in the
+        // same worktree, may be at work by now.
+        if finished_work(service, session).is_none() || worked_in(service, &folder) {
+            return super::worktree::Removal::Failed {
+                message: String::new(),
+            };
+        }
+        if job {
+            remove_job(service, session, anyway)
+        } else {
+            super::worktree::remove_made(&folder, anyway)
+        }
+    };
+    with_gh(|gh| finish::clean_up(&folder, head, anyway, gh, &remove))
+}
+
+/// Leaves a merged session's worktree, and doesn't ask again.
+#[tauri::command]
+pub async fn sessions_finish_keep(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    head: String,
+) -> Result<(), finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || finish_keep(&service, &session_id, &head))
+        .await
+        .map_err(|_| finish::Problem::Working)?
+}
+
+pub(crate) fn finish_keep(
+    service: &Shared,
+    session: &str,
+    head: &str,
+) -> Result<(), finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    finish::keep(&folder, head)
 }
 
 /// Opens a folder in Explorer or the desktop's file manager.

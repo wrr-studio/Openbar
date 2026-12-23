@@ -279,6 +279,8 @@ struct NotchSessionTurnDiffPage: View {
     let handoff: SessionHandoff
     let text: NotchClaudeSessionStrings
     var large = false
+    /// Its heading, when it isn't the turn's own changes.
+    var title: String? = nil
     let onBack: () -> Void
 
     var body: some View {
@@ -289,7 +291,7 @@ struct NotchSessionTurnDiffPage: View {
                         Image(systemName: "chevron.left")
                             .font(.system(size: large ? 12 : 11, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.55))
-                        Text(text.handoffTurnChanges)
+                        Text(title ?? text.handoffTurnChanges)
                             .font(.system(size: large ? 14 : 12.5, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.95))
                     }
@@ -299,7 +301,7 @@ struct NotchSessionTurnDiffPage: View {
                 }
                 .buttonStyle(NotchButtonStyle(cornerRadius: 9))
                 .padding(.leading, -7)
-                .accessibilityLabel(text.handoffBack + ", " + text.handoffTurnChanges)
+                .accessibilityLabel(text.handoffBack + ", " + (title ?? text.handoffTurnChanges))
                 Spacer(minLength: 4)
                 HStack(spacing: 6) {
                     Text(text.handoffFiles(handoff.changedCount)).foregroundStyle(.white.opacity(0.6))

@@ -1570,6 +1570,11 @@ final class ClaudeSessionService: ObservableObject {
         }
     }
 
+    /// Lists the background sessions anew, after one was removed elsewhere.
+    func readBackgroundJobs() {
+        queue.async { [self] in listBackgroundJobs(now: Date(), force: true) }
+    }
+
     /// Removes the worktree the island made for a session, keeping its
     /// branch. One with changes stays unless `anyway` says to lose them.
     func removeWorktree(_ session: ClaudeSession, anyway: Bool = false,

@@ -107,6 +107,22 @@ final class TelegramBridge: ObservableObject {
         var retired = false
     }
     private var cards: [String: Card] = [:]
+
+    /// Where finishing each session's work is on the phone (#618).
+    private struct Finishing {
+        /// Which look or tap it is from: one that ends later than a newer is dropped.
+        var serial: Int
+        var work: SessionFinish.Status
+        var message: Int64?
+        var numbers: [Int] = []
+        /// A button was tapped and is at work.
+        var busy = false
+        /// When GitHub is asked again, while its checks run.
+        var lookAt: Date?
+        /// What "Send" gives the agent, as it was shown.
+        var prompt = ""
+    }
+    private var finishing: [String: Finishing] = [:]
     private var cardFlush: DispatchWorkItem?
     /// At most one edit of a card this often.
     static let cardInterval: TimeInterval = 4
@@ -286,6 +302,16 @@ final class TelegramBridge: ObservableObject {
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.settingsChanged() } }
+            .store(in: &subscriptions)
+        // A step taken on the Mac, or through the other bot (#618).
+        NotificationCenter.default.publisher(for: SessionFinishCalls.changed)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    for (id, entry) in self.finishing where !entry.busy { self.finishLook(id, .elsewhere) }
+                }
+            }
             .store(in: &subscriptions)
         for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
             DistributedNotificationCenter.default().publisher(for: Notification.Name(name))
@@ -479,6 +505,7 @@ final class TelegramBridge: ObservableObject {
         messageOrder = []
         ends.reset()
         cards = [:]
+        finishing = [:]
         writeTarget = nil
         waitingTexts = [:]
         starting = nil
@@ -1671,7 +1698,7 @@ final class TelegramBridge: ObservableObject {
             guard let answers = PhoneMessages.answers(ask, picked: entry.picked, typed: entry.typed) else { return }
             answer(key, .answer(answers), outcome: .answered(Self.labels(answers, ask)))
         case .write, .stop, .deliver, .newIn, .newWith, .newModel, .newEffort, .model, .effort, .mode, .resume,
-             .resumeHow, .test:
+             .resumeHow, .finish, .test:
             // Not a request's: `command` took it.
             return
         }
@@ -1764,6 +1791,13 @@ final class TelegramBridge: ObservableObject {
                 return true
             }
             reply(to: query)
+        case .finish(let take):
+            guard let session, finishing[session.id]?.busy == false else {
+                reply(to: query, PhoneMessages.settled)
+                return true
+            }
+            reply(to: query)
+            finishTap(take, session)
         case .test(let allow):
             reply(to: query, PhoneMessages.testAnswered(allow: allow))
         default:
@@ -1888,6 +1922,8 @@ final class TelegramBridge: ObservableObject {
             post(message, chat: chat, about: session.id, silent: delivery == .silent,
                  // Don't send code keeps the pictures home, and every file but a PDF.
                  pictures: PictureSource(session, hideCode: settings.hideCode), final: final?.entry)
+            // Then where its work is, and the next step's buttons (#618).
+            if event == .finished, session.host.remoteAlias == nil { finishLook(session.id, .turnEnded) }
         }
         // Continued after the limit (#511): once per reply, like an end.
         for session in sessions where session.id != ClaudeSessionSample.id {
@@ -1903,6 +1939,7 @@ final class TelegramBridge: ObservableObject {
                  silent: delivery == .silent)
         }
         ends.looked(current)
+        syncFinishing(sessions)
         syncCards(sessions, away: away)
         mirror(sessions, away: away)
         syncTyping(sessions, away: away)
@@ -2584,7 +2621,8 @@ final class TelegramBridge: ObservableObject {
         var numbers: [Int] = []
         // Old buttons of lists and New session are let go after a while.
         if actions.count > 4000 {
-            let live = Set(sent.values.flatMap(\.numbers) + cards.values.flatMap(\.numbers))
+            let live = Set(sent.values.flatMap(\.numbers) + cards.values.flatMap(\.numbers)
+                + finishing.values.flatMap(\.numbers))
             actions = actions.filter { live.contains($0.key) || $0.key > nextNumber - 400 }
         }
         let keyboard = rows.map { row in
@@ -2988,6 +3026,218 @@ final class TelegramBridge: ObservableObject {
                                             chat: link.chat, thread: thread, silent: false)
                 }
             }
+        }
+    }
+
+    // MARK: Finishing the work (#618)
+
+    /// Why a session's step is read.
+    private enum FinishWhy {
+        case turnEnded, checks
+        /// A button here did something.
+        case acted
+        /// A step was taken on the Mac or through the other bot.
+        case elsewhere
+    }
+
+    private func finishLook(_ id: String, _ why: FinishWhy) {
+        Task { [weak self] in await self?.finishRead(id, why) }
+    }
+
+    /// Reads where a session's work is and tells it.
+    private func finishRead(_ id: String, _ why: FinishWhy) async {
+        let service = ClaudeSessionService.shared
+        guard active, let session = service.sessions.first(where: { $0.id == id }) else { return }
+        if finishing[id]?.busy == true, why != .acted { return }
+        serial += 1
+        let mine = serial
+        finishing[id]?.serial = mine
+        let had = finishing[id] != nil
+        let work = await SessionFinishCalls.shared.status(session, service.displayName(session), why == .elsewhere ? .here : .online)
+        guard active, finishing[id].map({ $0.serial == mine }) ?? !had else { return }
+        let running = work?.step == .open && work?.pr?.running == true
+        if why != .acted, let known = finishing[id], let work, PhoneFinishing.mark(known.work) == PhoneFinishing.mark(work) {
+            if why == .checks, running { finishing[id]?.lookAt = Date().addingTimeInterval(PhoneFinishing.follow) }
+            return
+        }
+        finishRetire(id)
+        // Done at the Mac, the person is there: no news for the phone.
+        guard why != .elsewhere, let work,
+              let message = PhoneFinishing.message(work, agent: session.provider.displayName,
+                                                   replies: NotchClaudeSessionsSupport.canReply(session), hideCode: settings.hideCode)
+        else { return }
+        finishing[id] = Finishing(serial: mine, work: work, lookAt: running ? Date().addingTimeInterval(PhoneFinishing.follow) : nil)
+        finishSend(id, message)
+    }
+
+    /// Sends a step's message with its buttons, in the session's place.
+    private func finishSend(_ id: String, _ message: PhoneMessage) {
+        guard let link, let serial = finishing[id]?.serial else { return }
+        forget(finishing[id]?.numbers ?? [])
+        let (keyboard, numbers) = numbered(message.buttons, key: Self.sessionKey(id))
+        finishing[id]?.numbers = numbers
+        finishing[id]?.message = nil
+        finishing[id]?.busy = false
+        let name = ClaudeSessionService.shared.sessions.first { $0.id == id }.map(ClaudeSessionService.shared.displayName) ?? ""
+        enqueue { [self] in
+            let thread = await place(id)
+            // Its own thread names the session already.
+            let text = thread == nil ? "<b>\(PhoneHTML.escape(name))</b>\n\(message.text)" : message.text
+            guard let result = try? await call("sendMessage", self.message(chat: link.chat, text: text, buttons: keyboard, thread: thread))
+                    as? [String: Any], let sent = Self.int(result["message_id"]) else {
+                // Not sent: the next look says it again.
+                if finishing[id]?.serial == serial { finishRetire(id) }
+                return
+            }
+            remember(sent, session: id)
+            if let entry = finishing[id], entry.serial == serial, !entry.busy, entry.numbers == numbers {
+                finishing[id]?.message = sent
+            } else if !numbers.isEmpty {
+                // Over while it was on its way.
+                finishBare(sent)
+            }
+        }
+    }
+
+    /// Takes the buttons off a message.
+    private func finishBare(_ message: Int64) {
+        guard let link else { return }
+        enqueue { [self] in
+            _ = try? await call("editMessageReplyMarkup", ["chat_id": link.chat, "message_id": message,
+                                                          "reply_markup": ["inline_keyboard": [[String: Any]]()]])
+        }
+    }
+
+    /// The buttons a session's step has out, gone from its message.
+    private func finishButtonsOff(_ id: String) {
+        guard let entry = finishing[id] else { return }
+        forget(entry.numbers)
+        finishing[id]?.numbers = []
+        finishing[id]?.message = nil
+        if let message = entry.message, !entry.numbers.isEmpty { finishBare(message) }
+    }
+
+    private func finishRetire(_ id: String) {
+        finishButtonsOff(id)
+        finishing[id] = nil
+    }
+
+    /// At each look at the sessions: a step whose agent works again goes,
+    /// and running checks are asked about once due.
+    private func syncFinishing(_ sessions: [ClaudeSession]) {
+        for (id, entry) in finishing where !entry.busy {
+            guard let session = sessions.first(where: { $0.id == id }), SessionFinishCalls.rests(session) else {
+                finishRetire(id)
+                continue
+            }
+            if let at = entry.lookAt, at <= Date() {
+                finishing[id]?.lookAt = nil
+                finishLook(id, .checks)
+            }
+        }
+    }
+
+    /// A tap on a step's button. One tapped before has no number left, so it
+    /// never gets here twice.
+    private func finishTap(_ take: PhoneFinishing.Take, _ session: ClaudeSession) {
+        switch take {
+        case .seeChanges: return showDiff(session)
+        case .showLog: break
+        default:
+            finishButtonsOff(session.id)
+            serial += 1
+            finishing[session.id]?.serial = serial
+            finishing[session.id]?.busy = true
+            finishing[session.id]?.lookAt = nil
+        }
+        let thread = hereThread
+        Task { [weak self] in await self?.finishWork(take, session, thread: thread) }
+    }
+
+    private func finishWork(_ take: PhoneFinishing.Take, _ session: ClaudeSession, thread: Int64?) async {
+        guard let link, let entry = finishing[session.id] else { return }
+        let id = session.id, work = entry.work, calls = SessionFinishCalls.shared
+        let service = ClaudeSessionService.shared
+        let name = service.displayName(session)
+        let tell = { [self] (words: String) in say(words, to: link.chat, thread: thread) }
+        let ask = { [self] (text: String, yes: PhoneButton) in
+            finishSend(id, PhoneMessage(text: text, buttons: [[PhoneFinishing.button("Cancel", .cancel), yes]]))
+        }
+        let branch = work.needsBranch ? work.branchIdea : nil
+        switch take {
+        case .seeChanges: return
+        case .commit(let withPR):
+            let title = !withPR ? "Commit" : work.pr == nil ? "Commit and open PR" : "Commit and push"
+            return ask(PhoneFinishing.commitQuestion(work, name: name, withPR: withPR, hideCode: settings.hideCode),
+                       PhoneFinishing.button(title, .commitNow(withPR)))
+        case .commitNow(let withPR):
+            let files = PhoneFinishing.picked(work)
+            switch await calls.commit(session, work.head, files, SessionFinish.firstMessage(name), branch) {
+            case .failure(let problem): tell(PhoneFinishing.said(problem))
+            case .success(let head):
+                tell(PhoneFinishing.committed(files.count))
+                if withPR { finishOpened(await calls.openPR(session, head, nil), tell) }
+            }
+        case .openPR:
+            finishOpened(await calls.openPR(session, work.head, branch), tell)
+        case .showLog:
+            guard let check = work.pr?.broken else { return }
+            if settings.hideCode { return tell(PhoneDiff.hidden) }
+            switch await calls.log(session, check.name) {
+            // Don't send code may have come on while it was read.
+            case .success(let log): return tell(settings.hideCode ? PhoneDiff.hidden : PhoneFinishing.log(log))
+            case .failure(let problem): return tell(PhoneFinishing.said(problem))
+            }
+        case .fix:
+            guard let check = work.pr?.broken else { return }
+            let log = check.hasLog ? try? await calls.log(session, check.name).get() : nil
+            let prompt = PhoneFinishing.fixPrompt(work, log: log)
+            finishing[id]?.prompt = prompt
+            return ask(PhoneFinishing.fixQuestion(prompt, check: check.name, hideCode: settings.hideCode),
+                       PhoneFinishing.button("Send", .fixNow))
+        case .fixNow:
+            let now = service.sessions.first { $0.id == id } ?? session
+            let failure = await withCheckedContinuation { done in
+                service.send(entry.prompt, to: now, images: []) { done.resume(returning: $0) }
+            }
+            guard let failure else {
+                // The agent works on it: its next end says where things are.
+                finishRetire(id)
+                return tell(PhoneMessages.sent(to: name))
+            }
+            tell(PhoneMessages.replyFailed(failure, name: name))
+        case .cleanUp:
+            let now = await calls.status(session, name, .fresh)
+            if now?.step != .merged, let pr = work.pr {
+                return finishSend(id, PhoneMessage(text: "\(PhoneFinishing.link(pr)) isn’t merged yet. Merge it on GitHub, then clean up.",
+                                                   buttons: [[PhoneFinishing.button("Clean up", .cleanUp)]]))
+            }
+        case .cleanUpNow(let anyway):
+            switch await calls.cleanUp(session, work.head, anyway) {
+            case nil:
+                finishRetire(id)
+                return tell("All done. The worktree and its branch are gone.")
+            case .unsaved?:
+                return ask("This worktree has unsaved changes. Remove it anyway?", PhoneFinishing.button("Remove anyway", .cleanUpNow(true)))
+            case let problem?: tell(PhoneFinishing.said(problem))
+            }
+        case .keep:
+            guard let problem = await calls.keep(session, work.head) else {
+                finishRetire(id)
+                return tell("Kept. Openbar won’t ask about this worktree again.")
+            }
+            tell(PhoneFinishing.said(problem))
+        case .cancel: break
+        }
+        await finishRead(id, .acted)
+    }
+
+    private func finishOpened(_ opened: Result<SessionFinish.Opened, SessionFinish.Problem>, _ tell: (String) -> Void) {
+        switch opened {
+        // The next step's message says it is open.
+        case .success(.pr): break
+        case .success(.pushed(let page)): tell(PhoneFinishing.pushed(page))
+        case .failure(let problem): tell(PhoneFinishing.said(problem))
         }
     }
 

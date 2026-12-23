@@ -64,6 +64,14 @@ fn bridge_of(channel: Channel) -> Option<&'static Arc<Bridge>> {
     }
 }
 
+/// A step of finishing a checkout's work was taken, here or in the island
+/// (#618): the buttons about the step before go.
+pub fn finish_changed() {
+    for bridge in Channel::ALL.into_iter().filter_map(bridge_of) {
+        bridge.finish_changed();
+    }
+}
+
 /// The sessions' figures asked of the island, by number, waiting for its drawing.
 fn figures() -> &'static Mutex<HashMap<u64, Sender<Vec<u8>>>> {
     static FIGURES: OnceLock<Mutex<HashMap<u64, Sender<Vec<u8>>>>> = OnceLock::new();
@@ -126,6 +134,7 @@ mod host {
     use super::notifier::{self, AwayStatus};
     use super::secret;
     use crate::sessions::background::{NewSessionModel, RecentFolder};
+    use crate::sessions::finish;
     use crate::sessions::hook_message::Decision;
     use crate::sessions::models::{Provider, Session};
     use crate::sessions::service::Shared;
@@ -310,6 +319,12 @@ mod host {
             })
     }
 
+    impl AppHost {
+        fn shared(&self) -> Option<&Shared> {
+            self.app.try_state::<Shared>().map(|s| s.inner())
+        }
+    }
+
     impl Host for AppHost {
         fn decide(
             &self,
@@ -456,6 +471,46 @@ mod host {
         }
         fn qr(&self, text: &str) -> Option<String> {
             qr_svg(text)
+        }
+        fn finish_status(&self, session: &str, look: finish::Look) -> Option<finish::Status> {
+            crate::sessions::service::finish_status(self.shared()?, session, None, look)
+        }
+        fn finish_commit(
+            &self,
+            session: &str,
+            head: &str,
+            files: &[String],
+            message: &str,
+            branch: Option<&str>,
+        ) -> Result<String, finish::Problem> {
+            let service = self.shared().ok_or(finish::Problem::Working)?;
+            crate::sessions::service::finish_commit(service, session, head, files, message, branch)
+        }
+        fn finish_open_pr(
+            &self,
+            session: &str,
+            head: &str,
+            branch: Option<&str>,
+        ) -> Result<finish::Opened, finish::Problem> {
+            let service = self.shared().ok_or(finish::Problem::Working)?;
+            crate::sessions::service::finish_open_pr(service, session, head, branch)
+        }
+        fn finish_log(&self, session: &str, check: &str) -> Result<String, finish::Problem> {
+            let service = self.shared().ok_or(finish::Problem::Working)?;
+            crate::sessions::service::finish_log(service, session, check)
+        }
+        fn finish_clean_up(
+            &self,
+            session: &str,
+            head: &str,
+            anyway: bool,
+        ) -> Result<(), finish::Problem> {
+            let service = self.shared().ok_or(finish::Problem::Working)?;
+            crate::sessions::service::finish_clean_up(service, session, head, anyway)
+        }
+        fn finish_keep(&self, session: &str, head: &str) -> Result<(), finish::Problem> {
+            let service = self.shared().ok_or(finish::Problem::Working)?;
+            crate::sessions::service::finish_keep(service, session, head)
         }
         fn stop(&self, session: &str) -> Option<&'static str> {
             match self.app.try_state::<Shared>() {

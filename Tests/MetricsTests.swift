@@ -153,6 +153,8 @@ struct MetricsTests {
                 SessionQuietTests.run(suite)
                 SessionRunningTests.run(suite)
                 SessionWorktreeTests.run(suite)
+        SessionFinishTests.run(suite)
+        PhoneFinishingTests.run(suite)
                 SafeCommandsTests.run(suite)
                 ApprovalRulesTests.run(suite)
                 SessionLimitResumeTests.run(suite)

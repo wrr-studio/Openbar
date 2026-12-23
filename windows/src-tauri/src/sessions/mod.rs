@@ -27,6 +27,7 @@ pub mod deepseek;
 pub mod droid;
 pub mod engine;
 pub mod file_diff;
+pub mod finish;
 pub mod goose;
 pub mod grok;
 pub mod handoff;

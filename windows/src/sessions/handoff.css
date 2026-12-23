@@ -141,8 +141,7 @@
   align-items: center;
   gap: 4px;
   height: 28px;
-  padding: 0 7px;
-  margin-left: -7px;
+  padding: 0 7px 0 3px;
   border: 0;
   border-radius: 9px;
   background: none;
@@ -160,7 +159,8 @@
 }
 .s-turn-diff-back:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.6);
-  outline-offset: 1px;
+  /* Inside: the page cuts what is past its edge. */
+  outline-offset: -2px;
 }
 .s-turn-diff-back:hover {
   background: rgba(255, 255, 255, 0.08);

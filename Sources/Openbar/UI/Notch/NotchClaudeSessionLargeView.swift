@@ -15,6 +15,8 @@ struct NotchClaudeSessionLargeView: View {
     var detached = false
     /// Opens the last turn's changes over the page (#404).
     var showDiff: (() -> Void)? = nil
+    /// Opens everything uncommitted in its checkout (#618).
+    var showChanges: (() -> Void)? = nil
     @AppStorage(DefaultsKey.notchSessionsLargeTextSize) private var textSize = NotchClaudeSessionsSupport.largeTextSizes.lowerBound + 3
     @AppStorage(DefaultsKey.notchSessionsContentPreview) private var previews = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -268,6 +270,7 @@ struct NotchClaudeSessionLargeView: View {
             VStack(alignment: .leading, spacing: 8) {
                 // The turn's handoff counts files and checks without previews too (#404).
                 turnHandoff.padding(.bottom, 6)
+                finishStrip
                 Text(text.previewsOff(for: session.provider)).font(.system(size: size - 1)).foregroundStyle(NotchQuietText.color)
                 Button(text.contentPreview) {
                     previews = true
@@ -279,6 +282,7 @@ struct NotchClaudeSessionLargeView: View {
         } else if session.chat.isEmpty && !session.phase.isWorking {
             VStack(alignment: .leading, spacing: 8) {
                 turnHandoff
+                finishStrip
                 Text(text.noMessages).font(.system(size: size - 1)).foregroundStyle(NotchQuietText.color)
             }
         } else {
@@ -292,6 +296,8 @@ struct NotchClaudeSessionLargeView: View {
                                    onTheWay: marks.onTheWay.contains(message.id), handoff: message.id == last)
                                 .id(message.id)
                         }
+                        // A turn that ended on no words of its own has its steps last (#618).
+                        if last == nil { finishStrip }
                         if session.phase.isWorking {
                             NotchClaudeThinkingRow(session: session, size: size)
                                 .id(Self.thinkingRow)
@@ -300,6 +306,9 @@ struct NotchClaudeSessionLargeView: View {
                     }
                     .padding(.trailing, 6)
                     .padding(.vertical, 4)
+                    .environment(\.finishReveal) { id in
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(id) }
+                    }
                 }
                 .scrollIndicators(.automatic)
                 .notchScrollEdgeFade()
@@ -328,6 +337,11 @@ struct NotchClaudeSessionLargeView: View {
                                      onDiff: handoff.diffs.isEmpty ? nil : showDiff)
                 .id("handoff.\(session.id).\(session.turnEndedAt?.timeIntervalSince1970 ?? 0)")
         }
+    }
+
+    /// From the turn's changes to a merged pull request (#618).
+    private var finishStrip: some View {
+        NotchSessionFinishStrip(session: session, text: text, gap: size, onChanges: showChanges)
     }
 
     @ViewBuilder private func bubble(_ message: ClaudeChatMessage, answer: Bool, onTheWay: Bool,
@@ -359,7 +373,10 @@ struct NotchClaudeSessionLargeView: View {
             VStack(alignment: .leading, spacing: size * 0.6) {
                 // The turn's handoff, above the answer it ended on (#404).
                 if handoff { turnHandoff.padding(.bottom, size * 0.4) }
-                answerRule(message)
+                VStack(alignment: .leading, spacing: 0) {
+                    if handoff { finishStrip }
+                    answerRule(message)
+                }
                 NotchClaudeRichText(markdown: message.text, size: size,
                                     color: .white.withAlphaComponent(0.96), lineSpacing: size * 0.25)
             }

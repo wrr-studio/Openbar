@@ -45,6 +45,7 @@ import { checkPreviewTaskbar, checkSideNotice } from "./side-notice-cases.mjs";
 import { checkSideFit } from "./side-fit-cases.mjs";
 import { checkSidePicker } from "./side-picker-cases.mjs";
 import { checkLimitResume } from "./limit-resume-cases.mjs";
+import { checkFinishStrip } from "./finish-strip-cases.mjs";
 import { checkScheduled } from "./scheduled-cases.mjs";
 import { checkTimerSeconds } from "./timer-seconds-cases.mjs";
 import { checkSectionGallery } from "./section-gallery-cases.mjs";
@@ -137,6 +138,9 @@ try {
     await checkUsageCards({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--limit-resume")) {
     await checkLimitResume({ send, evaluate, base: server.resolvedUrls.local[0] });
+  } else if (process.argv.includes("--finish-strip")) {
+    const part = process.argv.find((a) => a.startsWith("--part="))?.slice(7);
+    await checkFinishStrip({ send, evaluate, base: server.resolvedUrls.local[0], part });
   } else if (process.argv.includes("--scheduled")) {
     await checkScheduled({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--side-picker")) {

@@ -5,6 +5,7 @@
 // tables (one per language under Core/Localizations); Mac-only wording is
 // swapped for Windows here.
 
+import type { FinishCheckState, FinishProblem } from "./finish";
 import {
   CLAUDE_DESKTOP,
   type CheckKind,
@@ -796,6 +797,215 @@ export const S = {
   },
   get handoffSession() {
     return t("windows.sessions.handoffSession");
+  },
+  // Finishing the work (#618).
+  finishFiles: (n: number) => {
+    const form = pluralForm(getLanguage(), n);
+    return tf(
+      form === "one"
+        ? "windows.sessions.finishFilesOne"
+        : form === "few"
+          ? "windows.sessions.finishFilesFew"
+          : "windows.sessions.finishFilesMany",
+      n,
+    );
+  },
+  finishCommits: (n: number) => {
+    const form = pluralForm(getLanguage(), n);
+    return tf(
+      form === "one"
+        ? "windows.sessions.finishCommitsOne"
+        : form === "few"
+          ? "windows.sessions.finishCommitsFew"
+          : "windows.sessions.finishCommitsMany",
+      n,
+    );
+  },
+  finishUnpushed: (n: number) => {
+    const form = pluralForm(getLanguage(), n);
+    return tf(
+      form === "one"
+        ? "windows.sessions.finishUnpushedOne"
+        : form === "few"
+          ? "windows.sessions.finishUnpushedFew"
+          : "windows.sessions.finishUnpushedMany",
+      n,
+    );
+  },
+  get finishSeeChanges() {
+    return t("windows.sessions.finishSeeChanges");
+  },
+  get finishChanges() {
+    return t("windows.sessions.finishChanges");
+  },
+  get finishNoChanges() {
+    return t("windows.sessions.finishNoChanges");
+  },
+  get finishCommit() {
+    return t("windows.sessions.finishCommit");
+  },
+  get finishMessage() {
+    return t("windows.sessions.finishMessage");
+  },
+  get finishCancel() {
+    return t("windows.sessions.finishCancel");
+  },
+  get finishCommitOnly() {
+    return t("windows.sessions.finishCommitOnly");
+  },
+  get finishCommitAndPr() {
+    return t("windows.sessions.finishCommitAndPr");
+  },
+  get finishCommitAndPush() {
+    return t("windows.sessions.finishCommitAndPush");
+  },
+  get finishOpenDraft() {
+    return t("windows.sessions.finishOpenDraft");
+  },
+  get finishPush() {
+    return t("windows.sessions.finishPush");
+  },
+  get finishViewPr() {
+    return t("windows.sessions.finishViewPr");
+  },
+  get finishPushed() {
+    return t("windows.sessions.finishPushed");
+  },
+  get finishPushedNote() {
+    return t("windows.sessions.finishPushedNote");
+  },
+  get finishCommitted() {
+    return t("windows.sessions.finishCommitted");
+  },
+  get finishNewBranch() {
+    return t("windows.sessions.finishNewBranch");
+  },
+  get finishNoBranch() {
+    return t("windows.sessions.finishNoBranch");
+  },
+  get finishSteps() {
+    return t("windows.sessions.finishSteps");
+  },
+  get finishStepPr() {
+    return t("windows.sessions.finishStepPr");
+  },
+  get finishStepChecks() {
+    return t("windows.sessions.finishStepChecks");
+  },
+  get finishStepCleanUp() {
+    return t("windows.sessions.finishStepCleanUp");
+  },
+  get finishMerging() {
+    return t("windows.sessions.finishMerging");
+  },
+  get finishMergingNote() {
+    return t("windows.sessions.finishMergingNote");
+  },
+  get finishSend() {
+    return t("windows.sessions.finishSend");
+  },
+  get finishNotSent() {
+    return t("windows.sessions.finishNotSent");
+  },
+  get finishWaiting() {
+    return t("windows.sessions.finishWaiting");
+  },
+  get finishNoChecks() {
+    return t("windows.sessions.finishNoChecks");
+  },
+  get finishChecksPassed() {
+    return t("windows.sessions.finishChecksPassed");
+  },
+  get finishShowLog() {
+    return t("windows.sessions.finishShowLog");
+  },
+  get finishMergedNote() {
+    return t("windows.sessions.finishMergedNote");
+  },
+  get finishKeep() {
+    return t("windows.sessions.finishKeep");
+  },
+  get finishAllDone() {
+    return t("windows.sessions.finishAllDone");
+  },
+  get finishReadingLog() {
+    return t("windows.sessions.finishReadingLog");
+  },
+  finishChecksOf: (passed: number, of: number) => tf("windows.sessions.finishChecksOf", String(passed), String(of)),
+  finishCheckEnded: (check: string, cancelled: boolean) =>
+    tf(cancelled ? "windows.sessions.finishCheckCancelled" : "windows.sessions.finishCheckFailed", check),
+  finishMoreFailed: (n: number) => tf("windows.sessions.finishMoreFailed", String(n)),
+  finishFix: (agent: string) => tf("windows.sessions.finishFix", agent),
+  finishLogOf: (check: string) => tf("windows.sessions.finishLogOf", check),
+  finishCheckPrompt: (check: string, log: string) =>
+    [tf("windows.sessions.finishCheckPrompt", check), log].join("\n\n"),
+  finishMerged: (number: number) => tf("windows.sessions.finishMerged", String(number)),
+  finishCheckState: (state: FinishCheckState): string => {
+    switch (state) {
+      case "running":
+        return t("windows.sessions.finishStateRunning");
+      case "passed":
+        return t("windows.sessions.finishStatePassed");
+      case "failed":
+        return t("windows.sessions.finishStateFailed");
+      case "cancelled":
+        return t("windows.sessions.finishStateCancelled");
+      case "skipped":
+        return t("windows.sessions.finishStateSkipped");
+    }
+  },
+  finishPrOpen: (number: number, draft: boolean) =>
+    tf(draft ? "windows.sessions.finishDraftOpen" : "windows.sessions.finishPrOpen", String(number)),
+  finishPicked: (picked: number, of: number) => tf("windows.sessions.finishPicked", String(picked), String(of)),
+  finishLeftOut: (n: number) => tf("windows.sessions.finishLeftOut", String(n)),
+  finishStepDone: (step: string) => tf("windows.sessions.finishStepDone", step),
+  finishSendTo: (agent: string) => tf("windows.sessions.finishSendTo", agent),
+  finishHookPrompt: (output: string) => [t("windows.sessions.finishHookPrompt"), output].join("\n\n"),
+  finishProblem: (problem: FinishProblem): string => {
+    switch (problem.kind) {
+      case "hook":
+        return tf("windows.sessions.finishProblemHook", problem.message);
+      case "failed":
+        return problem.message || t("windows.sessions.finishProblemFailed");
+      case "merging":
+        return t("windows.sessions.finishMergingNote");
+      case "needsBranch":
+        return t("windows.sessions.finishProblemBadBranch");
+      case "busy":
+        return t("windows.sessions.finishProblemBusy");
+      case "moved":
+        return t("windows.sessions.finishProblemMoved");
+      case "working":
+        return t("windows.sessions.finishProblemWorking");
+      case "emptyMessage":
+        return t("windows.sessions.finishProblemEmptyMessage");
+      case "nothingPicked":
+        return t("windows.sessions.finishProblemNothingPicked");
+      case "badBranch":
+        return t("windows.sessions.finishProblemBadBranch");
+      case "branchTaken":
+        return t("windows.sessions.finishProblemBranchTaken");
+      case "identity":
+        return t("windows.sessions.finishProblemIdentity");
+      case "rejected":
+        return t("windows.sessions.finishProblemRejected");
+      case "defaultBranch":
+        return t("windows.sessions.finishProblemDefaultBranch");
+      case "noRemote":
+        return t("windows.sessions.finishProblemNoRemote");
+      case "network":
+        return t("windows.sessions.finishProblemNetwork");
+      case "signedOut":
+        return t("windows.sessions.finishProblemSignedOut");
+      case "limited":
+        return t("windows.sessions.finishProblemLimited");
+      case "notMerged":
+        return t("windows.sessions.finishProblemNotMerged");
+      case "unsaved":
+        return t("notchClaudeSessions.worktreeUnsaved");
+      case "noLog":
+        return t("windows.sessions.finishProblemNoLog");
+    }
   },
   // While you were away (#215).
   get awayTitle() {
