@@ -24,13 +24,18 @@ A session that never edits a file, runs a check or leaves anything open shows no
 
 ## Finishing the work
 
-On Windows and Linux, a strip under the chips takes the finished work from uncommitted files to a draft pull request (#618). The Mac doesn't have it yet. It has four steps, **Commit**, **PR**, **Checks** and **Clean up** (no Clean up outside a worktree). The first two work today; the other two only show where the work is headed.
+A strip under the chips takes the finished work from uncommitted files to a merged pull request (#618), on the Mac, Windows and Linux. It has four steps, **Commit**, **PR**, **Checks** and **Clean up** (no Clean up outside a worktree), and shows one next step at a time. The step is read from the repository each time, so a restart in the middle changes nothing.
 
 - **See changes** shows every uncommitted change in the checkout, by the same rules as `/diff` from the phone.
 - **Commit** opens a message filled in from the session's name. The files the session changed are ticked; the others are listed and left out. New files that are hidden or named like a secret are never offered. Your own git identity, signing and hooks apply, and nothing is added to the message.
 - On the default branch or a detached `HEAD`, a new branch comes first.
 - **Commit and open PR** also pushes the branch and opens a draft through your own `gh`. A pull request the branch already has is picked up. Without `gh`, or on another host, the branch is pushed, the host's own page opens when it has one, and the strip says it can't follow the checks.
 - When a hook refuses the commit, its last line shows and **Send to** the agent hands it the output.
+- **Checks** shows each check of the pull request as it runs. GitHub is asked only while a check runs and the strip is on screen, at most every 30 seconds, and less often when it asks for a pause.
+- When a check fails, **Show log** opens the end of its log, and **Let Claude fix it** (or the session's own agent) sends the check's name and that log as an ordinary reply. You read the text before it goes. The button is missing for a session that can't take a reply, and the log for a check GitHub Actions didn't run.
+- You merge on GitHub. Once the pull request is merged with the worktree's last commit in it, squashed and rebased ones included, **Clean up** removes the worktree and its local branch. Changes nobody committed are asked about first. **Keep** leaves the worktree and doesn't ask about that branch again. Only worktrees Openbar or Claude Code made are ever removed.
+
+The same steps come to a linked phone, as messages with buttons in the session's thread: see [Notifications away from the computer](away-notifications.md#finishing-the-work).
 
 Nothing is committed, pushed or sent without a click. Openbar never force pushes, merges, skips hooks, changes git settings or pushes to the default branch. The strip is hidden for sessions on remote hosts and in containers.
 
@@ -58,4 +63,4 @@ For the chips, nothing is sent anywhere and no AI service is asked. Openbar work
 
 [PRIVACY.md](PRIVACY.md) has the rest.
 
-Code: `Services/ClaudeSessions/SessionHandoff.swift` and `UI/Notch/NotchSessionHandoffView.swift` on the Mac; `windows/src-tauri/src/sessions/handoff.rs`, `windows/src/sessions/Handoff.tsx` and `handoff.css` on Windows and Linux. The strip is `windows/src-tauri/src/sessions/finish.rs`, `windows/src/sessions/FinishStrip.tsx` and `finish.css`.
+Code: `Services/ClaudeSessions/SessionHandoff.swift` and `UI/Notch/NotchSessionHandoffView.swift` on the Mac; `windows/src-tauri/src/sessions/handoff.rs`, `windows/src/sessions/Handoff.tsx` and `handoff.css` on Windows and Linux. The strip is `Services/ClaudeSessions/SessionFinish.swift` and `UI/Notch/NotchSessionFinishStrip.swift` on the Mac, and `windows/src-tauri/src/sessions/finish.rs`, `windows/src/sessions/FinishStrip.tsx` and `finish.css` on Windows and Linux.

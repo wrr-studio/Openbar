@@ -29,13 +29,14 @@ The name comes from the field next to the switch, or from the first prompt (`Fix
 - The session page has **Open folder**, **Copy branch**, and for Openbar's own worktrees **Remove worktree** once the session isn't working.
 - Diffs, ⌘Y and Open/Reply use the session's own folder, which is the worktree.
 
-- On Windows and Linux, a finished session's page can [commit its work and open a draft pull request](session-handoff.md#finishing-the-work) from the worktree.
+- A finished session's page can [commit its work, open a draft pull request, follow its checks and clean up after the merge](session-handoff.md#finishing-the-work).
 
 ## Removing
 
 - **Remove** on a Claude Code background session runs `claude rm`, which deletes its worktree when that's safe. When the worktree has uncommitted changes or commits found on no remote, `claude rm` keeps it and Openbar asks: *This worktree has unsaved changes. Remove anyway?* Saying yes drops the uncommitted changes (`claude rm` has no flag for them), then passes the `--discard-unpushed` value `claude rm` printed.
 - **Remove worktree** on Openbar's own worktrees runs `git worktree remove` and `git worktree prune`, asking the same question first when there are changes. The `openbar/<name>` branch is kept, so commits made in the worktree survive.
-- Openbar never removes a worktree it didn't make.
+- **Clean up**, on a finished session whose pull request is merged with everything in the worktree, removes the worktree the same way, Claude Code's or Openbar's own, and then deletes its local branch too, as long as the branch hasn't moved and no other checkout is on it.
+- Openbar never removes a worktree that neither it nor Claude Code made.
 
 ## Folders that aren't repositories
 

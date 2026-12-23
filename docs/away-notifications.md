@@ -191,6 +191,25 @@ the same reason. A Return that fails once the words went in is said as
 that too. Terminal.app sends the Return with the
 words, so there only the look before typing guards it.
 
+### Finishing the work
+
+After the message about a finished turn comes one about its work (#618), with
+the same next steps as [the strip in the island](session-handoff.md#finishing-the-work):
+
+- **Commit** and **Commit and open PR** show the message and the files first,
+  and commit when you confirm. Only the files the session changed go in; to
+  pick others or change the message, use the computer.
+- **Open draft PR** or **Push** when the commits are there already.
+- While checks run, GitHub is asked about every half a minute, and the result
+  comes as a message of its own. A failed check has **Show log** and **Let
+  Claude fix it**, which shows you the text before it goes to the agent.
+- **Clean up** asks first, and works once the pull request is merged.
+  **Keep** leaves the worktree alone.
+
+Buttons go from a message once one is used, or once the step was taken on the
+computer or the agent works again. With Don't send code on, the changes, the
+file names and the log stay on the computer.
+
 ### A thread per session
 
 Turn on Threaded Mode for your bot in BotFather (open BotFather's app, pick
@@ -399,6 +418,7 @@ webhook speaks again. A new webhook can't be added.
 | A session's figure for its thread | `NotchClawdSprite` (in `TelegramBridge.swift`) | `windows/src/sessions/phoneFigure.ts` |
 | The hint about pictures an agent gets | `Services/ClaudeSessions/PhoneHint.swift` | `windows/src-tauri/src/sessions/phone_hint.rs` |
 | `/diff`, and the files an agent links | `Services/PhoneApprovals/PhoneFiles.swift` | `windows/src-tauri/src/phone/diff.rs`, `files.rs` |
+| The steps of finishing a session's work | `Services/PhoneApprovals/PhoneFinishing.swift` | `windows/src-tauri/src/phone/finishing.rs` |
 | Voice notes: the Ogg/Opus file read and heard | `Services/PhoneApprovals/PhoneVoice.swift`, `PhoneVoiceHearing.swift` | `windows/src-tauri/src/phone/voice.rs`, `windows/src-tauri/src/voice/` |
 | `/mode`, `/compact`, `/usage`, `/resume` | `Services/PhoneApprovals/PhoneControlSupport.swift` | `windows/src-tauri/src/phone/control.rs` |
 
