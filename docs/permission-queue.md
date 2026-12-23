@@ -23,9 +23,9 @@ and Linux.
   row.
 - Where a row is short of room the wait turns from words into a clock, then the
   tool gives way and goes when only a letter or two would fit, then the
-  project, then the name. On the Mac's narrowest island the project goes too;
-  it stays in the screen reader label. The reason Allow all leaves the ask out
-  is never cut.
+  project, then the name. On the Mac's narrowest islands the project and the
+  reason get a line of their own instead. The reason Allow all leaves the ask
+  out is never cut.
 - Each row has its own Deny, Always and Allow. Always does what it does on the
   card: Claude Code's "don't ask again" rules, OpenCode's and Vibe's
   session-wide allow, and Codex's Always for the rest of the turn.

@@ -113,13 +113,14 @@ struct NotchPermissionQueueRow: View {
                         .frame(width: 26)
                     VStack(alignment: .leading, spacing: 1) {
                         // The wait in words where all of the line fits, else as a clock.
-                        // Then the tool goes, then the project, so the row never
-                        // grows wider than the island.
+                        // Then the tool goes, then the project and the risk take a
+                        // line of their own, so the row never grows wider than the
+                        // island and still says whose it is.
                         ViewThatFits(in: .horizontal) {
                             headline(waited)
                             headline(clock, toolFrom: 28)
                             headline(clock, tool: false, nameFrom: 60)
-                            headline(clock, tool: false, project: false)
+                            stacked
                         }
                         if !row.line.isEmpty {
                             Text(verbatim: row.line)
@@ -175,24 +176,14 @@ struct NotchPermissionQueueRow: View {
     /// a narrow island the tool gives way first, then the project, then the
     /// name; the risk and the clock are never cut. `toolFrom` and `nameFrom`
     /// are the least room this form of the line still takes for them, cut.
-    private func headline(_ clock: String, tool: Bool = true, project: Bool = true,
+    private func headline(_ clock: String, tool: Bool = true,
                           toolFrom: CGFloat = .infinity, nameFrom: CGFloat = .infinity) -> some View {
         HStack(spacing: 5) {
-            NotchFitsFrom(width: nameFrom) {
-                Text(name)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.95))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .layoutPriority(2)
+            NotchFitsFrom(width: nameFrom) { nameLabel }
+                .layoutPriority(2)
             if let quiet = session.quiet { NotchSessionQuietMark(quiet: quiet, text: text) }
-            if project {
-                NotchFitsFrom(width: tool ? .infinity : NotchClaudeProjectTag.leastWidth(session.project, size: 10)) {
-                    NotchClaudeProjectTag(project: session.project, size: 10, shrinks: true)
-                }
+            projectTag(from: tool ? .infinity : leastTag)
                 .layoutPriority(1)
-            }
             if tool {
                 NotchFitsFrom(width: toolFrom) {
                     Text(title)
@@ -203,13 +194,58 @@ struct NotchPermissionQueueRow: View {
             }
             if let risk { NotchPermissionRiskTag(title: risk) }
             Spacer(minLength: 0)
-            Text(clock)
-                .font(.system(size: 11, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(session.tint)
-                .fixedSize()
-                .opacity(showsMenu ? 0 : 1)
+            clockLabel(clock)
         }
+    }
+
+    /// The narrowest islands: the name and the wait, then the project and the
+    /// risk. The risk stays whole; the project goes if both don't fit.
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                nameLabel
+                if let quiet = session.quiet { NotchSessionQuietMark(quiet: quiet, text: text) }
+                Spacer(minLength: 0)
+                clockLabel(clock)
+            }
+            if let risk {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        projectTag(from: leastTag)
+                        NotchPermissionRiskTag(title: risk)
+                    }
+                    NotchPermissionRiskTag(title: risk)
+                }
+            } else {
+                projectTag(from: leastTag)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var leastTag: CGFloat { NotchClaudeProjectTag.leastWidth(session.project, size: 10) }
+
+    private func projectTag(from width: CGFloat) -> some View {
+        NotchFitsFrom(width: width) {
+            NotchClaudeProjectTag(project: session.project, size: 10, shrinks: true)
+        }
+    }
+
+    private var nameLabel: some View {
+        Text(name)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.95))
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    private func clockLabel(_ clock: String) -> some View {
+        Text(clock)
+            .font(.system(size: 11, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(session.tint)
+            .fixedSize()
+            .opacity(showsMenu ? 0 : 1)
     }
 
     /// A question does nothing until it is answered.
