@@ -97,7 +97,7 @@ pub fn onboarding_hookless_agents() -> Vec<AgentPresence> {
         return Vec::new();
     };
     hookless(|provider| match provider {
-        Provider::Codex => crate::agent_usage::codex::executable().is_some(),
+        Provider::Codex => crate::agent_usage::agent_executable("codex").is_some(),
         _ => installer::is_present(provider, &home),
     })
 }
