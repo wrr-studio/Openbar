@@ -240,8 +240,8 @@
         "url": "https://cursor.com/api/download?platform=darwin-universal&releaseTrack=stable",
         "jsonPath": "version"
       },
-      "verified": "3.35.11",
-      "verifiedFrom": "static check of this release's build on 2026-12-18, not run live (3.35.11): hooks file, events, fields, reply and the Windows PowerShell wrapper unchanged from 3.35.4 (3.35.4: unchanged from 3.34.23, except that Claude Code's PostToolUseFailure hooks are now run too, as postToolUseFailure, and the Windows PowerShell wrapper now sorts hook commands by kind, the island's `& \"…Openbar.exe\" …` still getting the payload on stdin); still Grok Build.app on the Mac, `cursor` on Linux (`grokbuild` also known) and Programs\\cursor\\Cursor.exe on Windows; before that docs/more-session-agents.md: checked against cursor.com/docs/agent/hooks, no version",
+      "verified": "3.36.4",
+      "verifiedFrom": "static check of this release's build on 2026-12-23, not run live (3.36.4, and 3.35.19 before it): hooks file, events, fields, reply and the Windows PowerShell wrapper unchanged from 3.35.11, except that a subagent's payloads now also carry `agent_id` and `agent_type`, which Openbar doesn't read for Cursor; a new approval step covers project hook files only, not `~/.cursor/hooks.json`; still Grok Build.app on the Mac, `cursor` on Linux (`grokbuild` also known) and Programs\\cursor\\Cursor.exe on Windows; 3.35.11 static check on 2026-12-18; before that docs/more-session-agents.md: checked against cursor.com/docs/agent/hooks, no version",
       "changelog": {
         "url": "https://cursor.com/changelog"
       },
@@ -352,8 +352,8 @@
         "url": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
         "jsonPath": "version"
       },
-      "verified": "1.6.0",
-      "verifiedFrom": "static check of this release's build on 2026-12-18, not run live (1.6.0): hooks file, events, fields, tool names, decision and transcript unchanged from 1.5.31, and 1.5.32 in between changed none of them (hooks guide and hooks.proto byte-identical; hook runner, payload and decision code compile the same; new hook-failure reporting and a check on a hook's `allow` don't touch Openbar's `ask`); before that docs/more-session-agents.md (agy 1.5.9; IDE 2.5.5, app 2.4.3)",
+      "verified": "1.6.3",
+      "verifiedFrom": "static check of this release's build on 2026-12-23, not run live (1.6.3): hooks file, events, fields, tool names, decision and transcript unchanged from 1.6.0, with 1.6.1 and 1.6.2 in between each checked unchanged (hooks guide and hooks.proto the same on Mac, Windows and Linux; hook runner, permission and transcript code compile the same on Linux); its importer of Claude Code and Cursor hooks runs only on request and leaves them switched off; before that docs/more-session-agents.md (agy 1.5.9; IDE 2.5.5, app 2.4.3)",
       "changelog": {
         "url": "https://antigravity.google/changelog"
       }
@@ -369,8 +369,8 @@
         "type": "homebrew",
         "cask": "antigravity"
       },
-      "verified": "2.41.3",
-      "verifiedFrom": "static check of this release's build on 2026-12-18, not run live (2.41.3): hooks file, events, payload fields, tool names, decision values and Antigravity.app (com.google.antigravity) unchanged from 2.41.1 (its hooks guide is byte-identical, every hook string in language_server is the same, the app's JS changed only its version; Openbar always sends `ask`); 2.39.0 static check on 2026-12-09: hooks unchanged, file tools renamed (read since #482); before that docs/more-session-agents.md (Antigravity 2.4.3)",
+      "verified": "2.43.0",
+      "verifiedFrom": "static check of this release's build on 2026-12-23, not run live (2.43.0): hooks file, events, tool names, decision values, transcript format and Antigravity.app (com.google.antigravity) unchanged from 2.42.0, itself unchanged from 2.41.3 on 2026-12-20 (hooks guide byte-identical on Mac, Windows and Linux; hook parser and runner code the same; the payload only gains `lastResponseModel`; Openbar always sends `ask`); its .deb installs /opt/Antigravity/antigravity-app, found since this check; 2.39.0 static check on 2026-12-09: hooks unchanged, file tools renamed (read since #482); before that docs/more-session-agents.md (Antigravity 2.4.3)",
       "changelog": {
         "url": "https://antigravity.google/changelog"
       },
@@ -1143,8 +1143,8 @@
         "type": "homebrew",
         "cask": "claude"
       },
-      "verified": "19.39161.1",
-      "verifiedFrom": "static check of this release's build on 2026-12-18, not run live (19.39161.1, with Claude Code 2.1.352 inside): Code tab still loads user hooks (settingSources user, project, local); entrypoints, session folders, Cowork audit log, deep link and bundle id unchanged from 19.28495.1. Its Windows code (also in 19.28495.1) lets a Store install move its signed-in data to %LOCALAPPDATA%\\Claude-Data\\<package family>, read since this check; before that docs/more-session-agents.md (with Claude Code 2.1.326 inside)",
+      "verified": "19.56994.1",
+      "verifiedFrom": "static check of this release's Mac and Windows builds on 2026-12-23, not run live (19.56994.1, with Claude Code 2.1.355 inside): Code tab still loads user hooks (settingSources user, project, local); entrypoints, session folders, deep link, bundle id, plan-usage history and the Windows Store data folders (Claude-Data\\<package family>) unchanged from 19.39161.7, itself unchanged from 19.39161.1; the Cowork audit log now also writes permission_withdrawn when a request is dropped unanswered, read since this check; before that docs/more-session-agents.md (with Claude Code 2.1.326 inside)",
       "changelog": {
         "url": "https://support.claude.com/en/articles/12138966-release-notes"
       },
