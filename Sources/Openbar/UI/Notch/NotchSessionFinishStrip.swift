@@ -597,7 +597,7 @@ private struct NotchSessionFinishCard: View {
             }
         }
         // Whole rows, with the next one's top to say there are more.
-        .frame(height: min(CGFloat(rows) * 22, 96))
+        .frame(height: rows <= 5 ? CGFloat(rows) * 22 : 99)
         .disabled(model.busy != nil)
     }
 
