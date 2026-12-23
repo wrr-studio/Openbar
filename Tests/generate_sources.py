@@ -916,13 +916,18 @@ def main():
           + "}\n}\n")
     write("NotchHeldRequests.swift", "import AppKit\nextension NotchHeldRequestTests {\nfinal class Service: State {\n"
           + "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
-              "    private func showSessionEvent(", "    private var sessionsMayPresent:",
+              "    private func showSessionEvent(", "    private func presentRequest(",
+              "    private func isOpenElsewhere(", "    private var sessionsMayPresent:",
               "    private var sessionsMayTell:", "    private func tellHeldRequests(",
-              "    private func showHeldRequests(", "    func showsSessionInView(",
-              "    private func syncSessionPresenting(", "    private func syncPendingSessions(",
+              "    private func retryHeldRequests(", "    private func showHeldRequests(",
+              "    private static func asks(", "    private func stillAsked(",
+              "    func showsSessionInView(", "    private func syncSessionPresenting(",
+              "    func presentSessionReminder(", "    private func syncPendingSessions(",
               "    private func waitingEvent(", "    private func presentSessionEvent(",
-              "    private func sessionNotice("])
+              "    private func sessionNotice(", "    func presentIslandNotice(",
+              "    private var questionsMayShow:", "    private func presentHeldQuestions("])
           .replace("NotchSupport.routes(.sessions)", "routesSessions")
+          .replace("NotchSupport.hiddenShowsActivity()", "hiddenShowsActivity")
           .replace("NotchClaudeSessionsSupport.autoExpands()", "autoExpands")
           + "}\n}\n")
     write("NotchNotice.swift", "import AppKit\n" + declaration(notch, "struct NotchNotice:"))

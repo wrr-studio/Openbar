@@ -35,6 +35,7 @@ import {
   sectionEnabled,
 } from "./settings";
 import type { Provider, SessionEvent } from "../sessions/types";
+import type { WaitingRequest } from "../sessions/waitingSound";
 import type { MascotReaction } from "../mascot/model";
 
 export interface Notice {
@@ -62,6 +63,8 @@ export interface Notice {
   tint?: string;
   /** The session a sessions notice is about: its Clawd stands in the symbol slot (NotchNotice.sessionID). */
   session?: { id: string; provider: Provider; event: SessionEvent["kind"] };
+  /** The sessions' requests this notice names, so none is named twice while it is up (NotchNotice.asks). */
+  asks?: WaitingRequest[];
   /** What a mirrored notification preview shows: the pointer holds the banner and opens it (NotchNotice.notification). */
   notification?: {
     id: number;

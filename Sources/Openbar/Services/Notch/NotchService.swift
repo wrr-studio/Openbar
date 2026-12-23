@@ -22,6 +22,9 @@ struct NotchNotice: Equatable {
     var mascot: NotchMascotReaction? = nil
     /// The Claude Code or Codex session a Sessions notice is about, whose page it opens.
     var sessionID: String? = nil
+    /// The requests a Sessions notice names, by session, so none is named
+    /// twice while it is up.
+    var asks: [String: NotchSessionAttention.Request] = [:]
     /// The microphone a voice notice is about: its marks and their red.
     var voice: VoiceChatReading? = nil
     /// A banner that replaces one still on screen keeps at least its wings,
@@ -162,6 +165,9 @@ final class NotchService: ObservableObject {
     /// Held requests gathered for one notice (#594), by session.
     private var heldRequests: [String: NotchSessionAttention.Request] = [:]
     private var heldRequestsWork: DispatchWorkItem?
+    private var heldRequestsRetry: DispatchWorkItem?
+    /// Questions from `openbar ask` that came where nothing could show.
+    private var heldQuestions: Set<String> = []
     @Published private(set) var peeking = false
     @Published private(set) var dragPlaceholder = false
     @Published private(set) var choosingFileDropDestination = false
@@ -1421,7 +1427,8 @@ final class NotchService: ObservableObject {
         sessionPresentingWork?.cancel(); sessionPresentingWork = nil
         sessionPresentingAllowed = false
         heldRequestsWork?.cancel(); heldRequestsWork = nil
-        sessionAttention.untell(heldRequests.keys)
+        heldRequestsRetry?.cancel(); heldRequestsRetry = nil
+        sessionAttention.settle(heldRequests, seen: false)
         heldRequests.removeAll()
         nextMascotVisitWork?.cancel(); nextMascotVisitWork = nil
         mascotVisitWork?.cancel(); mascotVisitWork = nil
@@ -4537,13 +4544,24 @@ final class NotchService: ObservableObject {
             guard let session = ClaudeSessionService.shared.sessions.first(where: { $0.id == id }),
                   SessionQuiet.mayInterrupt(session, permission: session.phase == .waitingPermission),
                   let request = NotchSessionAttention.request(of: session) else { return }
-            guard sessionAttention.handle(id, request: request, allowed: sessionsMayPresent) else {
-                tellHeldRequests()
-                return
+            if sessionAttention.handle(id, request: request, allowed: sessionsMayPresent && !isOpenElsewhere(from: id)) {
+                presentRequest(event, request, of: id)
             }
-        case .finished: break
+            tellHeldRequests()
+        case .finished: _ = presentSessionEvent(event)
         }
-        presentSessionEvent(event)
+    }
+
+    private func presentRequest(_ event: ClaudeSessionEvent, _ request: NotchSessionAttention.Request, of id: String) {
+        if !presentSessionEvent(event, told: sessionAttention.wasSeen(id, request)) {
+            sessionAttention.postpone(id, request)
+        }
+    }
+
+    /// Open on something else, the island draws no notice and stays with
+    /// what the person does in it: the session's request waits for it to close.
+    private func isOpenElsewhere(from session: String) -> Bool {
+        expanded && !showsSessionInView(session)
     }
 
     /// A locked or asleep Mac shows nothing, so requests wait through it too.
@@ -4559,7 +4577,7 @@ final class NotchService: ObservableObject {
     /// Whether a held request may be told of now: the person works in another
     /// app, on whichever desktop, and the island can show over it.
     private var sessionsMayTell: Bool {
-        guard running, !suspended, !hiddenInFullscreen else { return false }
+        guard showsSystemFeedback else { return false }
         let front = NSWorkspace.shared.frontmostApplication
         return NotchSessionAttention.allowsTelling(appInFront: front != nil, frontmost: front?.bundleIdentifier,
                                                    own: Bundle.main.bundleIdentifier)
@@ -4571,7 +4589,16 @@ final class NotchService: ObservableObject {
     /// one moment share a notice, and one whose own tab is in front needs
     /// none: the person reads the prompt itself (#210).
     private func tellHeldRequests() {
+        defer { retryHeldRequests() }
         guard sessionsMayTell else { return }
+        // The open island shows these; the others wait for it to close.
+        if expanded {
+            let shown = sessionAttention.tell(where: { showsSessionInView($0) })
+            sessionAttention.settle(shown, seen: true)
+            return
+        }
+        // A message held open is being read.
+        guard noticeCanPresent, !noticeExpanded else { return }
         heldRequests.merge(sessionAttention.tell()) { $1 }
         guard !heldRequests.isEmpty, heldRequestsWork == nil else { return }
         let work = DispatchWorkItem { [weak self] in
@@ -4581,33 +4608,83 @@ final class NotchService: ObservableObject {
             self.heldRequests.removeAll()
             let sessions = ClaudeSessionService.shared.sessions.filter { held[$0.id] != nil }
             SessionAlerts.shared.unseen(sessions) { [weak self] unseen in
-                self?.showHeldRequests(held.filter { unseen.contains($0.key) })
+                self?.showHeldRequests(held, unseen: unseen)
             }
         }
         heldRequestsWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + NotchSessionAttention.gatherDelay, execute: work)
     }
 
+    /// The island was at something else, open on another page or showing a
+    /// louder notice, and the sessions are published only when they change:
+    /// what waits untold is tried again in a moment. Not where nothing shows
+    /// until the person is back, behind the lock say, which reads it anew.
+    private func retryHeldRequests() {
+        guard heldRequestsRetry == nil, heldRequestsWork == nil, running, !suspended, !hiddenInFullscreen,
+              !hiddenUntilHover || NotchSupport.hiddenShowsActivity(),
+              sessionAttention.hasUntold || !heldQuestions.isEmpty else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.heldRequestsRetry = nil
+            self.syncPendingSessions()
+        }
+        heldRequestsRetry = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + NotchSessionAttention.retryDelay, execute: work)
+    }
+
     /// One notice for the requests still held; a click opens the session, or
     /// the list when there are several.
-    private func showHeldRequests(_ held: [String: NotchSessionAttention.Request]) {
-        guard sessionsMayTell else { sessionAttention.untell(held.keys); return }
-        // The menu bar's panel shows the sessions already (#331).
-        if SessionsMenuBar.shared.panelShown { return }
+    private func showHeldRequests(_ held: [String: NotchSessionAttention.Request], unseen: Set<String>) {
         let service = ClaudeSessionService.shared
-        let waiting = service.sessions.filter { session in
-            held[session.id].map { sessionAttention.holds(session.id, $0) } == true
-                && SessionQuiet.mayInterrupt(session, permission: session.phase == .waitingPermission)
-                && !showsSessionInView(session.id)
+        let away = MainActor.assumeIsolated { Set(NotchAwayCard.shared.lines.map(\.id)) }
+        // Read in its own tab, in the island or the menu bar's panel (#331),
+        // or named by the away card (#215) or a reminder: that was the telling.
+        let known = held.filter { id, request in
+            !unseen.contains(id) || SessionsMenuBar.shared.panelShown || showsSessionInView(id) || away.contains(id)
+                || (noticeCanPresent && notice?.asks[id]?.isSame(as: request) == true)
         }
-        guard let first = waiting.first else { return }
-        let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
-        let notice = waiting.count == 1 ? sessionNotice(waitingEvent(of: first), of: first)
-            : NotchNotice(event: .sessions, title: text.reminderTitle(waiting.count),
-                          detail: waiting.map { service.displayName($0) }.joined(separator: ", "),
-                          symbol: NotchClaudeSessionsSupport.symbol(first.phase))
-        // Refused while a message is held open, say: told of at the next reading.
-        if !show(notice) { sessionAttention.untell(waiting.map(\.id)) }
+        sessionAttention.settle(known, seen: true)
+        let untold = held.filter { known[$0.key] == nil }
+        guard !untold.isEmpty else { return }
+        let asked = service.sessions.filter { session in
+            guard let request = untold[session.id] else { return false }
+            return sessionAttention.holds(session.id, request)
+                && NotchSessionAttention.request(of: session)?.isSame(as: request) == true
+                && SessionQuiet.mayInterrupt(session, permission: session.phase == .waitingPermission)
+        }
+        var shown = false
+        if let first = asked.first, sessionsMayTell, noticeCanPresent, !noticeExpanded {
+            // What the notice up now asks for stays in the one that takes its place.
+            let named = Set(asked.map(\.id)).union(stillAsked(notice).map(\.id))
+            let waiting = service.sessions.filter { named.contains($0.id) }
+            if waiting.count == 1 {
+                shown = show(sessionNotice(waitingEvent(of: first), of: first))
+            } else {
+                let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
+                shown = show(NotchNotice(event: .sessions, title: text.reminderTitle(waiting.count),
+                                         detail: waiting.map { service.displayName($0) }.joined(separator: ", "),
+                                         symbol: NotchClaudeSessionsSupport.symbol(first.phase), asks: Self.asks(of: waiting)))
+            }
+        }
+        let told = shown ? Set(asked.map(\.id)) : []
+        sessionAttention.settle(untold.filter { told.contains($0.key) }, seen: true)
+        sessionAttention.settle(untold.filter { !told.contains($0.key) }, seen: false)
+        retryHeldRequests()
+    }
+
+    private static func asks(of sessions: [ClaudeSession]) -> [String: NotchSessionAttention.Request] {
+        Dictionary(sessions.compactMap { session in
+            NotchSessionAttention.request(of: session).map { (session.id, $0) }
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The sessions still waiting on what a notice named.
+    private func stillAsked(_ notice: NotchNotice?) -> [ClaudeSession] {
+        guard let asks = notice?.asks, !asks.isEmpty else { return [] }
+        return ClaudeSessionService.shared.sessions.filter { session in
+            guard let asked = asks[session.id] else { return false }
+            return NotchSessionAttention.request(of: session)?.isSame(as: asked) == true
+        }
     }
 
     /// Locked, asleep or away from the console: nothing shows, so requests
@@ -4679,6 +4756,8 @@ final class NotchService: ObservableObject {
         // menu bar's panel (#331), or the away card.
         if MainActor.assumeIsolated({ NotchAwayCard.shared.isShown }) { return }
         if SessionsMenuBar.shared.panelShown { return }
+        // A request held through the lock was told of just now (#594): the sound is the reminder.
+        if noticeCanPresent, waits.allSatisfy({ notice?.asks[$0.session]?.isSame(as: $0.request) == true }) { return }
         if expanded, selected == .sessions,
            service.focusedID == nil || (waits.count == 1 && service.focusedID == waits[0].session) { return }
         // Another page open is the person at work: a notice, not a jump.
@@ -4696,15 +4775,17 @@ final class NotchService: ObservableObject {
             case .finished: NotchClaudeSessionsSupport.symbol(.finished)
             }
         }
+        let asks = Self.asks(of: sessions)
         if sessions.count == 1 {
             let minutes = max(1, Int(now.timeIntervalSince(waits[0].since) / 60))
             show(NotchNotice(event: .sessions, title: service.displayName(first),
                              detail: [text.reminderStill, text.waitingFor(minutes: minutes)].joined(separator: " · "),
-                             symbol: symbol(waits[0].kind), agent: first.provider.agent, sessionID: first.id))
+                             symbol: symbol(waits[0].kind), agent: first.provider.agent, sessionID: first.id, asks: asks))
         } else {
             show(NotchNotice(event: .sessions, title: text.reminderTitle(sessions.count),
                              detail: sessions.map { service.displayName($0) }.joined(separator: ", "),
-                             symbol: symbol(waits.max { $0.kind.sound.priority < $1.kind.sound.priority }?.kind ?? .permission)))
+                             symbol: symbol(waits.max { $0.kind.sound.priority < $1.kind.sound.priority }?.kind ?? .permission),
+                             asks: asks))
         }
     }
 
@@ -4720,10 +4801,12 @@ final class NotchService: ObservableObject {
         }.compactMap { session in
             NotchSessionAttention.request(of: session).map { (session.id, $0) }
         }, uniquingKeysWith: { first, _ in first })
-        for id in sessionAttention.sync(waiting, allowed: sessionsMayPresent) {
-            guard let session = sessions.first(where: { $0.id == id }) else { continue }
-            presentSessionEvent(waitingEvent(of: session))
+        let elsewhere = Set(waiting.keys.filter { isOpenElsewhere(from: $0) })
+        for id in sessionAttention.sync(waiting, allowed: sessionsMayPresent, held: elsewhere) {
+            guard let session = sessions.first(where: { $0.id == id }), let request = waiting[id] else { continue }
+            presentRequest(waitingEvent(of: session), request, of: id)
         }
+        presentHeldQuestions()
         tellHeldRequests()
     }
 
@@ -4733,29 +4816,39 @@ final class NotchService: ObservableObject {
     }
 
     /// A session waiting on the person shows a notice and, when allowed,
-    /// opens the island on its page; a finished turn only shows a notice.
-    private func presentSessionEvent(_ event: ClaudeSessionEvent) {
+    /// opens the island on its page; a finished turn only shows a notice. A
+    /// request a notice has `told` of gets no second one (#594). False when
+    /// nothing could show.
+    private func presentSessionEvent(_ event: ClaudeSessionEvent, told: Bool = false) -> Bool {
         let sessions = ClaudeSessionService.shared
         let id: String
         switch event {
         case .needsPermission(let session, _), .needsInput(let session), .finished(let session, _): id = session
         }
-        guard let session = sessions.sessions.first(where: { $0.id == id }) else { return }
+        guard let session = sessions.sessions.first(where: { $0.id == id }) else { return true }
         // Quiet hours let a permission ask through at most (#310).
         guard SessionQuiet.mayInterrupt(session, permission: {
             if case .needsPermission = event { return true } else { return false }
-        }()) else { return }
+        }()) else { return true }
         // The menu bar's panel open shows the sessions already, and the island
         // opening on them would close it: the island stays as it is (#331).
-        if SessionsMenuBar.shared.panelShown { return }
+        if SessionsMenuBar.shared.panelShown { return true }
         if NotchClaudeSessionsSupport.shouldAutoExpand(event, enabled: NotchClaudeSessionsSupport.autoExpands(),
                                                        expanded: expanded, suspended: suspended || hiddenInFullscreen) {
             open(.sessions, takeFocus: false, automatic: true)
             // More than one ask waiting opens on the queue, not on one of them (#269).
             sessions.focus(NotchPermissionQueue(sessions.sessions).shows ? nil : id)
-            return
+            return true
         }
-        show(sessionNotice(event, of: session))
+        if case .finished = event {
+            // A request's notice still up asks for the person; the turn's end can be read later.
+            if stillAsked(notice).isEmpty { show(sessionNotice(event, of: session)) }
+            return true
+        }
+        // Behind the page that shows it, a notice would come back once it
+        // closes, the request long answered.
+        if told || showsSessionInView(id) { return true }
+        return show(sessionNotice(event, of: session))
     }
 
     /// A session's notice: its name and what it asks for, or how its turn ended.
@@ -4768,14 +4861,14 @@ final class NotchService: ObservableObject {
                                detail: [text.permissionNotice, session.permission?.summary ?? tool].filter { !$0.isEmpty }
                                    .joined(separator: " · "),
                                symbol: NotchClaudeSessionsSupport.symbol(.waitingPermission), agent: session.provider.agent,
-                               sessionID: session.id)
+                               sessionID: session.id, asks: Self.asks(of: [session]))
         case .needsInput:
             // A question Claude asks through the hooks is named in the notice.
             let question = session.permission?.asksQuestions == true ? session.permission?.summary : nil
             return NotchNotice(event: .sessions, title: title,
                                detail: [text.inputNotice, question ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
                                symbol: NotchClaudeSessionsSupport.symbol(.waitingInput), agent: session.provider.agent,
-                               sessionID: session.id)
+                               sessionID: session.id, asks: Self.asks(of: [session]))
         case .finished(_, let duration):
             let locale = L10n.shared.language.formattingLocale()
             let done = duration.map { text.finishedAfter(AgentFormat.duration($0, locale: locale)) } ?? text.finishedNotice
@@ -4795,6 +4888,11 @@ final class NotchService: ObservableObject {
         guard NotchSupport.routes(.sessions) else { return }
         // The menu bar's panel shows the list already (#331).
         if SessionsMenuBar.shared.panelShown { return }
+        if item.isQuestion, !questionsMayShow {
+            heldQuestions.insert(item.id)
+            retryHeldRequests()
+            return
+        }
         let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
         if item.isQuestion, sessionsMayPresent,
            NotchClaudeSessionsSupport.shouldAutoExpand(.needsInput(id: item.id), enabled: NotchClaudeSessionsSupport.autoExpands(),
@@ -4806,8 +4904,31 @@ final class NotchService: ObservableObject {
         if item.isQuestion, expanded, selected == .sessions { return }
         let heading = item.heading(text)
         let detail = [item.byline, item.text].compactMap { $0 }.joined(separator: " · ")
-        show(NotchNotice(event: .sessions, title: heading, detail: detail, symbol: IslandNoticeStyle.symbol(item),
-                         tint: IslandNoticeStyle.rgb(item)))
+        let shown = show(NotchNotice(event: .sessions, title: heading, detail: detail, symbol: IslandNoticeStyle.symbol(item),
+                                     tint: IslandNoticeStyle.rgb(item)))
+        if item.isQuestion, !shown {
+            heldQuestions.insert(item.id)
+            retryHeldRequests()
+        }
+    }
+
+    /// Behind the lock, in a full-screen app the island hides for, or with the
+    /// island open on something else, a question would come unseen, as a
+    /// session's request did (#594).
+    private var questionsMayShow: Bool {
+        guard !expanded || selected == .sessions else { return false }
+        return sessionsMayPresent || sessionsMayTell
+    }
+
+    /// The questions that came unseen, once something can show: one stands
+    /// for them all, as the list it opens has every question.
+    private func presentHeldQuestions() {
+        guard !heldQuestions.isEmpty else { return }
+        let waiting = IslandNoticeService.shared.items.filter { heldQuestions.contains($0.id) }
+        guard !waiting.isEmpty else { heldQuestions.removeAll(); return }
+        guard questionsMayShow else { return }
+        heldQuestions.removeAll()
+        presentIslandNotice(waiting[0])
     }
 
     func showCurrentVolume() {

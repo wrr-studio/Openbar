@@ -24,14 +24,21 @@ and Linux.
 - While another app is in front, the island doesn't open over it. A notice
   names the session and what it asks for, on every desktop, so an ask from a
   terminal on another desktop or behind that app isn't missed (#594). Asks
-  that come together share one notice ("3 sessions waiting"). Clicking it
-  opens the session, or the queue. Back at the desktop or in Openbar, the
-  island opens on what still waits, once per ask (#382).
-- Each ask gets one notice. There is none when the session's own terminal tab
-  is in front ([how that is told](terminal-hosts.md#which-tab-is-in-front-210)),
-  when the session is muted, or in quiet hours that hold asks back. Behind the
-  lock screen, and in a full-screen app the island hides for, the notice comes
-  once you are out.
+  that come together share one notice ("3 sessions waiting"), and so does one
+  that comes while another's notice is still up. Clicking it opens the
+  session, or the queue. Back at the desktop or in Openbar, the island opens
+  on what still waits, once per ask (#382); set not to open by itself, it
+  shows no second notice.
+- An ask gets no notice when the session's own terminal tab is in front
+  ([how that is told](terminal-hosts.md#which-tab-is-in-front-210)), when the
+  away card or the open list names the session already, or when the session is
+  muted. With the sessions only in the menu bar or the tray, the icon tells of
+  it instead.
+- Where a notice would go unseen, the ask waits for the moment one can show:
+  after the lock screen, a full-screen app the island hides for, quiet hours
+  that hold asks back, or another page open in the island. With the island
+  hidden until hover and set not to show activity, that is the desktop. A
+  question from [`openbar ask`](island-protocol.md) waits the same way.
 
 Rows only list asks the island can answer: Claude Code's, Codex's, those of
 the agents whose hook or plugin the island holds, and those it answers with
@@ -78,6 +85,7 @@ host.
 
 - Mac: `./build.sh --test-suite=permission-security` (risk cases, rules,
   links, the queue model), `--test-suite=sessions`, `--test-suite=codex-sessions`.
-- Windows/Linux: `cargo test --lib sessions::`, `bun run test`, and
+- Windows/Linux: `cargo test --lib sessions::`, `bun run test`,
+  `npm run test:held-requests` (asks over another app, #594) and
   `npm run test:permission-queue` (the island page in headless Chromium:
   five asks, Allow all, an ask behind another, a new ask while a card is open).

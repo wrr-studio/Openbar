@@ -329,11 +329,34 @@ enum NotchSessionAttentionTests {
         var locked = NotchSessionAttention()
         _ = locked.sync(["a": r("r1")], allowed: false)
         _ = locked.tell()
-        locked.untell(["a"])
+        locked.settle(["a": r("r1")], seen: false)
         suite.expect(locked.sync(["a": r("r1")], allowed: false).isEmpty && locked.tell() == ["a": r("r1")]
                      && locked.tell().isEmpty, "a notice that could not show is told of at the next reading")
         _ = locked.sync([:], allowed: false)
         suite.expect(locked.tell().isEmpty && !locked.holds("a", r("r1")), "an answered request is not")
+
+        // The desktop needs no second notice for a request one was seen for,
+        // and an answer about the last request says nothing of the next.
+        var seen = NotchSessionAttention()
+        _ = seen.sync(["a": r("r1"), "b": r("r2")], allowed: false)
+        suite.expect(seen.hasUntold && seen.tell(where: { $0 == "a" }) == ["a": r("r1")] && seen.hasUntold,
+                     "one is told of alone, the other still untold")
+        suite.expect(!seen.wasSeen("a", r("r1")), "on its way, a notice was not seen yet")
+        seen.settle(["a": r("r1")], seen: true)
+        suite.expect(seen.wasSeen("a", r("r1")) && !seen.wasSeen("a", r("r9")) && !seen.wasSeen("b", r("r2")),
+                     "it was for this request only")
+        _ = seen.tell()
+        _ = seen.sync(["a": r("r3"), "b": r("r2")], allowed: false)
+        _ = seen.tell()
+        seen.settle(["a": r("r1")], seen: false)
+        suite.expect(!seen.hasUntold && !seen.wasSeen("a", r("r3")), "a late answer leaves the next request's notice alone")
+
+        // The island is open on something else for one of them.
+        suite.expect(seen.sync(["a": r("r3"), "b": r("r2")], allowed: true, held: ["a"]) == ["b"],
+                     "a session held back waits while another is presented")
+        seen.postpone("b", r("r2"))
+        suite.expect(seen.sync(["a": r("r3"), "b": r("r2")], allowed: true) == ["a", "b"],
+                     "one nothing could show is presented again")
 
         // The terminal's record comes first, the hook's name after it.
         var named = NotchSessionAttention()

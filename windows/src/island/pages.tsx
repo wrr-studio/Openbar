@@ -31,8 +31,16 @@ import "../notifications/notifications.css";
 import { loadPrefs, onPrefs, type Prefs } from "../shared/prefs";
 import { DownloadsLeading, DownloadsPage, DownloadStrip, subscribeDownloads } from "../downloads/Downloads";
 import { bridge, inTauri, type AttentionContext } from "../shared/bridge";
-import { DeferredSessionAttention, HeldRequests, reachOf } from "../sessions/attention";
-import { inView, SessionSoundEvents, SessionSoundQueue, terminalSound } from "../sessions/waitingSound";
+import { DeferredSessionAttention, HELD_AFTER_UNLOCK_MS, HeldRequests, reachOf } from "../sessions/attention";
+import {
+  inView,
+  samePrompt,
+  SessionSoundEvents,
+  SessionSoundQueue,
+  shouldPlay,
+  terminalSound,
+  type WaitingRequest,
+} from "../sessions/waitingSound";
 import { soundsMuted } from "../sessions/soundPreferences";
 import { subscribeAutoAllow } from "../sessions/autoAllow";
 import { awayState, startAwayWatcher } from "../sessions/awayWatcher";
@@ -217,40 +225,78 @@ syncSessionsActivity();
 /**
  * A session that needs the person opens the island on its page, without
  * taking the keyboard and never replacing a page already open; otherwise,
- * and for finished turns, a notice (NotchService.swift:4181-4214).
+ * and for finished turns, a notice (NotchService.swift:4181-4214). A request
+ * a notice has `told` of gets no second one (#594). False when nothing could
+ * show, so a request is tried again.
  */
-function presentSessionEvent(event: SessionEvent) {
+function presentSessionEvent(event: SessionEvent, told: boolean): boolean {
   const sessions = useSessions.getState();
   const session = sessions.snapshot.sessions.find((s) => s.id === event.id);
-  if (!session) return;
-  if (hidesAutoApproval(session, sessions.autoAllow)) return;
+  if (!session) return true;
+  if (hidesAutoApproval(session, sessions.autoAllow)) return true;
   if (
     !mayAttract(
       session,
       event.kind === "needsInput" ? "question" : event.kind === "finished" ? "finished" : "permission",
     )
   )
-    return;
+    return true;
   const island = useIsland.getState();
   if (!shown("sessions")) {
     // In the tray alone, the icon pulses for the ask (traySessions.ts) and
     // the panel opens on it by itself where the person turned that on.
     if (event.kind !== "finished" && usePlacement.getState().inTray)
       void openPanelByItself(permissionQueue(presentedSnapshot(sessions).sessions).shows ? null : session.id);
-    return;
+    return true;
   }
   // The tray's panel open shows the sessions already, and the island opening
   // on them would close it: the island stays as it is (#331).
-  if (panelVisible()) return;
-  if (island.settings.shellMode === "taskbar" && island.activityPickerOpen) return;
+  if (panelVisible()) return true;
+  if (island.settings.shellMode === "taskbar" && island.activityPickerOpen) return true;
   const autoOpen = opensBySelf();
   if (event.kind !== "finished" && !island.expanded && autoOpen) {
     island.open("sessions", { takeFocus: false, automatic: true });
     // More than one ask waiting opens on the queue, not on one of them (#269).
     sessions.focus(permissionQueue(presentedSnapshot(sessions).sessions).shows ? null : session.id);
-    return;
+    return true;
   }
-  showSessionNotice(event, session);
+  if (event.kind === "finished") {
+    // Read in its own tab, the turn's end needs no notice (#210).
+    void shouldPlay([session.id], (ids) => bridge.sessions.terminalShown(ids)).then((unseen) => {
+      // A request's notice still up asks for the person; the turn's end can be read later.
+      if (unseen && !stillAsked(useIsland.getState().notice?.asks).length) showSessionNotice(event, session);
+    });
+    return true;
+  }
+  // Behind the page that shows it, a notice would come back once it closes, the request long answered.
+  if (told || inView(island, sessions.focused, session.id)) return true;
+  return showSessionNotice(event, session);
+}
+
+/** What the session waits on the person for now, if anything. */
+function askOf(session: Session | undefined): WaitingRequest | undefined {
+  if (!session?.phase.startsWith("waiting")) return undefined;
+  return {
+    session: session.id,
+    wait: `${session.phase}:${session.phaseSince}`,
+    id: session.permission?.requestId ?? null,
+  };
+}
+
+/** The sessions still waiting on what a notice named. */
+function stillAsked(asks: WaitingRequest[] | undefined): Session[] {
+  if (!asks?.length) return [];
+  return useSessions.getState().snapshot.sessions.filter((session) => {
+    const now = askOf(session);
+    return now && asks.some((ask) => ask.session === session.id && samePrompt(ask, now));
+  });
+}
+
+/** Whether the notice up now names the request already. */
+function namesAsk(request: WaitingRequest): boolean {
+  // Only the closed island draws it.
+  const { expanded, notice } = useIsland.getState();
+  return !expanded && !!notice?.asks?.some((ask) => ask.session === request.session && samePrompt(ask, request));
 }
 
 /** A session's notice: its name and what it asks for, or how its turn ended. */
@@ -262,6 +308,7 @@ function showSessionNotice(event: SessionEvent, session: Session): boolean {
       : event.kind === "needsInput"
         ? `${S.inputNotice} · ${session.permission?.summary ?? ""}`
         : finishedDetail(session, event.duration);
+  const ask = event.kind === "finished" ? undefined : askOf(session);
   return useIsland.getState().showNotice({
     id: `${event.kind}:${event.id}:${Date.now()}`,
     kind: "sessions",
@@ -272,6 +319,7 @@ function showSessionNotice(event: SessionEvent, session: Session): boolean {
     duration: 6,
     opens: "sessions",
     session: { id: session.id, provider: session.provider, event: event.kind },
+    asks: ask && [ask],
     // A tap lands on this session's page (NotchService.swift:2523).
     onOpen: () => useSessions.getState().focus(session.id),
   });
@@ -308,25 +356,34 @@ function mayAttract(session: Session, kind: Attention): boolean {
 }
 
 const sessionAttention = new DeferredSessionAttention(
-  async () =>
-    reachOf(await bridge.attention.current(), {
-      hides: useIsland.getState().settings.hideInFullscreen,
+  async (id) => {
+    const context = await bridge.attention.current();
+    const island = useIsland.getState();
+    const { settings } = island;
+    // Open on something else, the island draws no notice and stays with what
+    // the person does in it: a request waits for it to close.
+    if (id !== undefined && island.expanded && !inView(island, useSessions.getState().focused, id)) return "hold";
+    const reach = reachOf(context, {
+      hides: settings.hideInFullscreen,
       locked: awayState.locked,
-    }),
+      hidden: settings.opening === "hiddenUntilHover" && !settings.hiddenShowsActivity,
+    });
+    // A message held open is being read.
+    return reach === "tell" && island.noticeExpanded ? "hold" : reach;
+  },
   (event) => {
     const session = useSessions.getState().snapshot.sessions.find((s) => s.id === event.id);
-    if (!session || !session.phase.startsWith("waiting")) return undefined;
+    const ask = askOf(session);
+    if (!session || !ask) return undefined;
     if (hidesAutoApproval(session, useSessions.getState().autoAllow)) return undefined;
     if (!mayAttract(session, event.kind === "needsInput" ? "question" : "permission")) return undefined;
-    return {
-      session: session.id,
-      wait: `${session.phase}:${session.phaseSince}`,
-      id: session.permission?.requestId ?? null,
-    };
+    return ask;
   },
   presentSessionEvent,
   (held) => heldRequests.add(held),
 );
+/** Questions from scripts (#410) that came where nothing could show: presented once something can. */
+const heldQuestions = new Set<string>();
 /**
  * Requests that came while another app is in use (#594): a notice on the one
  * session, or on all of them, and the island stays closed. A click opens them.
@@ -334,25 +391,35 @@ const sessionAttention = new DeferredSessionAttention(
 const heldRequests = new HeldRequests(
   sessionAttention,
   (ids) => bridge.sessions.terminalShown(ids),
-  (events) => {
-    const { snapshot, focused, names } = useSessions.getState();
+  (held) => {
+    const { snapshot, focused, names, away } = useSessions.getState();
     const island = useIsland.getState();
     // The tray's icon tells of them where it alone shows the sessions, and its panel when open.
     if (!shown("sessions") || panelVisible()) return true;
-    const waiting = events.flatMap((event) => {
-      const session = snapshot.sessions.find((s) => s.id === event.id);
-      return session && !inView(island, focused, session.id) ? [{ event, session }] : [];
-    });
-    if (waiting.length === 0) return true;
-    if (waiting.length === 1) return showSessionNotice(waiting[0].event, waiting[0].session);
+    // A reminder up now, the page in view and the away card (#215) name theirs already.
+    const unnamed = held.filter(
+      ({ request }) =>
+        !namesAsk(request) &&
+        !inView(island, focused, request.session) &&
+        !away?.lines.some((line) => line.id === request.session),
+    );
+    if (unnamed.length === 0) return true;
+    // What the notice up now asks for stays in the one that takes its place.
+    const asks = new Set([
+      ...stillAsked(island.notice?.asks).map((s) => s.id),
+      ...unnamed.map((h) => h.request.session),
+    ]);
+    const waiting = snapshot.sessions.filter((session) => asks.has(session.id));
+    if (waiting.length === 1) return showSessionNotice(unnamed[0].event, waiting[0]);
     return island.showNotice({
-      id: `held:${waiting.map(({ session }) => session.id).join(",")}:${Date.now()}`,
+      id: `held:${waiting.map((session) => session.id).join(",")}:${Date.now()}`,
       kind: "sessions",
       title: S.reminderTitle(waiting.length),
-      detail: waiting.map(({ session }) => displayName(session, names[session.id])).join(", "),
+      detail: waiting.map((session) => displayName(session, names[session.id])).join(", "),
       priority: 2,
       duration: 6,
       opens: "sessions",
+      asks: waiting.flatMap((session) => askOf(session) ?? []),
       onOpen: () => useSessions.getState().focus(null),
     });
   },
@@ -368,6 +435,7 @@ function syncPendingSessions() {
         : { kind: "needsPermission", id: session.id, tool: session.permission?.tool ?? "" },
     );
   void sessionAttention.sync(events);
+  void presentHeldQuestions();
 }
 function applyAttention(context: AttentionContext) {
   const island = useIsland.getState();
@@ -431,8 +499,16 @@ subscribeSessions((event) => {
 // MARK: Notices and questions from scripts and agents (#410)
 
 let externalSoundAt = 0;
+async function presentHeldQuestions() {
+  if (heldQuestions.size === 0 || (await sessionAttention.reach("")) === "hold") return;
+  const waiting = useExternal.getState().items.find((item) => heldQuestions.has(item.id));
+  heldQuestions.clear();
+  // One stands for them all: the list it opens has every question.
+  if (waiting) await presentExternal(waiting, false);
+}
+
 /** A new notice or question: its sound, then a notice in the island, or for a question the island itself. */
-async function presentExternal(item: ExternalItem) {
+async function presentExternal(item: ExternalItem, sounds = true) {
   if (!sessionsFollowed()) return;
   const sessions = useSessions.getState();
   const island = useIsland.getState();
@@ -440,7 +516,7 @@ async function presentExternal(item: ExternalItem) {
   const listInView = inView(island, sessions.focused, "") || panelVisible();
   const sound = externalSound(item, sessions.prefs, now, focusOn, listInView);
   // One sound for a burst, as the sessions' own (SOUND_BURST_MS).
-  if (sound !== null && Date.now() - externalSoundAt > 1000) {
+  if (sounds && sound !== null && Date.now() - externalSoundAt > 1000) {
     externalSoundAt = Date.now();
     void bridge.sound.play(sound, sessions.prefs.soundVolume);
   }
@@ -451,6 +527,10 @@ async function presentExternal(item: ExternalItem) {
   }
   if (panelVisible()) return;
   if (island.expanded && island.selected === "sessions" && sessions.focused === null) return;
+  if (item.kind === "question" && (await sessionAttention.reach("")) === "hold") {
+    heldQuestions.add(item.id);
+    return;
+  }
   if (item.kind === "question" && !island.expanded && opensBySelf()) {
     const allowed = await bridge.attention
       .current()
@@ -462,7 +542,7 @@ async function presentExternal(item: ExternalItem) {
       return;
     }
   }
-  island.showNotice({
+  const told = island.showNotice({
     id: `external:${item.id}`,
     kind: "sessions",
     title: heading(item),
@@ -472,6 +552,7 @@ async function presentExternal(item: ExternalItem) {
     opens: "sessions",
     onOpen: () => useSessions.getState().focus(null),
   });
+  if (item.kind === "question" && !told) heldQuestions.add(item.id);
 }
 const stopExternal = useExternal.subscribe((s, prev) => {
   if (s.items === prev.items) return;
@@ -526,6 +607,8 @@ async function presentReminder(waits: ReminderWait[]) {
   const island = useIsland.getState();
   console.info(`[openbar] reminder fired: ${waits.length} session(s) [${waits.map((w) => w.kind).join(",")}]`);
   if (sessions.away) return;
+  // A request held through the lock was told of just now (#594): the sound is the reminder.
+  if (waits.every((wait) => namesAsk(wait.request))) return;
   const focused = sessions.focused;
   if (
     island.expanded &&
@@ -571,6 +654,7 @@ async function presentReminder(waits: ReminderWait[]) {
     duration: 6,
     opens: "sessions",
     session: one ? { id: first.id, provider: first.provider, event: REMINDER_EVENT[waits[0].kind] } : undefined,
+    asks: waits.filter((wait) => wait.kind !== "finished").map((wait) => wait.request),
     onOpen: () => useSessions.getState().focus(one),
   });
 }
@@ -592,13 +676,11 @@ const reminders = new ReminderRunner({
   now: () => Date.now() / 1000,
 });
 const reminderTimer = setInterval(() => void reminders.check(), REMINDER_CHECK_MS);
-// A reminder held through the lock comes a moment after the unlock.
+// Requests that came behind the lock are told of after the unlock, once the
+// away card is there, and a reminder held through it comes a moment later.
 void bridge.session.onUnlock(() => {
-  setTimeout(() => {
-    // Requests that came behind the lock are told of now.
-    syncPendingSessions();
-    void reminders.check();
-  }, REMINDER_AFTER_UNLOCK_MS);
+  setTimeout(syncPendingSessions, HELD_AFTER_UNLOCK_MS);
+  setTimeout(() => void reminders.check(), REMINDER_AFTER_UNLOCK_MS);
 });
 if (import.meta.hot) import.meta.hot.dispose(() => clearInterval(reminderTimer));
 

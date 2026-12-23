@@ -33,10 +33,20 @@ export async function checkHeldRequests({ send, evaluate, base }) {
       sessions.getState().receive(snapshot(${waiting}));
     })()`);
     await settle(700);
-    return evaluate(`({told:told.map(n=>({title:n.title,detail:n.detail,session:n.session?.id})),
-      expanded:island.getState().expanded,showing:!!document.querySelector('.n-notice')})`);
+    return told();
   };
+  const told = () =>
+    evaluate(`({told:told.map(n=>({title:n.title,detail:n.detail,session:n.session?.id})),
+      expanded:island.getState().expanded,showing:!!document.querySelector('.n-notice')})`);
+  // The sessions as they come every second while one waits.
+  const read = async (snapshot = "snapshot(1)", ms = 700) => {
+    await evaluate(`sessions.getState().receive(${snapshot})`);
+    await settle(ms);
+    return told();
+  };
+  const inFront = (context) => evaluate(`bridge.attention.current=async()=>(${JSON.stringify(context)})`);
   const app = { canAutoPresent: false, busy: true, fullscreen: false };
+  const desk = { canAutoPresent: true, busy: false, fullscreen: false };
 
   const one = await load(app);
   assert.equal(one.told.length, 1, `A request over another app must say so once: ${JSON.stringify(one)}`);
@@ -49,7 +59,12 @@ export async function checkHeldRequests({ send, evaluate, base }) {
   await mkdir(resolve("../build"), { recursive: true });
   await writeFile(resolve("../build/held-request.png"), Buffer.from(shot.data, "base64"));
 
-  // A click opens the island on that session, though another app was in front.
+  // A second session's request keeps the first in the notice that takes its place.
+  const both = await read("snapshot(2)");
+  assert.deepEqual([both.told.length, both.told[1].detail], [2, "project-0, project-1"], "The first is still named");
+  // A click opens the island on that session, though another app was in
+  // front. Openbar is in front then, and answering leaves no notice behind.
+  await load(app);
   await evaluate(`document.querySelector('.n-notice').click()`);
   await settle(300);
   assert.deepEqual(
@@ -58,6 +73,10 @@ export async function checkHeldRequests({ send, evaluate, base }) {
     ),
     { expanded: true, selected: "sessions", focused: "held0" },
   );
+  await inFront(desk);
+  await read();
+  await evaluate(`island.getState().collapse()`);
+  assert.equal((await read("snapshot(0)", 300)).showing, false, "An answered request must not come back in a notice");
 
   const several = await load(app, { waiting: 3 });
   assert.equal(several.told.length, 1, `Requests of one moment share a notice: ${JSON.stringify(several)}`);
@@ -66,11 +85,72 @@ export async function checkHeldRequests({ send, evaluate, base }) {
   const quiet = {
     "whose own tab is in front": await load(app, { shownTabs: ["held0"] }),
     "in a full-screen app": await load({ ...app, fullscreen: true }),
+    "in quiet hours": await load(app, {
+      prefs: {
+        quietHours: true,
+        quietFrom: "00:00",
+        quietTo: "23:59",
+        quietDays: [0, 1, 2, 3, 4, 5, 6],
+        quietAsksThrough: false,
+      },
+    }),
   };
   for (const [what, seen] of Object.entries(quiet))
     assert.deepEqual([seen.told.length, seen.expanded], [0, false], `A request ${what} must say nothing`);
+  await evaluate(`sessions.setState(s=>({prefs:{...s.prefs,quietHours:false}}))`);
+  assert.equal((await read()).told.length, 1, "It is told of when the quiet hours end");
 
-  const desktop = await load({ canAutoPresent: true, busy: false, fullscreen: false });
+  // Where only the closed island draws notices, one that would go unseen waits.
+  const busy = {
+    "open on another page": ["{expanded:true,selected:'music'}", "{expanded:false}"],
+    "showing a message held open": [
+      "{notice:{id:'m',kind:'notification',title:'Mail',priority:1,duration:60,notification:{id:1,app:'Mail',aumid:'m',time:0}},noticeExpanded:true}",
+      "{notice:null,noticeExpanded:false}",
+    ],
+    "hidden until hover": [
+      "{settings:{...island.getState().settings,opening:'hiddenUntilHover',hiddenShowsActivity:false}}",
+      "{settings:{...island.getState().settings,opening:'click'}}",
+    ],
+  };
+  for (const [what, [before, after]] of Object.entries(busy)) {
+    await load(app, { waiting: 0 });
+    await evaluate(`island.setState(${before})`);
+    await evaluate(`told.length=0`);
+    assert.equal((await read()).told.length, 0, `An island ${what} must keep the request for later`);
+    await evaluate(`island.setState(${after})`);
+    const later = await read();
+    assert.deepEqual([later.told.length, later.showing], [1, true], `The request comes after an island ${what}`);
+  }
+
+  // Set not to open by itself (#382), the notice over the app was the one.
+  await load(app, { prefs: { autoExpand: false } });
+  await inFront(desk);
+  const back = await read();
+  assert.deepEqual([back.told.length, back.expanded], [1, false], "The desktop must bring no second notice");
+
+  // Behind the lock nothing is told of; after it, once, with a reminder due or not.
+  await load(app, { waiting: 0 });
+  await evaluate(`import('/src/sessions/awayWatcher.ts').then(m=>{window.away=m.awayState;away.locked=true})`);
+  assert.equal((await read()).told.length, 0, "A request behind the lock must wait");
+  await evaluate(`away.locked=false`);
+  assert.equal((await read()).told.length, 1, "It is told of after the unlock");
+
+  // The away card names its sessions already (#215).
+  await load(app, { waiting: 0 });
+  await evaluate(`sessions.setState({away:{since:0,lines:[{id:'held0'}]}})`);
+  assert.equal((await read()).told.length, 0, "The away card names the session");
+
+  // A question from a script (#410) that comes in a full-screen app waits for the way out of it.
+  await load({ ...app, fullscreen: true }, { waiting: 0 });
+  await evaluate(`import('/src/sessions/external.ts').then(m=>m.useExternal.setState({items:[{id:'q',kind:'question',
+    source:'deploy.sh',text:'Ship it?',private:false,level:'info',yesNo:true,at:Date.now()/1000,options:['Yes','No'],deadline:Date.now()/1000+600}]}))`);
+  assert.equal((await read("snapshot(0)")).told.length, 0, "A question in full screen must wait");
+  await inFront(app);
+  const question = await read("snapshot(0)");
+  assert.deepEqual([question.told.length, question.showing], [1, true], "It comes on the way out");
+  assert.equal((await read("snapshot(0)")).told.length, 1, "And once");
+
+  const desktop = await load(desk);
   assert.deepEqual([desktop.told.length, desktop.expanded], [0, true], "On the desktop the island still opens");
   console.log("Held requests passed. Screenshot: build/held-request.png");
 }

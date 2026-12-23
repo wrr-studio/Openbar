@@ -38,7 +38,7 @@ describe("session attention", () => {
     state.reach = "open";
     await attention.sync([event]);
     await attention.sync([event]);
-    expect(present).toHaveBeenCalledExactlyOnceWith(event);
+    expect(present).toHaveBeenCalledExactlyOnceWith(event, false);
   });
   it("does not reopen a dismissed desktop prompt on each polling snapshot, nor after a return to the desktop (#382)", async () => {
     const { state, present, tell, attention } = fixture("open");
@@ -79,8 +79,48 @@ describe("session attention", () => {
     expect(attention.holds({ event, request: named("request1") })).toBe(false);
     state.reach = "open";
     await attention.sync([event]);
-    expect(present).toHaveBeenCalledExactlyOnceWith(event);
+    expect(present).toHaveBeenCalledExactlyOnceWith(event, false);
     expect(attention.holds({ event, request: named("request2") })).toBe(false);
+  });
+  it("says whether a notice was seen, so the desktop brings no second one (#594)", async () => {
+    const { state, present, attention } = fixture("tell", named(null));
+    await attention.sync([event]);
+    attention.settle([{ event, request: named(null) }], true);
+    state.request = named("request1");
+    state.reach = "open";
+    await attention.sync([event]);
+    expect(present).toHaveBeenLastCalledWith(event, true);
+    // Seen was the last prompt, not the next one.
+    state.request = named("request2");
+    await attention.sync([event]);
+    expect(present).toHaveBeenLastCalledWith(event, false);
+  });
+  it("tries a request again that nothing could show at the desktop (#594)", async () => {
+    const { present, attention } = fixture("open");
+    present.mockReturnValueOnce(false);
+    await attention.sync([event]);
+    await attention.sync([event]);
+    await attention.sync([event]);
+    expect(present).toHaveBeenCalledTimes(2);
+  });
+  it("asks how far each session's own request may go, and forgets a session that ended", async () => {
+    const reach = vi.fn(async (id?: string): Promise<Reach> => (id === "fixture" ? "tell" : "hold"));
+    const tell = vi.fn();
+    const attention = new DeferredSessionAttention(reach, () => named(null), vi.fn(), tell);
+    await attention.sync([event]);
+    await attention.handle({ kind: "finished", id: "fixture" });
+    expect(reach.mock.calls).toEqual([["fixture"], [undefined]]);
+    await attention.sync([]);
+    await attention.sync([event]);
+    expect(tell).toHaveBeenCalledTimes(2);
+  });
+  it("drops a request answered while what is in front was read", async () => {
+    const { state, present, tell, attention } = fixture("tell");
+    const handled = attention.handle(event);
+    state.request = undefined;
+    await handled;
+    expect(present).not.toHaveBeenCalled();
+    expect(tell).not.toHaveBeenCalled();
   });
   it("tells of a request held in a game or behind the lock once the person leaves it (#594)", async () => {
     const { state, present, tell, attention } = fixture("hold");
@@ -92,10 +132,16 @@ describe("session attention", () => {
     expect(tell).toHaveBeenCalledTimes(1);
     expect(present).not.toHaveBeenCalled();
     // Nothing could show it after all, so the next reading tells of it again.
-    attention.untell([{ event, request: named("request1") }]);
+    attention.settle([{ event, request: named("request1") }], false);
     await attention.sync([event]);
     await attention.sync([event]);
     expect(tell).toHaveBeenCalledTimes(2);
+    // An answer about the last prompt says nothing of the one on its way.
+    state.request = named("request2");
+    await attention.sync([event]);
+    attention.settle([{ event, request: named("request1") }], false);
+    await attention.sync([event]);
+    expect(tell).toHaveBeenCalledTimes(3);
   });
   it("takes the terminal's record of a prompt and the hook naming it for one", async () => {
     const told = fixture("tell", named(null));
@@ -123,7 +169,7 @@ describe("session attention", () => {
     state.reach = "open";
     await attention.resume();
     await attention.resume();
-    expect(present).toHaveBeenCalledExactlyOnceWith(event);
+    expect(present).toHaveBeenCalledExactlyOnceWith(event, false);
   });
   it("discards requests answered elsewhere while playing", async () => {
     const { state, present, attention } = fixture("hold");
@@ -146,7 +192,7 @@ describe("session attention", () => {
     const finished: SessionEvent = { kind: "finished", id: "fixture" };
     const { state, present, tell, attention } = fixture("tell");
     await attention.handle(finished);
-    expect(present).toHaveBeenCalledExactlyOnceWith(finished);
+    expect(present).toHaveBeenCalledExactlyOnceWith(finished, false);
     expect(tell).not.toHaveBeenCalled();
     state.reach = "hold";
     await attention.handle(finished);
@@ -183,6 +229,10 @@ describe("how far a request may go", () => {
     expect(reachOf({ ...app, fullscreen: true }, free)).toBe("hold");
     expect(reachOf({ ...app, fullscreen: true }, { ...free, hides: false })).toBe("tell");
   });
+  it("holds with the island hidden until hover, which draws no notice", () => {
+    expect(reachOf(app, { ...free, hidden: true })).toBe("hold");
+    expect(reachOf(desktop, { ...free, hidden: true })).toBe("open");
+  });
   it("holds behind the lock, and while the desktop has only just come forward", () => {
     expect(reachOf(app, { ...free, locked: true })).toBe("hold");
     expect(reachOf({ ...desktop, canAutoPresent: false }, free)).toBe("hold");
@@ -197,38 +247,43 @@ describe("telling of held requests", () => {
   const burst = () => vi.advanceTimersByTimeAsync(HELD_BURST_MS);
   function telling(terminalShown: (ids: string[]) => Promise<boolean>, waits: Set<string> | null = null) {
     const state = { reach: "tell" as Reach, shows: true };
-    const untell = vi.fn();
+    const outcome: Record<string, boolean> = {};
     const show = vi.fn(() => state.shows);
     const attention = {
       holds: ({ event }: HeldRequest) => waits?.has(event.id) ?? true,
       reach: async () => state.reach,
-      untell,
+      settle: (held: readonly HeldRequest[], seen: boolean) => {
+        for (const { event } of held) outcome[event.id] = seen;
+      },
     };
-    return { state, untell, show, requests: new HeldRequests(attention, terminalShown, show) };
+    return { state, outcome, show, requests: new HeldRequests(attention, terminalShown, show) };
   }
 
   it("gathers the requests of one moment, without the one whose own tab is in front (#210)", async () => {
-    const { requests, show, untell } = telling(async (ids) => ids[0] === "seen");
-    for (const id of ["a", "seen", "b", "a"]) requests.add(held(id));
+    const { requests, show, outcome } = telling(async (ids) => ids[0] === "seen");
+    requests.add(held("a"));
+    await vi.advanceTimersByTimeAsync(HELD_BURST_MS - 100);
+    for (const id of ["seen", "b", "a"]) requests.add(held(id));
     await burst();
-    expect(show).toHaveBeenCalledExactlyOnceWith([ask("a"), ask("b")]);
+    expect(show).toHaveBeenCalledExactlyOnceWith([held("a"), held("b")]);
     requests.add(held("seen"));
     await burst();
     expect(show).toHaveBeenCalledTimes(1);
     requests.add(held("c"));
     await burst();
-    expect(show).toHaveBeenLastCalledWith([ask("c")]);
-    expect(untell).not.toHaveBeenCalled();
+    expect(show).toHaveBeenLastCalledWith([held("c")]);
+    expect(outcome).toEqual({ a: true, seen: true, b: true, c: true });
   });
   it("says nothing of a request answered while it was gathered, or while the terminals were asked", async () => {
     const waits = new Set(["quick", "slow"]);
-    const { requests, show, untell } = telling(async (ids) => (waits.delete(ids[0]), false), waits);
+    const { requests, show, outcome } = telling(async (ids) => (waits.delete(ids[0]), false), waits);
     requests.add(held("quick"));
     requests.add(held("slow"));
     waits.delete("quick");
     await burst();
     expect(show).not.toHaveBeenCalled();
-    expect(untell).not.toHaveBeenCalled();
+    // Quiet hours may have begun instead: it is told of when they end.
+    expect(outcome).toEqual({ quick: false, slow: false });
   });
   it("tells of a request whose terminal can't say which tab is in front", async () => {
     const { requests, show } = telling(async () => {
@@ -236,19 +291,20 @@ describe("telling of held requests", () => {
     });
     requests.add(held("a"));
     await burst();
-    expect(show).toHaveBeenCalledExactlyOnceWith([ask("a")]);
+    expect(show).toHaveBeenCalledExactlyOnceWith([held("a")]);
   });
   it("leaves a request untold when the lock, a game or another notice came first", async () => {
-    const { state, requests, show, untell } = telling(async () => false);
+    const { state, requests, show, outcome } = telling(async () => false);
     state.reach = "hold";
     requests.add(held("a"));
     await burst();
     expect(show).not.toHaveBeenCalled();
-    expect(untell).toHaveBeenLastCalledWith([held("a")]);
+    expect(outcome).toEqual({ a: false });
     state.reach = "tell";
     state.shows = false;
     requests.add(held("b"));
     await burst();
-    expect(untell).toHaveBeenLastCalledWith([held("b")]);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(outcome).toEqual({ a: false, b: false });
   });
 });
