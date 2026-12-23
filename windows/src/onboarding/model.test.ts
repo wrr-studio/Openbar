@@ -7,9 +7,12 @@ import { HOOK_AGENTS, PROVIDERS, type HookAgent, type Provider } from "../sessio
 import {
   claudeTile,
   codexTile,
+  demoFolder,
+  demoRounds,
   foundAgents,
   hookAgentTile,
   moreAgents,
+  panelEdge,
   settled,
   shouldConnectClaude,
   STEPS,
@@ -168,5 +171,29 @@ describe("first-run agent tiles", () => {
 
   it("walks the same steps as the Mac, minus what Windows has no use for", () => {
     expect(STEPS).toEqual(["welcome", "agents", "tryIt", "done"]);
+  });
+});
+
+describe("what the window draws of the system", () => {
+  it("plays the demo with Linux's own path and command on Linux (#541)", () => {
+    const linux = demoRounds(true);
+    expect(linux.map((r) => r.command).join(" ")).not.toMatch(/\brd \/s\b/);
+    expect(linux.at(-1)?.command).toBe("rm -rf dist");
+    expect(demoFolder("mobile-app", true)).toBe("mobile-app/src");
+    // The agents and their projects are the same on both.
+    expect(linux.map((r) => [r.provider, r.project])).toEqual(demoRounds(false).map((r) => [r.provider, r.project]));
+  });
+
+  it("keeps cmd.exe's command and a backslash on Windows", () => {
+    expect(demoRounds(false).at(-1)?.command).toBe("rd /s dist");
+    expect(demoFolder("mobile-app", false)).toBe("mobile-app\\src");
+  });
+
+  it("draws the bar where the desktop keeps it", () => {
+    expect(panelEdge(false, "top")).toBe("bottom");
+    expect(panelEdge(true, "bottom")).toBe("bottom");
+    expect(panelEdge(true, "top")).toBe("top");
+    // Until the backend answers, and in a browser: a Linux panel is at the top more often than not.
+    expect(panelEdge(true, null)).toBe("top");
   });
 });

@@ -17,14 +17,18 @@ import { t, useLocale } from "../i18n";
 import { LANGUAGES } from "../i18n/languages";
 import { initializeLocalization } from "../i18n/start";
 import { inTauri } from "../shared/bridge";
+import { onLinux } from "../shared/platform";
 import { loadPrefs, onPrefs, setPrefs } from "../shared/prefs";
 import { ProviderMark } from "../sessions/glyphs";
 import { S } from "../sessions/strings";
 import { HOOK_AGENTS, PROVIDER_NAMES, type Provider } from "../sessions/types";
 import trayIcon from "../../src-tauri/icons/64x64.png";
 import {
+  demoFolder,
+  demoRounds,
   foundAgents,
   moreAgents,
+  panelEdge,
   settled,
   shouldConnectClaude,
   STEPS,
@@ -33,6 +37,7 @@ import {
   type AgentPresence,
   type ClaudeHooks,
   type CodexStatus,
+  type PanelEdge,
   type TileState,
 } from "./model";
 import { O } from "./strings";
@@ -42,14 +47,7 @@ const SPRING = { type: "spring", stiffness: 260, damping: 28 } as const;
 
 // MARK: - The island, drawn
 
-const ROUNDS: { provider: Provider; project: string; command: string }[] = [
-  { provider: "claude", project: "checkout-api", command: "npm test" },
-  { provider: "codex", project: "mobile-app", command: "dotnet build" },
-  { provider: "gemini", project: "landing-page", command: "git push" },
-  { provider: "opencode", project: "infra", command: "terraform plan" },
-  { provider: "copilot", project: "docs-site", command: "bun run build" },
-  { provider: "cursor", project: "design-system", command: "rd /s dist" },
-];
+const ROUNDS = demoRounds(onLinux());
 
 type Phase = "resting" | "asking" | "pressing" | "allowed" | "closing";
 const PHASES: [Phase, number][] = [
@@ -101,7 +99,7 @@ function IslandDemo() {
           <i />
         </div>
         <div className="ob-line ob-prompt">&gt; {current.provider === "claude" ? "claude" : current.provider}</div>
-        <div className="ob-line">● Reading {current.project}\src …</div>
+        <div className="ob-line">● Reading {demoFolder(current.project, onLinux())} …</div>
         <div className="ob-line" style={{ opacity: phase === "resting" ? 0 : 1 }}>
           ● Editing 3 files
         </div>
@@ -532,11 +530,13 @@ function TryIt() {
   );
 }
 
-function Done() {
+function Done({ edge }: { edge: PanelEdge }) {
   useLocale();
+  const linux = onLinux();
+  const top = edge === "top";
   return (
     <div className="ob-step ob-done">
-      <div className="ob-screen" aria-hidden>
+      <div className={`ob-screen${top ? " ob-bar-top" : ""}`} aria-hidden>
         <div className="ob-screen-island">
           <ProviderMark provider="claude" size={11} />
           <span className="ob-ring" />
@@ -546,15 +546,22 @@ function Done() {
           </span>
         </div>
         <div className="ob-taskbar">
-          <span className="ob-start" />
+          <span className={linux ? "ob-launcher" : "ob-start"} />
           <span className="ob-tray">
             <span className="ob-tray-icon">
               <img src={trayIcon} alt="" />
               <span className="ob-ring" />
-              <span className="ob-callout ob-callout-up">
-                {O.doneTray}
-                <ArrowUp size={12} strokeWidth={2.8} style={{ transform: "rotate(180deg)" }} />
-              </span>
+              {top ? (
+                <span className="ob-callout ob-callout-down">
+                  <ArrowUp size={12} strokeWidth={2.8} />
+                  {O.doneTray}
+                </span>
+              ) : (
+                <span className="ob-callout ob-callout-up">
+                  {O.doneTray}
+                  <ArrowUp size={12} strokeWidth={2.8} style={{ transform: "rotate(180deg)" }} />
+                </span>
+              )}
             </span>
             <span className="ob-clock">9:41</span>
           </span>
@@ -574,6 +581,14 @@ function App() {
   const reduce = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
+  const [edge, setEdge] = useState<PanelEdge>(() => panelEdge(onLinux(), null));
+  useEffect(() => {
+    if (!inTauri || !onLinux()) return;
+    void invoke<string>("onboarding_panel_edge").then(
+      (answer) => setEdge(panelEdge(true, answer)),
+      () => undefined,
+    );
+  }, []);
   const step = STEPS[index];
   const go = (next: number) => {
     setDirection(next > index ? 1 : -1);
@@ -604,7 +619,7 @@ function App() {
               ) : step === "tryIt" ? (
                 <TryIt />
               ) : (
-                <Done />
+                <Done edge={edge} />
               )}
             </motion.div>
           </AnimatePresence>

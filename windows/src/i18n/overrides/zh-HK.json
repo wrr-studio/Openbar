@@ -926,6 +926,8 @@
   "windows.onboarding.welcomeToolkit": "Dynamic Island 還有音樂、混音器、行事曆等。",
   "windows.onboarding.doneBody": "工作階段會出現在螢幕頂端。通知區的頭盔可打開設定。",
   "windows.onboarding.doneTray": "通知區",
+  "windows.onboarding.doneBodyLinux": "工作階段會出現在螢幕頂端。系統匣的頭盔可打開設定。",
+  "windows.onboarding.doneTrayLinux": "系統匣",
   "windows.onboarding.doneIsland": "Dynamic Island",
   "windows.claudeAccounts.title": "Claude 帳戶",
   "windows.claudeAccounts.hint": "Claude Code 保存登入資料的每個資料夾都是一個帳戶：%USERPROFILE%\\.claude，以及你透過 CLAUDE_CONFIG_DIR 啟動時用的其他資料夾。為它們命名，工作階段和用量上限就能看出屬於哪個帳戶。",

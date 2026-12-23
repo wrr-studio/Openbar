@@ -926,6 +926,8 @@
   "windows.onboarding.welcomeToolkit": "Dynamic Island ma też muzykę, mikser, kalendarz i nie tylko.",
   "windows.onboarding.doneBody": "Sesje pojawiają się u góry ekranu. Ikona hełmu w obszarze powiadomień otwiera ustawienia.",
   "windows.onboarding.doneTray": "Obszar powiadomień",
+  "windows.onboarding.doneBodyLinux": "Sesje pojawiają się u góry ekranu. Ikona hełmu w zasobniku systemowym otwiera ustawienia.",
+  "windows.onboarding.doneTrayLinux": "Zasobnik systemowy",
   "windows.onboarding.doneIsland": "Dynamic Island",
   "windows.claudeAccounts.title": "Konta Claude",
   "windows.claudeAccounts.hint": "Każdy folder, w którym Claude Code trzyma dane logowania, to osobne konto: %USERPROFILE%\\.claude oraz każdy inny uruchamiany przez CLAUDE_CONFIG_DIR. Nazwij je, aby było wiadomo, której sesji i których limitów dotyczą.",

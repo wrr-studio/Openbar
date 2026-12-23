@@ -736,6 +736,37 @@ h2 {
   inset: -7px;
 }
 
+/* A Linux panel: its launcher at the start, no Windows logo. */
+.ob-launcher {
+  width: 18px;
+  height: 18px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 1.7px, transparent 2.1px) 0 0 / 6px 6px;
+}
+
+.ob-bar-top .ob-taskbar {
+  top: 0;
+  bottom: auto;
+  height: 30px;
+  border-top: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ob-bar-top .ob-screen-island {
+  top: 30px;
+}
+
+.ob-bar-top .ob-tray-icon .ob-ring {
+  inset: -4px;
+}
+
+.ob-callout-down {
+  top: 30px;
+  left: auto;
+  right: -6px;
+  transform: none;
+  align-items: flex-end;
+}
+
 /* MARK: Footer and buttons */
 
 .ob-footer {

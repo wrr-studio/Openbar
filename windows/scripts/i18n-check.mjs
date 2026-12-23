@@ -36,7 +36,6 @@ const notUI = new Map(
     // as the Mac's does (OnboardingAgentSteps.swift).
     ["src/onboarding/main.tsx", "&gt;"],
     ["src/onboarding/main.tsx", "● Reading"],
-    ["src/onboarding/main.tsx", "\\src …"],
     ["src/onboarding/main.tsx", "● Editing 3 files"],
     // An example command, and the word typed into the agent.
     ["src/sessions/NewSession.tsx", '"make check"'],

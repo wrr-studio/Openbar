@@ -926,6 +926,8 @@
   "windows.onboarding.welcomeToolkit": "La Dynamic Island a aussi la musique, un mixeur, un calendrier et plus.",
   "windows.onboarding.doneBody": "Les sessions apparaissent en haut de l’écran. Le casque dans la zone de notification ouvre les paramètres.",
   "windows.onboarding.doneTray": "Zone de notification",
+  "windows.onboarding.doneBodyLinux": "Les sessions apparaissent en haut de l’écran. Le casque dans la barre d’état ouvre les paramètres.",
+  "windows.onboarding.doneTrayLinux": "Barre d’état",
   "windows.onboarding.doneIsland": "Dynamic Island",
   "windows.claudeAccounts.title": "Comptes Claude",
   "windows.claudeAccounts.hint": "Chaque dossier où Claude Code garde sa connexion est un compte : %USERPROFILE%\\.claude et tout autre avec lequel tu le lances via CLAUDE_CONFIG_DIR. Nomme-les pour que les sessions et les limites disent lequel est lequel.",
