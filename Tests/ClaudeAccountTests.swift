@@ -90,7 +90,7 @@ enum ClaudeAccountTests {
         defer { try? FileManager.default.removeItem(at: home) }
         let manager = FileManager.default
         let standard = home.appending(path: ".claude", directoryHint: .isDirectory)
-        let fresh = ClaudeAccounts.all(found: ClaudeSessionRegistryReader.homes(home), settings: [], home: home)
+        let fresh = ClaudeAccounts.all(found: [standard], settings: [], home: home)
         suite.expect(fresh.isEmpty && ClaudeAccounts.toInstall(fresh, home: home).map(\.settingsURL.path)
                      == [standard.standardizedFileURL.appending(path: "settings.json").path],
                      "a Claude Code never run has no folder yet; the hooks make ~/.claude")
