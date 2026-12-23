@@ -210,6 +210,18 @@ export async function checkFinishStrip({ send, evaluate, base, part }) {
     await press("Commit");
     await pause(1300);
     await seen("worktree-form", true);
+    // The page is short here: the files or a log give way before the buttons do.
+    const under = () =>
+      evaluate(`(() => {
+      const page = document.querySelector(".s-scroll").getBoundingClientRect();
+      return [...document.querySelectorAll(".s-finish-actions button")].every(
+        (b) => b.getBoundingClientRect().bottom <= page.bottom - 15 && b.getBoundingClientRect().top >= page.top,
+      );
+    })()`);
+    await evaluate(`document.querySelector(".s-finish-toggle").click()`);
+    await pause(1300);
+    assert(await under(), "the buttons show under an open list of files");
+    await shot("worktree-files");
     await press("Cancel");
     await pause(500);
     await press("See changes");
@@ -241,7 +253,18 @@ export async function checkFinishStrip({ send, evaluate, base, part }) {
     }
     await open("finish=unsaved&tree&slow=100");
     await seen("merged-worktree", true);
-    await press("Clean up");
+    // It asks where Clean up was: the second click of a double click isn't a yes.
+    await evaluate(`new Promise((done) => {
+      const again = new MutationObserver(() => {
+        const yes = [...document.querySelectorAll(".s-finish button")].find((b) => b.innerText.trim() === "Remove anyway");
+        if (!yes) return;
+        again.disconnect();
+        yes.click();
+        done();
+      });
+      again.observe(document.querySelector(".s-finish"), { childList: true, subtree: true });
+      [...document.querySelectorAll(".s-finish button")].find((b) => b.innerText.trim() === "Clean up").click();
+    })`);
     await until(`document.querySelector(".s-finish")?.innerText.includes("Remove anyway")`, "it asks first");
     await pause(600);
     await seen("unsaved", true);
@@ -261,6 +284,36 @@ export async function checkFinishStrip({ send, evaluate, base, part }) {
     await press("Let Claude Code fix it");
     await pause(1200);
     await seen("worktree-fix");
+    await open("finish=failed&tree&slow=100");
+    await press("Show log");
+    await pause(1300);
+    assert(await under(), "the buttons show under a log");
+    // Enlarged, it keeps its distance; a turn that ended without an answer has it too.
+    await open("finish&slow=100");
+    await evaluate(`(async () => {
+      (await import("/src/island/store.ts")).useIsland.setState({ pinned: true, sessionsEnlarged: true });
+    })()`);
+    await until(`!!document.querySelector(".s-message .s-finish-card")`, "the strip shows enlarged");
+    await pause(900);
+    const gap = await evaluate(`(() => {
+      const card = document.querySelector(".s-finish-card").getBoundingClientRect();
+      return [
+        card.top - document.querySelector(".s-message .s-handoff").getBoundingClientRect().bottom,
+        document.querySelector(".s-message .s-answer-rule").getBoundingClientRect().top - card.bottom,
+      ];
+    })()`);
+    assert(gap[0] >= 10 && gap[1] >= 6, `the enlarged strip keeps its distance (${gap})`);
+    await shot("enlarged");
+    await evaluate(`(async () => {
+      const snapshot = (await import("/src/sessions/demo.ts")).demoSnapshot();
+      const chat = [
+        { id: 1, role: "user", text: "Add dark mode", at: 1766500000 },
+        { id: 2, role: "assistant", text: "Editing the colors.", at: 1766500060 },
+      ];
+      snapshot.sessions = snapshot.sessions.map((s) => (s.id === "d4" ? { ...s, chat } : s));
+      (await import("/src/sessions/store.ts")).useSessions.getState().receive(snapshot);
+    })()`);
+    await until(`!!document.querySelector(".s-messages > .s-finish-place .s-finish-card")`, "no answer, still a strip");
     await open("finish=merged&slow=100");
     await press("Keep");
     await until(`!document.querySelector(".s-finish")`, "kept, the strip leaves");

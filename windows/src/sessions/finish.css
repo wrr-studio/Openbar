@@ -13,6 +13,13 @@
   /* Not a scroller: a field that takes the focus while it grows would scroll it. */
   overflow: clip;
 }
+/* The enlarged conversation has no gap of its own around it. */
+.s-message .s-finish {
+  display: flow-root;
+}
+.s-message .s-finish-card {
+  margin: var(--chat-size, 15px) 0 8px;
+}
 .s-finish-card {
   box-sizing: border-box;
   padding: 12px;
@@ -270,7 +277,7 @@
   border-color: rgba(255, 255, 255, 0.6);
 }
 .s-finish-words {
-  max-height: 110px;
+  max-height: clamp(60px, calc(var(--finish-room, 999px) - 98px), 110px);
   overflow-y: auto;
   font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
   font-size: 10.5px;
@@ -279,7 +286,7 @@
   user-select: text;
 }
 .s-finish-words.is-log {
-  max-height: 140px;
+  max-height: clamp(60px, calc(var(--finish-room, 999px) - 98px), 140px);
 }
 .s-finish-actions {
   display: flex;
@@ -289,6 +296,10 @@
 }
 .s-finish-gap {
   flex: 1;
+}
+/* On a line of its own in a narrow column, still where the next step is. */
+.s-finish-actions > .is-primary {
+  margin-left: auto;
 }
 
 .s-finish-toggle {
@@ -320,12 +331,17 @@
 }
 .s-finish-files ul {
   /* Whole rows, with the next one's top to say there are more. */
-  max-height: 96px;
+  --most: 96px;
+  max-height: clamp(52px, calc(var(--finish-room, 999px) - 128px), var(--most));
   margin: 0;
   padding: 0;
   overflow-y: auto;
   list-style: none;
   scrollbar-width: none;
+}
+/* A short list shows whole. */
+.s-finish-files ul:not(:has(> :nth-child(6))) {
+  --most: 110px;
 }
 .s-finish-files label {
   display: flex;

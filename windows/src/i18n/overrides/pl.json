@@ -1461,7 +1461,7 @@
   "windows.sessions.finishProblemIdentity": "Git nie zna jeszcze Twojego imienia i e-maila. Ustaw user.name i user.email.",
   "windows.sessions.finishProblemRejected": "Push odrzucony: zdalna gałąź ma commity, których nie masz. Najpierw je pobierz.",
   "windows.sessions.finishProblemDefaultBranch": "Openbar nie wypycha na domyślną gałąź.",
-  "windows.sessions.finishProblemNoRemote": "To repozytorium nie ma zdalnego.",
+  "windows.sessions.finishProblemNoRemote": "To repozytorium nie ma zdalnego odpowiednika.",
   "windows.sessions.finishProblemNetwork": "Brak połączenia ze zdalnym repozytorium. Sprawdź sieć.",
   "windows.sessions.finishProblemSignedOut": "Brak logowania do zdalnego repozytorium. Zaloguj się w terminalu i spróbuj ponownie.",
   "windows.sessions.finishWaiting": "Czekam na testy",

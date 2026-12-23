@@ -1266,7 +1266,7 @@ extension NotchSessionFinishStrings {
         problemIdentity: "Git nie zna jeszcze Twojego imienia i e-maila. Ustaw user.name i user.email.",
         problemRejected: "Push odrzucony: zdalna gałąź ma commity, których nie masz. Najpierw je pobierz.",
         problemDefaultBranch: "Openbar nie wypycha na domyślną gałąź.",
-        problemNoRemote: "To repozytorium nie ma zdalnego.",
+        problemNoRemote: "To repozytorium nie ma zdalnego odpowiednika.",
         problemNetwork: "Brak połączenia ze zdalnym repozytorium. Sprawdź sieć.",
         problemSignedOut: "Brak logowania do zdalnego repozytorium. Zaloguj się w terminalu i spróbuj ponownie.",
         waiting: "Czekam na testy",

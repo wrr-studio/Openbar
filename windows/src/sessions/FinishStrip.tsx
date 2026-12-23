@@ -484,6 +484,15 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
   useLayoutEffect(() => {
     const parent = root.current?.parentElement;
     if (parent) setGap(parseFloat(getComputedStyle(parent).rowGap) || 0);
+    // How tall the page is, so a list or a log leaves the buttons under it in sight.
+    const place = root.current;
+    const page = place?.closest<HTMLElement>(".s-conversation.is-large, .s-scroll");
+    if (!place || !page) return;
+    const read = () => place.style.setProperty("--finish-room", `${page.clientHeight}px`);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(page);
+    return () => observer.disconnect();
   }, []);
 
   const view = shown ? viewOf(status, pushedHead) : null;
@@ -563,8 +572,13 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
       },
       "committed",
     );
-  const cleanUp = (anyway: boolean) =>
-    act("clean", (at) => finishCalls.cleanUp(session.id, at.head, anyway), "allDone");
+  const cleanUp = async (anyway: boolean) => {
+    // "Remove anyway" comes where "Clean up" was: a second click on that one,
+    // before the question can be read, isn't a yes.
+    const question = card.current?.querySelector(".s-finish-content");
+    if (anyway && question && Number(getComputedStyle(question).opacity) < 0.95) return;
+    await act("clean", (at) => finishCalls.cleanUp(session.id, at.head, anyway), "allDone");
+  };
   const keep = () => act("keep", (at) => finishCalls.keep(session.id, at.head));
   const pullRequest = () =>
     status?.needsBranch && panel !== "branch"

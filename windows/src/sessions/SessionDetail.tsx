@@ -581,6 +581,10 @@ function Conversation({
               )}
             </div>
           ))}
+          {/* A turn that ended on no words of its own has its steps last (#618). */}
+          {enlarged && lastAnswer === undefined ? (
+            <FinishStrip key={session.id} session={session} onChanges={onChanges} />
+          ) : null}
         </div>
       ) : session.lastText ? (
         <div className="s-message is-assistant is-answer">
@@ -597,7 +601,10 @@ function Conversation({
           <RichText text={session.lastText} />
         </div>
       ) : (
-        <div className="s-tertiary">{S.noMessages}</div>
+        <>
+          {enlarged ? <FinishStrip key={session.id} session={session} onChanges={onChanges} /> : null}
+          <div className="s-tertiary">{S.noMessages}</div>
+        </>
       )}
       {enlarged && previews && isWorking(session.phase) ? <ThinkingRow session={session} size={15} now={now} /> : null}
     </div>
