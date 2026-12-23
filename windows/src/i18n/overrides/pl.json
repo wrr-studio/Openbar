@@ -927,6 +927,7 @@
   "windows.onboarding.doneBody": "Sesje pojawiają się u góry ekranu. Ikona hełmu w obszarze powiadomień otwiera ustawienia.",
   "windows.onboarding.doneTray": "Obszar powiadomień",
   "windows.onboarding.doneIsland": "Dynamic Island",
+  "windows.usageStats.doNotTrack": "Ustawiono DO_NOT_TRACK, więc Openbar nie wysyła statystyk użycia.",
   "windows.claudeAccounts.title": "Konta Claude",
   "windows.claudeAccounts.hint": "Każdy folder, w którym Claude Code trzyma dane logowania, to osobne konto: %USERPROFILE%\\.claude oraz każdy inny uruchamiany przez CLAUDE_CONFIG_DIR. Nazwij je, aby było wiadomo, której sesji i których limitów dotyczą.",
   "windows.claudeAccounts.add": "Dodaj folder…",

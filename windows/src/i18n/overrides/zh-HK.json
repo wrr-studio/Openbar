@@ -927,6 +927,7 @@
   "windows.onboarding.doneBody": "工作階段會出現在螢幕頂端。通知區的頭盔可打開設定。",
   "windows.onboarding.doneTray": "通知區",
   "windows.onboarding.doneIsland": "Dynamic Island",
+  "windows.usageStats.doNotTrack": "已設定 DO_NOT_TRACK，因此 Openbar 不會傳送使用統計。",
   "windows.claudeAccounts.title": "Claude 帳戶",
   "windows.claudeAccounts.hint": "Claude Code 保存登入資料的每個資料夾都是一個帳戶：%USERPROFILE%\\.claude，以及你透過 CLAUDE_CONFIG_DIR 啟動時用的其他資料夾。為它們命名，工作階段和用量上限就能看出屬於哪個帳戶。",
   "windows.claudeAccounts.add": "加入資料夾…",

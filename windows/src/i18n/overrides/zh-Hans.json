@@ -927,6 +927,7 @@
   "windows.onboarding.doneBody": "会话会显示在屏幕顶部。通知区域的头盔可打开设置。",
   "windows.onboarding.doneTray": "通知区域",
   "windows.onboarding.doneIsland": "Dynamic Island",
+  "windows.usageStats.doNotTrack": "已设置 DO_NOT_TRACK，因此 Openbar 不会发送使用统计。",
   "windows.claudeAccounts.title": "Claude 账户",
   "windows.claudeAccounts.hint": "Claude Code 保存登录信息的每个文件夹都是一个账户：%USERPROFILE%\\.claude，以及你通过 CLAUDE_CONFIG_DIR 启动时用的其他文件夹。为它们命名，会话和额度就能看出属于哪个账户。",
   "windows.claudeAccounts.add": "添加文件夹…",

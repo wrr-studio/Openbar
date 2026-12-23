@@ -17,6 +17,7 @@ import { t, useLocale } from "../i18n";
 import { LANGUAGES } from "../i18n/languages";
 import { initializeLocalization } from "../i18n/start";
 import { inTauri } from "../shared/bridge";
+import { doNotTrack, loadDoNotTrack } from "../shared/doNotTrack";
 import { loadPrefs, onPrefs, setPrefs } from "../shared/prefs";
 import { ProviderMark } from "../sessions/glyphs";
 import { S } from "../sessions/strings";
@@ -211,18 +212,22 @@ function Welcome() {
       <p className="ob-lead">{O.welcomeBody}</p>
       <p className="ob-quiet">{O.welcomeToolkit}</p>
       {/* The usage ping is on by default; new installs hear it here (#333). */}
-      <p className="ob-quiet ob-stats">
-        {O.welcomeStats}{" "}
-        <button
-          type="button"
-          className="ob-text-link"
-          onClick={() => {
-            if (inTauri) void invoke("open_settings", { page: "about" });
-          }}
-        >
-          {O.welcomeStatsLink}
-        </button>
-      </p>
+      {doNotTrack() ? (
+        <p className="ob-quiet ob-stats">{t("windows.usageStats.doNotTrack")}</p>
+      ) : (
+        <p className="ob-quiet ob-stats">
+          {O.welcomeStats}{" "}
+          <button
+            type="button"
+            className="ob-text-link"
+            onClick={() => {
+              if (inTauri) void invoke("open_settings", { page: "about" });
+            }}
+          >
+            {O.welcomeStatsLink}
+          </button>
+        </p>
+      )}
       <label className="ob-language">
         <Globe size={15} aria-hidden />
         <select
@@ -633,7 +638,7 @@ function App() {
   );
 }
 
-void initializeLocalization().then(() => {
+void Promise.all([initializeLocalization(), loadDoNotTrack()]).then(() => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <App />

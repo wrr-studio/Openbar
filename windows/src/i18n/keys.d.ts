@@ -5338,6 +5338,7 @@ export type CatalogKey =
   | "windows.units.week.few"
   | "windows.units.week.many"
   | "windows.units.week.one"
+  | "windows.usageStats.doNotTrack"
   | "windows.watch.choose"
   | "windows.watch.description"
   | "windows.watch.permissionHint"

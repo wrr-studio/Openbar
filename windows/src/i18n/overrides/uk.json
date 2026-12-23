@@ -927,6 +927,7 @@
   "windows.onboarding.doneBody": "Сесії з’являються вгорі екрана. Шолом в області сповіщень відкриває параметри.",
   "windows.onboarding.doneTray": "Область сповіщень",
   "windows.onboarding.doneIsland": "Dynamic Island",
+  "windows.usageStats.doNotTrack": "Задано змінну DO_NOT_TRACK, тому Openbar не надсилає статистику використання.",
   "windows.claudeAccounts.title": "Облікові записи Claude",
   "windows.claudeAccounts.hint": "Кожна папка, де Claude Code зберігає вхід, — це обліковий запис: %USERPROFILE%\\.claude і будь-яка інша, з якою ви запускаєте його через CLAUDE_CONFIG_DIR. Дайте їм назви, щоб сеанси й ліміти показували, де який.",
   "windows.claudeAccounts.add": "Додати папку…",

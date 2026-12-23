@@ -927,6 +927,7 @@
   "windows.onboarding.doneBody": "Relácie sa zobrazia hore na obrazovke. Prilba v oblasti oznámení otvorí nastavenia.",
   "windows.onboarding.doneTray": "Oblasť oznámení",
   "windows.onboarding.doneIsland": "Dynamic Island",
+  "windows.usageStats.doNotTrack": "Je nastavené DO_NOT_TRACK, takže Openbar neodosiela štatistiky používania.",
   "windows.claudeAccounts.title": "Účty Claude",
   "windows.claudeAccounts.hint": "Každý priečinok, v ktorom Claude Code uchováva prihlásenie, je účet: %USERPROFILE%\\.claude a akýkoľvek iný, s ktorým ho spúšťaš cez CLAUDE_CONFIG_DIR. Pomenuj ich, aby relácie a limity ukazovali, ktorý je ktorý.",
   "windows.claudeAccounts.add": "Pridať priečinok…",
