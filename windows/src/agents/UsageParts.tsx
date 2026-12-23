@@ -87,6 +87,8 @@ export function useLineFit(steps: readonly string[], content: string): RefObject
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(fit);
     observer.observe(line);
+    // What stands beside the text can come later, as an account's plan does.
+    if (line.lastElementChild) observer.observe(line.lastElementChild);
     return () => observer.disconnect();
   }, [steps, content]);
   return ref;

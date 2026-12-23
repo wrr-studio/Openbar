@@ -136,6 +136,24 @@ export async function checkUsageCards({ send, evaluate, base }) {
   assert.deepEqual([work.number, work.marked], ["18%", 1], "an added account's card");
   await capture("accounts");
 
+  // A plan that arrives after the card opened takes its room from a long title, not from the card's edge.
+  const plan = (name) =>
+    evaluate(`(()=>{const s=structuredClone(agents.getState().snapshot);
+      const a=s.codexAccounts.find(a=>a.name.startsWith('Work')); a.name='Work for the northern region'; a.plan=${JSON.stringify(name)};
+      s.codexAccounts=[a]; agents.getState().receive(s);})()`);
+  const room = () =>
+    evaluate(`(()=>{const c=[...document.querySelectorAll('.ag-usage')].find(c=>c.querySelector('.ag-u-title').innerText.includes('Work'));
+      c.style.width='350px'; const h=c.querySelector('.ag-u-header'), a=h.lastElementChild.getBoundingClientRect();
+      return {over:a.right-h.getBoundingClientRect().right, chip:!!h.querySelector('.ag-u-plan')?.offsetWidth, fit:h.dataset.fit, title:h.querySelector('.ag-u-title').innerText};})()`);
+  await plan(null);
+  await room();
+  await pause(200);
+  await plan("Business");
+  await pause(200);
+  const late = await room();
+  assert(late.chip, "the plan shows on a wide card");
+  assert(late.over <= 0.5, `a plan that arrives late is pushed off the card: ${JSON.stringify(late)}`);
+
   // From one limit to the other: gradual with motion, at once without.
   const travel = async () => {
     await evaluate(`spend('codex',9,20)`);
