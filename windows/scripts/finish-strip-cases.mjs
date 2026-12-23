@@ -245,6 +245,22 @@ export async function checkFinishStrip({ send, evaluate, base, part }) {
     await until(`document.querySelector(".s-finish")?.innerText.includes("Remove anyway")`, "it asks first");
     await pause(600);
     await seen("unsaved", true);
+    // A real log is long and comes a while after its panel: its end shows, and the buttons under it.
+    await open("finish=failed&tree&long&slow=900");
+    await press("Show log");
+    await until(`document.querySelector(".s-finish")?.innerText.includes("ThemeTests: 1 of 48")`, "the long log shows");
+    await pause(1200);
+    await seen("worktree-log");
+    assert(
+      await evaluate(`(() => {
+      const log = document.querySelector(".s-finish-words.is-log");
+      return log.scrollHeight > log.clientHeight && log.scrollTop + log.clientHeight >= log.scrollHeight - 1;
+    })()`),
+      "the log opens at its end",
+    );
+    await press("Let Claude Code fix it");
+    await pause(1200);
+    await seen("worktree-fix");
     await open("finish=merged&slow=100");
     await press("Keep");
     await until(`!document.querySelector(".s-finish")`, "kept, the strip leaves");

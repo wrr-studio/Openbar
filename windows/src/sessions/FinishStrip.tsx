@@ -328,8 +328,8 @@ function Tall({ children }: { children: ReactNode }) {
   );
 }
 
-/** Scrolls the page along until the whole card shows, its buttons before its top. */
-function followInto(card: HTMLElement, reduce: boolean): () => void {
+/** Scrolls the page along until the whole card shows. Where it doesn't fit, its top stays, or with `toButtons` its end. */
+function followInto(card: HTMLElement, reduce: boolean, toButtons = false): () => void {
   const page = card.closest<HTMLElement>(".s-conversation.is-large, .s-scroll");
   if (!page) return () => {};
   // Until it has rested in view a moment, however slow the frames come; the person's own scroll ends it.
@@ -349,7 +349,8 @@ function followInto(card: HTMLElement, reduce: boolean): () => void {
     const box = card.getBoundingClientRect();
     const seen = page.getBoundingClientRect();
     // The page fades out over its last lines.
-    const hidden = Math.min(box.bottom + 16 - seen.bottom, Math.max(0, box.top - seen.top));
+    const room = toButtons ? page.scrollHeight - page.clientHeight - page.scrollTop : box.top - seen.top;
+    const hidden = Math.min(box.bottom + 16 - seen.bottom, Math.max(0, room));
     // Still growing: not at rest, nor is one long frame a rest.
     if (Math.abs(box.height - height) > 0.5) rested = 0;
     height = box.height;
@@ -493,8 +494,11 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
   // What the person opened, or an answer to it, is never left under the page's edge.
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if ((panel || problem) && card.current) return followInto(card.current, !!reduce);
-  }, [panel, problem, listing, reduce]);
+    // Words to read end at their buttons; a form starts at its field.
+    const words = panel === "log" || panel === "fix" || panel === "send";
+    if ((panel || problem) && card.current) return followInto(card.current, !!reduce, words);
+    // `log` too: it comes a moment after its panel, and is taller than the words it replaces.
+  }, [panel, problem, listing, log, reduce]);
   // Nor is it cut in half when the page opens on it; a page already scrolled stays put.
   const showing = !!view;
   useEffect(() => {
@@ -854,7 +858,12 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
           >
             <div className="s-finish-field">
               <span>{S.finishLogOf(broken?.name ?? "")}</span>
-              <pre className="s-finish-words is-mono is-log" tabIndex={0} aria-busy={!logReady} ref={toEnd}>
+              <pre
+                className="s-finish-words is-mono is-log"
+                tabIndex={0}
+                aria-busy={!logReady}
+                ref={logReady ? toEnd : null}
+              >
                 {logReady ? (log?.text ?? S.finishProblem({ kind: "noLog" })) : S.finishReadingLog}
               </pre>
             </div>

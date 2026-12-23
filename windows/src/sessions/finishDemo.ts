@@ -85,9 +85,14 @@ export function startFinishDemo(kind: string, slow: number, diffs: FileDiff[]) {
     await wait(3000);
     turn({ step: "merged" });
   };
+  // &long is as long as a real one.
+  const before = new URLSearchParams(location.search).has("long")
+    ? Array.from({ length: 50 }, (_, i) => `Compiling part ${i + 1} of 50\n`).join("")
+    : "";
   finishCalls.log = async () => (
     await wait(slow),
-    "Run swift test\nTest Suite 'ThemeTests' started\nThemeTests.swift:41: error: darkFollowsSystem: expected .dark, got .light\nThemeTests: 1 of 48 failed\nProcess completed with exit code 1."
+    before +
+      "Run swift test\nTest Suite 'ThemeTests' started\nThemeTests.swift:41: error: darkFollowsSystem: expected .dark, got .light\nThemeTests: 1 of 48 failed\nProcess completed with exit code 1."
   );
   finishCalls.cleanUp = async (_id, _head, anyway) => {
     await wait(slow);
