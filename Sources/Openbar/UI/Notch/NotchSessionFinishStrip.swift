@@ -55,6 +55,8 @@ final class NotchSessionFinishModel: ObservableObject {
     private let key: String
     private var latest = 0
     private var askedAt = Date.distantPast
+    /// When "Remove anyway?" came up.
+    private var warnedAt = Date.distantPast
     /// Drawn at once, with no change to see.
     var still = false
 
@@ -162,6 +164,7 @@ final class NotchSessionFinishModel: ObservableObject {
             show {
                 self.committed = false
                 if failure == .unsaved {
+                    self.warnedAt = Date()
                     self.panel = .unsaved
                 } else if let failure {
                     if case .hook(_, let output) = failure { self.hookOutput = output }
@@ -213,6 +216,8 @@ final class NotchSessionFinishModel: ObservableObject {
     }
 
     func cleanUp(_ session: ClaudeSession, _ name: String, anyway: Bool) {
+        // "Remove anyway" comes where "Clean up" was: a second click on that one isn't a yes.
+        if anyway, Date().timeIntervalSince(warnedAt) < 0.7 { return }
         act(.clean, session, name, bye: .allDone) { await SessionFinishCalls.shared.cleanUp(session, $0.head, anyway) }
     }
 
@@ -295,6 +300,7 @@ private struct NotchSessionFinishCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.finishReveal) private var reveal
     @State private var height: CGFloat?
+    @State private var leftOutTall: CGFloat = 22
     @FocusState private var writing: Field?
 
     private enum Field { case message, branch }
@@ -326,6 +332,8 @@ private struct NotchSessionFinishCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // Folds over what leaves, so the reply below never slides across it.
+        .clipped()
         .task(id: rests) {
             guard !model.still else { return }
             guard rests else { return model.leave() }
@@ -345,6 +353,7 @@ private struct NotchSessionFinishCard: View {
                 reveal(place)
             }
         }
+        .sessionPageStep(rests && model.panel != nil) { model.open(nil) }
         .onChange(of: model.panel) { _, panel in
             writing = panel == .form ? .message : panel == .branch ? .branch : nil
         }
@@ -361,7 +370,7 @@ private struct NotchSessionFinishCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall in
                     guard page == model.page, tall != height else { return }
-                    if height == nil || model.still { height = tall } else { withAnimation(NotchSessionFinishStrip.settle) { height = tall } }
+                    if height == nil || model.still || reduceMotion { height = tall } else { withAnimation(NotchSessionFinishStrip.settle) { height = tall } }
                 }
                 .id(page)
                 // The old content is gone before the new one comes.
@@ -371,8 +380,13 @@ private struct NotchSessionFinishCard: View {
                     removal: NotchSessionFinishStrip.fading(reduceMotion, with: .offset(x: -14)).animation(NotchSessionFinishStrip.fade)))
             }
             .frame(height: height, alignment: .top)
+            // What leaves doesn't show under the steps while the strip folds;
+            // the room around it is for the focus rings.
+            .mask { Rectangle().padding(.horizontal, -12).padding(.top, -12).padding(.bottom, -5) }
             NotchFinishSteps(done: done, current: current, failed: model.view == .failed && model.goodbye == nil,
                              cleanUp: model.made, words: words)
+                // Moves as one: a step's name doesn't leave its bar.
+                .geometryGroup()
         }
         .padding(12)
         .background(.white.opacity(0.06))
@@ -419,7 +433,6 @@ private struct NotchSessionFinishCard: View {
                     button(words.openDraft, .primary, busy: .pr) { model.pullRequest(session, name) }
                 }
             }
-            .onExitCommand { model.open(nil) }
         case "openPR":
             row("arrow.triangle.pull", words.commits(model.status?.ahead ?? 0), under: { branchName }) {
                 button(words.openDraft, .primary, busy: .pr) { model.pullRequest(session, name) }
@@ -466,7 +479,6 @@ private struct NotchSessionFinishCard: View {
                     }
                 }
             }
-            .onExitCommand { model.open(nil) }
         case "send", "fix":
             let ready = page == "send" || model.logReady
             VStack(alignment: .leading, spacing: 8) {
@@ -481,7 +493,6 @@ private struct NotchSessionFinishCard: View {
                     .disabled(!ready)
                 }
             }
-            .onExitCommand { model.open(nil) }
         case "committed":
             row("checkmark.circle", words.committed, note: name) {}
         case "allDone":
@@ -554,13 +565,13 @@ private struct NotchSessionFinishCard: View {
                 }
             }
         }
-        .onExitCommand { model.open(nil) }
     }
 
     /// The files that can go in, with those the session changed picked.
     private var files: some View {
         let status = model.status
-        let rows = (status?.files.count ?? 0) + ((status?.leftOut ?? 0) > 0 ? 1 : 0)
+        let left = status?.leftOut ?? 0
+        let rows = (status?.files.count ?? 0) + (left > 0 ? 1 : 0)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(status?.files ?? [], id: \.path) { file in
@@ -592,12 +603,15 @@ private struct NotchSessionFinishCard: View {
                     Text(words.leftOut(left))
                         .font(.system(size: 10.5))
                         .foregroundStyle(.white.opacity(0.62))
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(3)
+                        // Two lines in a narrow island.
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { leftOutTall = max(22, $0) }
                 }
             }
         }
         // Whole rows, with the next one's top to say there are more.
-        .frame(height: rows <= 5 ? CGFloat(rows) * 22 : 99)
+        .frame(height: rows <= 5 ? CGFloat(rows) * 22 + (left > 0 ? leftOutTall - 22 : 0) : 99)
         .disabled(model.busy != nil)
     }
 
@@ -988,6 +1002,7 @@ private struct NotchFinishWords: View {
             Text(text)
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.95))
+                .contentTransition(.identity)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
@@ -1026,7 +1041,7 @@ struct NotchSessionCheckoutPage: View {
                     Text(words.noChanges).font(.system(size: 12)).foregroundStyle(NotchQuietText.color)
                 }
             }
-            .onExitCommand(perform: onBack)
+            .sessionPageStep(true, close: onBack)
             .task(id: session.id) {
                 diffs = await SessionFinishCalls.shared.changes(session)
                 read = true

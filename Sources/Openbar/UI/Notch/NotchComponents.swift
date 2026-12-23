@@ -424,6 +424,9 @@ struct NotchSessionsListHeightKey: PreferenceKey {
 /// (#331), for what the page asks of its host: its Escape layer and its
 /// larger size.
 enum NotchSessionsHost {
+    /// What is open on the session's page (#618): Escape closes it first.
+    @MainActor static var pageStep: (id: UUID, close: () -> Void)?
+
     static func setPageLayer(inPanel: Bool, close: (() -> Void)?) {
         if inPanel { SessionsMenuBar.shared.setPageLayer(close) }
         else { NotchService.shared.setPageLayer(.sessions, close: close) }
@@ -435,6 +438,32 @@ enum NotchSessionsHost {
 
     static func setEnlarged(_ on: Bool, inPanel: Bool) {
         if inPanel { SessionsMenuBar.shared.setEnlarged(on) } else { NotchService.shared.setSessionsEnlarged(on) }
+    }
+}
+
+extension View {
+    /// Escape closes this, not the session's page, while `open`: the island
+    /// and the menu bar's panel read the key before any view hears of it.
+    func sessionPageStep(_ open: Bool, close: @escaping () -> Void) -> some View {
+        modifier(NotchSessionPageStep(open: open, close: close))
+    }
+}
+
+private struct NotchSessionPageStep: ViewModifier {
+    let open: Bool
+    let close: () -> Void
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: open, initial: true) { _, open in
+                if open { NotchSessionsHost.pageStep = (id, close) } else { leave() }
+            }
+            .onDisappear(perform: leave)
+    }
+
+    private func leave() {
+        if NotchSessionsHost.pageStep?.id == id { NotchSessionsHost.pageStep = nil }
     }
 }
 
