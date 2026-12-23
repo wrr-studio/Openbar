@@ -48,7 +48,8 @@ export function useAnimatedNumber(target: number, duration = 900): number {
     }
     const start = performance.now();
     let frame = requestAnimationFrame(function step(now) {
-      const t = Math.min(1, (now - start) / duration);
+      // A frame can carry a time from before the change, which would count backwards at first.
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
       current.current = from + (target - from) * easeOut(t);
       setValue(current.current);
       if (t < 1) frame = requestAnimationFrame(step);

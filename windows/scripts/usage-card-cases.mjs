@@ -153,6 +153,8 @@ export async function checkUsageCards({ send, evaluate, base }) {
   const moving = await travel();
   const numbers = moving.map((f) => f[0]);
   assert.deepEqual([numbers[0], numbers.at(-1)], [80, 4]);
+  const back = numbers.findIndex((n, i) => i > 0 && n > numbers[i - 1]);
+  assert.equal(back, -1, `the number turned back on its way down: ${numbers}`);
   assert(new Set(numbers).size > 8, `the number jumped: ${[...new Set(numbers)]}`);
   assert(new Set(moving.map((f) => Math.round(f[1]))).size > 8, "the ring jumped");
   await motion("reduce");
