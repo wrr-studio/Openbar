@@ -5,7 +5,7 @@
 // turning sphere of dots inside and the share under it, the window rows with
 // their renewal time and bar, and the motion that brings them in.
 
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { percent } from "./format";
 
@@ -56,6 +56,36 @@ export function useAnimatedNumber(target: number, duration = 900): number {
     return () => cancelAnimationFrame(frame);
   }, [target, duration]);
   return value;
+}
+
+/** How much of the renewal time a row shows: all of it, no clock, no weekday, and only then a name cut short. */
+const NAME_FITS = ["clock", "weekday", "time", "cut"] as const;
+
+/**
+ * Keeps a limit's name whole beside the time it renews, since it says what
+ * the number in the ring is for (#619). The clock goes first, then the
+ * weekday, as the Mac's ViewThatFits does; the tooltip keeps the date.
+ */
+export function useNameFit(content: string): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const line = ref.current;
+    if (!line) return;
+    const fit = () => {
+      for (const step of NAME_FITS) {
+        line.dataset.fit = step;
+        // Until the last step the name keeps its width, so what doesn't fit reaches past the line.
+        const last = line.lastElementChild?.getBoundingClientRect().right ?? 0;
+        if (last <= line.getBoundingClientRect().right + 0.1) break;
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(line);
+    return () => observer.disconnect();
+  }, [content]);
+  return ref;
 }
 
 // MARK: Sphere

@@ -80,15 +80,46 @@ export async function checkUsageCards({ send, evaluate, base }) {
     await capture(name);
   }
 
-  await set({ agentsLimitDisplay: "remaining", agentsLimitFocus: "mostUsed", language: "de" });
+  // Long names stay whole beside the time they renew, which gives up its clock and weekday first.
+  await set({ agentsLimitDisplay: "remaining", agentsLimitFocus: "mostUsed" });
   await evaluate(`spend('codex',9,96)`);
-  await pause(500);
-  for (const n of [0, 1]) assert.deepEqual((await evaluate(`card(${n})`)).cut, [], "a German limit name is cut");
-  await capture("german");
-  await set({ language: "pl" });
-  await pause(500);
-  await capture("polish");
+  for (const [language, name] of [
+    ["de", "german"],
+    ["pl", "polish"],
+  ]) {
+    await set({ language });
+    await pause(500);
+    for (const n of [0, 1]) assert.deepEqual((await evaluate(`card(${n})`)).cut, [], `a limit's ${name} name is cut`);
+    await capture(name);
+  }
   await set({ language: "en-US" });
+
+  // A model's own week, and an agent with a limit in money beside its week.
+  await evaluate(`(()=>{const s=structuredClone(agents.getState().snapshot), week=s.limits.claude.windows[1];
+    week.usedPercent=30; s.limits.claude.windows[2]={...week,id:'claude.opus',scope:'Opus',usedPercent:90};
+    s.limits.grok={...s.limits.codex,provider:'grok',windows:[
+      {...week,id:'grok.weekly',usedPercent:40},
+      {...week,id:'grok.payg',kind:'other',minutes:null,usedPercent:92,spend:{used:46,limit:50}}]};
+    s.seen=['claude','codex','grok']; agents.getState().receive(s);})()`);
+  await pause(350);
+  const [opus, grok] = [await evaluate(`card(0)`), await evaluate(`card(2)`)];
+  assert.deepEqual([opus.number, opus.marked, opus.rows], ["10%", 1, 2], "a model's own week");
+  assert(opus.spoken.includes("Opus"), `a screen reader hears ${opus.spoken}`);
+  assert.deepEqual([grok.number, grok.marked, grok.rows], ["60%", 0, 2], "Grok's week, not its money");
+  await capture("opus");
+
+  // A limit that renews while the page is open hands the ring over without a new reading.
+  await evaluate(`(()=>{const s=structuredClone(agents.getState().snapshot);
+    s.limits.codex.windows[1].resetsAt=Date.now()+2000; agents.getState().receive(s);})()`);
+  await pause(350);
+  assert.equal((await evaluate(`card(${codex})`)).number, "4%", "before the week renews");
+  for (let i = 0; (await evaluate(`card(${codex})`)).number !== "91%"; i++) {
+    assert(i < 180, "the ring keeps a limit that renewed");
+    await pause(100);
+  }
+  assert.equal((await evaluate(`card(${codex})`)).marked, 0, "after the week renewed");
+  await evaluate(`(()=>{const s=structuredClone(agents.getState().snapshot);
+    s.limits.codex.windows[1].resetsAt=Date.now()+4*864e5; agents.getState().receive(s);})()`);
 
   // One limit is not marked; without a reading the card keeps its dash.
   await evaluate(`(()=>{const s=structuredClone(agents.getState().snapshot);
@@ -128,5 +159,7 @@ export async function checkUsageCards({ send, evaluate, base }) {
   await load("agents&open");
   const still = (await travel()).map((f) => f[0]);
   assert.deepEqual([...new Set(still)], [80, 4], "reduced motion still counts");
-  console.log(`Usage cards: limits, settings, German, accounts and motion passed (largest step ${largest(numbers)}).`);
+  console.log(
+    `Usage cards: limits, settings, long names, a renewal, accounts and motion passed (largest step ${largest(numbers)}).`,
+  );
 }

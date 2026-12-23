@@ -218,20 +218,21 @@
   display: none;
 }
 
-/* Narrow cards drop the clock first, then the weekday. */
-@container (max-width: 232px) {
-  .ag-u-reset > svg {
-    display: none;
-  }
+/* Beside a long name the clock goes first, then the weekday (useNameFit). */
+.ag-u-line:not([data-fit="clock"]) .ag-u-reset > svg {
+  display: none;
 }
 
-@container (max-width: 206px) {
-  .ag-u-reset-long {
-    display: none;
-  }
-  .ag-u-reset-short {
-    display: inline;
-  }
+.ag-u-line:is([data-fit="time"], [data-fit="cut"]) .ag-u-reset-long {
+  display: none;
+}
+
+.ag-u-line:is([data-fit="time"], [data-fit="cut"]) .ag-u-reset-short {
+  display: inline;
+}
+
+.ag-u-line:not([data-fit="cut"]) .ag-u-label {
+  flex: none;
 }
 
 .ag-u-rows {

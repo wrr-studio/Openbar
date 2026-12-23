@@ -84,7 +84,7 @@ import type {
   Share,
   Totals,
 } from "./types";
-import { UsageBar, UsageRing } from "./UsageParts";
+import { UsageBar, UsageRing, useNameFit } from "./UsageParts";
 import { useClock } from "./useClock";
 
 // MARK: Limits
@@ -387,20 +387,18 @@ function UsageRow(props: {
     if (window.estimatedResetsAt !== null) help.push(A.estimated);
   }
   if (props.old) help.push(props.old);
+  const long = resets === null ? "" : (window.estimatedResetsAt !== null ? "≈ " : "") + resetTime(resets, now);
+  const short = resets === null ? "" : (window.estimatedResetsAt !== null ? "≈ " : "") + resetTime(resets, now, true);
+  const line = useNameFit(`${label}|${long}|${short}`);
   return (
     <div className={`ag-u-row${props.rank === "other" ? " is-other" : ""}`} title={help.join(" · ")}>
-      <div className="ag-u-line">
+      <div className="ag-u-line" ref={line}>
         <span className="ag-u-label">{label}</span>
         {resets !== null ? (
           <span className="ag-u-reset">
             <Clock3 size={10} strokeWidth={2.25} aria-hidden />
-            {/* The weekday goes first where the card is too narrow for it; the tooltip keeps the date. */}
-            <span className="ag-u-reset-long">
-              {(window.estimatedResetsAt !== null ? "≈ " : "") + resetTime(resets, now)}
-            </span>
-            <span className="ag-u-reset-short">
-              {(window.estimatedResetsAt !== null ? "≈ " : "") + resetTime(resets, now, true)}
-            </span>
+            <span className="ag-u-reset-long">{long}</span>
+            <span className="ag-u-reset-short">{short}</span>
           </span>
         ) : null}
       </div>
