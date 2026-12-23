@@ -92,6 +92,8 @@ final class ClaudeSessionService: ObservableObject {
     @Published private(set) var hooklessAgents: Set<ClaudeSessionProvider>?
     /// The agents here that keeping hooks in step leaves without them, as the person asked (#614).
     @Published private(set) var agentsLeftAlone: Set<ClaudeSessionProvider> = []
+    private var checkingAgentHooks = false
+    private var checkAgentHooksAgain = false
     /// Whether Hermes was told to run the island's hooks (#244); nil until
     /// they are installed.
     @Published private(set) var hermesApproval: AgentHermes.Approval?
@@ -2349,21 +2351,25 @@ final class ClaudeSessionService: ObservableObject {
         }
     }
 
+    /// Asked for again while one runs, it runs once more after it: the first
+    /// run asks every second or two, and with no Claude Code found each check
+    /// starts a login shell for the `PATH`, which can take longer than that.
     func checkAgentHooks() {
+        guard !checkingAgentHooks else { checkAgentHooksAgain = true; return }
+        checkingAgentHooks = true
         let home = home
         let socket = Self.socketPath(home: home)
         let bundle = Self.bundleID
         let shown = NotchClaudeSessionsSupport.shownAgents()
         actions.async {
             var states: [ClaudeSessionProvider: (state: AgentHookInstaller.State, present: Bool)] = [:]
+            let path = ClaudeCLI.shell(home: home).environment["PATH"]
             for provider in ClaudeSessionProvider.installedAgents {
                 let state = AgentHookInstaller.state(provider, home: home, socket: socket, bundle: bundle)
-                let path = ClaudeCLI.shell(home: home).environment["PATH"]
                 states[provider] = (state, AgentHookInstaller.isPresent(provider, home: home, path: path))
             }
-            let shellPath = ClaudeCLI.shell(home: home).environment["PATH"]
             let hookless = Set(ClaudeSessionProvider.hookAgents.filter {
-                !$0.installsHooks && AgentHookInstaller.isPresent($0, home: home, path: shellPath)
+                !$0.installsHooks && AgentHookInstaller.isPresent($0, home: home, path: path)
             })
             let summary = ClaudeSessionProvider.installedAgents.map { provider in
                 let entry = states[provider]
@@ -2387,6 +2393,11 @@ final class ClaudeSessionService: ObservableObject {
                 if self.hooklessAgents != hookless { self.hooklessAgents = hookless }
                 if self.agentsLeftAlone != leftAlone { self.agentsLeftAlone = leftAlone }
                 if self.hermesApproval != hermes { self.hermesApproval = hermes }
+                self.checkingAgentHooks = false
+                if self.checkAgentHooksAgain {
+                    self.checkAgentHooksAgain = false
+                    self.checkAgentHooks()
+                }
             }
         }
     }
