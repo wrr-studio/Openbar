@@ -402,6 +402,12 @@ enum HookPageTests {
                      "agents' hooks come back by themselves, hand edits stay: \(on)")
         let off = AgentHookInstaller.plan(found: found, shown: found, states: states, optedOut: [.pi], repair: false)
         suite.expect(Set(off.install) == [.vibe], "without putting back, and with Pi removed by the person: \(off)")
+        suite.expect(AgentHookInstaller.leftAlone(found: found, shown: found, states: states, optedOut: [.pi], repair: false)
+                        .contains(.pi)
+                        && !AgentHookInstaller.leftAlone(found: found, shown: found, states: states, optedOut: [], repair: true)
+                        .contains(.pi)
+                        && AgentHookInstaller.leftAlone(found: [], shown: [], states: states, optedOut: [.pi], repair: false).isEmpty,
+                     "an agent the person took the hooks out of is left alone, one about to be connected isn't")
         let hidden = AgentHookInstaller.plan(found: found, shown: [], states: states, optedOut: [], repair: true)
         suite.expect(Set(hidden.remove) == [.cursor, .vibe], "a switch turned off takes the island's out: \(hidden)")
     }

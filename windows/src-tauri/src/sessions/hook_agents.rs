@@ -6161,6 +6161,28 @@ pub mod installer {
         (install, remove)
     }
 
+    /// The agents found that `plan_with` neither connects nor finds
+    /// connected: switched off, or their hooks taken out or changed by the
+    /// person.
+    pub fn left_alone(
+        found: &[Provider],
+        hidden: &std::collections::HashSet<Provider>,
+        state: impl Fn(Provider) -> crate::diagnostics::hook_records::State,
+        opted_out: &std::collections::HashSet<Provider>,
+        repair: bool,
+    ) -> Vec<Provider> {
+        use crate::diagnostics::hook_records::State as Derived;
+        let (install, _) = plan_with(found, hidden, &state, opted_out, repair);
+        found
+            .iter()
+            .copied()
+            .filter(|p| {
+                !install.contains(p)
+                    && !matches!(state(*p), Derived::Installed | Derived::Unreadable)
+            })
+            .collect()
+    }
+
     /// The hook for one event: this app, quoted with forward slashes, run
     /// by PowerShell (Gemini CLI and Cursor on Windows); elsewhere they run
     /// it with `bash -c` or `sh -c`, so the path goes in single quotes.
@@ -10302,6 +10324,40 @@ mod tests {
             plan(&all, &hidden, states),
             (vec![], vec![Provider::Copilot, Provider::Opencode])
         );
+    }
+
+    #[test]
+    fn an_agent_the_person_turned_off_is_left_alone() {
+        use crate::diagnostics::hook_records::State as Derived;
+        use std::collections::HashSet;
+        let none = HashSet::new();
+        let found = [
+            Provider::Gemini,
+            Provider::Copilot,
+            Provider::Opencode,
+            Provider::Kiro,
+            Provider::Qwen,
+        ];
+        let states = |p| match p {
+            Provider::Copilot => Derived::Installed,
+            Provider::Opencode => Derived::Unreadable,
+            Provider::Qwen => Derived::RemovedByHand,
+            _ => Derived::Missing,
+        };
+        let left = |hidden: &HashSet<Provider>, out: &HashSet<Provider>, repair| {
+            installer::left_alone(&found, hidden, states, out, repair)
+        };
+        // All of them on: the missing ones are about to be connected.
+        assert!(left(&none, &none, true).is_empty());
+        assert_eq!(left(&none, &none, false), [Provider::Qwen]);
+        let gemini = HashSet::from([Provider::Gemini]);
+        assert_eq!(left(&gemini, &none, true), [Provider::Gemini]);
+        assert_eq!(
+            left(&gemini, &HashSet::from([Provider::Kiro]), true),
+            [Provider::Gemini, Provider::Kiro]
+        );
+        // One that isn't here is nobody's to leave alone.
+        assert!(installer::left_alone(&[], &gemini, states, &none, true).is_empty());
     }
 
     #[test]

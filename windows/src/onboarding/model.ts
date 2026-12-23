@@ -2,12 +2,12 @@
 // Copyright (C) 2026 Vorssaint
 
 // What each agent's tile in the first-run window says (#168), as the Mac's
-// OnboardingAgentsStep: the agents found connect by themselves while the step
-// is open, the rest wait greyed out.
+// OnboardingAgentTiles: the agents found connect by themselves while the step
+// is open, the rest are counted and listed below them (#614).
 
-import type { HookAgent } from "../sessions/types";
+import { PROVIDERS, type HookAgent, type Provider } from "../sessions/types";
 
-export type TileState = "checking" | "connecting" | "connected" | "ready" | "missing" | "failed";
+export type TileState = "checking" | "connecting" | "connected" | "ready" | "off" | "missing" | "failed";
 
 export interface ClaudeHooks {
   installed: boolean;
@@ -45,12 +45,70 @@ export function codexTile(status: CodexStatus | null): TileState {
   }
 }
 
-/** Gemini CLI, Copilot CLI, OpenCode and Cursor get their hooks from the service by themselves. */
-export function hookAgentTile(status: AgentHooks | undefined, failed: boolean): TileState {
-  if (!status) return "checking";
-  if (failed || status.failure || status.state === "unreadable") return "failed";
+/** An agent the island puts nothing into (Codex, Cline, Goose, Aider): it is here or it isn't. */
+export interface AgentPresence {
+  agent: Provider;
+  present: boolean;
+}
+
+/** The hook agents get their hooks from the service by themselves. */
+export function hookAgentTile(status: AgentHooks, failed: boolean): TileState {
+  // Uninstalled agents leave their hooks behind: those are no tile.
+  if (!status.present) return "missing";
+  if (status.failure || status.state === "unreadable") return "failed";
   if (status.state === "installed") return "connected";
-  return status.present ? "connecting" : "missing";
+  return failed ? "failed" : "connecting";
+}
+
+/** What the backend said about the agents; null until it answered. */
+export interface AgentAnswers {
+  claudePresent: boolean | null;
+  claude: ClaudeHooks | null;
+  claudeFailed: boolean;
+  codex: CodexStatus | null;
+  hooks: readonly AgentHooks[] | null;
+  hookless: readonly AgentPresence[] | null;
+  /** The agents here that the service won't connect: switched off, or their hooks taken out in Settings. */
+  leftAlone: readonly string[];
+  failed: ReadonlySet<string>;
+}
+
+export type TileStates = ReadonlyMap<Provider, TileState>;
+
+/** Every agent's state. One no answer names isn't here, rather than being looked for forever. */
+export function tileStates(a: AgentAnswers, agents: readonly Provider[] = PROVIDERS): TileStates {
+  const state = (provider: Provider): TileState => {
+    if (provider === "claude") return claudeTile(a.claudePresent, a.claude, a.claudeFailed);
+    // Codex makes its folder on its first run; before that its command says it is here.
+    if (provider === "codex" && a.codex !== "notFound") return codexTile(a.codex);
+    if (!a.hooks || !a.hookless) return "checking";
+    const hooks = a.hooks.find((h) => h.agent === provider);
+    if (hooks) {
+      const tile = hookAgentTile(hooks, a.failed.has(provider));
+      return tile === "connecting" && a.leftAlone.includes(provider) ? "off" : tile;
+    }
+    return a.hookless.some((h) => h.agent === provider && h.present) ? "ready" : "missing";
+  };
+  return new Map(agents.map((provider) => [provider, state(provider)]));
+}
+
+export function settled(states: TileStates): boolean {
+  return ![...states.values()].includes("checking");
+}
+
+/** The agents found, in the order they were: one found later goes last, so the others keep their places. */
+export function foundAgents(before: readonly Provider[], states: TileStates): Provider[] {
+  const here = [...states].filter(([, s]) => s !== "missing" && s !== "checking").map(([p]) => p);
+  return [...before.filter((p) => here.includes(p)), ...here.filter((p) => !before.includes(p))];
+}
+
+/** Trae and Trae CLI are one agent, as openbar.run counts them. */
+const counted = (provider: Provider): Provider => (provider === "traecli" ? "trae" : provider);
+
+/** The other agents Openbar works with, each once. */
+export function moreAgents(found: readonly Provider[], agents: readonly Provider[] = PROVIDERS): Provider[] {
+  const here = new Set(found.map(counted));
+  return [...new Set(agents.map(counted))].filter((p) => !here.has(p));
 }
 
 /** Whether Claude Code's hooks should be put in now: found, missing, not yet asked. */

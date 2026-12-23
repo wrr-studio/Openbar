@@ -124,6 +124,14 @@ enum ClaudeAccounts {
         return all(found: ClaudeSessionRegistryReader.homes(home), settings: own ? settings(defaults) : [], home: home)
     }
 
+    /// The accounts the hooks go into: every one shown, or `~/.claude` when
+    /// there is none yet, as with a Claude Code installed and never run (#614).
+    static func toInstall(_ accounts: [ClaudeAccount], home: URL) -> [ClaudeAccount] {
+        guard accounts.isEmpty else { return accounts.filter { !$0.hidden } }
+        let path = home.appending(path: ".claude", directoryHint: .isDirectory).standardizedFileURL.path
+        return [ClaudeAccount(path: path, name: name(for: path, home: home), named: false, manual: false, hidden: false)]
+    }
+
     /// The account a session's config folder belongs to.
     static func account(for configHome: String?, in accounts: [ClaudeAccount]) -> ClaudeAccount? {
         guard let configHome else { return nil }

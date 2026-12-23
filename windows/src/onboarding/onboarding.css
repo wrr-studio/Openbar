@@ -356,15 +356,22 @@ h2 {
 
 /* MARK: Agents */
 
+/* From the top, so a tile or the list added below moves nothing above it. */
+.ob-agents {
+  padding-top: 40px;
+}
+
 .ob-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 12px;
   width: 100%;
   margin-top: 22px;
 }
 
 .ob-tile {
+  width: calc((100% - 24px) / 3);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -375,9 +382,7 @@ h2 {
   border: 1px solid var(--ob-stroke);
   transition:
     background 0.25s ease-out,
-    border-color 0.25s ease-out,
-    opacity 0.25s ease-out,
-    filter 0.25s ease-out;
+    border-color 0.25s ease-out;
 }
 
 .ob-tile b {
@@ -391,8 +396,75 @@ h2 {
   border-color: color-mix(in srgb, var(--ob-ok) 35%, transparent);
 }
 
-.ob-tile.ob-missing {
-  filter: grayscale(1);
+.ob-looking {
+  margin-top: 32px;
+}
+
+.ob-more {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  margin-top: 14px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ob-text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.ob-more:hover {
+  background: var(--ob-control);
+}
+
+.ob-more svg {
+  transition: transform 0.2s ease-out;
+}
+
+.ob-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.ob-supported {
+  margin: 26px 0 0;
+  color: var(--ob-text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ob-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 12px;
+  width: 100%;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.ob-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ob-text-2);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ob-list-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #000;
 }
 
 .ob-tile-mark {
@@ -740,5 +812,9 @@ h2 {
   .ob-ring,
   .ob-spinner {
     animation: none;
+  }
+
+  .ob-more svg {
+    transition: none;
   }
 }

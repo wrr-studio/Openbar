@@ -511,6 +511,7 @@ if (( TEST )); then
         Sources/Openbar/Core/ScreenshotStrings.swift
         Sources/Openbar/Core/RecentCaptureStrings.swift
         Sources/Openbar/Core/OnboardingStrings.swift
+        Sources/Openbar/Core/OnboardingAgentTiles.swift
         Sources/Openbar/Core/RecorderStrings.swift
         Sources/Openbar/Core/RecorderShareStrings.swift
         Sources/Openbar/Core/CameraPreviewStrings.swift
