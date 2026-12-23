@@ -61,8 +61,8 @@ export function useAnimatedNumber(target: number, duration = 900): number {
 
 /** How much of the renewal time a row shows: all of it, no clock, no weekday, and only then a name cut short. */
 export const NAME_FITS = ["clock", "weekday", "time", "cut"] as const;
-/** A card's title: "Claude Usage", or the agent's name alone, cut short only when even that is too long. */
-export const TITLE_FITS = ["title", "agent", "cut"] as const;
+/** A card's title: "Claude Usage", or the agent's or account's name alone, cut only when even that is too long. */
+export const TITLE_FITS = ["title", "name", "cut"] as const;
 
 /**
  * Marks a line with the first of `steps` at which all of it fits, as the

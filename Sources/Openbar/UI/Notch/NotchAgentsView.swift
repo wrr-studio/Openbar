@@ -337,11 +337,12 @@ struct NotchAgentLimitsCard: View {
     /// The mark and title, then the working pulse and the plan where the
     /// title still has its room, or the account's check.
     private var header: some View {
-        let short = account == nil && accountName == nil ? provider.displayName : title
+        let short = account?.name ?? accountName ?? provider.displayName
         let titleView = HStack(spacing: 6) {
             NotchAgentMark(provider: provider, size: 16)
                 .frame(width: 20, height: 20)
-            // "Claude Usage" gives way to the agent's name alone before it is cut.
+            // "Claude Usage" gives way to the agent's name alone before it is
+            // cut, and "Codex · Work" to the account's, beside the agent's mark.
             ViewThatFits(in: .horizontal) {
                 Text(title).fixedSize()
                 Text(short).fixedSize()

@@ -131,7 +131,7 @@ export function LimitsCard(props: {
       stale={stale}
       working={working}
       title={accountName ? `${PROVIDER_NAMES[provider]} · ${accountName}` : A.usageTitle(PROVIDER_NAMES[provider])}
-      short={accountName ? undefined : PROVIDER_NAMES[provider]}
+      short={accountName ?? PROVIDER_NAMES[provider]}
       accessory={
         <>
           {working ? <Pulse tint={PROVIDER_TINTS[provider]} /> : null}
@@ -180,7 +180,7 @@ function UsageCard(props: {
   working: boolean;
   title: string;
   /** What the title says where there is no room for all of it. */
-  short?: string;
+  short: string;
   accessory: ReactNode;
   children: ReactNode;
 }) {
@@ -207,7 +207,7 @@ function UsageCard(props: {
           </span>
           <span className="ag-u-title">
             <span className="ag-u-title-long">{props.title}</span>
-            <span className="ag-u-title-short">{props.short ?? props.title}</span>
+            <span className="ag-u-title-short">{props.short}</span>
           </span>
           <span className="ag-u-accessory">{props.accessory}</span>
         </div>
@@ -296,6 +296,7 @@ function AccountLimitsCard<F extends string>(props: {
       stale={stale}
       working={false}
       title={`${PROVIDER_NAMES[provider]} · ${account.name}`}
+      short={account.name}
       accessory={
         <>
           {account.plan ? (

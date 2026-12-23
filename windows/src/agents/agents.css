@@ -193,7 +193,7 @@
   min-width: 0;
 }
 
-/* "Claude Usage" gives way to the agent's name alone before it is cut (useLineFit). */
+/* "Claude Usage" gives way to the agent's name alone, "Codex · Work" to the account's (useLineFit). */
 .ag-u-title-short,
 .ag-u-header:not([data-fit="title"]) .ag-u-title-long {
   display: none;
