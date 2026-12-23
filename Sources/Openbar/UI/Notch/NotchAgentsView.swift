@@ -337,13 +337,19 @@ struct NotchAgentLimitsCard: View {
     /// The mark and title, then the working pulse and the plan where the
     /// title still has its room, or the account's check.
     private var header: some View {
+        let short = account == nil && accountName == nil ? provider.displayName : title
         let titleView = HStack(spacing: 6) {
             NotchAgentMark(provider: provider, size: 16)
                 .frame(width: 20, height: 20)
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
+            // "Claude Usage" gives way to the agent's name alone before it is cut.
+            ViewThatFits(in: .horizontal) {
+                Text(title).fixedSize()
+                Text(short).fixedSize()
+                Text(short)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
         }
         return HStack(spacing: 5) {
             if let account {
