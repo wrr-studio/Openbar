@@ -1,0 +1,4 @@
+{"timestamp": "2026-11-20T10:00:00.000Z", "type": "session_meta", "payload": {"id": "01a23c6d-0000-7000-8000-000000000006", "session_id": "01a23c6d-0000-7000-8000-000000000006", "timestamp": "2026-11-20T10:00:00.000Z", "cwd": "/repo/api", "originator": "openbar", "cli_version": "0.170.0", "source": "vscode", "thread_source": "user", "model_provider": "openai", "git": {"commit_hash": "abc", "branch": "main"}}}
+{"timestamp": "2026-11-20T10:01:00.000Z", "type": "event_msg", "payload": {"type": "task_started", "turn_id": "t1"}}
+{"timestamp": "2026-11-20T10:01:00.000Z", "type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "t1", "item": {"type": "UserMessage", "id": "m1", "content": [{"type": "local_image", "path": "/tmp/a.png"}]}}}
+{"timestamp": "2026-11-20T10:02:00.000Z", "type": "event_msg", "payload": {"type": "task_complete", "turn_id": "t1", "last_agent_message": "A logo.", "error": null}}

@@ -319,6 +319,27 @@ pub fn start_arguments(
     arguments
 }
 
+/// A first prompt with pictures as Claude Code takes them on its command
+/// line: a path alone is only words to it, `@path` puts the picture itself in
+/// the prompt, quoted when it holds a space (a Windows user's folder, say).
+/// Spaces between them, not line breaks: with a break in an argument, Rust
+/// refuses to start the `claude.cmd` npm installs on Windows.
+pub fn with_pictures(prompt: &str, images: &[String]) -> String {
+    let named = images.iter().map(|path| {
+        if path.contains(char::is_whitespace) {
+            format!("@\"{path}\"")
+        } else {
+            format!("@{path}")
+        }
+    });
+    Some(prompt.trim().to_owned())
+        .filter(|words| !words.is_empty())
+        .into_iter()
+        .chain(named)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// Only what a job's id can be goes on a command line built by hand.
 pub fn is_job_id(id: &str) -> bool {
     !id.is_empty()
@@ -1897,6 +1918,7 @@ pub fn grok_models(state: &Value) -> Vec<NewSessionModel> {
 /// itself, and no quote has to survive a console's quoting.
 pub fn codex_start_arguments(
     prompt: &str,
+    images: &[String],
     model: Option<&str>,
     effort: Option<&str>,
 ) -> Vec<String> {
@@ -1908,6 +1930,10 @@ pub fn codex_start_arguments(
     if let Some(effort) = effort.filter(|e| is_effort(e)) {
         arguments.push("-c".to_owned());
         arguments.push(format!("model_reasoning_effort={effort}"));
+    }
+    for image in images {
+        arguments.push("-i".to_owned());
+        arguments.push(image.clone());
     }
     let prompt = prompt.trim();
     if !prompt.is_empty() {
@@ -2470,7 +2496,7 @@ mod tests {
         );
         assert!(start_arguments("", false, None, Some("x; rm"), None, &[]).is_empty());
         assert_eq!(
-            codex_start_arguments("go", Some("gpt-a"), Some("xhigh")),
+            codex_start_arguments("go", &[], Some("gpt-a"), Some("xhigh")),
             [
                 "-m",
                 "gpt-a",
@@ -2480,7 +2506,10 @@ mod tests {
                 "go"
             ]
         );
-        assert_eq!(codex_start_arguments("go", None, Some("")), ["--", "go"]);
+        assert_eq!(
+            codex_start_arguments("go", &[], None, Some("")),
+            ["--", "go"]
+        );
         assert!(is_effort("xhigh") && !is_effort("") && !is_effort("High") && !is_effort("a\"b"));
     }
 
@@ -2583,10 +2612,43 @@ mod tests {
         assert_eq!(codex_setting(""), None);
 
         assert_eq!(
-            codex_start_arguments("-x", Some("gpt-a"), None),
+            codex_start_arguments("-x", &[], Some("gpt-a"), None),
             ["-m", "gpt-a", "--", "-x"]
         );
-        assert!(codex_start_arguments(" ", None, None).is_empty());
+        assert!(codex_start_arguments(" ", &[], None, None).is_empty());
+    }
+
+    #[test]
+    fn a_first_prompt_carries_its_pictures() {
+        let two = ["/tmp/a.png".to_owned(), "/tmp/b.jpg".to_owned()];
+        assert_eq!(
+            with_pictures(" what’s this? ", &two),
+            "what’s this? @/tmp/a.png @/tmp/b.jpg"
+        );
+        assert_eq!(with_pictures("", &two[..1]), "@/tmp/a.png");
+        assert_eq!(with_pictures("go", &[]), "go");
+        assert_eq!(
+            with_pictures("look", &["C:\\Users\\Jan Kot\\a.png".to_owned()]),
+            "look @\"C:\\Users\\Jan Kot\\a.png\""
+        );
+        // Codex has a flag for each, before the prompt's `--`; it starts with a picture alone too.
+        assert_eq!(
+            codex_start_arguments("go", &two, Some("gpt-a"), None),
+            [
+                "-m",
+                "gpt-a",
+                "-i",
+                "/tmp/a.png",
+                "-i",
+                "/tmp/b.jpg",
+                "--",
+                "go"
+            ]
+        );
+        assert_eq!(
+            codex_start_arguments("", &two[..1], None, None),
+            ["-i", "/tmp/a.png"]
+        );
     }
 
     #[test]

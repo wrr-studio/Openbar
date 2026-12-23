@@ -171,13 +171,16 @@ pub trait Host: Send + Sync {
     fn startable(&self) -> Vec<Provider>;
     /// Starts a session in a folder with a prompt, as New session would,
     /// with the model and effort picked on the phone (#497; None for the
-    /// agent's and the model's own): None when it started, else the
-    /// problem's code or the agent's words.
+    /// agent's and the model's own) and the pictures sent with the prompt
+    /// (their files, #597): None when it started, else the problem's code
+    /// or the agent's words.
+    #[allow(clippy::too_many_arguments)]
     fn start(
         &self,
         folder: &RecentFolder,
         agent: Provider,
         prompt: &str,
+        images: &[String],
         model: Option<&str>,
         effort: Option<&str>,
     ) -> Option<String>;
@@ -234,8 +237,15 @@ pub trait Host: Send + Sync {
         Vec::new()
     }
     /// Brings back a row Recent listed (#497), in the background or in a
-    /// terminal: None once it did, else the problem's code or the agent's words.
-    fn resume(&self, _key: &str, _background: bool, _prompt: Option<&str>) -> Option<String> {
+    /// terminal, with the pictures sent with its prompt (#597): None once it
+    /// did, else the problem's code or the agent's words.
+    fn resume(
+        &self,
+        _key: &str,
+        _background: bool,
+        _prompt: Option<&str>,
+        _images: &[String],
+    ) -> Option<String> {
         Some("unavailable".into())
     }
 }
@@ -470,6 +480,7 @@ const CARD_INTERVAL: f64 = 4.0;
 
 /// A session being started from the phone: its folder, then its agent,
 /// then its prompt.
+#[derive(Clone)]
 struct Starting {
     folder: RecentFolder,
     agent: Option<Provider>,
@@ -485,6 +496,7 @@ struct Starting {
 
 /// /resume (#497): the rows offered, the one picked, how it comes back,
 /// and the prompt asked for when it needs one.
+#[derive(Clone)]
 struct Resuming {
     rows: Vec<RecentRow>,
     step: u64,
@@ -541,7 +553,8 @@ struct Album {
 
 /// The longest gap between an album's photos, in seconds.
 const ALBUM_GAP: f64 = 1.5;
-/// How long an album waits for more photos before it goes.
+/// How long an album with a caption waits for more photos before it goes;
+/// one without waits for its words (`HOLD_WAIT`).
 const ALBUM_WAIT: Duration = if cfg!(test) {
     Duration::from_millis(600)
 } else {
@@ -697,13 +710,17 @@ enum Effect {
         step: u64,
         to: To,
     },
-    /// New session, with its prompt, and the model's key and effort picked
-    /// on the phone (None: the agent's own).
+    /// New session, with its prompt, its pictures' files on Telegram, and the
+    /// model's key and effort picked on the phone (None: the agent's own).
     Start {
         folder: RecentFolder,
         agent: Provider,
         prompt: String,
+        pictures: Vec<String>,
         pick: Option<(String, Option<String>)>,
+        /// What asked for the prompt, to wait for it again when it was a
+        /// picture that couldn't be fetched.
+        asked: Box<(Starting, messages::PickSteps)>,
         to: To,
     },
     /// /model: the models to offer for a session (#497).
@@ -766,6 +783,9 @@ enum Effect {
         row: RecentRow,
         background: bool,
         prompt: Option<String>,
+        pictures: Vec<String>,
+        /// As a new session's.
+        asked: Option<Box<Resuming>>,
         to: To,
     },
     /// /diff: a session's uncommitted changes (#497).
@@ -888,6 +908,9 @@ struct State {
     /// /resume under way (#497), and its latest step.
     resuming: Option<Resuming>,
     resume_step: u64,
+    /// How many times /new or /resume was sent: a prompt asked for before the
+    /// last one isn't waited for again.
+    asked: u64,
 }
 
 /// Where a session's words in its thread have got to.
@@ -952,6 +975,8 @@ impl TurnPictures {
 struct Hearing {
     mark: u64,
     queued: Vec<Value>,
+    /// The photos sent just before it, which its words are about.
+    photos: Option<Held>,
 }
 
 /// How long a voice note may hold what came after it: the recognizer's own
@@ -962,9 +987,10 @@ const HEARING_LIMIT: Duration = if cfg!(test) {
     Duration::from_secs(240)
 };
 
-/// A photo sent without words: the words that follow it within a moment go with it.
+/// Photos sent without words: the words, typed or spoken, that follow them
+/// within a moment go with them.
 struct Held {
-    picture: String,
+    pictures: Vec<String>,
     reply_to: Option<i64>,
     to: To,
     ids: Vec<i64>,
@@ -1417,6 +1443,37 @@ fn fetch(transport: &dyn Transport, file: &str) -> Option<Vec<u8>> {
     patient(|| transport.download(path)).ok()
 }
 
+/// The pictures sent with `words`, fetched and kept as files: one that
+/// didn't come stays out, and the phone hears so. When none did, the words go
+/// alone; with no words there is nothing to send, None.
+fn kept_pictures(
+    host: &dyn Host,
+    transport: Option<&dyn Transport>,
+    pictures: &[String],
+    words: &str,
+    to: To,
+) -> Option<Vec<String>> {
+    let images: Vec<String> = pictures
+        .iter()
+        .filter_map(|file| host.keep_image(&fetch(transport?, file)?))
+        .collect();
+    if images.len() == pictures.len() {
+        return Some(images);
+    }
+    if images.is_empty() && words.trim().is_empty() {
+        return None;
+    }
+    if let Some(transport) = transport {
+        let failed = if images.is_empty() {
+            messages::PICTURE_FAILED
+        } else {
+            messages::PICTURES_MISSING
+        };
+        let _ = transport.call("sendMessage", &to.body(failed, json!([])), STEP);
+    }
+    Some(images)
+}
+
 /// /screen's picture into the thread it was asked in: a photo, or a file
 /// when it is too big for one or Telegram won't take it as one.
 fn send_screen(transport: &dyn Transport, to: To, png: Vec<u8>, caption: &str) {
@@ -1693,6 +1750,7 @@ impl Bridge {
                 mode_session: None,
                 resuming: None,
                 resume_step: 0,
+                asked: 0,
             }),
             poll_wake: Condvar::new(),
             outbox: Mutex::new(VecDeque::new()),
@@ -2062,6 +2120,7 @@ impl Bridge {
         state.write_target = None;
         state.waiting_texts.clear();
         state.starting = None;
+        state.resuming = None;
         state.start_folders.clear();
         state.new_steps.reset();
         state.choosing = None;
@@ -2376,29 +2435,41 @@ impl Bridge {
         let group = message["media_group_id"].as_str();
         let mut ids: Vec<i64> = int(&message["message_id"]).into_iter().collect();
         let mut effects = Vec::new();
-        // A photo waiting for its words: these are them, or it goes alone first.
-        if let Some(held) = state.held.take() {
-            // Only words on their own: a file's caption is about the file.
-            let words = message["text"].as_str().unwrap_or("").trim();
-            if picture.is_none()
-                && held.to.thread == to.thread
-                && !words.is_empty()
-                && !words.starts_with('/')
-            {
-                ids.splice(0..0, held.ids);
-                return self.typed(state, text, held.reply_to, held.to, vec![held.picture], ids);
+        // Only words on their own: a file's caption is about the file.
+        let words = message["text"].as_str().unwrap_or("").trim();
+        let typed = picture.is_none() && !words.is_empty() && !words.starts_with('/');
+        let spoken = picture.is_none() && message["voice"].is_object();
+        // Photos waiting for their words: these are them, or they go alone first.
+        let mut photos = None;
+        let more = picture.is_some() && group.is_some_and(|g| state.albums.contains_key(g));
+        let waiting = if more {
+            Vec::new()
+        } else {
+            // An album with a caption has its words: it goes before what came after it.
+            let captioned: Vec<Album> = state
+                .albums
+                .extract_if(|_, album| !album.caption.trim().is_empty())
+                .map(|(_, album)| album)
+                .collect();
+            for album in captioned {
+                effects.extend(self.deliver_album(state, album));
             }
-            effects = self.typed(
-                state,
-                "",
-                held.reply_to,
-                held.to,
-                vec![held.picture],
-                held.ids,
-            );
+            self.waiting_photos(state)
+        };
+        for held in waiting {
+            if photos.is_none() && held.to.thread == to.thread && (typed || spoken) {
+                photos = Some(held);
+            } else {
+                effects.extend(self.deliver_held(state, held));
+            }
+        }
+        if typed && let Some(held) = photos {
+            ids.splice(0..0, held.ids);
+            effects.extend(self.typed(state, text, held.reply_to, held.to, held.pictures, ids));
+            return effects;
         }
         // A voice note: its words go as if typed, once heard on this computer.
-        if picture.is_none() && message["voice"].is_object() {
+        if spoken {
             let note = &message["voice"];
             match (voice::gate(note), note["file_id"].as_str()) {
                 (voice::Gate::TooLong, _) => self.say(to, messages::VOICE_TOO_LONG),
@@ -2408,6 +2479,7 @@ impl Bridge {
                     state.hearing = Some(Hearing {
                         mark,
                         queued: Vec::new(),
+                        photos: photos.take(),
                     });
                     effects.push(Effect::Voice {
                         file: file.to_owned(),
@@ -2418,6 +2490,10 @@ impl Bridge {
                     });
                 }
                 _ => self.say(to, messages::VOICE_UNREADABLE),
+            }
+            // No words to come: the photos go without.
+            if let Some(held) = photos {
+                effects.extend(self.deliver_held(state, held));
             }
             return effects;
         }
@@ -2450,6 +2526,34 @@ impl Bridge {
         effects
     }
 
+    /// The photos still waiting for words, taken.
+    fn waiting_photos(&self, state: &mut State) -> Vec<Held> {
+        let bare: Vec<String> = state
+            .albums
+            .iter()
+            .filter(|(_, album)| album.caption.trim().is_empty())
+            .map(|(group, _)| group.clone())
+            .collect();
+        let albums: Vec<Album> = bare
+            .iter()
+            .filter_map(|group| state.albums.remove(group))
+            .collect();
+        let held = state.held.take().into_iter();
+        held.chain(albums.into_iter().map(|album| Held {
+            pictures: album.pictures,
+            reply_to: album.reply_to,
+            to: album.to,
+            ids: album.ids,
+            mark: album.mark,
+        }))
+        .collect()
+    }
+
+    /// Photos no words came for go alone.
+    fn deliver_held(&self, state: &mut State, held: Held) -> Vec<Effect> {
+        self.typed(state, "", held.reply_to, held.to, held.pictures, held.ids)
+    }
+
     /// Keeps a photo sent without words a moment, for the words that follow it.
     fn hold(
         &self,
@@ -2462,7 +2566,7 @@ impl Bridge {
         state.next_photo += 1;
         let mark = state.next_photo;
         state.held = Some(Held {
-            picture,
+            pictures: vec![picture],
             reply_to,
             to,
             ids,
@@ -2488,14 +2592,7 @@ impl Bridge {
             if !state.active() {
                 return;
             }
-            self.typed(
-                &mut state,
-                "",
-                held.reply_to,
-                held.to,
-                vec![held.picture],
-                held.ids,
-            )
+            self.deliver_held(&mut state, held)
         };
         for effect in effects {
             self.perform(effect);
@@ -2548,10 +2645,16 @@ impl Bridge {
         }
         album.last = now;
         album.mark = mark;
+        // With no words so far, they may come next, as for a single photo.
+        let wait = if album.caption.trim().is_empty() {
+            HOLD_WAIT
+        } else {
+            ALBUM_WAIT
+        };
         let me = self.me.clone();
         let group = group.to_owned();
         thread::spawn(move || {
-            thread::sleep(ALBUM_WAIT);
+            thread::sleep(wait);
             if let Some(bridge) = me.upgrade() {
                 bridge.album_ended(&group, mark);
             }
@@ -2642,7 +2745,8 @@ impl Bridge {
             if !state.hearing.as_ref().is_some_and(|h| h.mark == mark) {
                 return;
             }
-            let queued = state.hearing.take().map(|h| h.queued).unwrap_or_default();
+            let hearing = state.hearing.take().unwrap();
+            let (queued, mut photos) = (hearing.queued, hearing.photos);
             let mut effects = Vec::new();
             // Unlinked, or linked elsewhere, meanwhile: nothing goes.
             if state.active() && state.link.as_ref().is_some_and(|link| link.chat == to.chat) {
@@ -2650,10 +2754,23 @@ impl Bridge {
                     Ok((words, _)) if words.is_empty() => self.say(to, messages::VOICE_EMPTY),
                     Ok((words, cut)) => {
                         self.say(to, &messages::voice_echo(&words, cut));
+                        // Said about the photos sent just before it: one message.
+                        let (reply_to, to, pictures, ids) = match photos.take() {
+                            Some(held) => (
+                                held.reply_to,
+                                held.to,
+                                held.pictures,
+                                held.ids.into_iter().chain(ids).collect(),
+                            ),
+                            None => (reply_to, to, Vec::new(), ids),
+                        };
                         effects =
-                            self.typed_as(&mut state, &words, reply_to, to, Vec::new(), ids, true);
+                            self.typed_as(&mut state, &words, reply_to, to, pictures, ids, true);
                     }
                     Err(said) => self.say(to, said),
+                }
+                if let Some(held) = photos {
+                    effects.extend(self.deliver_held(&mut state, held));
                 }
             }
             for message in &queued {
@@ -2720,7 +2837,10 @@ impl Bridge {
             match command.as_str() {
                 "start" => self.say(to, &messages::linked(&self.host.computer())),
                 "sessions" => self.list_sessions(state, to),
-                "new" => return vec![Effect::Folders { to }],
+                "new" => {
+                    state.asked += 1;
+                    return vec![Effect::Folders { to }];
+                }
                 "screen" => return self.screen(state, to),
                 // In a session's thread: that session's turn.
                 "stop" => match owner_of(state, to.thread)
@@ -2782,14 +2902,17 @@ impl Bridge {
                     }
                 }
                 "usage" => return vec![Effect::Usage { to }],
-                "resume" => return vec![Effect::Recent { to }],
+                "resume" => {
+                    state.asked += 1;
+                    return vec![Effect::Recent { to }];
+                }
                 _ => self.say(to, messages::HELP),
             }
             return Vec::new();
         }
-        // The prompt of a session being started from the phone.
-        if pictures.is_empty()
-            && let Some(starting) = &state.starting
+        // The prompt of a session being started from the phone: words,
+        // pictures, or both (#597).
+        if let Some(starting) = &state.starting
             && let (Some(agent), Some(prompt)) = (starting.agent, starting.prompt)
             && (reply_to == Some(prompt)
                 || (reply_to.is_none()
@@ -2797,6 +2920,7 @@ impl Bridge {
                     && self.host.now() - starting.since < 600.0))
         {
             let starting = state.starting.take().unwrap();
+            let asked = Box::new((starting.clone(), state.new_steps.clone()));
             // What was picked on the phone (#497), kept once it started.
             let pick = starting
                 .picked
@@ -2812,13 +2936,14 @@ impl Bridge {
                 folder: starting.folder,
                 agent,
                 prompt: text,
+                pictures,
                 pick,
+                asked,
                 to,
             }];
         }
         // The prompt a session resumed from the phone goes on with (#497).
-        if pictures.is_empty()
-            && let Some(resuming) = &state.resuming
+        if let Some(resuming) = &state.resuming
             && let (Some(_), Some(prompt)) = (&resuming.row, resuming.prompt)
             && (reply_to == Some(prompt)
                 || (reply_to.is_none()
@@ -2827,9 +2952,11 @@ impl Bridge {
         {
             let resuming = state.resuming.take().unwrap();
             return vec![Effect::Resume {
+                asked: Some(Box::new(resuming.clone())),
                 row: resuming.row.unwrap(),
                 background: resuming.background,
                 prompt: Some(text),
+                pictures,
                 to,
             }];
         }
@@ -2884,7 +3011,7 @@ impl Bridge {
                 messages::reply_target(Some(&session), &sessions)
             }
             (None, None, Some(_)) => {
-                self.say(to, messages::EARLIER_RUN);
+                self.say(to, messages::UNKNOWN_REPLY);
                 return Vec::new();
             }
             (None, None, None) => match state
@@ -3316,6 +3443,8 @@ impl Bridge {
                         row,
                         background: *background,
                         prompt: None,
+                        pictures: Vec::new(),
+                        asked: None,
                         to,
                     }]);
                 }
@@ -3374,6 +3503,27 @@ impl Bridge {
         let text = messages::which_effort(&messages::model_title(&model));
         self.ask(state, to, &text, buttons, "new");
         true
+    }
+
+    /// A prompt that was only a picture never came: it's waited for again,
+    /// unless the phone was unlinked or asked for another session meanwhile.
+    /// `asked` is the count of /new and /resume it belongs to.
+    fn await_prompt_again(
+        &self,
+        link: &Option<Link>,
+        asked: u64,
+        back: impl FnOnce(&mut State, f64),
+    ) {
+        let now = self.host.now();
+        let mut state = self.state.lock().unwrap();
+        if link.is_some()
+            && state.link == *link
+            && state.asked == asked
+            && state.starting.is_none()
+            && state.resuming.is_none()
+        {
+            back(&mut state, now);
+        }
     }
 
     /// New session's last step: the prompt, as a reply.
@@ -3694,24 +3844,9 @@ impl Bridge {
                 own,
                 hide_code,
             } => self.in_turn(&session.clone(), to, move |host, transport| {
-                // The pictures that came: one that didn't stays out.
-                let images: Vec<String> = pictures
-                    .iter()
-                    .filter_map(|file| {
-                        let bytes = fetch(transport?, file)?;
-                        host.keep_image(&bytes)
-                    })
-                    .collect();
-                if images.is_empty() && !pictures.is_empty() {
-                    if text.trim().is_empty() {
-                        return Some(messages::PICTURE_FAILED.to_owned());
-                    }
-                    // The words that came with it still go, alone.
-                    if let Some(transport) = transport {
-                        let failed = to.body(messages::PICTURE_FAILED, json!([]));
-                        let _ = transport.call("sendMessage", &failed, STEP);
-                    }
-                }
+                let Some(images) = kept_pictures(host, transport, &pictures, &text, to) else {
+                    return Some(messages::PICTURE_FAILED.to_owned());
+                };
                 let sent = match host.reply(&session, &text, &images, hide_code) {
                     None if images.is_empty() => messages::sent_to(&name),
                     None => messages::sent_with_pictures(&name, images.len()),
@@ -3747,13 +3882,32 @@ impl Bridge {
                 folder,
                 agent,
                 prompt,
+                pictures,
                 pick,
+                asked,
                 to,
             } => {
                 let me = self.me.clone();
                 // The link it was asked from: an Unlink meanwhile keeps nothing.
-                let link = self.state.lock().unwrap().link.clone();
-                self.aside(to, move |host, _| {
+                let (link, round) = {
+                    let state = self.state.lock().unwrap();
+                    (state.link.clone(), state.asked)
+                };
+                self.aside(to, move |host, transport| {
+                    let Some(images) = kept_pictures(host, transport, &pictures, &prompt, to)
+                    else {
+                        // Nothing started: another try at the picture is the prompt.
+                        if let Some(bridge) = me.upgrade() {
+                            bridge.await_prompt_again(&link, round, |state, now| {
+                                let (mut starting, steps) = *asked;
+                                starting.since = now;
+                                state.starting = Some(starting);
+                                state.new_steps.model = steps.model;
+                                state.new_steps.effort = steps.effort;
+                            });
+                        }
+                        return Some(messages::PICTURE_FAILED.to_owned());
+                    };
                     let model = pick
                         .as_ref()
                         .map(|(key, _)| key.as_str())
@@ -3762,7 +3916,8 @@ impl Bridge {
                         .as_ref()
                         .and_then(|(_, effort)| effort.as_deref())
                         .filter(|e| !e.is_empty());
-                    Some(match host.start(&folder, agent, &prompt, model, effort) {
+                    let problem = host.start(&folder, agent, &prompt, &images, model, effort);
+                    Some(match problem {
                         None => {
                             // What was picked on the phone is offered first next time.
                             if let (Some((key, effort)), Some(bridge)) = (&pick, me.upgrade()) {
@@ -4075,13 +4230,36 @@ impl Bridge {
                 row,
                 background,
                 prompt,
+                pictures,
+                asked,
                 to,
-            } => self.aside(to, move |host, _| {
-                Some(match host.resume(&row.key, background, prompt.as_deref()) {
-                    None => control::resumed(&row.name, background),
-                    Some(problem) => control::resume_failed(&control::resume_problem(&problem)),
+            } => {
+                let me = self.me.clone();
+                let (link, round) = {
+                    let state = self.state.lock().unwrap();
+                    (state.link.clone(), state.asked)
+                };
+                self.aside(to, move |host, transport| {
+                    let words = prompt.as_deref().unwrap_or("");
+                    let Some(images) = kept_pictures(host, transport, &pictures, words, to) else {
+                        if let (Some(bridge), Some(mut asked)) = (me.upgrade(), asked) {
+                            bridge.await_prompt_again(&link, round, |state, now| {
+                                asked.since = now;
+                                state.resuming = Some(*asked);
+                            });
+                        }
+                        return Some(messages::PICTURE_FAILED.to_owned());
+                    };
+                    Some(
+                        match host.resume(&row.key, background, prompt.as_deref(), &images) {
+                            None => control::resumed(&row.name, background),
+                            Some(problem) => {
+                                control::resume_failed(&control::resume_problem(&problem))
+                            }
+                        },
+                    )
                 })
-            }),
+            }
             Effect::Folders { to } => {
                 let mut folders = self.host.recent_folders();
                 folders.sort_by(|a, b| {
@@ -4145,6 +4323,8 @@ impl Bridge {
                     .collect();
                 let (keyboard, _) = self.numbered(&mut state, &rows, "new");
                 let text = messages::new_which(&folder.name);
+                // An earlier /resume's prompt isn't waited for any more.
+                state.resuming = None;
                 state.starting = Some(Starting {
                     folder,
                     agent: None,
@@ -6369,6 +6549,8 @@ mod tests {
         saved: StdMutex<Option<Stored>>,
         stopped: StdMutex<Vec<String>>,
         started: StdMutex<Vec<Started>>,
+        /// The pictures each started or resumed session got with its prompt (#597).
+        first_pictures: StdMutex<Vec<Vec<String>>>,
         folders: StdMutex<Vec<RecentFolder>>,
         agents: StdMutex<Vec<Provider>>,
         /// Whether the bot reaches the person, as last said.
@@ -6542,9 +6724,11 @@ mod tests {
             folder: &RecentFolder,
             agent: Provider,
             prompt: &str,
+            images: &[String],
             model: Option<&str>,
             effort: Option<&str>,
         ) -> Option<String> {
+            self.first_pictures.lock().unwrap().push(images.to_vec());
             self.started.lock().unwrap().push((
                 folder.path.clone(),
                 agent,
@@ -6612,7 +6796,14 @@ mod tests {
         fn recent(&self) -> Vec<RecentRow> {
             self.recent.lock().unwrap().clone()
         }
-        fn resume(&self, key: &str, background: bool, prompt: Option<&str>) -> Option<String> {
+        fn resume(
+            &self,
+            key: &str,
+            background: bool,
+            prompt: Option<&str>,
+            images: &[String],
+        ) -> Option<String> {
+            self.first_pictures.lock().unwrap().push(images.to_vec());
             self.resumed
                 .lock()
                 .unwrap()
@@ -7674,6 +7865,258 @@ mod tests {
         );
     }
 
+    /// /new up to its prompt, with Claude Code on Opus 5.5 and high effort in
+    /// `web`: the message asking for the prompt.
+    fn asked_for_a_prompt(bridge: &Bridge, transport: &Arc<FakeTransport>, host: &FakeHost) -> i64 {
+        *host.folders.lock().unwrap() = vec![RecentFolder {
+            path: "/p/web".into(),
+            name: "web".into(),
+            config_home: None,
+            used: Some(5.0),
+        }];
+        *host.agents.lock().unwrap() = vec![Provider::Claude];
+        host.models
+            .lock()
+            .unwrap()
+            .insert(Provider::Claude, claude_listed());
+        type_text(bridge, "/new", None);
+        for title in ["web", "Claude Code", "Opus 5.5", "High"] {
+            flush(bridge);
+            // What was picked last time is marked.
+            let last = sent_messages(transport).last().cloned().unwrap();
+            let marked = format!("✓ {title}");
+            let again = titles(&last).iter().flatten().any(|t| *t == marked);
+            press_on(bridge, &last, if again { &marked } else { title });
+        }
+        flush(bridge);
+        let asked = |state: &State| state.starting.as_ref().and_then(|s| s.prompt);
+        eventually("asked for the prompt", || {
+            asked(&bridge.state.lock().unwrap()).is_some()
+        });
+        asked(&bridge.state.lock().unwrap()).unwrap()
+    }
+
+    /// A photo from the linked person, maybe with words, maybe as a reply.
+    fn photo(file: &str, caption: Option<&str>, reply_to: Option<i64>) -> Value {
+        let mut message = json!({"message_id": 9, "date": 1000,
+            "chat": {"id": 555, "type": "private"}, "from": {"id": 555},
+            "photo": [{"file_id": file, "width": 10, "height": 10}]});
+        if let Some(caption) = caption {
+            message["caption"] = json!(caption);
+        }
+        if let Some(id) = reply_to {
+            message["reply_to_message"] = json!({"message_id": id});
+        }
+        json!({"update_id": 7, "message": message})
+    }
+
+    /// A new session's prompt can be a picture, with words or without (#597).
+    #[test]
+    fn a_new_sessions_prompt_can_be_pictures() {
+        let (bridge, transport, host) = bridge(10.0);
+        // A session is open: the picture is the new one's all the same.
+        bridge.publish(&[working("s1", "api")]);
+        let started = |words: &str| {
+            (
+                "/p/web".to_owned(),
+                Provider::Claude,
+                words.to_owned(),
+                Some("opus".to_owned()),
+                Some("high".to_owned()),
+            )
+        };
+        // With words, as a reply to the message that asked.
+        let asked = asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&photo("a", Some("what’s wrong here?"), Some(asked)));
+        eventually("started", || host.started.lock().unwrap().len() == 1);
+        assert_eq!(
+            host.started.lock().unwrap()[0],
+            started("what’s wrong here?")
+        );
+        assert_eq!(host.first_pictures.lock().unwrap()[0], ["/tmp/phone-1.jpg"]);
+        assert!(bridge.state.lock().unwrap().starting.is_none());
+        // Alone, not as a reply: it waits a moment for words, then starts it.
+        asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&photo("b", None, None));
+        eventually("started", || host.started.lock().unwrap().len() == 2);
+        assert_eq!(host.started.lock().unwrap()[1], started(""));
+        assert_eq!(host.first_pictures.lock().unwrap()[1], ["/tmp/phone-2.jpg"]);
+        // Alone, and its words right after: one prompt.
+        let asked = asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&photo("c", None, Some(asked)));
+        type_text(&bridge, "make it blue", None);
+        eventually("started", || host.started.lock().unwrap().len() == 3);
+        assert_eq!(host.started.lock().unwrap()[2], started("make it blue"));
+        assert_eq!(host.first_pictures.lock().unwrap()[2].len(), 1);
+        // Several together.
+        asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&album_photo(1, "g1", "d", Some("compare these")));
+        bridge.handle(&album_photo(2, "g1", "e", None));
+        eventually("started", || host.started.lock().unwrap().len() == 4);
+        assert_eq!(host.started.lock().unwrap()[3], started("compare these"));
+        assert_eq!(host.first_pictures.lock().unwrap()[3].len(), 2);
+        thread::sleep(HOLD_WAIT * 2);
+        assert_eq!(host.started.lock().unwrap().len(), 4, "each once");
+        assert!(
+            host.replied.lock().unwrap().is_empty(),
+            "nothing to the open session"
+        );
+        assert!(
+            sent_messages(&transport)
+                .iter()
+                .all(|m| text(m) != messages::EARLIER_RUN && text(m) != messages::UNKNOWN_REPLY)
+        );
+    }
+
+    /// A picture that can't be fetched: the words start the session alone;
+    /// with none, nothing starts and the prompt is still waited for.
+    #[test]
+    fn a_new_sessions_lost_picture_can_be_sent_again() {
+        let (bridge, transport, host) = bridge(10.0);
+        let said = |words: &str| {
+            sent_messages(&transport)
+                .iter()
+                .filter(|m| text(m) == words)
+                .count()
+        };
+        transport.missing.lock().unwrap().insert("lost".into());
+        let asked = asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&photo("lost", None, Some(asked)));
+        eventually("said so", || said(messages::PICTURE_FAILED) == 1);
+        assert!(host.started.lock().unwrap().is_empty());
+        // Sent again, it starts with the model and effort picked before.
+        bridge.handle(&photo("a", Some("fix it"), None));
+        eventually("started", || host.started.lock().unwrap().len() == 1);
+        let (_, _, words, model, effort) = host.started.lock().unwrap()[0].clone();
+        assert_eq!(
+            (words.as_str(), model.as_deref(), effort.as_deref()),
+            ("fix it", Some("opus"), Some("high"))
+        );
+        // The words that came with a lost one still start it.
+        let asked = asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&photo("lost", Some("and this"), Some(asked)));
+        eventually("started", || host.started.lock().unwrap().len() == 2);
+        assert_eq!(host.started.lock().unwrap()[1].2, "and this");
+        assert!(host.first_pictures.lock().unwrap()[1].is_empty());
+        assert_eq!(said(messages::PICTURE_FAILED), 2);
+        // Another /new came while the lost one was fetched: that one stands.
+        let asked = asked_for_a_prompt(&bridge, &transport, &host);
+        let old = bridge.state.lock().unwrap().starting.clone().unwrap();
+        let next = asked_for_a_prompt(&bridge, &transport, &host);
+        assert_ne!(asked, next);
+        let link = bridge.state.lock().unwrap().link.clone();
+        let round = bridge.state.lock().unwrap().asked;
+        let back = |state: &mut State, _: f64| state.starting = Some(old.clone());
+        bridge.await_prompt_again(&link, round, back);
+        let waiting = |bridge: &Bridge| {
+            let state = bridge.state.lock().unwrap();
+            state.starting.as_ref().and_then(|s| s.prompt)
+        };
+        assert_eq!(waiting(&bridge), Some(next));
+        // Nor does one from before the last /new, whose folder isn't picked yet.
+        bridge.state.lock().unwrap().starting = None;
+        bridge.await_prompt_again(&link, round - 1, back);
+        assert_eq!(waiting(&bridge), None);
+        bridge.await_prompt_again(&link, round, back);
+        assert_eq!(waiting(&bridge), Some(asked));
+        // Nor once the phone was unlinked.
+        bridge.unlink();
+        bridge.await_prompt_again(&link, round, back);
+        assert_eq!(waiting(&bridge), None);
+    }
+
+    /// Words right after photos sent without any are about them, typed or
+    /// spoken, for one photo or several (#597).
+    #[test]
+    fn a_new_sessions_pictures_wait_for_their_words() {
+        let (bridge, transport, host) = bridge(10.0);
+        bridge.publish(&[working("s1", "api")]);
+        let started = |at: usize| host.started.lock().unwrap()[at].2.clone();
+        let pictures = |at: usize| host.first_pictures.lock().unwrap()[at].len();
+        // Several photos, then words.
+        asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&album_photo(1, "g1", "a", None));
+        bridge.handle(&album_photo(2, "g1", "b", None));
+        type_text(&bridge, "compare these", None);
+        eventually("started", || host.started.lock().unwrap().len() == 1);
+        assert_eq!((started(0).as_str(), pictures(0)), ("compare these", 2));
+        // Several with a caption, then more words: the caption is the prompt.
+        asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&album_photo(3, "g2", "c", Some("and these")));
+        bridge.handle(&album_photo(4, "g2", "d", None));
+        type_text(&bridge, "for the session", None);
+        eventually("started", || host.started.lock().unwrap().len() == 2);
+        assert_eq!((started(1).as_str(), pictures(1)), ("and these", 2));
+        eventually("the rest to the open session", || {
+            host.replied.lock().unwrap().len() == 1
+        });
+        // A photo, then a voice note.
+        transport
+            .voices
+            .lock()
+            .unwrap()
+            .insert("v1".into(), VOICE_EN.to_vec());
+        *host.heard.lock().unwrap() = Some(Ok("make it blue".into()));
+        asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&photo("e", None, None));
+        bridge.handle(&voice_note("v1", 2, None, None));
+        eventually("started", || host.started.lock().unwrap().len() == 3);
+        assert_eq!((started(2).as_str(), pictures(2)), ("make it blue", 1));
+        // A voice note with no words in it: the photo still starts it.
+        *host.heard.lock().unwrap() = Some(Ok(String::new()));
+        asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&photo("f", None, None));
+        bridge.handle(&voice_note("v1", 2, None, None));
+        eventually("started", || host.started.lock().unwrap().len() == 4);
+        assert_eq!((started(3).as_str(), pictures(3)), ("", 1));
+        // One of several is lost: it starts with the rest, and says so.
+        transport.missing.lock().unwrap().insert("lost".into());
+        asked_for_a_prompt(&bridge, &transport, &host);
+        bridge.handle(&album_photo(5, "g3", "g", Some("look")));
+        bridge.handle(&album_photo(6, "g3", "lost", None));
+        eventually("started", || host.started.lock().unwrap().len() == 5);
+        assert_eq!((started(4).as_str(), pictures(4)), ("look", 1));
+        assert!(
+            sent_messages(&transport)
+                .iter()
+                .any(|m| text(m) == messages::PICTURES_MISSING)
+        );
+        thread::sleep(HOLD_WAIT * 2);
+        assert_eq!(host.started.lock().unwrap().len(), 5, "each once");
+        assert_eq!(host.replied.lock().unwrap().len(), 1);
+    }
+
+    /// A reply to a message about no session: said as it is, not as a
+    /// stale button (#597).
+    #[test]
+    fn a_reply_to_a_spent_prompt_says_what_is_wrong() {
+        let (bridge, transport, host) = bridge(10.0);
+        let asked = asked_for_a_prompt(&bridge, &transport, &host);
+        type_text(&bridge, "go", Some(asked));
+        eventually("started", || host.started.lock().unwrap().len() == 1);
+        for update in [
+            photo("a", Some("and this"), Some(asked)),
+            json!({"update_id": 8, "message": {"message_id": 10, "date": 1000,
+                "chat": {"id": 555, "type": "private"}, "from": {"id": 555},
+                "text": "and that", "reply_to_message": {"message_id": asked}}}),
+        ] {
+            let before = sent_messages(&transport).len();
+            bridge.handle(&update);
+            eventually("answered", || {
+                flush(&bridge);
+                sent_messages(&transport)[before..]
+                    .iter()
+                    .any(|m| text(m) == messages::UNKNOWN_REPLY)
+            });
+        }
+        assert_eq!(host.started.lock().unwrap().len(), 1);
+        assert!(
+            sent_messages(&transport)
+                .iter()
+                .all(|m| text(m) != messages::EARLIER_RUN)
+        );
+    }
+
     fn listed(id: Option<&str>, name: &str, levels: &[&str], own: Option<&str>) -> NewSessionModel {
         NewSessionModel {
             id: id.map(str::to_owned),
@@ -8294,6 +8737,36 @@ mod tests {
                 ))
         });
         assert_eq!(host.resumed.lock().unwrap().len(), resumed_before + 1);
+        // Or a picture is, with words or alone (#597); one that's lost is asked for again.
+        transport.missing.lock().unwrap().insert("lost".into());
+        for (file, words) in [("a", Some("like this")), ("lost", None), ("b", None)] {
+            if file != "b" {
+                ask_resume(&bridge, &transport);
+                press(&bridge, &transport, "2. api");
+                flush(&bridge);
+                press(&bridge, &transport, control::RESUME_BACKGROUND);
+                flush(&bridge);
+            }
+            let before = host.resumed.lock().unwrap().len();
+            bridge.handle(&photo(file, words, None));
+            if file == "lost" {
+                eventually("said so", || {
+                    sent_messages(&transport)
+                        .iter()
+                        .any(|m| text(m) == messages::PICTURE_FAILED)
+                });
+                assert_eq!(host.resumed.lock().unwrap().len(), before);
+                continue;
+            }
+            eventually("resumed with its picture", || {
+                host.resumed.lock().unwrap().len() == before + 1
+            });
+            assert_eq!(
+                host.resumed.lock().unwrap()[before],
+                ("x1".to_owned(), true, Some(words.unwrap_or("").to_owned()))
+            );
+            assert_eq!(host.first_pictures.lock().unwrap().last().unwrap().len(), 1);
+        }
         // /new in between drops a prompt still asked for.
         ask_resume(&bridge, &transport);
         press(&bridge, &transport, "2. api");
@@ -12784,6 +13257,62 @@ mod tests {
                     .all(|r| !r.content().starts_with("Sent to")),
                 "no words about it: the 👍 says it"
             );
+        }
+
+        /// The issue as it was reported (#597): on Discord the prompt after
+        /// /new, sent as a picture and no reply, starts the session with it.
+        #[test]
+        fn new_takes_a_picture_as_its_prompt() {
+            let discord = FakeDiscord::new();
+            let (_bridge, host) = linked(&discord);
+            *host.folders.lock().unwrap() = vec![RecentFolder {
+                path: "/p/web".into(),
+                name: "web".into(),
+                config_home: None,
+                used: Some(5.0),
+            }];
+            *host.agents.lock().unwrap() = vec![Provider::Codex];
+            // The buttons of the /new's answers, wherever Discord showed them.
+            let tap = |title: &str| {
+                let found = || {
+                    let requests = discord.requests.lock().unwrap();
+                    requests.iter().rev().find_map(|r| {
+                        let (_, data) = r.buttons().into_iter().find(|(l, _)| l == title)?;
+                        Some((r.made(), data))
+                    })
+                };
+                wait(title, || found().is_some());
+                let (message, data) = found().unwrap();
+                discord.dispatch("INTERACTION_CREATE", discord.tap(CHAT, message, &data));
+            };
+            for (at, words) in ["what’s wrong here?", ""].into_iter().enumerate() {
+                discord.requests.lock().unwrap().clear();
+                discord.dispatch("INTERACTION_CREATE", discord.command(CHAT, "new"));
+                tap("web");
+                tap("Codex");
+                wait("the prompt asked for", || {
+                    discord.posted(CHAT).iter().any(|r| {
+                        r.content()
+                            .starts_with("Send the prompt for **Codex** in **web**")
+                    })
+                });
+                // Its number is known once Discord has answered.
+                thread::sleep(Duration::from_millis(100));
+                discord.dispatch("MESSAGE_CREATE", discord.pictures(CHAT, words, 1));
+                wait("started", || host.started.lock().unwrap().len() == at + 1);
+                assert_eq!(host.started.lock().unwrap()[at].2, words);
+                assert_eq!(host.first_pictures.lock().unwrap()[at].len(), 1);
+                wait("said so", || {
+                    discord
+                        .posted(CHAT)
+                        .iter()
+                        .any(|r| r.content().starts_with("Started **Codex** in **web**"))
+                });
+                assert!(discord.posted(CHAT).iter().all(|r| {
+                    !r.content().contains("before Openbar restarted")
+                        && !r.content().contains("can’t tell which session")
+                }));
+            }
         }
 
         #[test]

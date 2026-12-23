@@ -2048,8 +2048,8 @@ final class ClaudeSessionService: ObservableObject {
     /// Grok CLI only). With `worktree`, a folder in a git repository gets the
     /// session its own worktree: Claude Code makes it with `--worktree`, the
     /// island makes it for the rest. Calls back on the main thread with what
-    /// went wrong.
-    func startSession(in folder: String, configHome: String?, prompt: String, background: Bool,
+    /// went wrong. `images` are pictures the phone sent with the prompt (#597).
+    func startSession(in folder: String, configHome: String?, prompt: String, images: [URL] = [], background: Bool,
                       provider: ClaudeSessionProvider = .claude, model: String? = nil, effort: String? = nil,
                       worktree: Bool = false, worktreeName: String? = nil, safeCommands: [String] = [],
                       completion: @escaping (String?) -> Void) {
@@ -2058,7 +2058,7 @@ final class ClaudeSessionService: ObservableObject {
         let terminal = ClaudeTerminalLauncher.preferred(from: sessions)
         // A background session has nobody to type to it.
         let inBackground = background && (provider == .claude || provider == .codex)
-        if inBackground, trimmed.isEmpty { completion(text.backgroundNeedsPrompt); return }
+        if inBackground, trimmed.isEmpty, images.isEmpty { completion(text.backgroundNeedsPrompt); return }
         commands.async { [self] in
             let finish: (String?) -> Void = { problem in DispatchQueue.main.async { completion(problem) } }
             var folder = folder
@@ -2077,6 +2077,8 @@ final class ClaudeSessionService: ObservableObject {
                 }
             }
             if provider.reportsThroughHooks {
+                // They take text only: the pictures' paths, to open themselves.
+                let trimmed = AgentCLI.prompt(trimmed, images: images.map(\.path))
                 // In a terminal, where the agent's own UI runs and its hooks report it.
                 let shell = ClaudeCLI.shell()
                 guard let executable = AgentCLI.locate(provider, path: shell.environment["PATH"],
@@ -2098,18 +2100,19 @@ final class ClaudeSessionService: ObservableObject {
             }
             if provider == .codex {
                 if background {
-                    return startCodexThread(in: folder, prompt: trimmed, model: model, effort: effort,
+                    return startCodexThread(in: folder, prompt: trimmed, images: images, model: model, effort: effort,
                                             safeCommands: safeCommands, text: text, completion: completion)
                 }
                 guard let executable = CodexCLI.executable() else { return finish(text.codexFailed) }
                 // The terminal's thread is named only once it starts, in this folder.
                 if !safeCommands.isEmpty { queue.sync { codex }?.expectSafeCommands(cwd: folder, commands: safeCommands) }
                 let line = CodexCLI.line(executable: executable,
-                                         arguments: CodexCLI.startArguments(prompt: trimmed, model: model, effort: effort),
+                                         arguments: CodexCLI.startArguments(prompt: trimmed, images: images.map(\.path), model: model, effort: effort),
                                          folder: folder)
                 return finish(ClaudeTerminalLauncher.open(line, terminal: terminal) ? nil : text.codexFailed)
             }
-            let arguments = ClaudeCLI.startArguments(prompt: trimmed, background: background, model: model, effort: effort,
+            let arguments = ClaudeCLI.startArguments(prompt: ClaudeCLI.prompt(trimmed, images: images.map(\.path)),
+                                                     background: background, model: model, effort: effort,
                                                      worktree: claudeWorktree, allowed: SafeCommands.claudeRules(safeCommands))
             var problem: String?
             if background {
@@ -2186,7 +2189,7 @@ final class ClaudeSessionService: ObservableObject {
     /// background, or as a fork. Calls back on the main thread with what
     /// went wrong.
     func resumeRecent(_ row: RecentSessions.Row, mode: RecentSessions.Mode, place: RecentPlace = .keep,
-                      prompt: String? = nil, completion: @escaping (String?) -> Void) {
+                      prompt: String? = nil, images: [URL] = [], completion: @escaping (String?) -> Void) {
         let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
         let terminal = ClaudeTerminalLauncher.preferred(from: sessions)
         commands.async { [self] in
@@ -2211,7 +2214,8 @@ final class ClaudeSessionService: ObservableObject {
             }
             switch (row.agent, mode) {
             case (.claude, .background):
-                let arguments = RecentSessions.arguments(.claude, id: row.id, mode: .background, prompt: prompt)
+                let arguments = RecentSessions.arguments(.claude, id: row.id, mode: .background,
+                                                         prompt: ClaudeCLI.prompt(prompt ?? "", images: images.map(\.path)))
                 let output = ClaudeCLI.claude(arguments, configHome: row.home, in: folder, timeout: 30)
                 var problem = failure(of: output)
                 // Claude Code asks only in a terminal whether a folder can be trusted.
@@ -2221,8 +2225,8 @@ final class ClaudeSessionService: ObservableObject {
             case (.codex, .background):
                 let prompt = prompt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 guard row.canBackground else { return finish(text.commandFailed) }
-                guard !prompt.isEmpty else { return finish(text.backgroundNeedsPrompt) }
-                reviveCodexThread(row.id, prompt: prompt, text: text, completion: finish)
+                guard !prompt.isEmpty || !images.isEmpty else { return finish(text.backgroundNeedsPrompt) }
+                reviveCodexThread(row.id, prompt: prompt, images: images, text: text, completion: finish)
             case (.claude, let mode):
                 // A fork of a session in its own worktree gets one of its own.
                 let root = SessionWorktrees.repository(of: row.cwd)
@@ -2259,7 +2263,7 @@ final class ClaudeSessionService: ObservableObject {
     /// A Codex thread the island ran, loaded back into Codex's shared
     /// app-server with a prompt, the server started first when it isn't
     /// running. On `commands`.
-    private func reviveCodexThread(_ thread: String, prompt: String, text: NotchClaudeSessionStrings,
+    private func reviveCodexThread(_ thread: String, prompt: String, images: [URL], text: NotchClaudeSessionStrings,
                                    completion: @escaping (String?) -> Void) {
         guard let client = queue.sync(execute: { codex }) else { return completion(text.codexFailed) }
         if !client.connected {
@@ -2268,7 +2272,7 @@ final class ClaudeSessionService: ObservableObject {
             let deadline = Date().addingTimeInterval(CodexSessionClient.retry * 3)
             while !client.connected, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
         }
-        let asked = client.reviveThread(thread, prompt: prompt) { error in
+        let asked = client.reviveThread(thread, prompt: prompt, images: images) { error in
             completion(error.map { $0.isEmpty ? text.codexFailed : $0 })
         }
         if !asked { completion(text.codexNotStarted) }
@@ -2312,12 +2316,12 @@ final class ClaudeSessionService: ObservableObject {
 
     /// A Codex thread with no terminal, run by Codex's shared app-server,
     /// which is started first when it isn't running. On `commands`.
-    private func startCodexThread(in folder: String, prompt: String, model: String?, effort: String?,
+    private func startCodexThread(in folder: String, prompt: String, images: [URL], model: String?, effort: String?,
                                   safeCommands: [String] = [],
                                   text: NotchClaudeSessionStrings,
                                   completion: @escaping (String?) -> Void) {
         let finish: (String?) -> Void = { problem in DispatchQueue.main.async { completion(problem) } }
-        guard !prompt.isEmpty else { finish(text.backgroundNeedsPrompt); return }
+        guard !prompt.isEmpty || !images.isEmpty else { finish(text.backgroundNeedsPrompt); return }
         guard let client = queue.sync(execute: { codex }) else { finish(text.codexFailed); return }
         if !client.connected {
             guard let output = CodexCLI.run(CodexCLI.daemonStart), output.status == 0 else { finish(text.codexNotStarted); return }
@@ -2325,7 +2329,7 @@ final class ClaudeSessionService: ObservableObject {
             let deadline = Date().addingTimeInterval(CodexSessionClient.retry * 3)
             while !client.connected, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
         }
-        let asked = client.startThread(cwd: folder, model: model, effort: effort, prompt: prompt,
+        let asked = client.startThread(cwd: folder, model: model, effort: effort, prompt: prompt, images: images,
                                        safeCommands: safeCommands) { error in
             finish(error.map { $0.isEmpty ? text.codexFailed : $0 })
         }

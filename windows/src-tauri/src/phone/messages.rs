@@ -1549,6 +1549,9 @@ pub const WRONG_CODE: &str = "That code doesn’t match. Check the code Openbar 
 pub const EARLIER_RUN: &str =
     "This button is from before Openbar restarted. Look at the request on the computer.";
 pub const SETTLED: &str = "Already settled.";
+/// A reply to a message about no session Openbar knows: a question of its
+/// own that is over (a prompt it no longer waits for), or one from an earlier run.
+pub const UNKNOWN_REPLY: &str = "Openbar can’t tell which session that message is about. Write in a session’s thread, reply to one of its messages, or send /new to start one.";
 pub const NO_SESSION: &str = "No session can take a reply right now.";
 
 pub fn writing(name: &str) -> String {
@@ -1890,6 +1893,8 @@ pub fn sent_with_pictures(name: &str, count: usize) -> String {
 /// A file from the phone that isn't a picture a session can take.
 pub const NOT_PICTURE: &str =
     "Only photos and voice notes reach a session from here. That file stayed in Telegram.";
+/// Some of the pictures sent together didn't come; the others go.
+pub const PICTURES_MISSING: &str = "Couldn’t get all of those pictures. The rest are on their way.";
 pub const PICTURE_FAILED: &str = "Couldn’t get that picture from Telegram.";
 /// A voice note becomes words on this computer (src/phone/voice.rs), up to
 /// five minutes of it.
