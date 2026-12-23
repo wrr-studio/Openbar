@@ -113,9 +113,13 @@ struct NotchPermissionQueueRow: View {
                         .frame(width: 26)
                     VStack(alignment: .leading, spacing: 1) {
                         // The wait in words where all of the line fits, else as a clock.
+                        // Then the tool goes, then the project, so the row never
+                        // grows wider than the island.
                         ViewThatFits(in: .horizontal) {
                             headline(waited)
-                            headline(AgentFormat.clock(row.waited(now: now)))
+                            headline(clock, toolFrom: 28)
+                            headline(clock, tool: false, nameFrom: 60)
+                            headline(clock, tool: false, project: false)
                         }
                         if !row.line.isEmpty {
                             Text(verbatim: row.line)
@@ -165,24 +169,38 @@ struct NotchPermissionQueueRow: View {
         row.waitedMinutes(now: now).map { text.waitingFor(minutes: $0) } ?? AgentFormat.clock(row.waited(now: now))
     }
 
+    private var clock: String { AgentFormat.clock(row.waited(now: now)) }
+
     /// Whose ask it is, of which project, the tool, the risk and the wait. In
     /// a narrow island the tool gives way first, then the project, then the
-    /// name; the risk and the clock are never cut.
-    private func headline(_ clock: String) -> some View {
+    /// name; the risk and the clock are never cut. `toolFrom` and `nameFrom`
+    /// are the least room this form of the line still takes for them, cut.
+    private func headline(_ clock: String, tool: Bool = true, project: Bool = true,
+                          toolFrom: CGFloat = .infinity, nameFrom: CGFloat = .infinity) -> some View {
         HStack(spacing: 5) {
-            Text(name)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.95))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(2)
+            NotchFitsFrom(width: nameFrom) {
+                Text(name)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .layoutPriority(2)
             if let quiet = session.quiet { NotchSessionQuietMark(quiet: quiet, text: text) }
-            NotchClaudeProjectTag(project: session.project, size: 10, shrinks: true)
+            if project {
+                NotchFitsFrom(width: tool ? .infinity : NotchClaudeProjectTag.leastWidth(session.project, size: 10)) {
+                    NotchClaudeProjectTag(project: session.project, size: 10, shrinks: true)
+                }
                 .layoutPriority(1)
-            Text(title)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.55))
-                .lineLimit(1)
+            }
+            if tool {
+                NotchFitsFrom(width: toolFrom) {
+                    Text(title)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+            }
             if let risk { NotchPermissionRiskTag(title: risk) }
             Spacer(minLength: 0)
             Text(clock)
@@ -229,6 +247,22 @@ struct NotchPermissionQueueRow: View {
                 }
             }
         }
+    }
+}
+
+/// Tells `ViewThatFits` its view fits from this width on, where the view would
+/// be cut, rather than only at its full width.
+private struct NotchFitsFrom: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let size = view.sizeThatFits(proposal)
+        return proposal.width == nil ? CGSize(width: min(width, size.width), height: size.height) : size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

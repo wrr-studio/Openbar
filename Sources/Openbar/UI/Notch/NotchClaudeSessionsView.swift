@@ -482,10 +482,14 @@ struct NotchClaudeProjectTag: View {
 
     static func color(_ project: String) -> Color { palette[NotchClaudeSessionsSupport.projectColor(project) % palette.count] }
 
+    /// Room for a few letters, and no more than a short name takes.
+    static func leastWidth(_ project: String, size: CGFloat) -> CGFloat {
+        min(44, 12 + CGFloat(project.count) * size * 0.45)
+    }
+
     var body: some View {
         if shrinks {
-            // Room for a few letters, and no more than a short name takes.
-            label.frame(minWidth: min(44, 12 + CGFloat(project.count) * size * 0.45), alignment: .leading)
+            label.frame(minWidth: Self.leastWidth(project, size: size), alignment: .leading)
         } else {
             label.frame(maxWidth: 160, alignment: .leading).fixedSize(horizontal: true, vertical: false)
         }
@@ -497,7 +501,7 @@ struct NotchClaudeProjectTag: View {
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(color)
             .lineLimit(1)
-            .truncationMode(.middle)
+            .truncationMode(shrinks ? .tail : .middle)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
             .background(color.opacity(0.16), in: Capsule())
