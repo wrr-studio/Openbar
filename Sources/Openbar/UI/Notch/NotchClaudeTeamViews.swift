@@ -128,6 +128,8 @@ struct NotchTeamStateMark: View {
 struct NotchTeamRows: View {
     let session: ClaudeSession
     let text: NotchClaudeSessionStrings
+    /// Where the rail runs: under the middle of the lead's Clawd.
+    var railX: CGFloat = 26.5
     let open: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn = false
@@ -142,12 +144,12 @@ struct NotchTeamRows: View {
                             : .asymmetric(insertion: .opacity.combined(with: .offset(x: -6)), removal: .opacity))
                 }
             }
-            .padding(.leading, 27)
+            .padding(.leading, railX + 0.5)
             // The rail runs down from under the lead's Clawd to the last teammate.
             .background(alignment: .topLeading) {
                 Rectangle().fill(.white.opacity(0.14)).frame(width: 1)
                     .padding(.top, -3).padding(.bottom, 14)
-                    .offset(x: 26.5)
+                    .offset(x: railX)
                     .scaleEffect(x: 1, y: drawn || reduceMotion ? 1 : 0, anchor: .top)
             }
             .padding(.top, 3)

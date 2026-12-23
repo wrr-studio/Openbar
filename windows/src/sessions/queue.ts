@@ -72,6 +72,17 @@ export interface PermissionQueue {
   keyTarget?: QueueRow;
 }
 
+/**
+ * The sessions the list keeps below the queue: all of them until it shows,
+ * then only those with no ask in it (#616). Goes by the queue's rows, not the
+ * phase: a session can wait on something the island can't answer.
+ */
+export function outsideQueue(sessions: Session[], queue: PermissionQueue): Session[] {
+  if (!queue.shows) return sessions;
+  const queued = new Set(queue.rows.map((row) => row.session.id));
+  return sessions.filter((session) => !queued.has(session.id));
+}
+
 export function permissionQueue(sessions: Session[]): PermissionQueue {
   const rows = sessions
     .flatMap((session) => asks(session).map((ask) => ({ id: `${session.id}\u0001${ask.requestId}`, session, ask })))
