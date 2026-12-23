@@ -121,7 +121,7 @@ enum SessionFinishTests {
     }
 
     static let log = "\u{feff}2026-01-01T10:00:00.0000000Z ##[group]Run tests\n"
-        + "2026-01-01T10:00:01.0000000Z ThemeTests: 1 of 48\r\n"
+        + "2026-01-01T10:00:01.0000000Z \u{1b}[31mThemeTests\u{1b}[0m: 1 of 48\r\n"
         + "2026-01-01T10:00:02.0000000Z ##[error]Process completed with exit code 1.\n"
         + "2026-01-01T10:00:03.0000000Z Post job cleanup.\n"
 
@@ -133,6 +133,9 @@ enum SessionFinishTests {
             case ("pr", "list"): return ok(listed(state, head))
             case ("pr", "view"): return ok(#"{"headRefOid":"\#(head)","statusCheckRollup":\#(rollup)}"#)
             case ("api", _) where arguments[3].contains("/compare/"): return ok("diverged\n")
+            // As gh 2.97 and later answers for a log with colors.
+            case ("api", _) where arguments[3].hasSuffix("/logs") && !arguments.contains("--allow-escape-sequences"):
+                return no("the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway")
             case ("api", _) where arguments[3].hasSuffix("/logs"): return ok(log)
             default: return ok("")
             }

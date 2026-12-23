@@ -682,9 +682,17 @@ fn github<'a>(
                 r#"{{"headRefOid":"{head}","statusCheckRollup":{rollup}}}"#
             )),
             ("api", "--hostname") if arguments[3].contains("/compare/") => ok("diverged\n"),
+            // As gh 2.97 and later answers for a log with colors.
+            ("api", "--hostname")
+                if arguments[3].ends_with("/logs") && !arguments.contains(&COLORS_TOO) =>
+            {
+                no(
+                    "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway",
+                )
+            }
             ("api", "--hostname") if arguments[3].ends_with("/logs") => ok(concat!(
                 "\u{feff}2026-01-01T10:00:00.0000000Z ##[group]Run tests\n",
-                "2026-01-01T10:00:01.0000000Z ThemeTests: 1 of 48\n",
+                "2026-01-01T10:00:01.0000000Z \u{1b}[31mThemeTests\u{1b}[0m: 1 of 48\n",
                 "2026-01-01T10:00:02.0000000Z ##[error]Process completed with exit code 1.\n",
                 "2026-01-01T10:00:03.0000000Z Post job cleanup.\n"
             )),

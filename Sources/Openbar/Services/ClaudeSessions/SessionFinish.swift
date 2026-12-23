@@ -915,8 +915,15 @@ enum SessionFinish {
         let parts = pr.repository.split(separator: "/", maxSplits: 1).map(String.init)
         guard let job = check?.job, let gh, parts.count == 2 else { return .failure(.noLog) }
         // Not `gh run view`, which waits for the whole run to end.
-        guard let output = gh(["api", "--hostname", parts[0], "repos/\(parts[1])/actions/jobs/\(job)/logs"], checkout.root)
-        else { return .failure(.network) }
+        let ask = ["api", "--hostname", parts[0], "repos/\(parts[1])/actions/jobs/\(job)/logs"]
+        guard var output = gh(ask, checkout.root) else { return .failure(.network) }
+        // gh 2.97 and later keeps a log with colors in it back until it is told
+        // to; an older one doesn't know the option. `logEnd` takes them out.
+        let colorsToo = "--allow-escape-sequences"
+        if output.status != 0, output.error.contains(colorsToo) {
+            guard let again = gh(ask + [colorsToo], checkout.root) else { return .failure(.network) }
+            output = again
+        }
         guard output.status == 0 else {
             let problem = networkProblem(output)
             if case .failed = problem { return .failure(.noLog) }

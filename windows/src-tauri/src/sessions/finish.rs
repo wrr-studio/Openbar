@@ -34,6 +34,8 @@ const HOOK_LINES: usize = 60;
 /// Lines of a failed check's log kept for the agent, and how long they may be.
 const LOG_LINES: usize = 60;
 const LOG_CHARACTERS: usize = 3500;
+/// `gh api` hands over text with a terminal's colors only with this.
+const COLORS_TOO: &str = "--allow-escape-sequences";
 /// GitHub lists a push's checks a moment after it.
 const CHECKS_COME: Duration = Duration::from_secs(90);
 
@@ -1579,16 +1581,18 @@ pub fn log(folder: &str, name: &str, gh: Option<Gh>) -> Result<String, Problem> 
     let gh = gh.ok_or(Problem::NoLog)?;
     let (host, path) = pr.repository.split_once('/').ok_or(Problem::NoLog)?;
     // Not `gh run view`, which waits for the whole run to end.
-    let output = gh(
-        &[
-            "api",
-            "--hostname",
-            host,
-            &format!("repos/{path}/actions/jobs/{job}/logs"),
-        ],
-        &checkout.root,
-    )
-    .ok_or(Problem::Network)?;
+    let page = format!("repos/{path}/actions/jobs/{job}/logs");
+    let mut output =
+        gh(&["api", "--hostname", host, &page], &checkout.root).ok_or(Problem::Network)?;
+    // gh 2.97 and later keeps a log with colors in it back until it is told
+    // to; an older one doesn't know the option. `log_end` takes them out.
+    if !output.ok && output.error.contains(COLORS_TOO) {
+        output = gh(
+            &["api", "--hostname", host, &page, COLORS_TOO],
+            &checkout.root,
+        )
+        .ok_or(Problem::Network)?;
+    }
     if !output.ok {
         return Err(match network_problem(&output) {
             Problem::Failed { .. } => Problem::NoLog,
