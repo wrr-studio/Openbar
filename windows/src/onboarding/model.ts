@@ -45,9 +45,9 @@ export function codexTile(status: CodexStatus | null): TileState {
   }
 }
 
-/** An agent the island puts nothing into (Cline, Goose, Aider): it is here or it isn't. */
+/** An agent the island puts nothing into (Codex, Cline, Goose, Aider): it is here or it isn't. */
 export interface AgentPresence {
-  agent: HookAgent;
+  agent: Provider;
   present: boolean;
 }
 
@@ -79,7 +79,8 @@ export type TileStates = ReadonlyMap<Provider, TileState>;
 export function tileStates(a: AgentAnswers, agents: readonly Provider[] = PROVIDERS): TileStates {
   const state = (provider: Provider): TileState => {
     if (provider === "claude") return claudeTile(a.claudePresent, a.claude, a.claudeFailed);
-    if (provider === "codex") return codexTile(a.codex);
+    // Codex makes its folder on its first run; before that its command says it is here.
+    if (provider === "codex" && a.codex !== "notFound") return codexTile(a.codex);
     if (!a.hooks || !a.hookless) return "checking";
     const hooks = a.hooks.find((h) => h.agent === provider);
     if (hooks) {

@@ -74,6 +74,14 @@ describe("the agents found and the rest", () => {
     }
   });
 
+  it("finds a Codex that was installed and never run", () => {
+    const fresh = { ...answers([]), hookless: [{ agent: "codex", present: true } as const] };
+    expect(tileStates(fresh).get("codex")).toBe("ready");
+    expect(tileStates({ ...fresh, codex: "connected" }).get("codex")).toBe("connected");
+    expect(tileStates({ ...fresh, codex: null }).get("codex")).toBe("checking");
+    expect(tileStates({ ...answers([]), hookless: null }).get("codex")).toBe("checking");
+  });
+
   it("checks only until the backend answered, even for an agent it says nothing about", () => {
     expect(settled(tileStates({ ...answers([]), hookless: null }))).toBe(false);
     expect(settled(tileStates({ ...answers([]), hooks: [], hookless: [] }))).toBe(true);

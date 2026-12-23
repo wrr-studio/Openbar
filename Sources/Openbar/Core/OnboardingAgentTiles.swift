@@ -27,7 +27,8 @@ enum OnboardingAgentTiles {
         return leftAlone ? .off : .connecting
     }
 
-    /// Cline, Goose and Aider get nothing put in: here or not is all there is to say.
+    /// Cline, Goose and Aider get nothing put in, and neither does a Codex
+    /// that never ran: here or not is all there is to say.
     static func hookless(_ provider: Provider, present: Set<Provider>?) -> State {
         guard let present else { return .checking }
         return present.contains(provider) ? .ready : .missing

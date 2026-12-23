@@ -87,15 +87,19 @@ pub struct AgentPresence {
     present: bool,
 }
 
-/// The agents read without hooks (Cline, Goose, Aider), which
+/// The agents read without hooks (Codex, Cline, Goose, Aider), which
 /// `sessions_agent_hooks_status` leaves out: found or not is all there is to
-/// say about them (#614).
+/// say about them (#614). Codex by its command, since
+/// `sessions_codex_status` goes by the folder its first run makes.
 #[tauri::command(async)]
 pub fn onboarding_hookless_agents() -> Vec<AgentPresence> {
     let Some(home) = crate::hooks::installer::home_dir() else {
         return Vec::new();
     };
-    hookless(|provider| installer::is_present(provider, &home))
+    hookless(|provider| match provider {
+        Provider::Codex => crate::agent_usage::codex::executable().is_some(),
+        _ => installer::is_present(provider, &home),
+    })
 }
 
 /// The agents here that keeping hooks in step leaves without them, as the
@@ -119,8 +123,9 @@ pub fn onboarding_connect_agents<R: Runtime>(app: AppHandle<R>) {
 }
 
 fn hookless(present: impl Fn(Provider) -> bool) -> Vec<AgentPresence> {
-    Provider::HOOK_AGENTS
+    [Provider::Codex]
         .into_iter()
+        .chain(Provider::HOOK_AGENTS)
         .filter(|p| !p.installs_hooks())
         .map(|p| AgentPresence {
             agent: p.key(),
@@ -153,6 +158,7 @@ mod tests {
             .map(|a| a.agent)
             .collect();
         assert_eq!(present, ["goose"]);
+        assert_eq!(answers[0].agent, "codex");
         // Between this and sessions_agent_hooks_status, none is left out or said twice.
         for provider in Provider::HOOK_AGENTS {
             let here = answers.iter().filter(|a| a.agent == provider.key()).count();

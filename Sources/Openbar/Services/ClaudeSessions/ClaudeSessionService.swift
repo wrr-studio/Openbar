@@ -88,7 +88,7 @@ final class ClaudeSessionService: ObservableObject {
     /// Whether Gemini CLI, Copilot CLI, OpenCode and Cursor hold the island's
     /// hooks or plugin, and whether each seems installed; nil until checked.
     @Published private(set) var agentHooks: [ClaudeSessionProvider: (state: AgentHookInstaller.State, present: Bool)]?
-    /// The agents on this Mac the island puts nothing into (Cline, Goose, Aider), for the first run (#614).
+    /// The agents on this Mac the island puts nothing into (Codex, Cline, Goose, Aider), for the first run (#614).
     @Published private(set) var hooklessAgents: Set<ClaudeSessionProvider>?
     /// The agents here that keeping hooks in step leaves without them, as the person asked (#614).
     @Published private(set) var agentsLeftAlone: Set<ClaudeSessionProvider> = []
@@ -2368,9 +2368,11 @@ final class ClaudeSessionService: ObservableObject {
                 let state = AgentHookInstaller.state(provider, home: home, socket: socket, bundle: bundle)
                 states[provider] = (state, AgentHookInstaller.isPresent(provider, home: home, path: path))
             }
-            let hookless = Set(ClaudeSessionProvider.hookAgents.filter {
+            var hookless = Set(ClaudeSessionProvider.hookAgents.filter {
                 !$0.installsHooks && AgentHookInstaller.isPresent($0, home: home, path: path)
             })
+            // By its command: the folder `checkCodex` goes by is made on Codex's first run.
+            if CodexCLI.locate(path: path, home: home) != nil { hookless.insert(.codex) }
             let summary = ClaudeSessionProvider.installedAgents.map { provider in
                 let entry = states[provider]
                 return "\(provider.rawValue)=\(entry.map { "\($0.state)" } ?? "?")\(entry?.present == true ? "" : "(absent)")"

@@ -400,7 +400,7 @@ struct OnboardingAgentsStep: View {
             case nil: return .checking
             case .connected?: return .connected
             case .notRunning?: return .ready
-            case .notFound?: return .missing
+            case .notFound?: return OnboardingAgentTiles.hookless(.codex, present: service.hooklessAgents)
             }
         default:
             guard provider.installsHooks else {
