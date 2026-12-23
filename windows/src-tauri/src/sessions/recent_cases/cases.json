@@ -154,5 +154,23 @@
     "ending": "finished",
     "titleOff": null,
     "titleOn": "make the logo bigger"
+  },
+  {
+    "file": "rollout-2026-11-20T10-00-00-01a23c6d-0000-7000-8000-000000000005.jsonl",
+    "agent": "codex",
+    "id": "01a23c6d-0000-7000-8000-000000000005",
+    "included": true,
+    "ending": "finished",
+    "titleOff": null,
+    "titleOn": null
+  },
+  {
+    "file": "rollout-2026-11-20T10-00-00-01a23c6d-0000-7000-8000-000000000006.jsonl",
+    "agent": "codex",
+    "id": "01a23c6d-0000-7000-8000-000000000006",
+    "included": true,
+    "ending": "finished",
+    "titleOff": null,
+    "titleOn": null
   }
 ]

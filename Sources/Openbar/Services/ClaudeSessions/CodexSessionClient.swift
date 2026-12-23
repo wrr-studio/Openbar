@@ -383,11 +383,13 @@ final class CodexSessionClient {
 
     /// Starts a thread in a folder with no terminal, and its first turn.
     /// `done` gets nil once Codex has the thread, or Codex's error; it runs on
-    /// the client's thread. False when not connected or there is no prompt.
-    func startThread(cwd: String, model: String?, effort: String? = nil, prompt: String, safeCommands: [String] = [],
+    /// the client's thread. False when not connected or there is neither a
+    /// prompt nor a picture.
+    func startThread(cwd: String, model: String?, effort: String? = nil, prompt: String, images: [URL] = [],
+                     safeCommands: [String] = [],
                      done: @escaping (String?) -> Void) -> Bool {
         lock.withLock {
-            guard isConnected, let input = Self.input(text: prompt, images: []) else { return false }
+            guard isConnected, let input = Self.input(text: prompt, images: images) else { return false }
             call("thread/start", Self.threadStart(cwd: cwd, model: model),
                  .started(input: input, safe: safeCommands, effort: effort, done: done))
             return true
@@ -397,9 +399,9 @@ final class CodexSessionClient {
     /// Loads an ended thread back into Codex's app server and goes on with
     /// `prompt` (Recent, #332). No overrides: it runs as it did. `done` gets
     /// nil once Codex has it, or Codex's error. False when not connected.
-    func reviveThread(_ thread: String, prompt: String, done: @escaping (String?) -> Void) -> Bool {
+    func reviveThread(_ thread: String, prompt: String, images: [URL] = [], done: @escaping (String?) -> Void) -> Bool {
         lock.withLock {
-            guard isConnected, let input = Self.input(text: prompt, images: []) else { return false }
+            guard isConnected, let input = Self.input(text: prompt, images: images) else { return false }
             call("thread/resume", ["threadId": thread, "excludeTurns": !state.previews], .revived(input: input, done: done))
             return true
         }

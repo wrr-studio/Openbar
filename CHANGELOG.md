@@ -20,6 +20,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Mac, Windows and Linux: a new session can start from the phone with a picture, in Telegram and Discord (#597). After `/new`, a prompt with a picture didn't start anything, and the bot answered that a button was from before Openbar restarted. The prompt can now be words, up to five pictures, or both, and Claude Code and Codex get the pictures themselves; agents that read only text get their file paths. The prompt `/resume` asks for takes them too. Words or a voice note sent right after pictures without a caption go with them, several pictures included. If a picture can't be fetched and there were no words with it, nothing starts and you can send it again. A Codex session started with only a picture is listed in Recent. A reply to a message about no session Openbar knows now says so.
 - Windows and Linux: Always proceed and the approval rules' Allow answer agents other than Claude Code and Codex too. A request that showed its command or change was left waiting on the island (#602).
 - Windows and Linux: the list of waiting requests names the agent that asks, where it said Claude for every one. On all three, a question no longer carries the "Unfamiliar tool" warning (#602).
 - Windows and Linux: a button in Settings keeps the keyboard focus while it works (#602).
