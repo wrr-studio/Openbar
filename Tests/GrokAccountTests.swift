@@ -293,6 +293,19 @@ enum GrokAccountTests {
             suite.expect(S.focusedLimit(reading, focus: focus, now: now)?.id == headline
                          && S.cardWindows(reading, focus: focus, now: now).map(\.id) == ["claude.session", longer],
                          "the ring's limit has its row, case \(index)")
+            // The closed island gives the ring's limit too: at rest, and beside a working agent as left or used.
+            var snapshot = AgentUsageSnapshot()
+            snapshot.limits = [reading.provider: reading]
+            snapshot.live = [AgentLiveSession(id: "live", provider: reading.provider, started: now, lastActivity: now, model: "",
+                                              project: "", tokens: AgentTokens(), cost: 0)]
+            let shown = S.focusedLimit(reading, focus: focus, now: now)
+            func strip(_ display: NotchAgentLimitDisplay) -> String {
+                S.stripReading(snapshot, readout: .limit, display: display, focus: focus, now: now)
+            }
+            suite.expect(S.restingLimit(snapshot, focus: focus, now: now)?.window.id == headline
+                         && strip(.remaining) == shown.map { AgentFormat.percent($0.remainingFraction) }
+                         && strip(.used) == shown.map { AgentFormat.percent($0.usedFraction) },
+                         "the closed island agrees with the ring, case \(index)")
         }
 
         suite.expect(S.moneyName(money(Server.payAsYouGo, 1, of: 2), language: .enUS) == "Pay as you go"

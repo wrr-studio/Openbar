@@ -20,7 +20,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- Mac, Windows and Linux: the ring and the big number on the AI page's usage cards show the limit that runs out first, as the closed island does (#619). They always showed the short one, so Codex with 4% of its week left read 91%. **Limit to show** now applies to the cards too, and a small ring marks the row the number belongs to.
+- Mac, Windows and Linux: the ring and the big number on the AI page's usage cards show the limit that runs out first, as the closed island does (#619). They always showed the short one, so Codex with 4% of its week left read 91%. **Limit to show** now applies to the cards too, and a small ring marks the row the number belongs to. On Windows and Linux a long limit name, such as Polish "Limit tygodniowy", is no longer cut by the time it renews.
 - Windows and Linux: Always proceed and the approval rules' Allow answer agents other than Claude Code and Codex too. A request that showed its command or change was left waiting on the island (#602).
 - Windows and Linux: the list of waiting requests names the agent that asks, where it said Claude for every one. On all three, a question no longer carries the "Unfamiliar tool" warning (#602).
 - Windows and Linux: a button in Settings keeps the keyboard focus while it works (#602).

@@ -217,6 +217,21 @@ describe("limit windows (AgentLimitSupport)", () => {
       expect(cardWindows(reading, now, focus).map((w) => w.id)).toEqual(rows);
       const snapshot = { ...emptySnapshot(), limits: { claude: reading } };
       expect(restingLimit(snapshot, focus, now)?.window.id).toBe(headline);
+      // Beside a working agent the closed island reads the ring's number, as left or used.
+      const used = focusedLimit(reading, focus, now)!.usedPercent;
+      const live = {
+        id: "a",
+        provider: "claude" as const,
+        started: now,
+        lastActivity: now,
+        model: "",
+        project: "",
+        tokens: emptyTotals().tokens,
+        cost: 0,
+      };
+      const working = { ...snapshot, live: [live] };
+      expect(stripReading(working, "limit", "remaining", focus, now)).toBe(`${100 - used}%`);
+      expect(stripReading(working, "limit", "used", focus, now)).toBe(`${used}%`);
     }
     expect(focusedLimit(undefined, "mostUsed", now)).toBeNull();
   });
