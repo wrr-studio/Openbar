@@ -254,6 +254,7 @@ struct OnboardingAgentsStep: View {
     @ObservedObject private var service = ClaudeSessionService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var claudePresent: Bool?
+    @State private var findingClaude = false
     @State private var askedClaude = false
     @State private var found: [ClaudeSessionProvider] = []
     @State private var listed = false
@@ -330,7 +331,6 @@ struct OnboardingAgentsStep: View {
         .onAppear {
             refresh()
             service.syncAgentHooks()
-            findClaude()
         }
         .task {
             // The hooks and Codex's server answer in their own time; after a
@@ -361,15 +361,20 @@ struct OnboardingAgentsStep: View {
         service.checkHooks()
         service.checkCodex()
         service.checkAgentHooks()
+        findClaude()
     }
 
+    /// Looked for until it is found: it can be installed while the step is open.
     private func findClaude() {
+        guard claudePresent != true, !findingClaude else { return }
+        findingClaude = true
         let home = FileManager.default.homeDirectoryForCurrentUser
         Task.detached(priority: .userInitiated) {
             let path = ClaudeCLI.shell(home: home).environment["PATH"]
             let found = ClaudeCLI.locate(path: path, home: home) != nil
                 || FileManager.default.fileExists(atPath: home.appending(path: ".claude").path)
             await MainActor.run {
+                findingClaude = false
                 claudePresent = found
                 connectClaude()
             }
