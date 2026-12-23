@@ -32,6 +32,7 @@ use super::messages::{self, Action, Button, Footer, Message, Outcome, Picked, Se
 use super::steps::{Steps, StepsAction};
 use super::voice;
 use crate::sessions::background::{NewSessionModel, RecentFolder};
+use crate::sessions::finish;
 use crate::sessions::hook_message::Decision;
 use crate::sessions::models::{ChatRole, Permission, Provider, Session};
 
@@ -103,7 +104,49 @@ pub enum VoiceFailure {
     Failed,
 }
 
+#[path = "finishing.rs"]
+mod finishing;
+use finishing::Finishing;
+pub use finishing::Take;
+
 pub trait Host: Send + Sync {
+    /// Where finishing a session's work is (#618), and its steps, as the
+    /// island takes them.
+    fn finish_status(&self, _session: &str, _look: finish::Look) -> Option<finish::Status> {
+        None
+    }
+    fn finish_commit(
+        &self,
+        _session: &str,
+        _head: &str,
+        _files: &[String],
+        _message: &str,
+        _branch: Option<&str>,
+    ) -> Result<String, finish::Problem> {
+        Err(finish::Problem::Working)
+    }
+    fn finish_open_pr(
+        &self,
+        _session: &str,
+        _head: &str,
+        _branch: Option<&str>,
+    ) -> Result<finish::Opened, finish::Problem> {
+        Err(finish::Problem::Working)
+    }
+    fn finish_log(&self, _session: &str, _check: &str) -> Result<String, finish::Problem> {
+        Err(finish::Problem::NoLog)
+    }
+    fn finish_clean_up(
+        &self,
+        _session: &str,
+        _head: &str,
+        _anyway: bool,
+    ) -> Result<(), finish::Problem> {
+        Err(finish::Problem::Working)
+    }
+    fn finish_keep(&self, _session: &str, _head: &str) -> Result<(), finish::Problem> {
+        Err(finish::Problem::Working)
+    }
     /// Answers a request as the island would, from the phone.
     fn decide(
         &self,
@@ -659,6 +702,10 @@ enum Job {
         turn: Option<f64>,
         own: bool,
     },
+    /// Where finishing the session's work is (#618), after its end's message.
+    Finish {
+        session: String,
+    },
 }
 
 /// What a handled update leaves to do once the state is let go.
@@ -794,6 +841,13 @@ enum Effect {
         name: String,
         to: To,
     },
+    /// A step's button (#618).
+    Finish {
+        session: String,
+        name: String,
+        take: Take,
+        to: To,
+    },
 }
 
 struct State {
@@ -836,6 +890,9 @@ struct State {
     running: bool,
     /// Each session's card, by session.
     cards: HashMap<String, Card>,
+    /// Where finishing each session's work is (#618), by session.
+    finishing: HashMap<String, Finishing>,
+    finish_serial: u64,
     /// Where messages go after Write was tapped, until another session is picked.
     write_target: Option<String>,
     /// Messages sent while it wasn't clear where they go, by number.
@@ -1713,6 +1770,8 @@ impl Bridge {
                 resync_at: None,
                 running: false,
                 cards: HashMap::new(),
+                finishing: HashMap::new(),
+                finish_serial: 0,
                 write_target: None,
                 waiting_texts: BTreeMap::new(),
                 next_text: 0,
@@ -2117,6 +2176,7 @@ impl Bridge {
         state.order.clear();
         state.ends_ready = false;
         state.cards.clear();
+        state.finishing.clear();
         state.write_target = None;
         state.waiting_texts.clear();
         state.starting = None;
@@ -3245,6 +3305,14 @@ impl Bridge {
             .and_then(|id| state.sessions.iter().find(|s| s.id == id))
             .cloned();
         match action {
+            Action::Finish(take) => {
+                let Some(session) = session.filter(|s| state.finishing.contains_key(&s.id)) else {
+                    self.answer_tap(state, query, Some(messages::SETTLED));
+                    return Some(Vec::new());
+                };
+                self.answer_tap(state, query, None);
+                return Some(self.finish_tap(state, *take, &session, to));
+            }
             Action::Write => {
                 let Some(session) = session.filter(|s| s.accepts_replies) else {
                     self.answer_tap(state, query, Some(messages::CANT_WRITE));
@@ -3753,6 +3821,7 @@ impl Bridge {
             | Action::Mode(..)
             | Action::Resume(..)
             | Action::ResumeHow(..)
+            | Action::Finish(_)
             | Action::Test(_) => Vec::new(),
         }
     }
@@ -4069,6 +4138,12 @@ impl Bridge {
                     me.upgrade()?.send_diff(transport?, to, &changes)
                 })
             }
+            Effect::Finish {
+                session,
+                name,
+                take,
+                to,
+            } => self.finish_do(session, name, take, to),
             Effect::Screen { to } => {
                 let host = self.host.clone();
                 let Some(transport) = self.state.lock().unwrap().transport.clone() else {
@@ -4669,6 +4744,11 @@ impl Bridge {
                     self.post(&state, message, chat, &session.id, silent, carries);
                     // Don't send code keeps the pictures home, and every file but a PDF.
                     self.post_pictures(session, silent, hide);
+                    if end == messages::End::Finished && session.remote.is_none() {
+                        self.enqueue(Job::Finish {
+                            session: session.id.clone(),
+                        });
+                    }
                 }
             }
             current.insert(id);
@@ -4704,6 +4784,7 @@ impl Bridge {
         let held = &mut *state;
         held.end_waits.retain(|id, _| !held.ends.contains(id));
         state.ends_ready = true;
+        self.finish_sync(&mut state, now);
         self.sync_cards(&mut state, &sessions, away, now);
         self.mirror(&mut state, &sessions, away, now);
         self.sync_typing(&mut state, &sessions, away, now);
@@ -5911,6 +5992,7 @@ impl Bridge {
                 .values()
                 .flat_map(|e| e.numbers.iter().copied())
                 .chain(state.cards.values().flat_map(|c| c.numbers.iter().copied()))
+                .chain(state.finishing.values().flat_map(Finishing::numbers))
                 .collect();
             let recent = state.next.saturating_sub(400);
             state.actions.retain(|n, _| live.contains(n) || *n > recent);
@@ -6170,6 +6252,7 @@ impl Bridge {
                 let now = self.host.now();
                 self.flush_steps(&mut state, &session, now);
             }
+            Job::Finish { session } => self.finish_look(session, finishing::Why::TurnEnded),
             Job::Place { session } => {
                 let _ = self.place(transport, &session);
             }
@@ -6593,9 +6676,73 @@ mod tests {
         recent: StdMutex<Vec<RecentRow>>,
         resumed: StdMutex<Vec<(String, bool, Option<String>)>>,
         resume_fails: StdMutex<Option<String>>,
+        /// Where finishing the work is (#618), and what was asked of it.
+        work: StdMutex<Option<finish::Status>>,
+        looks: StdMutex<Vec<finish::Look>>,
+        taken: StdMutex<Vec<String>>,
+        /// Where the work is after the next step, or why it fails.
+        next_work: StdMutex<VecDeque<Result<Option<finish::Status>, finish::Problem>>>,
+    }
+
+    impl FakeHost {
+        fn take(&self, what: String) -> Result<(), finish::Problem> {
+            self.taken.lock().unwrap().push(what);
+            match self.next_work.lock().unwrap().pop_front() {
+                Some(Ok(work)) => *self.work.lock().unwrap() = work,
+                Some(Err(problem)) => return Err(problem),
+                None => {}
+            }
+            Ok(())
+        }
+    }
+
+    /// Finishing a session's work from the phone (#618).
+    mod finishing {
+        include!("finishing_tests.rs");
     }
 
     impl Host for FakeHost {
+        fn finish_status(&self, _: &str, look: finish::Look) -> Option<finish::Status> {
+            self.looks.lock().unwrap().push(look);
+            self.work.lock().unwrap().clone()
+        }
+        fn finish_commit(
+            &self,
+            _: &str,
+            head: &str,
+            files: &[String],
+            message: &str,
+            branch: Option<&str>,
+        ) -> Result<String, finish::Problem> {
+            self.take(format!("commit {head} {files:?} {message} {branch:?}"))
+                .map(|()| "b".into())
+        }
+        fn finish_open_pr(
+            &self,
+            _: &str,
+            head: &str,
+            _: Option<&str>,
+        ) -> Result<finish::Opened, finish::Problem> {
+            self.take(format!("open {head}"))
+                .map(|()| finish::Opened::Pr {
+                    pr: finish::Pr::sample(&[]),
+                })
+        }
+        fn finish_log(&self, _: &str, check: &str) -> Result<String, finish::Problem> {
+            self.take(format!("log {check}"))
+                .map(|()| "ThemeTests: 1 <of> 48".into())
+        }
+        fn finish_clean_up(
+            &self,
+            _: &str,
+            head: &str,
+            anyway: bool,
+        ) -> Result<(), finish::Problem> {
+            self.take(format!("clean {head} {anyway}"))
+        }
+        fn finish_keep(&self, _: &str, head: &str) -> Result<(), finish::Problem> {
+            self.take(format!("keep {head}"))
+        }
         fn decide(
             &self,
             session: &str,

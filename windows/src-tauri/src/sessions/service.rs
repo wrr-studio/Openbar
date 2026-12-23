@@ -436,9 +436,9 @@ impl Service {
             finish::load_kept(dir.join("sessions").join("finish-kept.json"));
         }
         let telling = app.clone();
-        finish::on_action(move |root| {
-            let _ = telling.emit("sessions://finish", root);
-            crate::phone::finish_changed(root);
+        finish::on_action(move || {
+            let _ = telling.emit("sessions://finish", ());
+            crate::phone::finish_changed();
         });
         // Starts and prompts waiting for later outlive a restart (#512).
         let schedule = app
@@ -7814,12 +7814,42 @@ pub async fn sessions_finish_status(
     online: bool,
 ) -> Result<Option<finish::Status>, ()> {
     let service = service.inner().clone();
+    let look = if online {
+        finish::Look::Online
+    } else {
+        finish::Look::Here
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        let (folder, keys) = finished_work(&service, &session_id)?;
-        with_gh(|gh| finish::status(&folder, &keys, &name, online, gh))
+        finish_status(&service, &session_id, Some(&name), look)
     })
     .await
     .map_err(|_| ())
+}
+
+/// The same for the phone; without a name, the session's own.
+pub(crate) fn finish_status(
+    service: &Shared,
+    session: &str,
+    name: Option<&str>,
+    look: finish::Look,
+) -> Option<finish::Status> {
+    let (folder, keys) = finished_work(service, session)?;
+    let name = match name {
+        Some(name) => name.to_owned(),
+        None => {
+            let inner = service.inner.lock().unwrap();
+            inner
+                .sessions
+                .iter()
+                .find(|s| s.id == session)?
+                .name
+                .clone()
+        }
+    };
+    if look == finish::Look::Fresh {
+        finish::ask_again(&folder);
+    }
+    with_gh(|gh| finish::status(&folder, &keys, &name, look != finish::Look::Here, gh))
 }
 
 /// Everything uncommitted in the session's checkout, for See changes.
@@ -7848,11 +7878,29 @@ pub async fn sessions_finish_commit(
 ) -> Result<String, finish::Problem> {
     let service = service.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let (folder, _) = finished_work(&service, &session_id).ok_or(finish::Problem::Working)?;
-        finish::commit(&folder, &head, &files, &message, branch.as_deref())
+        finish_commit(
+            &service,
+            &session_id,
+            &head,
+            &files,
+            &message,
+            branch.as_deref(),
+        )
     })
     .await
     .map_err(|_| finish::Problem::Working)?
+}
+
+pub(crate) fn finish_commit(
+    service: &Shared,
+    session: &str,
+    head: &str,
+    files: &[String],
+    message: &str,
+    branch: Option<&str>,
+) -> Result<String, finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    finish::commit(&folder, head, files, message, branch)
 }
 
 /// Pushes the branch and opens its draft pull request, or the host's page
@@ -7866,8 +7914,7 @@ pub async fn sessions_finish_open_pr(
 ) -> Result<finish::Opened, finish::Problem> {
     let service = service.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let (folder, _) = finished_work(&service, &session_id).ok_or(finish::Problem::Working)?;
-        let opened = with_gh(|gh| finish::open_pr(&folder, &head, branch.as_deref(), gh))?;
+        let opened = finish_open_pr(&service, &session_id, &head, branch.as_deref())?;
         if let finish::Opened::Pushed { url: Some(url) } = &opened {
             let _ = tauri_plugin_opener::open_url(url, None::<&str>);
         }
@@ -7875,6 +7922,17 @@ pub async fn sessions_finish_open_pr(
     })
     .await
     .map_err(|_| finish::Problem::Working)?
+}
+
+/// The page of a pushed branch opens where the person is: the phone gets its address.
+pub(crate) fn finish_open_pr(
+    service: &Shared,
+    session: &str,
+    head: &str,
+    branch: Option<&str>,
+) -> Result<finish::Opened, finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    with_gh(|gh| finish::open_pr(&folder, head, branch, gh))
 }
 
 /// The end of a failed check's log.
@@ -7890,7 +7948,11 @@ pub async fn sessions_finish_log(
         .map_err(|_| finish::Problem::Working)?
 }
 
-fn finish_log(service: &Shared, session: &str, check: &str) -> Result<String, finish::Problem> {
+pub(crate) fn finish_log(
+    service: &Shared,
+    session: &str,
+    check: &str,
+) -> Result<String, finish::Problem> {
     let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
     with_gh(|gh| finish::log(&folder, check, gh))
 }
@@ -7911,7 +7973,7 @@ pub async fn sessions_finish_clean_up(
     .map_err(|_| finish::Problem::Working)?
 }
 
-fn finish_clean_up(
+pub(crate) fn finish_clean_up(
     service: &Shared,
     session: &str,
     head: &str,
@@ -7939,12 +8001,18 @@ pub async fn sessions_finish_keep(
     head: String,
 ) -> Result<(), finish::Problem> {
     let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let (folder, _) = finished_work(&service, &session_id).ok_or(finish::Problem::Working)?;
-        finish::keep(&folder, &head)
-    })
-    .await
-    .map_err(|_| finish::Problem::Working)?
+    tauri::async_runtime::spawn_blocking(move || finish_keep(&service, &session_id, &head))
+        .await
+        .map_err(|_| finish::Problem::Working)?
+}
+
+pub(crate) fn finish_keep(
+    service: &Shared,
+    session: &str,
+    head: &str,
+) -> Result<(), finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    finish::keep(&folder, head)
 }
 
 /// Opens a folder in Explorer or the desktop's file manager.

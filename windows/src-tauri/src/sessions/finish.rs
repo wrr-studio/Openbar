@@ -72,6 +72,19 @@ pub struct File {
     untracked: bool,
 }
 
+#[cfg(test)]
+impl File {
+    pub fn sample(path: &str, touched: bool) -> Self {
+        File {
+            path: path.to_owned(),
+            from: None,
+            change: Change::Update,
+            touched,
+            untracked: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pr {
@@ -113,6 +126,29 @@ pub struct Check {
 }
 
 impl Pr {
+    /// A pull request with these checks, for the phone's tests.
+    #[cfg(test)]
+    pub fn sample(checks: &[(&str, CheckState)]) -> Self {
+        Pr {
+            number: 7,
+            url: "https://github.com/sample/app/pull/7".into(),
+            draft: true,
+            checks: checks
+                .iter()
+                .map(|(name, state)| Check {
+                    name: (*name).to_owned(),
+                    state: *state,
+                    log: true,
+                    job: Some(1),
+                })
+                .collect(),
+            waiting: false,
+            merged: false,
+            head: "a".into(),
+            repository: "github.com/sample/app".into(),
+        }
+    }
+
     pub fn running(&self) -> bool {
         self.waiting || self.checks.iter().any(|c| c.state == CheckState::Running)
     }
@@ -677,10 +713,10 @@ pub fn changes(folder: &str) -> Option<Vec<FileDiff>> {
 
 static AT_WORK: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
-/// Told the root of each checkout an action was at, once it is over.
-static ACTED: OnceLock<Box<dyn Fn(&str) + Send + Sync>> = OnceLock::new();
+/// Told once an action at a checkout is over.
+static ACTED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
-pub fn on_action(tell: impl Fn(&str) + Send + Sync + 'static) {
+pub fn on_action(tell: impl Fn() + Send + Sync + 'static) {
     let _ = ACTED.set(Box::new(tell));
 }
 
@@ -713,7 +749,7 @@ impl Drop for Hold {
         }
         // The other places that show this checkout look again.
         if let Some(tell) = ACTED.get() {
-            tell(&self.0);
+            tell();
         }
     }
 }
@@ -1398,6 +1434,23 @@ fn due(root: &str) -> bool {
     }
     asked.insert(root.to_owned(), Instant::now());
     true
+}
+
+/// How much a look at the steps asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    /// The checkout alone.
+    Here,
+    /// GitHub too, unless it was asked a moment ago.
+    Online,
+    /// GitHub in any case: the person asked.
+    Fresh,
+}
+
+pub fn ask_again(folder: &str) {
+    if let (Some(root), Some(asked)) = (root_of(folder), ASKED.lock().unwrap().as_mut()) {
+        asked.remove(&root);
+    }
 }
 
 fn limited() -> bool {

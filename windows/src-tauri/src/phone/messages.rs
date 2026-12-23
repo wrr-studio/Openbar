@@ -487,6 +487,8 @@ pub enum Action {
     Resume(u64, usize),
     /// /resume: how the row picked comes back (true: in the background).
     ResumeHow(u64, bool),
+    /// A step of finishing the session's work (#618).
+    Finish(super::bridge::Take),
     /// The test message's buttons, which answer nothing.
     Test(bool),
 }
