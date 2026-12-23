@@ -18,6 +18,10 @@ if NotchCompanionProbe.isRequested(by: CommandLine.arguments) {
 if NotchSessionHandoffProbe.isRequested(by: CommandLine.arguments) {
     NotchSessionHandoffProbe.runAndExit()
 }
+// The strip that finishes a session's work, drawn to PNGs (#618).
+if NotchSessionFinishProbe.isRequested(by: CommandLine.arguments) {
+    NotchSessionFinishProbe.runAndExit()
+}
 // What the island and Settings show of Grok, drawn to PNGs (#602).
 if NotchGrokProbe.isRequested(by: CommandLine.arguments) {
     NotchGrokProbe.runAndExit()

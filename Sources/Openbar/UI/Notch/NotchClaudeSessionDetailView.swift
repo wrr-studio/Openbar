@@ -29,6 +29,8 @@ struct NotchClaudeSessionDetailView: View {
     /// by themselves when the next turn ends.
     @State private var showingTurnDiff = false
     @State private var turnDiffOf: Date?
+    /// Everything uncommitted in its checkout, over the page (#618).
+    @State private var showingCheckout = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(l10n.language) }
@@ -49,11 +51,14 @@ struct NotchClaudeSessionDetailView: View {
             if let handoff = NotchClaudeSessionsSupport.turnDiff(session, shown: showingTurnDiff, of: turnDiffOf) {
                 NotchSessionTurnDiffPage(handoff: handoff, text: text, large: enlarged) { showTurnDiff(false) }
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+            } else if showingCheckout {
+                NotchSessionCheckoutPage(session: session, text: text, large: enlarged) { showCheckout(false) }
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             } else if showingLogs, session.background != nil {
                 NotchClaudeBackgroundLogsView(session: session, text: text)
             } else if enlarged {
                 NotchClaudeSessionLargeView(session: session, text: text, open: open, detached: detachedLine != nil,
-                                            showDiff: { showTurnDiff(true) })
+                                            showDiff: { showTurnDiff(true) }, showChanges: { showCheckout(true) })
             } else {
                 VStack(spacing: 8) {
                     work
@@ -67,9 +72,9 @@ struct NotchClaudeSessionDetailView: View {
                 }
             }
         }
-        .onChange(of: session.id) { _, _ in showingTurnDiff = false }
-        .onChange(of: session.turnEndedAt) { _, _ in showingTurnDiff = false }
-        .onChange(of: session.phase.isWorking) { _, working in if working { showingTurnDiff = false } }
+        .onChange(of: session.id) { _, _ in closeDiffs() }
+        .onChange(of: session.turnEndedAt) { _, _ in closeDiffs() }
+        .onChange(of: session.phase.isWorking) { _, working in if working { closeDiffs() } }
         .notchBand(leading: {
             NotchBandBackButton(title: service.displayName(session)) { service.focus(nil) }
         }, trailing: {
@@ -125,7 +130,14 @@ struct NotchClaudeSessionDetailView: View {
                                                  onDiff: handoff.diffs.isEmpty ? nil : { showTurnDiff(true) })
                             .id("handoff.\(session.id).\(session.turnEndedAt?.timeIntervalSince1970 ?? 0)")
                     }
-                    lastReply
+                    // From those changes to a merged pull request (#618), over what it said.
+                    VStack(alignment: .leading, spacing: 0) {
+                        NotchSessionFinishStrip(session: session, text: text, gap: 10) { showCheckout(true) }
+                        lastReply
+                    }
+                    .environment(\.finishReveal) { id in
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { page.scrollTo(id) }
+                    }
                 }
                 .animation(PanelMotion.disclosure, value: session.autoContinue != nil)
                 .padding(.bottom, 6)
@@ -205,6 +217,17 @@ struct NotchClaudeSessionDetailView: View {
             showingTurnDiff = shown
             if shown { turnDiffOf = session.turnEndedAt }
         }
+    }
+
+    private func showCheckout(_ shown: Bool) {
+        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.86)) {
+            showingCheckout = shown
+        }
+    }
+
+    private func closeDiffs() {
+        showingTurnDiff = false
+        showingCheckout = false
     }
 
     private func open() {
