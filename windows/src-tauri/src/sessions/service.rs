@@ -8008,6 +8008,18 @@ pub async fn sessions_finish_clean_up(
     .map_err(|_| finish::Problem::Working)?
 }
 
+/// Whether any session's agent is at work in the worktree `folder` is in.
+fn worked_in(service: &Shared, folder: &str) -> bool {
+    let place = super::worktree::worktree_folder(folder);
+    let inner = service.inner.lock().unwrap();
+    inner.sessions.iter().any(|s| {
+        s.remote.is_none()
+            && (s.phase.is_active() || s.phase.is_waiting())
+            && place.is_some()
+            && super::worktree::worktree_folder(&s.cwd) == place
+    })
+}
+
 pub(crate) fn finish_clean_up(
     service: &Shared,
     session: &str,
@@ -8015,10 +8027,20 @@ pub(crate) fn finish_clean_up(
     anyway: bool,
 ) -> Result<(), finish::Problem> {
     let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    if worked_in(service, &folder) {
+        return Err(finish::Problem::Working);
+    }
     // A background session of Claude Code's goes with its worktree, as its
     // Remove does; the island's own and a terminal's lose only the folder.
     let job = !super::worktree::is_own(&folder) && service.background_of(session).is_some();
     let remove = |anyway: bool| {
+        // GitHub took a moment to answer: its agent, or another one in the
+        // same worktree, may be at work by now.
+        if finished_work(service, session).is_none() || worked_in(service, &folder) {
+            return super::worktree::Removal::Failed {
+                message: String::new(),
+            };
+        }
         if job {
             remove_job(service, session, anyway)
         } else {

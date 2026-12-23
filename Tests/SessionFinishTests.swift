@@ -23,6 +23,7 @@ enum SessionFinishTests {
         suite.run("finish: checks followed") { followed(suite) }
         suite.run("finish: clean up") { cleanUp(suite) }
         suite.run("finish: what stays") { stays(suite) }
+        suite.run("finish: edge cases") { edges(suite) }
     }
 
     // MARK: A repository
@@ -442,6 +443,82 @@ enum SessionFinishTests {
             suite.expect(SessionFinish.cleanUp(folder, head: head, anyway: true, gh: gh, remove: remove) == .moved,
                          "\(maker): a second click finds nothing")
         }
+    }
+
+    /// Found in the review of #626.
+    static func edges(_ suite: TestSuite) {
+        let format = Repo()
+        format.hook("pre-commit", "for f in a.txt new.txt; do sed 's/ugly/pretty/' $f > $f.t && cat $f.t > $f && rm $f.t && git add $f; done\n"
+            + "echo made > made.txt && git add made.txt")
+        format.write("a.txt", "ugly\n")
+        format.write("new.txt", "ugly\n")
+        format.write("b.txt", "mine\n")
+        format.git("add", "b.txt")
+        format.commit(["a.txt", "new.txt"], "Format")
+        suite.expect(format.git("show", "HEAD:a.txt") == "pretty", "the hook's version is committed")
+        suite.expect(format.git("status", "--porcelain") == "M  b.txt", "a hook that formats leaves nothing behind")
+
+        let secret = Repo()
+        secret.write(".env", "KEY=1\n")
+        secret.git("add", "-N", ".env")
+        suite.expect(failure(secret.commit([".env"], "x")) == .nothingPicked, "a secret the index knows of stays out")
+        let renamed = Repo()
+        renamed.git("mv", "a.txt", ".env")
+        suite.expect(failure(renamed.commit([".env"], "x")) == .nothingPicked, "a file renamed to a secret stays out")
+
+        let nested = Repo()
+        nested.onGitHub()
+        let outer = nested.root + "/.claude/worktrees/foo", inner = outer + "/.openbar/worktrees/bar"
+        nested.git("worktree", "add", "-q", "-b", "worktree-foo", outer, "origin/main")
+        write(nested.root + "/.git/info/exclude", "/.openbar/\n")
+        write(outer + "/a.txt", "unsaved work of foo\n")
+        at(outer, ["worktree", "add", "-q", "-b", "openbar/bar", inner, "HEAD"])
+        write(inner + "/b.txt", "two\n")
+        at(inner, ["commit", "-qam", "Change b"])
+        let head = at(inner, ["rev-parse", "HEAD"])
+        for anyway in [false, true] {
+            _ = SessionFinish.cleanUp(inner, head: head, anyway: anyway, gh: gitHub("MERGED", head)) {
+                SessionFinish.removeMade(inner, force: $0)
+            }
+        }
+        suite.expect(FileManager.default.fileExists(atPath: outer + "/a.txt"), "clean up leaves the worktree around it")
+
+        let quiet = Repo()
+        let folder = quiet.worktree()
+        quiet.git("config", "status.showUntrackedFiles", "no")
+        write(folder + "/new.txt", "precious\n")
+        let last = at(folder, ["rev-parse", "HEAD"])
+        let asked = SessionFinish.cleanUp(folder, head: last, anyway: false, gh: gitHub("MERGED", last)) {
+            SessionFinish.removeMade(folder, force: $0)
+        }
+        suite.expect(asked == .unsaved && FileManager.default.fileExists(atPath: folder + "/new.txt"), "new files git was told not to list")
+
+        func bare(_ repo: Repo, _ branch: String) -> String {
+            let path = repo.base.appending(path: "fork.git").path
+            try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+            _ = SessionFinish.git(["init", "-q", "--bare", "-b", branch], path)
+            return path
+        }
+        let away = Repo(), fork = bare(away, "develop")
+        away.git("push", "-q", fork, "main:develop")
+        away.git("remote", "set-url", "--push", "origin", fork)
+        away.git("switch", "-q", "-c", "develop")
+        away.write("a.txt", "two\n")
+        away.commit(["a.txt"], "Change a")
+        suite.expect(failure(away.open()) == .defaultBranch, "the default of where it pushes counts")
+        for setting in ["remote.pushDefault", "branch.feat/x.pushRemote"] {
+            let triangle = Repo(), own = bare(triangle, "main")
+            triangle.git("push", "-q", own, "main")
+            triangle.git("remote", "add", "fork", own)
+            triangle.git("fetch", "-q", "fork")
+            triangle.git("config", setting, "fork")
+            triangle.write("a.txt", "two\n")
+            triangle.commit(["a.txt"], "Change a")
+            _ = triangle.open()
+            suite.expect(triangle.pushed("feat/x") == nil && !triangle.git("ls-remote", own, "refs/heads/feat/x").isEmpty,
+                         "\(setting): it pushes where git push would")
+        }
+        suite.expect(SessionFinish.Address("git@github.com-work:sample/app.git")?.host == "github.com", "an SSH alias of GitHub's")
     }
 
     static func stays(_ suite: TestSuite) {

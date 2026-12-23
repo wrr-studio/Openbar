@@ -45,6 +45,14 @@ struct SessionFinishCalls {
         return (now.cwd, Set((now.sessionHandoff?.changedKeys ?? []) + (now.handoff?.changedKeys ?? [])))
     }
 
+    /// Whether any session's agent is at work in the worktree `folder` is in.
+    @MainActor private static func workedIn(_ folder: String) -> Bool {
+        guard let place = SessionWorktrees.worktreeFolder(folder) else { return false }
+        return ClaudeSessionService.shared.sessions.contains {
+            $0.host.remoteAlias == nil && ($0.phase.isActive || $0.phase.isWaiting) && SessionWorktrees.worktreeFolder($0.cwd) == place
+        }
+    }
+
     private static func off<T>(_ body: @escaping () -> T) async -> T {
         await withCheckedContinuation { done in
             // git, hooks and GitHub may take minutes: not one of the few threads of Swift's own.
@@ -74,12 +82,15 @@ struct SessionFinishCalls {
             return await off { SessionFinish.log(folder, check: check, gh: SessionFinish.gh()) }
         },
         cleanUp: { session, head, anyway in
-            guard let (folder, _) = work(session) else { return .working }
+            guard let (folder, _) = work(session), !workedIn(folder) else { return .working }
             // A background session of Claude Code's goes with its worktree, as its
             // Remove does; the island's own and a terminal's lose only the folder.
             let job = SessionWorktrees.isOwn(folder) ? nil : session.background
             let problem = await off {
                 SessionFinish.cleanUp(folder, head: head, anyway: anyway, gh: SessionFinish.gh()) { anyway in
+                    // GitHub took a moment to answer: an agent may be at work here by now.
+                    let free = DispatchQueue.main.sync { MainActor.assumeIsolated { work(session) != nil && !workedIn(folder) } }
+                    guard free else { return .failed("") }
                     if let job {
                         return SessionWorktrees.removeClaudeJob(job.job, configHome: job.configHome, cwd: folder, anyway: anyway)
                     }

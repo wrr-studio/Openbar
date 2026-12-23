@@ -189,10 +189,14 @@ pub(super) fn step_message(
             } else {
                 "Push branch"
             };
-            Some((
-                format!("{commits} on {branch} {are} not in a PR."),
-                vec![vec![button(title, Take::OpenPr)]],
-            ))
+            let mut text = format!("{commits} on {branch} {are} not in a PR.");
+            if let Some(idea) = work.branch_idea.as_ref().filter(|_| work.needs_branch) {
+                text.push_str(&format!(
+                    " It goes on a new branch, <code>{}</code>.",
+                    escape(idea)
+                ));
+            }
+            Some((text, vec![vec![button(title, Take::OpenPr)]]))
         }
         Step::Push => {
             let commits = count(work.unpushed, "commit", "commits");

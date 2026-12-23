@@ -71,7 +71,9 @@ enum PhoneFinishing {
         case .openPR:
             // Pushed where its pull request can't be followed: done from here.
             if work.unpushed == 0, !work.follows { return nil }
-            return PhoneMessage(text: "\(count(work.ahead, "commit", "commits")) on \(branch) \(are(work.ahead)) not in a PR.",
+            let idea = work.needsBranch ? work.branchIdea : nil
+            let place = idea.map { " It goes on a new branch, <code>\(PhoneHTML.escape($0))</code>." } ?? ""
+            return PhoneMessage(text: "\(count(work.ahead, "commit", "commits")) on \(branch) \(are(work.ahead)) not in a PR." + place,
                                 buttons: [[button(work.follows ? "Open draft PR" : "Push branch", .openPR)]])
         case .push:
             guard let pr = work.pr else { return nil }

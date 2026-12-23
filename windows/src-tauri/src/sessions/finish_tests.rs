@@ -891,3 +891,240 @@ fn a_kept_worktree_is_not_asked_about_again() {
     assert_eq!(look(), None);
     assert!(Path::new(&folder).exists());
 }
+
+// MARK: Edge cases found in review (#626)
+
+/// husky with lint-staged, prettier or rustfmt: the hook rewrites a file and
+/// stages it again. What was committed isn't "not committed" afterwards.
+#[test]
+fn a_hook_that_formats_leaves_nothing_behind() {
+    let repo = Repo::new("edge-format");
+    repo.hook(
+        "pre-commit",
+        "for f in a.txt new.txt; do sed 's/ugly/pretty/' $f > $f.t && cat $f.t > $f && rm $f.t && git add $f; done",
+    );
+    repo.write("a.txt", "ugly\n");
+    repo.write("new.txt", "ugly\n");
+    let head = repo.commit(&["a.txt", "new.txt"], "Format").unwrap();
+    assert_eq!(repo.git(&["show", "HEAD:a.txt"]), "pretty");
+    let after = repo.git(&["status", "--porcelain"]);
+    let step = repo.status(&["a.txt", "new.txt"]).map(|s| s.step);
+    let again = commit(&repo.root, &head, &["a.txt".into()], "Again", None);
+    assert_eq!(
+        (after.as_str(), step),
+        ("", Some(Step::OpenPr)),
+        "again: {again:?}"
+    );
+}
+
+/// The hook stages a file of its own, such as a generated one.
+#[test]
+fn a_file_the_hook_added_is_committed() {
+    let repo = Repo::new("edge-generated");
+    repo.hook("pre-commit", "echo made > made.txt && git add made.txt");
+    repo.write("a.txt", "two\n");
+    repo.write("b.txt", "mine\n");
+    repo.git(&["add", "b.txt"]);
+    repo.commit(&["a.txt"], "Generate").unwrap();
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M  b.txt");
+}
+
+/// `git add -N`, as agents do to see new files in a diff.
+#[test]
+fn a_secret_known_to_the_index_stays_out() {
+    let repo = Repo::new("edge-secret");
+    repo.write(".env", "KEY=1\n");
+    repo.git(&["add", "-N", ".env"]);
+    let listed = repo.status(&[".env"]).map(|s| (s.files.len(), s.left_out));
+    let made = repo.commit(&[".env"], "Secret");
+    assert!(made.is_err(), "listed {listed:?}, committed {made:?}");
+}
+
+#[test]
+fn a_file_renamed_to_a_secret_stays_out() {
+    let repo = Repo::new("edge-renamed");
+    repo.git(&["mv", "a.txt", ".env"]);
+    let made = repo.commit(&[".env"], "Secret");
+    assert!(made.is_err(), "committed {made:?}");
+}
+
+/// A session in a worktree of the island's that is inside one of Claude
+/// Code's: cleaning up the inner one must leave the outer alone.
+#[test]
+fn clean_up_takes_only_its_own_worktree() {
+    let repo = Repo::new("edge-nested");
+    repo.on_github();
+    let outer = format!("{}/.claude/worktrees/foo", repo.root);
+    repo.git(&[
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "worktree-foo",
+        &outer,
+        "origin/main",
+    ]);
+    worktree::exclude_own_folder(&outer);
+    std::fs::write(Path::new(&outer).join("a.txt"), "unsaved work of foo\n").unwrap();
+    let inner = worktree::create(&outer, "bar").unwrap();
+    std::fs::write(Path::new(&inner).join("b.txt"), "two\n").unwrap();
+    at(&inner, &["commit", "-qam", "Change b"]);
+    let head = at(&inner, &["rev-parse", "HEAD"]);
+    let gh = github("MERGED", &head, "[]");
+    let remove = |force: bool| worktree::remove_made(&inner, force);
+    let asked = clean_up(&inner, &head, false, Some(&gh), &remove);
+    let done = clean_up(&inner, &head, true, Some(&gh), &remove);
+    assert!(
+        Path::new(&outer).join("a.txt").exists(),
+        "the outer worktree is gone with its unsaved work: {asked:?}, then {done:?}"
+    );
+}
+
+/// `status.showUntrackedFiles=no` hides new files from `git status`.
+#[test]
+fn clean_up_sees_new_files_git_was_told_not_to_list() {
+    let repo = Repo::new("edge-untracked");
+    let folder = made_worktree(&repo, ".openbar");
+    repo.git(&["config", "status.showUntrackedFiles", "no"]);
+    std::fs::write(Path::new(&folder).join("new.txt"), "precious\n").unwrap();
+    let head = at(&folder, &["rev-parse", "HEAD"]);
+    let gh = github("MERGED", &head, "[]");
+    let remove = |force: bool| worktree::remove_made(&folder, force);
+    let done = clean_up(&folder, &head, false, Some(&gh), &remove);
+    assert_eq!(done, Err(Problem::Unsaved));
+    assert!(Path::new(&folder).join("new.txt").exists());
+}
+
+fn bare(repo: &Repo, name: &str, default: &str) -> String {
+    let folder = repo.base.join(name).to_string_lossy().replace('\\', "/");
+    std::fs::create_dir_all(&folder).unwrap();
+    assert!(
+        git(&["init", "-q", "--bare", "-b", default], &folder)
+            .unwrap()
+            .ok
+    );
+    folder
+}
+
+/// Fetches from one place, pushes to another whose default is this branch.
+#[test]
+fn the_default_of_where_it_pushes_counts() {
+    let repo = Repo::new("edge-pushurl");
+    let fork = bare(&repo, "fork.git", "develop");
+    repo.git(&["push", "-q", &fork, "main:develop"]);
+    repo.git(&["remote", "set-url", "--push", "origin", &fork]);
+    repo.git(&["switch", "-q", "-c", "develop"]);
+    repo.write("a.txt", "two\n");
+    let head = repo.commit(&["a.txt"], "Change a").unwrap();
+    let before = repo.git(&["ls-remote", &fork, "refs/heads/develop"]);
+    let opened = open_pr(&repo.root, &head, None, None);
+    assert_eq!(
+        repo.git(&["ls-remote", &fork, "refs/heads/develop"]),
+        before,
+        "pushed to the default branch: {opened:?}"
+    );
+}
+
+/// `git push` alone would go to the person's fork.
+#[test]
+fn it_pushes_where_git_push_would() {
+    for setting in ["remote.pushDefault", "branch.feat/x.pushRemote"] {
+        let repo = Repo::new("edge-triangle");
+        let fork = bare(&repo, "fork.git", "main");
+        repo.git(&["push", "-q", &fork, "main"]);
+        repo.git(&["remote", "add", "fork", &fork]);
+        repo.git(&["fetch", "-q", "fork"]);
+        repo.git(&["config", setting, "fork"]);
+        repo.write("a.txt", "two\n");
+        let head = repo.commit(&["a.txt"], "Change a").unwrap();
+        let opened = open_pr(&repo.root, &head, None, None);
+        assert_eq!(
+            (
+                repo.pushed("feat/x"),
+                repo.git(&["ls-remote", &fork, "refs/heads/feat/x"])
+                    .is_empty()
+            ),
+            (None, false),
+            "{setting}: published on origin, not the fork: {opened:?}"
+        );
+    }
+}
+
+/// The alias GitHub's own guides give a second account or a deploy key.
+#[test]
+fn an_ssh_alias_of_github_is_github() {
+    let found = Address::parse("git@github.com-work:sample/app.git").unwrap();
+    assert_eq!(
+        found.host,
+        "github.com",
+        "page: {:?}",
+        found.new_pr("x", None)
+    );
+}
+
+/// `log.showSignature` puts the signature's check before each message.
+#[test]
+fn a_title_is_the_commits_own() {
+    let repo = Repo::new("edge-signed");
+    let key = repo.base.join("key").to_string_lossy().into_owned();
+    let made = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f", &key])
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        return;
+    }
+    for (name, value) in [
+        ("gpg.format", "ssh"),
+        ("user.signingkey", key.as_str()),
+        ("commit.gpgsign", "true"),
+        ("log.showSignature", "true"),
+    ] {
+        repo.git(&["config", name, value]);
+    }
+    repo.write("a.txt", "two\n");
+    repo.commit(&["a.txt"], "Change a").unwrap();
+    assert_eq!(describe(&Checkout::read(&repo.root).unwrap()).0, "Change a");
+}
+
+/// The person chose with `gh repo set-default` where their pull requests go.
+#[test]
+fn the_repository_picked_in_gh_gets_the_pull_request() {
+    let repo = Repo::new("edge-fork");
+    repo.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/sample/app.git",
+    ]);
+    repo.git(&["config", "remote.origin.gh-resolved", "base"]);
+    let gh = |arguments: &[&str], _: &str| match (arguments[0], arguments[1]) {
+        ("repo", "view") => {
+            ok(r#"{"isFork":true,"parent":{"name":"app","owner":{"login":"upstream"}}}"#)
+        }
+        _ => ok("[]"),
+    };
+    let address = Address::parse("https://github.com/sample/app.git").unwrap();
+    assert_eq!(
+        target(&gh, &repo.root, &address),
+        Ok("github.com/sample/app".into())
+    );
+}
+
+/// A default branch that is neither `main` nor `master`, and `main` beside it.
+#[test]
+fn any_default_branch_asks_for_a_new_one() {
+    let repo = Repo::new("edge-other-default");
+    repo.git(&["push", "-q", "origin", "main:develop"]);
+    repo.git(&["fetch", "-q"]);
+    repo.git(&["remote", "set-head", "origin", "develop"]);
+    repo.write("a.txt", "two\n");
+    for branch in ["develop", "main"] {
+        repo.git(&["switch", "-q", "-C", branch, "origin/main"]);
+        assert!(repo.status(&["a.txt"]).unwrap().needs_branch, "{branch}");
+        assert_eq!(
+            repo.commit(&["a.txt"], "x"),
+            Err(Problem::NeedsBranch),
+            "{branch}"
+        );
+    }
+}

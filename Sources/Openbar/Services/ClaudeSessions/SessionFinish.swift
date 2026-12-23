@@ -207,8 +207,13 @@ enum SessionFinish {
             let branch = SessionWorktrees.branch(root)
             self.branch = branch
             let remotes = said(git(["remote"], root)).map { SessionFinish.lines($0) } ?? []
-            let tracked = branch.flatMap { said(git(["config", "--get", "branch.\($0).remote"], root)) }
-            let remote = tracked.flatMap { remotes.contains($0) ? $0 : nil } ?? remotes.first { $0 == "origin" } ?? remotes.first
+            // Where `git push` would send it, before where it is pulled from.
+            let setting = { (name: String) -> String? in
+                said(git(["config", "--get", name], root)).flatMap { remotes.contains($0) ? $0 : nil }
+            }
+            let own = { (what: String) -> String? in branch.flatMap { setting("branch.\($0).\(what)") } }
+            let chosen = own("pushRemote") ?? setting("remote.pushDefault") ?? own("remote")
+            let remote = chosen ?? remotes.first { $0 == "origin" } ?? remotes.first
             self.remote = remote
             defaultBranch = remote.flatMap { remote in
                 let name = said(git(["symbolic-ref", "--quiet", "--short", "refs/remotes/\(remote)/HEAD"], root))
@@ -271,8 +276,10 @@ enum SessionFinish {
             if code.contains("U") || code == "AA" || code == "DD" { conflict = true }
             // A repository inside this one is its own.
             if path.hasSuffix("/") { continue }
-            let new = code == "??" || code.hasPrefix("A")
-            if new, PhoneFiles.isPrivate(path) { leftOut += 1; continue }
+            // " A" is a new file `git add -N` told the index of.
+            let new = code == "??" || code.hasPrefix("A") || code == " A"
+            let hidden = from.map { !PhoneFiles.isPrivate($0) } ?? false
+            if new || hidden, PhoneFiles.isPrivate(path) { leftOut += 1; continue }
             // A copy leaves its source as it was.
             files.append(File(path: path, from: code.contains("R") ? from : nil,
                               change: new ? .add : code.contains("D") ? .delete : .update, untracked: code == "??"))
@@ -326,6 +333,12 @@ enum SessionFinish {
     static func isMade(_ folder: String) -> Bool {
         SessionWorktrees.worktreeFolder(folder) != nil
             && (folder.contains("/.claude/worktrees/") || SessionWorktrees.isOwn(folder))
+    }
+
+    /// The same, and it is this checkout. One inside another of theirs is
+    /// left alone: its path names the outer one, which would go.
+    private static func isMade(_ folder: String, _ root: String) -> Bool {
+        isMade(folder) && SessionWorktrees.worktreeFolder(folder).flatMap(rootOf) == root
     }
 
     // MARK: What is kept between looks
@@ -417,7 +430,7 @@ enum SessionFinish {
         let ahead = checkout.ahead
         let address = checkout.address
         let host: Host = checkout.remote == nil ? .none : address?.isGitHub == true ? .github : .other
-        let made = isMade(folder)
+        let made = isMade(folder, checkout.root)
         if look == .fresh { memory.with { _ = $0.asked.removeValue(forKey: checkout.root) } }
         var known = true
         var pr: PR?
@@ -554,10 +567,24 @@ enum SessionFinish {
                 if let added, added.status != 0 { return .failure(.failed(SessionWorktrees.lastLine(added.error))) }
             }
             let output = git(["commit", "--only", "-m", message] + from(all), root, timeout: commitTime)
+            if ok(output) { settleIndex(root) }
             if ok(output) { return said(git(["rev-parse", "HEAD"], root)).map { .success($0) } ?? .failure(.failed("")) }
             if !new.isEmpty { _ = git(["reset", "-q"] + from(newList), root) }
             return .failure(output.map { refusal(root, $0, hooks: ["pre-commit", "prepare-commit-msg", "commit-msg"]) } ?? .failed(""))
         }
+    }
+
+    /// `commit --only` leaves the index with the files as they were before a
+    /// hook formatted them or added its own, so they would still read as
+    /// uncommitted. The index takes what was committed; what is staged beside
+    /// it stays.
+    private static func settleIndex(_ root: String) {
+        guard let changed = git(["diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", "HEAD"], root),
+              changed.status == 0 else { return }
+        let paths = changed.out.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
+        guard !paths.isEmpty, let file = list(paths) else { return }
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = git(["reset", "-q", "--pathspec-from-file=\(file.path)", "--pathspec-file-nul"], root)
     }
 
     /// Why git stopped: one of `hooks` said no, or git did.
@@ -631,7 +658,10 @@ enum SessionFinish {
             guard !host.isEmpty, trimmed.contains("/") else { return nil }
             let name = host.lowercased()
             // An SSH alias for a second account, such as `github-work`.
+            // Or `github.com-work`, as GitHub's own guides name one.
+            let rest = name.hasPrefix("github.com") ? name.dropFirst("github.com".count) : ""
             let alias = !name.contains(".") && name.hasPrefix("github")
+                || (rest.hasPrefix("-") || rest.hasPrefix("_")) && !rest.contains(".")
             self.host = alias || name == "ssh.github.com" ? "github.com" : name
             self.path = trimmed
         }
@@ -742,7 +772,10 @@ enum SessionFinish {
         // git's words are read below, so they are asked for in English.
         let english = ["LC_ALL": "en_US.UTF-8", "LANGUAGE": "en"]
         // What the remote itself calls its default, not what was last fetched.
-        guard let asked = git(["ls-remote", "--symref", remote, "HEAD"], checkout.root, timeout: networkTime, extra: english)
+        // Where it is pushed to, when that isn't where it is fetched from.
+        let fetched = said(git(["remote", "get-url", remote], checkout.root))
+        let pushed = said(git(["remote", "get-url", "--push", remote], checkout.root))
+        guard let asked = git(["ls-remote", "--symref", pushed == fetched ? remote : pushed ?? remote, "HEAD"], checkout.root, timeout: networkTime, extra: english)
         else { return .network }
         guard asked.status == 0 else { return networkProblem(asked) }
         let answer = String(decoding: asked.out, as: UTF8.self)
@@ -768,7 +801,7 @@ enum SessionFinish {
     /// A title and body from the commits: one commit's own message, or the
     /// first one's subject over a list of all of them.
     private static func describe(_ checkout: Checkout) -> (title: String, body: String) {
-        let text = said(git(["log", "--reverse", "--no-merges", "--format=%s%x1f%b%x1e"] + checkout.range, checkout.root)) ?? ""
+        let text = said(git(["log", "--no-show-signature", "--reverse", "--no-merges", "--format=%s%x1f%b%x1e"] + checkout.range, checkout.root)) ?? ""
         let commits = text.split(separator: "\u{1e}").compactMap { commit -> (String, String)? in
             let parts = commit.split(separator: "\u{1f}", maxSplits: 1, omittingEmptySubsequences: false)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -978,14 +1011,14 @@ enum SessionFinish {
     static func cleanUp(_ folder: String, head: String, anyway: Bool, gh: GH?,
                         remove: (Bool) -> WorktreeRemoval) -> Problem? {
         let result: Result<Bool, Problem> = acting(folder, head) { checkout in
-            guard isMade(folder), !checkout.onDefault, let branch = checkout.branch, let address = checkout.address, let gh
+            guard isMade(folder, checkout.root), !checkout.onDefault, let branch = checkout.branch, let address = checkout.address, let gh
             else { return .failure(.notMerged) }
             switch follow(gh, checkout, address, branch) {
             case .failure(let problem): return .failure(problem)
             case .success(let pr):
                 guard let pr, pr.merged, contained(checkout, pr) else { return .failure(.notMerged) }
             }
-            let status = git(["status", "--porcelain"], checkout.root)
+            let status = git(["status", "--porcelain", "--untracked-files=normal"], checkout.root)
             if !anyway, !ok(status) || status?.out.isEmpty == false { return .failure(.unsaved) }
             switch remove(anyway) {
             case .done: break

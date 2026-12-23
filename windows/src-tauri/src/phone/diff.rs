@@ -133,6 +133,12 @@ pub fn collect_with(
     let _gone = Gone(copy.clone());
     if let Some(real) = real.filter(|r| std::path::Path::new(r).exists()) {
         std::fs::copy(&real, &copy).map_err(|_| Problem::Failed)?;
+        // git looks closer at files as new as the index: a copy with a newer
+        // time hides a change made in the same second.
+        let time = std::fs::metadata(&real).and_then(|m| m.modified());
+        if let (Ok(time), Ok(file)) = (time, std::fs::File::options().write(true).open(&copy)) {
+            let _ = file.set_modified(time);
+        }
     }
     let copy = copy.to_string_lossy().into_owned();
     let index = [("GIT_INDEX_FILE", copy.as_str())];

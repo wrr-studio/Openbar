@@ -139,10 +139,20 @@ fn a_button_works_once_and_only_for_the_linked_person() {
     tap(&bridge, 777, "Keep", &transport);
     thread::sleep(Duration::from_millis(60));
     assert!(host.taken.lock().unwrap().is_empty());
-    tap(&bridge, 555, "Keep", &transport);
-    tap(&bridge, 555, "Clean up", &transport);
-    tap(&bridge, 555, "Keep", &transport);
-    // The last message changes to the answer, so what was tapped is read before.
+    // The last message changes to the answer, so the buttons are read before.
+    let asked = sent_messages(&transport).pop().unwrap();
+    let buttons = asked["reply_markup"]["inline_keyboard"][0].clone();
+    let press = |at: usize| {
+        bridge.handle(
+            &json!({"update_id": 1, "callback_query": {"id": "q", "from": {"id": 555},
+            "message": {"message_id": 101, "chat": {"id": 555, "type": "private"}},
+            "data": buttons[at]["callback_data"]}}),
+        );
+    };
+    assert_eq!(titles(&transport), ["Keep", "Clean up"]);
+    press(0);
+    press(1);
+    press(0);
     says(&bridge, &transport, "Kept.");
     thread::sleep(Duration::from_millis(60));
     assert_eq!(*host.taken.lock().unwrap(), ["keep a"]);
@@ -287,4 +297,18 @@ fn what_went_wrong_is_told_in_the_thread() {
     until(&bridge, "and the step is offered again", || {
         titles(&transport) == ["Open draft PR"]
     });
+}
+
+/// The computer asks for the branch's name; the phone makes one, so it says so.
+#[test]
+fn a_new_branch_is_told_before_it_is_made() {
+    let on_main = Status {
+        branch: Some("main".into()),
+        needs_branch: true,
+        branch_idea: Some("dark-mode".into()),
+        ..work(Step::OpenPr)
+    };
+    let (_, transport, _, _) = ended(on_main, "not in a PR");
+    let told = texts(&transport).pop().unwrap();
+    assert!(told.contains("dark-mode"), "{told}");
 }

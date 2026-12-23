@@ -311,14 +311,19 @@ impl Checkout {
         let head = said(git(&["rev-parse", "--verify", "-q", "HEAD"], &root))?;
         let branch = worktree::branch(&root);
         let remotes = said(git(&["remote"], &root)).unwrap_or_default();
-        let tracked = branch.as_ref().and_then(|b| {
-            said(git(
-                &["config", "--get", &format!("branch.{b}.remote")],
-                &root,
-            ))
-        });
-        let remote = tracked
-            .filter(|t| remotes.lines().any(|r| r == t))
+        // Where `git push` would send it, before where it is pulled from.
+        let setting = |name: &str| {
+            said(git(&["config", "--get", name], &root))
+                .filter(|value| remotes.lines().any(|r| r == value))
+        };
+        let own = |what: &str| {
+            branch
+                .as_ref()
+                .and_then(|b| setting(&format!("branch.{b}.{what}")))
+        };
+        let remote = own("pushRemote")
+            .or_else(|| setting("remote.pushDefault"))
+            .or_else(|| own("remote"))
             .or_else(|| {
                 remotes
                     .lines()
@@ -435,8 +440,11 @@ fn parse_status(raw: &[u8]) -> (Vec<File>, usize, bool) {
         if path.is_empty() || path.ends_with('/') {
             continue;
         }
-        let new = code == "??" || code.starts_with('A');
-        if new && crate::phone::files::is_private(path) {
+        // " A" is a new file `git add -N` told the index of.
+        let new = code == "??" || code.trim_start().starts_with('A');
+        let private = crate::phone::files::is_private;
+        let hidden = from.as_deref().is_some_and(|from| !private(from));
+        if (new || hidden) && private(path) {
             left_out += 1;
             continue;
         }
@@ -590,7 +598,7 @@ pub fn status(
         (Some(_), Some(a)) if a.is_github() => Host::Github,
         _ => Host::Other,
     };
-    let made = worktree::is_made(folder);
+    let made = is_made(folder, &checkout.root);
     let mut known = true;
     let mut pr = None;
     if let (Some(branch), Some(address), Some(gh), Host::Github, true, false) = (
@@ -895,7 +903,10 @@ pub fn commit(
         COMMIT,
     );
     match output {
-        Some(o) if o.ok => said(git(&["rev-parse", "HEAD"], root)).ok_or_else(|| failed("")),
+        Some(o) if o.ok => {
+            settle_index(root);
+            said(git(&["rev-parse", "HEAD"], root)).ok_or_else(|| failed(""))
+        }
         refused => {
             if !new.is_empty() {
                 let _ = git(
@@ -906,6 +917,34 @@ pub fn commit(
             let hooks = ["pre-commit", "prepare-commit-msg", "commit-msg"];
             Err(refused.map_or_else(|| failed(""), |o| refusal(root, &o, &hooks)))
         }
+    }
+}
+
+/// `commit --only` leaves the index with the files as they were before a hook
+/// formatted them or added its own, so they would still read as uncommitted.
+/// The index takes what was committed; what is staged beside it stays.
+fn settle_index(root: &str) {
+    let changed = git(
+        &[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "--no-renames",
+            "-r",
+            "-z",
+            "HEAD",
+        ],
+        root,
+    );
+    let Some(changed) = changed.filter(|o| o.ok) else {
+        return;
+    };
+    let paths = String::from_utf8_lossy(&changed.out).into_owned();
+    if let Some(list) = Paths::write(paths.split('\0').filter(|p| !p.is_empty())) {
+        let _ = git(
+            &["reset", "-q", &list.argument(), "--pathspec-file-nul"],
+            root,
+        );
     }
 }
 
@@ -996,8 +1035,12 @@ impl Address {
         }
         let host = host.to_lowercase();
         // An SSH alias for a second account, such as `github-work`.
-        let host = if !host.contains('.') && host.starts_with("github") || host == "ssh.github.com"
-        {
+        // Or `github.com-work`, as GitHub's own guides name one.
+        let alias = !host.contains('.') && host.starts_with("github")
+            || host
+                .strip_prefix("github.com")
+                .is_some_and(|rest| rest.starts_with(['-', '_']) && !rest.contains('.'));
+        let host = if alias || host == "ssh.github.com" {
             "github.com".to_owned()
         } else {
             host
@@ -1064,6 +1107,10 @@ impl Address {
 fn target(gh: Gh, root: &str, address: &Address) -> Result<String, Problem> {
     static KNOWN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
     let name = address.name();
+    // `gh repo set-default` on this repository: the person has said where.
+    if is_chosen(root, address) {
+        return Ok(name);
+    }
     if !cfg!(test)
         && let Some(found) = KNOWN.lock().unwrap().as_ref().and_then(|k| k.get(&name))
     {
@@ -1076,6 +1123,21 @@ fn target(gh: Gh, root: &str, address: &Address) -> Result<String, Problem> {
         .get_or_insert_with(HashMap::new)
         .insert(name, found.clone());
     Ok(found)
+}
+
+/// Whether `gh repo set-default` picked the repository at `address`.
+fn is_chosen(root: &str, address: &Address) -> bool {
+    let set = git(
+        &["config", "--get-regexp", r"^remote\..*\.gh-resolved$"],
+        root,
+    );
+    said(set).unwrap_or_default().lines().any(|line| {
+        line.strip_suffix(".gh-resolved base")
+            .and_then(|l| l.strip_prefix("remote."))
+            .and_then(|remote| said(git(&["remote", "get-url", "--push", remote], root)))
+            .and_then(|url| Address::parse(&url))
+            .is_some_and(|at| at == *address)
+    })
 }
 
 fn asked_target(gh: Gh, root: &str, address: &Address) -> Result<String, Problem> {
@@ -1211,8 +1273,18 @@ fn push(checkout: &Checkout) -> Result<(), Problem> {
     // git's words are read below, so they are asked for in English.
     let english = [("LC_ALL", "C.UTF-8"), ("LANGUAGE", "en")];
     // What the remote itself calls its default, not what was last fetched.
+    // Where it is pushed to, when that isn't where it is fetched from.
+    let place = |arguments: &[&str]| said(git(arguments, &checkout.root));
+    let fetched = place(&["remote", "get-url", remote]);
+    let pushed =
+        place(&["remote", "get-url", "--push", remote]).filter(|p| Some(p) != fetched.as_ref());
     let asked = worktree::git_with(
-        &["ls-remote", "--symref", remote, "HEAD"],
+        &[
+            "ls-remote",
+            "--symref",
+            pushed.as_deref().unwrap_or(remote),
+            "HEAD",
+        ],
         &checkout.root,
         NETWORK,
         &english,
@@ -1266,7 +1338,13 @@ fn push(checkout: &Checkout) -> Result<(), Problem> {
 /// first one's subject over a list of all of them.
 fn describe(checkout: &Checkout) -> (String, String) {
     let range = checkout.range();
-    let mut arguments = vec!["log", "--reverse", "--no-merges", "--format=%s%x1f%b%x1e"];
+    let mut arguments = vec![
+        "log",
+        "--no-show-signature",
+        "--reverse",
+        "--no-merges",
+        "--format=%s%x1f%b%x1e",
+    ];
     arguments.extend(range.iter().map(String::as_str));
     let text = said(git(&arguments, &checkout.root)).unwrap_or_default();
     let commits: Vec<(&str, &str)> = text
@@ -1639,6 +1717,15 @@ fn log_end(raw: &str) -> String {
 
 // MARK: Clean up
 
+/// Whether Claude Code or the island made this checkout. One inside another
+/// of theirs is left alone: its path names the outer one, which would go.
+fn is_made(folder: &str, root: &str) -> bool {
+    worktree::is_made(folder)
+        && worktree::worktree_folder(folder)
+            .and_then(|made| root_of(&made))
+            .is_some_and(|made| made == root)
+}
+
 fn ancestor(root: &str, older: &str, newer: &str) -> bool {
     git(&["merge-base", "--is-ancestor", older, newer], root).is_some_and(|o| o.ok)
 }
@@ -1680,7 +1767,7 @@ pub fn clean_up(
     remove: &dyn Fn(bool) -> worktree::Removal,
 ) -> Result<(), Problem> {
     let (checkout, _hold) = begin(folder, head)?;
-    if !worktree::is_made(folder) || checkout.on_default() {
+    if !is_made(folder, &checkout.root) || checkout.on_default() {
         return Err(Problem::NotMerged);
     }
     let (Some(branch), Some(address), Some(gh)) =
@@ -1692,8 +1779,11 @@ pub fn clean_up(
     if !pr.is_some_and(|p| p.merged && contained(&checkout, &p)) {
         return Err(Problem::NotMerged);
     }
-    let clean =
-        git(&["status", "--porcelain"], &checkout.root).is_some_and(|o| o.ok && o.out.is_empty());
+    let clean = git(
+        &["status", "--porcelain", "--untracked-files=normal"],
+        &checkout.root,
+    )
+    .is_some_and(|o| o.ok && o.out.is_empty());
     if !clean && !anyway {
         return Err(Problem::Unsaved);
     }
