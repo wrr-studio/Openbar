@@ -37,7 +37,8 @@ and Linux.
 - Where a notice would go unseen, the ask waits for the moment one can show:
   after the lock screen, a full-screen app the island hides for, or another
   page open in the island. With the island hidden until hover and set not to
-  show activity, that is the desktop. A question from [`openbar ask`](island-protocol.md) waits the same way.
+  show activity, that is the desktop. A question from
+  [`openbar ask`](island-protocol.md) waits the same way.
 
 Rows only list asks the island can answer: Claude Code's, Codex's, those of
 the agents whose hook or plugin the island holds, and those it answers with
