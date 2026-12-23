@@ -264,6 +264,10 @@ struct NotchSessionFinishStrip: View {
     static var settle: Animation { reduce ? fade : .interpolatingSpring(stiffness: 380, damping: 32) }
     static var pop: Animation { reduce ? fade : .interpolatingSpring(stiffness: 520, damping: 22) }
     static let fade = Animation.easeOut(duration: 0.12)
+    /// A fade, with a move or a scale where motion isn't reduced.
+    static func fading(_ reduced: Bool, with more: AnyTransition) -> AnyTransition {
+        reduced ? AnyTransition.opacity : AnyTransition.opacity.combined(with: more)
+    }
 
     var body: some View {
         let model: NotchSessionFinishModel? = {
@@ -362,9 +366,9 @@ private struct NotchSessionFinishCard: View {
                 .id(page)
                 // The old content is gone before the new one comes.
                 .transition(.asymmetric(
-                    insertion: (reduceMotion ? .opacity : .opacity.combined(with: .offset(x: 14)))
+                    insertion: NotchSessionFinishStrip.fading(reduceMotion, with: .offset(x: 14))
                         .animation(NotchSessionFinishStrip.settle.delay(0.12)),
-                    removal: (reduceMotion ? .opacity : .opacity.combined(with: .offset(x: -14))).animation(NotchSessionFinishStrip.fade)))
+                    removal: NotchSessionFinishStrip.fading(reduceMotion, with: .offset(x: -14)).animation(NotchSessionFinishStrip.fade)))
             }
             .frame(height: height, alignment: .top)
             NotchFinishSteps(done: done, current: current, failed: model.view == .failed && model.goodbye == nil,
@@ -844,7 +848,7 @@ private struct NotchFinishMark: View {
                 }
             }
             .id(state)
-            .transition(.asymmetric(insertion: (reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.4)))
+            .transition(.asymmetric(insertion: NotchSessionFinishStrip.fading(reduceMotion, with: .scale(scale: 0.4))
                                         .animation(NotchSessionFinishStrip.pop),
                                     removal: .opacity.animation(NotchSessionFinishStrip.fade)))
         }
@@ -938,7 +942,7 @@ private struct NotchFinishSteps: View {
                 if isDone {
                     Image(systemName: "checkmark")
                         .font(.system(size: 8.5, weight: .bold))
-                        .transition((reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.4)))
+                        .transition(NotchSessionFinishStrip.fading(reduceMotion, with: .scale(scale: 0.4))
                             .animation(NotchSessionFinishStrip.pop.delay(reduceMotion ? 0 : delay + 0.32)))
                 }
                 Text(name)
