@@ -199,7 +199,8 @@ struct NotchPermissionQueueRow: View {
     }
 
     /// The narrowest islands: the name and the wait, then the project and the
-    /// risk. The risk stays whole; the project goes if both don't fit.
+    /// risk. The risk stays whole, on two lines if need be; the project goes
+    /// if both don't fit.
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
@@ -215,6 +216,7 @@ struct NotchPermissionQueueRow: View {
                         NotchPermissionRiskTag(title: risk)
                     }
                     NotchPermissionRiskTag(title: risk)
+                    NotchPermissionRiskTag(title: risk, wraps: true)
                 }
             } else {
                 projectTag(from: leastTag)
@@ -305,15 +307,18 @@ private struct NotchFitsFrom: Layout {
 /// Why Allow all leaves an ask out, in a word or three.
 struct NotchPermissionRiskTag: View {
     let title: String
+    /// Onto more lines where one is too short for it, rather than wider.
+    var wraps = false
 
     var body: some View {
         Text(title)
             .font(.system(size: 9.5, weight: .semibold))
             .foregroundStyle(Color.orange)
-            .lineLimit(1)
+            .lineLimit(wraps ? nil : 1)
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
-            .background(Color.orange.opacity(0.16), in: Capsule())
-            .fixedSize()
+            .background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .fixedSize(horizontal: !wraps, vertical: true)
     }
 }
