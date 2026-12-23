@@ -57,6 +57,10 @@ enum NotchHeldRequestTests {
             var isShown: Bool { !lines.isEmpty }
         }
     }
+    enum NotchAwayWatcher {
+        static let shared = Watcher()
+        final class Watcher { var returning = false }
+    }
     enum IslandNoticeService {
         static let shared = Board()
         final class Board { var items: [IslandNotice] = [] }
@@ -117,6 +121,7 @@ enum NotchHeldRequestTests {
         ClaudeSessionService.shared.focusedID = nil
         SessionsMenuBar.shared.panelShown = false
         NotchAwayCard.shared.lines = []
+        NotchAwayWatcher.shared.returning = false
         IslandNoticeService.shared.items = []
         SessionAlerts.shared.inFront = []
         SessionAlerts.shared.asked = 0
@@ -281,6 +286,17 @@ enum NotchHeldRequestTests {
         DispatchQueue.main.advance(1)
         suite.expect(desktop.openings == 1 && desktop.selected == .sessions, "and the request opens the island after it")
 
+        // Told of over the app, then the desktop with another page pinned open.
+        let pinned = fixture(front: "com.apple.TextEdit")
+        publish([asks("a")], to: pinned, event: "a")
+        DispatchQueue.main.advance(1)
+        pinned.expanded = true
+        bring("com.apple.finder", to: pinned)
+        for _ in 0..<3 { DispatchQueue.main.advance(1) }
+        pinned.expanded = false
+        DispatchQueue.main.advance(1)
+        suite.expect(pinned.openings == 1, "one told of already opens it after that page too, with no new reading")
+
         let hidden = fixture(front: "com.apple.TextEdit")
         hidden.hiddenUntilHover = true
         publish([asks("a")], to: hidden, event: "a")
@@ -321,6 +337,11 @@ enum NotchHeldRequestTests {
         for _ in 0..<3 { DispatchQueue.main.advance(1) }
         suite.expect(click.notices.count == 3, "one a louder notice kept out at the desktop comes after it")
 
+        let together = fixture(front: "com.apple.finder")
+        together.autoExpands = false
+        publish([asks("a"), asks("b")], to: together)
+        suite.expect(together.notices.last?.detail == "name-a, name-b", "two that reach the desktop together share one there")
+
         // The notice clicked: Openbar comes to the front with the session's page.
         let clicked = fixture(front: "com.apple.TextEdit")
         publish([asks("a")], to: clicked, event: "a")
@@ -339,6 +360,14 @@ enum NotchHeldRequestTests {
         publish([asks("a"), asks("b")], to: away, event: "a")
         DispatchQueue.main.advance(1)
         suite.expect(away.notices.map(\.sessionID) == ["b"], "a request the away card names needs no other notice (#215)")
+        let back = fixture(front: "com.apple.TextEdit")
+        NotchAwayWatcher.shared.returning = true
+        publish([asks("a")], to: back, event: "a")
+        DispatchQueue.main.advance(0.7)
+        suite.expect(back.notices.isEmpty, "nor does one come before the card")
+        NotchAwayWatcher.shared.returning = false
+        for _ in 0..<3 { DispatchQueue.main.advance(1) }
+        suite.expect(back.notices.count == 1, "with no card after all, the notice comes")
 
         let reminded = fixture(front: "com.apple.TextEdit")
         publish([asks("a")], to: reminded, event: "a")
@@ -370,6 +399,25 @@ enum NotchHeldRequestTests {
             for _ in 0..<3 { DispatchQueue.main.advance(1) }
             suite.expect(service.notices.count == 1, "it comes once something can show")
         }
+        // A session's page open is another page to a question, and a louder
+        // notice keeps both out until the last is told of.
+        let both = fixture(front: "com.apple.TextEdit")
+        let other = IslandNotice(id: "r", kind: question.kind, source: "deploy.sh", title: "second", text: "Sure?",
+                                 project: nil, date: Date())
+        IslandNoticeService.shared.items = [question, other]
+        both.expanded = true
+        both.selected = .sessions
+        ClaudeSessionService.shared.focusedID = "a"
+        both.presentIslandNotice(question)
+        both.presentIslandNotice(other)
+        both.noticesAccepted = false
+        both.expanded = false
+        for _ in 0..<2 { DispatchQueue.main.advance(1) }
+        IslandNoticeService.shared.items = [other]
+        both.noticesAccepted = true
+        for _ in 0..<3 { DispatchQueue.main.advance(1) }
+        suite.expect(both.notices.map(\.title) == ["second"], "one question answered meanwhile leaves the other to be told of")
+
         let answered = fixture(front: "com.apple.TextEdit")
         answered.suspended = true
         answered.presentIslandNotice(question)

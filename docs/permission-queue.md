@@ -31,14 +31,13 @@ and Linux.
   shows no second notice.
 - An ask gets no notice when the session's own terminal tab is in front
   ([how that is told](terminal-hosts.md#which-tab-is-in-front-210)), when the
-  away card or the open list names the session already, or when the session is
-  muted. With the sessions only in the menu bar or the tray, the icon tells of
-  it instead.
+  away card or the open list names the session already, when the session is
+  muted, or during quiet hours that hold asks back. With the sessions only in
+  the menu bar or the tray, the icon tells of it instead.
 - Where a notice would go unseen, the ask waits for the moment one can show:
-  after the lock screen, a full-screen app the island hides for, quiet hours
-  that hold asks back, or another page open in the island. With the island
-  hidden until hover and set not to show activity, that is the desktop. A
-  question from [`openbar ask`](island-protocol.md) waits the same way.
+  after the lock screen, a full-screen app the island hides for, or another
+  page open in the island. With the island hidden until hover and set not to
+  show activity, that is the desktop. A question from [`openbar ask`](island-protocol.md) waits the same way.
 
 Rows only list asks the island can answer: Claude Code's, Codex's, those of
 the agents whose hook or plugin the island holds, and those it answers with

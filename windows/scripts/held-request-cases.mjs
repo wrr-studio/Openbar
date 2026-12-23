@@ -128,11 +128,29 @@ export async function checkHeldRequests({ send, evaluate, base }) {
   const back = await read();
   assert.deepEqual([back.told.length, back.expanded], [1, false], "The desktop must bring no second notice");
 
+  // Two that reach the desktop together share one there too.
+  const pair = await load(desk, { waiting: 2, prefs: { autoExpand: false } });
+  assert.equal(pair.told.at(-1).detail, "project-0, project-1", "Neither of two at the desktop may hide the other");
+
+  // In the tray alone the sessions have a panel of their own (#331), whatever page the island is open on.
+  await load(desk, { waiting: 0, prefs: { trayOpensPanel: true } });
+  await evaluate(`(async()=>{
+    const {usePlacement}=await import('/src/sessions/placement.ts');
+    usePlacement.setState({placement:'tray',inIsland:false,inTray:true});
+    window.panels=0; bridge.sessionsPanel.show=async()=>{panels++};
+    const {settings}=island.getState();
+    island.setState({settings:{...settings,hiddenModules:[...settings.hiddenModules,'sessions']},expanded:true,selected:'music'});
+  })()`);
+  await read();
+  assert.equal(await evaluate("panels"), 1, "The tray's panel opens beside an island open on another page");
+
   // Behind the lock nothing is told of; after it, once, with a reminder due or not.
   await load(app, { waiting: 0 });
   await evaluate(`import('/src/sessions/awayWatcher.ts').then(m=>{window.away=m.awayState;away.locked=true})`);
   assert.equal((await read()).told.length, 0, "A request behind the lock must wait");
-  await evaluate(`away.locked=false`);
+  await evaluate(`away.locked=false;away.returning=true`);
+  assert.equal((await read()).told.length, 0, "The away card about to come goes first");
+  await evaluate(`away.returning=false`);
   assert.equal((await read()).told.length, 1, "It is told of after the unlock");
 
   // The away card names its sessions already (#215).
@@ -142,13 +160,27 @@ export async function checkHeldRequests({ send, evaluate, base }) {
 
   // A question from a script (#410) that comes in a full-screen app waits for the way out of it.
   await load({ ...app, fullscreen: true }, { waiting: 0 });
-  await evaluate(`import('/src/sessions/external.ts').then(m=>m.useExternal.setState({items:[{id:'q',kind:'question',
-    source:'deploy.sh',text:'Ship it?',private:false,level:'info',yesNo:true,at:Date.now()/1000,options:['Yes','No'],deadline:Date.now()/1000+600}]}))`);
+  const ask = (...ids) =>
+    evaluate(`import('/src/sessions/external.ts').then(m=>m.useExternal.setState({items:${JSON.stringify(ids)}.map(id=>({id,kind:'question',
+    source:id+'.sh',text:'Ship it?',private:false,level:'info',yesNo:true,at:Date.now()/1000,options:['Yes','No'],deadline:Date.now()/1000+600}))}))`);
+  await ask("q");
   assert.equal((await read("snapshot(0)")).told.length, 0, "A question in full screen must wait");
   await inFront(app);
   const question = await read("snapshot(0)");
   assert.deepEqual([question.told.length, question.showing], [1, true], "It comes on the way out");
   assert.equal((await read("snapshot(0)")).told.length, 1, "And once");
+  // Two held, the first refused by a louder notice and answered meanwhile.
+  await load({ ...app, fullscreen: true }, { waiting: 0 });
+  await ask("first", "second");
+  await read("snapshot(0)");
+  await inFront(app);
+  await evaluate(
+    `island.setState({notice:{id:'loud',kind:'timer',title:'Timer',priority:9,duration:60}});told.length=0`,
+  );
+  await read("snapshot(0)");
+  await ask("second");
+  await evaluate(`island.setState({notice:null})`);
+  assert.equal((await read("snapshot(0)")).told.length, 1, "The other question is still told of");
 
   const desktop = await load(desk);
   assert.deepEqual([desktop.told.length, desktop.expanded], [0, true], "On the desktop the island still opens");
