@@ -1488,7 +1488,8 @@ final class TelegramBridge: ObservableObject {
         func windows(_ limits: AgentLimits) -> [PhoneUsageWindow] {
             limits.windows.map {
                 PhoneUsageWindow(kind: PhoneUsageWindow.Kind(rawValue: $0.kind.rawValue) ?? .other, minutes: $0.minutes,
-                                 scope: $0.scope, usedPercent: $0.usedPercent, resetsAt: $0.resetsAt ?? $0.estimatedResetsAt)
+                                 scope: $0.scope, usedPercent: $0.usedPercent, resetsAt: $0.resetsAt ?? $0.estimatedResetsAt,
+                                 name: PhoneUsageWindow.name($0))
             }
         }
         var entries: [PhoneUsageEntry] = []

@@ -54,6 +54,8 @@ import {
   heatOpacity,
   limitsAreStale,
   pace,
+  shownBalances,
+  spendText,
   streak,
   sumTotals,
   usedFraction,
@@ -66,11 +68,13 @@ import { A, periodName } from "./strings";
 import type {
   AgentPeriod,
   AgentSnapshot,
+  Balance,
   Bucket,
   ClaudeAccountFailure,
   ClaudeAccountLimits,
   CodexAccount,
   CodexAccountFailure,
+  GrokFailure,
   LimitDisplay,
   LimitWindow,
   LiveSession,
@@ -342,7 +346,9 @@ function UsageRow(props: {
   const elapsed = pace(window, now);
   const resets = displayedReset(window, now);
   const label = usageLabel(provider, window);
-  const help = [label, A.used(percent(used)), A.left(percent(1 - used))];
+  const help = [label];
+  if (window.spend) help.push(spendText(window.spend));
+  help.push(A.used(percent(used)), A.left(percent(1 - used)));
   if (resets !== null) {
     help.push(`${dateTime(resets)} (${countdown(resets, now)})`);
     if (window.estimatedResetsAt !== null) help.push(A.estimated);
@@ -366,11 +372,32 @@ function UsageRow(props: {
         ) : null}
       </div>
       <UsageBar value={fraction} pace={elapsed === null ? null : remaining ? 1 - elapsed : elapsed} tint={tint} />
-      <span className="ag-u-used" style={tint === LIMIT_RED ? { color: LIMIT_RED } : undefined}>
-        {remaining ? A.left(percent(fraction)) : A.used(percent(fraction))}
+      <span
+        className={`ag-u-used${window.spend ? " has-spend" : ""}`}
+        style={tint === LIMIT_RED ? { color: LIMIT_RED } : undefined}
+      >
+        <span>{remaining ? A.left(percent(fraction)) : A.used(percent(fraction))}</span>
+        {window.spend ? <span className="ag-u-spend">{spendText(window.spend)}</span> : null}
       </span>
     </div>
   );
+}
+
+/** Why Grok's card has no window, once its CLI said (#602). */
+export function grokFailureText(failure: GrokFailure): string {
+  switch (failure) {
+    case "missing":
+      return t("grokAccount.missing");
+    case "needsSignIn":
+      return t("grokAccount.signedOut");
+    case "noPlan":
+      return t("grokAccount.noPlan");
+    case "outdated":
+      return t("grokAccount.outdated");
+    case "refused":
+    case "unreachable":
+      return t("grokAccount.unreachable");
+  }
 }
 
 /** Without a reading: Claude's 5-hour block from this PC's use, OpenCode's day, or Codex's wait. */
@@ -447,7 +474,13 @@ function Estimate({ provider, snapshot, now }: { provider: Provider; snapshot: A
   return (
     <>
       {/* Grok's limit is asked of its CLI, not copied from a reply. */}
-      <div className="ag-note is-two-lines">{provider === "grok" ? A.grokWaitingForLimits : A.waitingForLimits}</div>
+      <div className="ag-note is-two-lines">
+        {provider !== "grok"
+          ? A.waitingForLimits
+          : snapshot.grok?.failure
+            ? grokFailureText(snapshot.grok.failure)
+            : A.grokWaitingForLimits}
+      </div>
       {lastUsed}
     </>
   );
@@ -493,7 +526,27 @@ export function SpendCard(props: { snapshot: AgentSnapshot; providers: Provider[
       <div className="ag-footer" title={A.saved(cost(usage.total.savings))}>
         {footer.join(" · ")}
       </div>
+      {shownBalances(snapshot, providers).map((balance) => (
+        <BalanceRow key={balance.id} balance={balance} />
+      ))}
     </Card>
+  );
+}
+
+/** Prepaid credit left, under the spending it pays for (#602). */
+function BalanceRow({ balance }: { balance: Balance }) {
+  useLocale();
+  const name = balance.id === "grok.plan" ? A.planCredit : A.teamCredit;
+  const amount = `${balance.estimated ? "≈ " : ""}${cost(balance.amount)}`;
+  return (
+    <div
+      className="ag-balance"
+      title={`${name} · ${A.left(amount)}${balance.estimated ? ` · ${A.creditEstimated}` : ""}`}
+    >
+      <Mark provider={balance.provider} size={9} />
+      <span className="ag-balance-name">{name}</span>
+      <span className="ag-balance-amount">{amount}</span>
+    </div>
   );
 }
 

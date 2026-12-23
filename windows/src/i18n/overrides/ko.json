@@ -1029,7 +1029,7 @@
   "windows.sessions.letThroughAlways": "항상 진행",
   "windows.sessions.moreLetThrough": "%@개 더",
   "windows.settings.sessions.autoMode": "자동 모드 세션은 아일랜드 없이 실행",
-  "windows.settings.sessions.autoModeCaption": "에이전트의 묻지 않는 모드로 시작한 세션은 아일랜드를 기다리지 않습니다. bypass permissions의 Claude Code, 승인을 끈 Codex(yolo)가 해당됩니다. 요청은 바로 진행되고 세션 페이지에 기록됩니다. 질문은 계속 받습니다.",
+  "windows.settings.sessions.autoModeCaption": "에이전트의 묻지 않는 모드로 시작한 세션은 아일랜드를 기다리지 않습니다. bypass permissions의 Claude Code, 승인을 끈 Codex(yolo), always-approve의 Grok CLI가 해당됩니다. 요청은 바로 진행되고 세션 페이지에 기록됩니다. 질문은 계속 받습니다.",
   "windows.settings.sessions.alwaysProceed": "항상 진행",
   "windows.settings.sessions.alwaysProceedCaption": "선택한 에이전트의 모든 권한 요청을 모드와 상관없이 묻지 않고 허용합니다. 질문은 계속 받습니다.",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "%@에서 항상 진행할까요?",

@@ -22,6 +22,13 @@ enum ApprovalRulesTests {
     }
 
     static func run(_ suite: TestSuite) {
+        suite.run("approval rules: a rule keeps its agents") {
+            let choices = ["claude", "codex", "grok"]
+            suite.expect(ApprovalRules.agentOrder(["grok", "claude"], choices: choices) == ["claude", "grok"], "in the picker's order")
+            suite.expect(ApprovalRules.agentOrder(["qwen", "codex"], choices: choices) == ["codex", "qwen"],
+                         "one the picker doesn't list stays, or the rule would hold for all")
+            suite.expect(ApprovalRules.agentOrder([], choices: choices).isEmpty, "none means every agent")
+        }
         suite.run("approval rules: shared cases") {
             guard let data = FileManager.default.contents(atPath: casesPath),
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -108,14 +115,45 @@ enum ApprovalRulesTests {
             let allow = ApprovalRules.Outcome(action: .allow, rule: ApprovalRules.Rule(id: "a", action: .allow,
                                                                                        target: .command, pattern: "npm test"))
             var ruled: [String: ApprovalRules.RuledAsk] = [:]
-            let first = ApprovalRules.ruleAsks([session], ruled: &ruled, now: Date()) { _, _ in allow }
+            let first = ApprovalRules.ruleAsks([session], ruled: &ruled, now: Date()) { _, _ in .rule(allow) }
             suite.expect(first.answers.count == 1 && first.sessions[0].asks.isEmpty, "answered, and gone from the card")
             suite.expect(first.sessions[0].phase == .runningTool && first.cleared == ["s1"], "nothing rings for it")
-            let again = ApprovalRules.ruleAsks([session], ruled: &ruled, now: Date()) { _, _ in allow }
+            let again = ApprovalRules.ruleAsks([session], ruled: &ruled, now: Date()) { _, _ in .rule(allow) }
             suite.expect(again.answers.isEmpty && again.sessions[0].asks.isEmpty, "answered once only")
             ruled[ask.requestID]?.failed = true
-            let failed = ApprovalRules.ruleAsks([session], ruled: &ruled, now: Date()) { _, _ in allow }
+            let failed = ApprovalRules.ruleAsks([session], ruled: &ruled, now: Date()) { _, _ in .rule(allow) }
             suite.expect(failed.answers.isEmpty && failed.sessions[0].asks.count == 1, "a failed answer shows its card again")
+        }
+
+        suite.run("approval rules: a Grok session that goes on without asking") {
+            typealias Own = ApprovalRules.OwnAnswer
+            let ask = permission(["tool": "Bash", "text": "npm test"])
+            var grok = NotchPermissionQueueTests.session("s1", [ask])
+            grok.provider = .grok
+            grok.autoMode = true
+            func outcome(_ action: ApprovalRules.Action) -> ApprovalRules.Outcome {
+                .init(action: action, rule: ApprovalRules.Rule(id: "a", action: action, target: .command, pattern: "npm test"))
+            }
+            let usual = SessionAutoMode.Settings()
+            suite.expect(Own.of(grok, ask, ruling: nil, settings: usual) == .proceed(.autoMode)
+                         && Own.of(grok, ask, ruling: nil, settings: .init(autoRun: [], alwaysProceed: [])) == nil,
+                         "its no-ask mode answers yes, while the switch is on")
+            suite.expect(Own.of(grok, ask, ruling: outcome(.ask), settings: usual) == nil
+                         && Own.of(grok, ask, ruling: outcome(.deny), settings: usual) == .rule(outcome(.deny)),
+                         "the rules come first, and one that says Ask keeps the card")
+            grok.autoMode = false
+            suite.expect(Own.of(grok, ask, ruling: nil, settings: usual) == nil
+                         && Own.of(grok, ask, ruling: nil, settings: .init(alwaysProceed: [.grok])) == .proceed(.alwaysProceed),
+                         "Always proceed covers any of its sessions")
+            var question = ask
+            question.questions = [ClaudeQuestion(question: "Which?", options: [.init(label: "A"), .init(label: "B")], multiSelect: false)]
+            suite.expect(Own.of(grok, question, ruling: nil, settings: .init(alwaysProceed: [.grok])) == nil, "a question never")
+            let claude = NotchPermissionQueueTests.session("s2", [ask])
+            suite.expect(Own.of(claude, ask, ruling: nil, settings: .init(alwaysProceed: [.claude])) == nil,
+                         "the agents whose hooks wait were answered as they came")
+            suite.expect(Own.rule(outcome(.deny)).decision == .deny && Own.proceed(.autoMode).decision == .allow
+                         && Own.proceed(.alwaysProceed).entry(ask, at: Date()).reason == .alwaysProceed
+                         && Own.rule(outcome(.deny)).entry(ask, at: Date()).denied, "and each is told on the session's page")
         }
     }
 }

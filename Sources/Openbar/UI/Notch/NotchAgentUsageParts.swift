@@ -28,7 +28,7 @@ extension AgentProvider {
         case .codex: return .white
         case .opencode: return NSColor(red: 0.62, green: 0.94, blue: 0.82, alpha: 1)
         case .copilot: return NSColor(red: 0.66, green: 0.93, blue: 0.87, alpha: 1)
-        case .grok: return NSColor(red: 0.85, green: 0.86, blue: 0.90, alpha: 1)
+        case .grok: return NSColor(red: 0.80, green: 0.92, blue: 0.73, alpha: 1)
         }
     }
 }

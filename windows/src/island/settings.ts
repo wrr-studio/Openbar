@@ -252,6 +252,8 @@ export interface IslandSettings {
   agentsPriceUpdates: boolean;
   /** Codex homes with limits cards of their own (notchAgentsCodexProfiles). */
   agentsCodexProfiles: CodexProfile[];
+  /** An xAI management key was added (notchAgentsGrokTeam, #602). The key itself is in the system's store. */
+  agentsGrokTeam: boolean;
   /** Watch (spec 04 §6.3): a chime when a watch ends (notchWatchSound). */
   watchSound: boolean;
   /** The rule a watch starts with (notchWatchCondition); typed text and numbers aren't kept. */
@@ -434,6 +436,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   agentsDailyBudget: 0,
   agentsPriceUpdates: true,
   agentsCodexProfiles: [],
+  agentsGrokTeam: false,
   watchSound: true,
   rssInterval: 30,
   weatherPlace: "",

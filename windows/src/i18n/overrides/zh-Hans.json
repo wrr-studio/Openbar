@@ -1029,7 +1029,7 @@
   "windows.sessions.letThroughAlways": "始终继续",
   "windows.sessions.moreLetThrough": "另外 %@ 项",
   "windows.settings.sessions.autoMode": "让自动模式的会话无需等待灵动岛",
-  "windows.settings.sessions.autoModeCaption": "以代理的免询问模式启动的会话不会等待灵动岛：使用 bypass permissions 的 Claude Code，以及关闭审批（yolo）的 Codex。它们的请求会立即通过，并列在会话页面上。问题仍会发给你。",
+  "windows.settings.sessions.autoModeCaption": "以代理的免询问模式启动的会话不会等待灵动岛：使用 bypass permissions 的 Claude Code、关闭审批（yolo）的 Codex，以及处于 always-approve 的 Grok CLI。它们的请求会立即通过，并列在会话页面上。问题仍会发给你。",
   "windows.settings.sessions.alwaysProceed": "始终继续",
   "windows.settings.sessions.alwaysProceedCaption": "灵动岛会在任何模式下直接允许你所选代理的所有权限请求，不再询问。问题仍会发给你。",
   "windows.settings.sessions.alwaysProceedConfirmTitle": "要对 %@ 始终继续吗？",

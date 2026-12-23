@@ -317,12 +317,7 @@ struct NotchClaudeSessionStrings {
     var autoMark = "auto"
     var autoMarkHelpCodex = "Codex runs with approvals off here. The island lets its permission requests through and still brings you its questions."
     var autoMarkHelpClaude = "Claude Code runs with bypass permissions here. The island lets its permission requests through and still brings you its questions."
-    func autoMarkHelp(_ provider: ClaudeSessionProvider) -> String {
-        switch provider {
-        case .codex: return autoMarkHelpCodex
-        default: return autoMarkHelpClaude
-        }
-    }
+    func autoMarkHelp(_ provider: ClaudeSessionProvider) -> String { named(autoMarkHelpClaude, autoMarkHelpCodex, provider) }
     var letThroughTitle = "Let through"
     var letThroughAlways = "Always proceed"
     var moreLetThroughFormat = "%d more"
@@ -446,7 +441,7 @@ struct NotchClaudeSessionStrings {
     func allowedByRule(_ rule: String) -> String { String(format: allowedByRuleFormat, rule) }
     func deniedByRule(_ rule: String) -> String { String(format: deniedByRuleFormat, rule) }
     var autoModeSetting = "Let auto-mode sessions run without the island"
-    var autoModeSettingHint = "A session started in its agent’s no-ask mode never waits on the island: Claude Code with bypass permissions, Codex with approvals off (yolo). Its requests go ahead at once and are listed on its page. Questions still come to you."
+    var autoModeSettingHint = "A session started in its agent’s no-ask mode never waits on the island: Claude Code with bypass permissions, Codex with approvals off (yolo), Grok CLI in always-approve. Its requests go ahead at once and are listed on its page. Questions still come to you."
     var alwaysProceedSetting = "Always proceed"
     var alwaysProceedSettingHint = "The island allows every permission request of the agents you pick, in any mode, without asking. Questions still come to you."
     var alwaysProceedConfirmTitleFormat = "Always proceed for %@?"

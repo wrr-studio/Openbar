@@ -242,6 +242,19 @@
   margin-top: 2px;
 }
 
+/* An xAI management key: its field and Add, or Check now and Remove. */
+.ag-st-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 4px 50px;
+}
+
+.ag-st-key .ag-st-input {
+  flex: 1 1 200px;
+}
+
 .ag-st-account-error {
   padding: 4px 0 0 26px;
 }

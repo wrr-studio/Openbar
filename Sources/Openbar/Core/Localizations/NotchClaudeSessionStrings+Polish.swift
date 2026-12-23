@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "Kopiuj"
         $0.unsentCopied = "Skopiowano"
         $0.autoModeSetting = "Nie zatrzymuj na wyspie sesji w trybie automatycznym"
-        $0.autoModeSettingHint = "Sesja uruchomiona w trybie bez pytań nigdy nie czeka na wyspie: Claude Code z pominięciem uprawnień, Codex z wyłączonymi zgodami (yolo). Jej prośby przechodzą od razu i są wymienione na jej stronie. Pytania nadal trafiają do Ciebie."
+        $0.autoModeSettingHint = "Sesja uruchomiona w trybie bez pytań nigdy nie czeka na wyspie: Claude Code z pominięciem uprawnień, Codex z wyłączonymi zgodami (yolo), Grok CLI w trybie always-approve. Jej prośby przechodzą od razu i są wymienione na jej stronie. Pytania nadal trafiają do Ciebie."
         $0.alwaysProceedSetting = "Zawsze kontynuuj"
         $0.alwaysProceedSettingHint = "Wyspa bez pytania zezwala na każdą prośbę o zgodę wybranych agentów, w każdym trybie. Pytania nadal trafiają do Ciebie."
         $0.alwaysProceedConfirmTitleFormat = "Zawsze kontynuować dla %@?"

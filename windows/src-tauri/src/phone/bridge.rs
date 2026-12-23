@@ -8606,6 +8606,7 @@ mod tests {
                     scope: None,
                     used_percent: 30.0,
                     resets_at: None,
+                    name: None,
                 }],
             }],
             true,

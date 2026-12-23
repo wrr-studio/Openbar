@@ -73,6 +73,8 @@ export interface LimitWindow {
   resetsAt: number | null;
   /** A presentation estimate (≈), never a deadline. */
   estimatedResetsAt: number | null;
+  /** A limit in money, in USD, rather than a share of a plan (Grok's). */
+  spend?: { used: number; limit: number };
 }
 
 export interface Limits {
@@ -118,6 +120,41 @@ export interface ClaudeStatus {
   appInstalled: boolean;
   /** The last account check's failure, until one succeeds. */
   failure: ClaudeFailure | null;
+}
+
+export type GrokFailure = "missing" | "needsSignIn" | "noPlan" | "outdated" | "refused" | "unreachable";
+/** Why an xAI API team's money can't be read, or its key kept (agent_usage/xai_team.rs Failure). */
+export type GrokTeamFailure =
+  | "noKey"
+  | "invalidKey"
+  | "notAllowed"
+  | "organization"
+  | "refused"
+  | "unreachable"
+  | "noKeyring"
+  | "notStored"
+  | "locked"
+  | "notRemoved";
+
+/** "Grok plan limits" and "xAI API credit" in Settings (#602). */
+export interface GrokStatus {
+  /** When Grok CLI last answered for the plan. */
+  checkedAt: number | null;
+  /** The last plan check's failure, until one succeeds. */
+  failure: GrokFailure | null;
+  checking: boolean;
+  /** The xAI API team whose management key the person added. */
+  team: { added: boolean; checking: boolean; checkedAt: number | null; failure: GrokTeamFailure | null };
+}
+
+/** Money paid ahead and not spent yet, in USD (#602). */
+export interface Balance {
+  /** Bought beside a Grok plan, or an xAI API team's. */
+  id: "grok.plan" | "grok.team";
+  provider: Provider;
+  amount: number;
+  /** What this month took from it is not known, so it may be less. */
+  estimated: boolean;
 }
 
 export interface ResetCredit {
@@ -193,6 +230,9 @@ export interface AgentSnapshot {
   /** Whether each provider's logs exist on this PC (Settings: "Found on this PC"). */
   found: Record<Provider, boolean>;
   claude: ClaudeStatus;
+  grok: GrokStatus;
+  /** Prepaid credit left, the plan's first; empty without any. */
+  balances: Balance[];
   resets: ResetsState;
   /** The Codex homes added in Settings, in their order. */
   codexAccounts: CodexAccount[];

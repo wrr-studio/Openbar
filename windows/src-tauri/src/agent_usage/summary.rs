@@ -7,7 +7,8 @@
 //! expects them.
 
 use super::model::{
-    LimitSource, LimitWindow, Limits, LiveSession, Plan, Provider, Record, Time, Tokens, WindowKind,
+    LimitSource, LimitWindow, Limits, LiveSession, Plan, Provider, Record, Spend, Time, Tokens,
+    WindowKind,
 };
 use super::pricing;
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
@@ -91,6 +92,9 @@ pub struct WindowOut {
     pub used_percent: f64,
     pub resets_at: Option<f64>,
     pub estimated_resets_at: Option<f64>,
+    /// A limit in money, in US dollars; left out for a share of a plan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spend: Option<Spend>,
 }
 
 impl From<&LimitWindow> for WindowOut {
@@ -103,6 +107,7 @@ impl From<&LimitWindow> for WindowOut {
             used_percent: w.used_percent,
             resets_at: ms_opt(w.resets_at),
             estimated_resets_at: ms_opt(w.estimated_resets_at),
+            spend: w.spend,
         }
     }
 }
@@ -164,6 +169,41 @@ pub struct ClaudeStatus {
     pub failure: Option<&'static str>,
 }
 
+/// Why Grok's limits show or don't, for Settings and the card (#602).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrokStatus {
+    /// When Grok CLI last answered for the plan.
+    pub checked_at: Option<f64>,
+    /// The last plan check's failure, until one succeeds.
+    pub failure: Option<&'static str>,
+    pub checking: bool,
+    pub team: TeamOut,
+}
+
+/// The xAI API team whose management key the person added (#602).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamOut {
+    /// A key was added and not removed.
+    pub added: bool,
+    pub checking: bool,
+    pub checked_at: Option<f64>,
+    pub failure: Option<&'static str>,
+}
+
+/// Money paid ahead and not spent yet, in US dollars (#602).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BalanceOut {
+    /// "grok.plan", bought beside the plan, or "grok.team", the API team's.
+    pub id: &'static str,
+    pub provider: Provider,
+    pub amount: f64,
+    /// What this month took from it is not known, so it may be less.
+    pub estimated: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreditOut {
@@ -221,6 +261,9 @@ pub struct Snapshot {
     pub seen: Vec<Provider>,
     pub found: BTreeMap<Provider, bool>,
     pub claude: ClaudeStatus,
+    pub grok: GrokStatus,
+    /// Prepaid credit left, the plan's first; empty without any.
+    pub balances: Vec<BalanceOut>,
     pub resets: ResetsOut,
     pub codex_accounts: Vec<AccountOut>,
     /// The other Claude accounts in use beside the one `limits` reads, while
@@ -533,9 +576,14 @@ fn began(w: &LimitWindow, time: Time) -> bool {
 }
 
 /// Usage fell, as a renewal or a reset used early leaves it, or the renewal
-/// moved on once the old one went by.
+/// moved on once the old one went by. Of a limit in money, the money spent:
+/// its share also falls when the person raises the limit (#602).
 pub fn renewed(before: &LimitWindow, w: &LimitWindow, observed_at: Time) -> bool {
-    if w.used_percent + 1.0 < before.used_percent {
+    let fell = match (&before.spend, &w.spend) {
+        (Some(was), Some(is)) => is.used + 0.005 < was.used,
+        _ => w.used_percent + 1.0 < before.used_percent,
+    };
+    if fell {
         return true;
     }
     match (before.resets_at, w.resets_at) {

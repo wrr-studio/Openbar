@@ -10,6 +10,7 @@ import {
   lastEfforts,
   loadChoices,
   offersSafeCommands,
+  startsWith,
   pickedEffort,
   projectKey,
   rememberEffort,
@@ -18,7 +19,7 @@ import {
   type SafeEntry,
   shownEffort,
 } from "./newSessionChoices";
-import type { NewSessionModel } from "./types";
+import type { NewSessionEffort, NewSessionModel } from "./types";
 
 function memory(): Storage {
   const data = new Map<string, string>();
@@ -76,7 +77,8 @@ describe("new session choices (#270)", () => {
     expect(safeList(true, "codex", suggested, [], [], false)).toEqual(["npm run test"]);
     expect(safeList(false, "claude", suggested, [], ["x"], true)).toEqual([]);
     expect(safeList(true, "gemini", suggested, [], ["x"], true)).toEqual([]);
-    expect(offersSafeCommands("claude") && offersSafeCommands("codex") && !offersSafeCommands("vibe")).toBe(true);
+    expect((["claude", "codex", "grok"] as const).every(offersSafeCommands)).toBe(true);
+    expect(offersSafeCommands("vibe")).toBe(false);
   });
 });
 
@@ -124,5 +126,27 @@ describe("new session efforts (#289)", () => {
     expect(loadChoices("/w/e", store)?.efforts).toEqual({ "codex|gpt-a": "ultra" });
     saveChoices("/w/old", { agent: "claude" }, 1, store);
     expect(loadChoices("/w/old", store)?.efforts).toBeUndefined();
+  });
+});
+
+describe("what a session starts with", () => {
+  const last = { model: "grok-4.6", effort: "high" };
+  const listed = { id: "grok-4.5", name: "Grok 4.5" } as NewSessionModel;
+
+  it("is what was picked once the agent said what it has", () => {
+    expect(startsWith("grok", listed, { id: "low" } as NewSessionEffort, last)).toEqual({
+      model: "grok-4.5",
+      effort: "low",
+    });
+    expect(startsWith("grok", { ...listed, id: null }, undefined, last)).toEqual({ model: null, effort: null });
+  });
+
+  it("is what Grok CLI last started with until its list is here", () => {
+    expect(startsWith("grok", undefined, undefined, last)).toEqual({ model: "grok-4.6", effort: "high" });
+    expect(startsWith("grok", undefined, undefined, { model: "", effort: undefined })).toEqual({
+      model: null,
+      effort: null,
+    });
+    expect(startsWith("codex", undefined, undefined, last)).toEqual({ model: null, effort: null });
   });
 });

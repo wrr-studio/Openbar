@@ -103,6 +103,8 @@ describe("model names", () => {
     expect(modelName("gpt-5.6")).toBe("GPT-5.6");
     expect(modelName("gpt-5-2025-08-07")).toBe("GPT-5");
     expect(modelName("gemini-3-pro")).toBe("gemini-3-pro");
+    expect(modelName("grok-4.6")).toBe("Grok 4.6");
+    expect(modelName("grok-code-fast-1")).toBe("Grok Code Fast 1");
   });
 });
 

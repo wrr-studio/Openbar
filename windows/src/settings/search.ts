@@ -99,6 +99,12 @@ function settingsByPage(): Record<SettingsPageId, Setting[]> {
       [calendar.countdown, calendar.countdownHint, moduleTitle("calendar")],
       [calendar.timeLeft, calendar.timeLeftHint, moduleTitle("calendar")],
       [calendar.weekNumbers, undefined, moduleTitle("calendar")],
+      // An xAI API team's credit (#602): found by what its key and the money are called too.
+      [
+        t("grokAccount.teamCredit"),
+        `Grok xAI management key prepaid balance billing ${t("grokAccount.teamExplanation")}`,
+        moduleTitle("agents"),
+      ],
       [sessions.bridge, sessions.bridgeCaption, moduleTitle("sessions")],
       [t("windows.settings.sessions.voice"), t("windows.settings.sessions.voiceCaption"), moduleTitle("sessions")],
       [sessions.previews, sessions.previewsCaption, moduleTitle("sessions")],

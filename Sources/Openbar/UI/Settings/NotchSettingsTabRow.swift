@@ -31,7 +31,7 @@ struct NotchSettingsLanding: Equatable {
         case .notchClipboard: self.init(tab: .content, module: .clipboard)
         case .notchCalendar: self.init(tab: .content, module: .calendar)
         case .notchTimer: self.init(tab: .content, module: .timer)
-        case .notchAgents: self.init(tab: .content, module: .agents)
+        case .notchAgents, .notchAgentsTeam: self.init(tab: .content, module: .agents)
         case .notchSessions, .notchSessionHooks, .notchSessionBridge, .notchSessionBuddies,
              .notchSessionAgentWork, .notchSessionLimitResume, .notchSessionDiagnostics,
              .notchAwayNotifications:

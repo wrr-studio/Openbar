@@ -44,18 +44,32 @@ enum AgentGrokClaudeHooks {
     }
 }
 
-/// The model of a Grok CLI session, from the summary Grok keeps beside the
-/// conversation its hooks name (`…/sessions/<folder>/<id>/updates.jsonl`).
-/// The summary's other fields (title, last turn) are not read.
+/// The model and title of a Grok CLI session, from the summary Grok keeps
+/// beside the conversation its hooks name (`…/sessions/<folder>/<id>/updates.jsonl`).
 enum AgentGrokLog {
     static let sizeLimit = 1024 * 1024
 
-    static func model(transcript: String) -> String? {
+    static func summary(transcript: String) -> Data? {
         let summary = URL(fileURLWithPath: transcript).deletingLastPathComponent().appending(path: "summary.json")
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: summary.path),
-              ((attributes[.size] as? NSNumber)?.intValue ?? 0) <= sizeLimit,
-              let data = FileManager.default.contents(atPath: summary.path) else { return nil }
-        return model(summary: data)
+              ((attributes[.size] as? NSNumber)?.intValue ?? 0) <= sizeLimit else { return nil }
+        return FileManager.default.contents(atPath: summary.path)
+    }
+
+    /// The title its `/resume` lists: the one Grok made or the person gave
+    /// with `/rename`, else its summary. Made from the prompt: read only with
+    /// previews on.
+    static func title(summary data: Data) -> String? {
+        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return ["generated_title", "session_summary"].lazy
+            .compactMap { (json[$0] as? String).map(RecentSessions.oneLine) }
+            .first { !$0.isEmpty }
+    }
+
+    /// How hard the model thinks, as `/effort` or the start left it.
+    static func effort(summary data: Data) -> String? {
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return (json?["reasoning_effort"] as? String).flatMap { NewSessionEffort.isValid($0) ? $0 : nil }
     }
 
     static func model(summary data: Data) -> String? {

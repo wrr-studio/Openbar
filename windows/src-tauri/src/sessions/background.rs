@@ -1845,6 +1845,73 @@ pub fn codex_models(cache: Option<&[u8]>, config: Option<&str>) -> Vec<NewSessio
     models
 }
 
+/// The models Grok CLI lists as it starts (`modelState` in its answer to
+/// `initialize`), its default first (#602).
+pub fn grok_models(state: &Value) -> Vec<NewSessionModel> {
+    let text = |value: &Value, key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+    };
+    let listed: Vec<NewSessionModel> = state
+        .get("availableModels")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|model| {
+            // It goes on a command line; a model of the person's own may name its maker.
+            let id = text(model, "modelId").filter(|id| is_model(&id.replace('/', "-")))?;
+            let name = text(model, "name").unwrap_or_else(|| id.clone());
+            let meta = model.get("_meta");
+            let efforts: Vec<NewSessionEffort> = meta
+                .filter(|m| m.get("supportsReasoningEffort") != Some(&Value::Bool(false)))
+                .and_then(|m| m.get("reasoningEfforts"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|effort| {
+                    let id = text(effort, "value")
+                        .or_else(|| text(effort, "id"))
+                        .filter(|id| is_effort(id))?;
+                    let default = effort.get("default") == Some(&Value::Bool(true));
+                    Some(NewSessionEffort {
+                        name: effort_name(&id),
+                        detail: default.then(|| "default".to_owned()),
+                        id,
+                    })
+                })
+                .collect();
+            let default_effort = meta
+                .and_then(|m| text(m, "reasoningEffort"))
+                .filter(|level| efforts.iter().any(|e| &e.id == level));
+            Some(NewSessionModel {
+                id: Some(id),
+                name,
+                detail: None,
+                efforts,
+                default_effort,
+            })
+        })
+        .collect();
+    if listed.is_empty() {
+        return Vec::new();
+    }
+    let current = text(state, "currentModelId");
+    let resolved = listed.iter().find(|m| m.id == current);
+    let mut fallback =
+        NewSessionModel::fallback(resolved.map(|m| m.name.clone()).or(current.clone()));
+    if let Some(resolved) = resolved {
+        fallback.efforts = resolved.efforts.clone();
+        fallback.default_effort = resolved.default_effort.clone();
+    }
+    let mut models = vec![fallback];
+    models.extend(listed);
+    models
+}
+
 /// The arguments that start Codex's terminal UI. Codex takes an effort only
 /// as a setting, which `-c` overrides for this run alone; nothing is written
 /// to `config.toml`. A bare word isn't TOML, so Codex reads it as the string
@@ -2610,5 +2677,38 @@ mod tests {
         );
         assert_eq!(catalog.window_of("claude-odd"), None);
         assert_eq!(catalog.window_of("gpt-6"), None);
+    }
+
+    #[test]
+    fn grok_lists_the_models_it_names_with_its_default_first() {
+        use serde_json::json;
+        let state = json!({
+            "currentModelId": "grok-4.6",
+            "availableModels": [
+                {"modelId": "grok-4.6", "name": "Grok 4.6", "_meta": {"supportsReasoningEffort": true, "reasoningEffort": "high", "reasoningEfforts": [
+                    {"id": "xhigh", "value": "xhigh", "label": "Extra High Effort", "default": false},
+                    {"id": "high", "value": "high", "label": "High Effort", "default": true},
+                    {"id": "--x", "value": "--x y"},
+                ]}},
+                {"modelId": "local/qwen", "name": ""},
+                {"modelId": "bad id; rm", "name": "Bad"},
+                {"name": "no id"},
+            ],
+        });
+        let models = grok_models(&state);
+        let ids: Vec<Option<&str>> = models.iter().map(|m| m.id.as_deref()).collect();
+        assert_eq!(ids, [None, Some("grok-4.6"), Some("local/qwen")]);
+        assert_eq!(models[0].detail.as_deref(), Some("Grok 4.6"));
+        assert_eq!(models[0].efforts, models[1].efforts);
+        let efforts: Vec<(&str, Option<&str>)> = models[1]
+            .efforts
+            .iter()
+            .map(|e| (e.name.as_str(), e.detail.as_deref()))
+            .collect();
+        assert_eq!(efforts, [("Extra high", None), ("High", Some("default"))]);
+        assert_eq!(models[1].default_effort.as_deref(), Some("high"));
+        assert_eq!(models[2].name, "local/qwen");
+        assert!(models[2].efforts.is_empty());
+        assert!(grok_models(&json!({})).is_empty());
     }
 }

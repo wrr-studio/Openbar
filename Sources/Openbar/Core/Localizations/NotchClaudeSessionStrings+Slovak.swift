@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "Kopírovať"
         $0.unsentCopied = "Skopírované"
         $0.autoModeSetting = "Nechať relácie v automatickom režime bežať bez ostrova"
-        $0.autoModeSettingHint = "Relácia spustená v režime svojho agenta bez pýtania nikdy nečaká na ostrove: Claude Code s bypass permissions, Codex s vypnutými schváleniami (yolo). Jej žiadosti prejdú hneď a vypíšu sa na jej stránke. Otázky k vám prichádzajú aj naďalej."
+        $0.autoModeSettingHint = "Relácia spustená v režime svojho agenta bez pýtania nikdy nečaká na ostrove: Claude Code s bypass permissions, Codex s vypnutými schváleniami (yolo), Grok CLI v režime always-approve. Jej žiadosti prejdú hneď a vypíšu sa na jej stránke. Otázky k vám prichádzajú aj naďalej."
         $0.alwaysProceedSetting = "Vždy pokračovať"
         $0.alwaysProceedSettingHint = "Ostrov bez pýtania povolí každú žiadosť o povolenie od agentov, ktorých vyberiete, v akomkoľvek režime. Otázky k vám prichádzajú aj naďalej."
         $0.alwaysProceedConfirmTitleFormat = "Vždy pokračovať pre %@?"

@@ -163,6 +163,13 @@ pub enum WindowKind {
     Other,
 }
 
+/// Money spent of a limit in money, in US dollars.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Spend {
+    pub used: f64,
+    pub limit: f64,
+}
+
 /// An allowance and how much of it is spent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LimitWindow {
@@ -174,6 +181,9 @@ pub struct LimitWindow {
     pub resets_at: Option<Time>,
     /// A presentation estimate, never a deadline.
     pub estimated_resets_at: Option<Time>,
+    /// A limit in money rather than a share of a plan (Grok's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spend: Option<Spend>,
 }
 
 impl LimitWindow {
@@ -193,7 +203,32 @@ impl LimitWindow {
             used_percent: used.clamp(0.0, 100.0),
             resets_at,
             estimated_resets_at: None,
+            spend: None,
         }
+    }
+
+    /// A limit in money, `used` of `limit` US dollars; None without a limit,
+    /// which leaves nothing to measure against.
+    pub fn spending(
+        id: impl Into<String>,
+        used: f64,
+        limit: f64,
+        resets_at: Option<Time>,
+    ) -> Option<LimitWindow> {
+        (limit > 0.0 && used.is_finite() && limit.is_finite()).then(|| LimitWindow {
+            spend: Some(Spend {
+                used: used.max(0.0),
+                limit,
+            }),
+            ..LimitWindow::new(
+                id,
+                WindowKind::Other,
+                None,
+                None,
+                used / limit * 100.0,
+                resets_at,
+            )
+        })
     }
 }
 

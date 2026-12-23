@@ -571,7 +571,7 @@ extension NotchClaudeSessionStrings {
         $0.unsentCopy = "複製"
         $0.unsentCopied = "已複製"
         $0.autoModeSetting = "讓自動模式的工作階段不經動態島執行"
-        $0.autoModeSettingHint = "以代理的免詢問模式啟動的工作階段，永遠不會在動態島上等待：Claude Code 使用 bypass permissions，Codex 關閉核准（yolo）。它的請求會立即執行，並列在其頁面上。問題仍會交給你。"
+        $0.autoModeSettingHint = "以代理的免詢問模式啟動的工作階段，永遠不會在動態島上等待：Claude Code 使用 bypass permissions，Codex 關閉核准（yolo），Grok CLI 處於 always-approve。它的請求會立即執行，並列在其頁面上。問題仍會交給你。"
         $0.alwaysProceedSetting = "一律繼續"
         $0.alwaysProceedSettingHint = "動態島會在任何模式下直接允許你所選代理的所有權限請求，不再詢問。問題仍會交給你。"
         $0.alwaysProceedConfirmTitleFormat = "要對 %@ 一律繼續嗎？"

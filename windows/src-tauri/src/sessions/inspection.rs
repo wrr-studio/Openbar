@@ -181,6 +181,7 @@ impl Gate {
     }
     /// The phone (#214) answers what its message showed, by that message's
     /// revision, and never opens the full command viewer: it needs no token.
+    /// Nor does what the person settled before the request came (#513).
     pub fn allows_from(
         &self,
         session: &str,
@@ -196,7 +197,7 @@ impl Gate {
         if revision != Some(meta.revision.as_str()) || !meta.complete {
             return false;
         }
-        if !meta.requires_inspection || origin == Origin::Phone {
+        if !meta.requires_inspection || origin != Origin::Island {
             return true;
         }
         meta.available
@@ -225,6 +226,8 @@ pub enum Origin {
     #[default]
     Island,
     Phone,
+    /// An approval rule or Always proceed, by the request's own revision.
+    Standing,
 }
 
 #[cfg(test)]
@@ -355,6 +358,24 @@ mod tests {
         assert!(!gate.allows("s", &replaced, Some(&revision), Some(&inspection.token)));
         gate.close(&inspection.token);
         assert!(!gate.allows("s", &p, Some(&revision), Some(&inspection.token)));
+    }
+
+    #[test]
+    fn a_rule_answers_the_whole_request_it_judged_and_no_other() {
+        let long = card(&"# harmless\n".repeat(1000), true);
+        let revision = |p: &Permission| p.content.as_ref().unwrap().metadata(p).revision;
+        let gate = Gate::default();
+        let by_rule = |p: &Permission, revision: Option<&str>| {
+            gate.allows_from("s", p, revision, None, Origin::Standing)
+        };
+        assert!(by_rule(&long, Some(&revision(&long))));
+        assert!(!gate.allows("s", &long, Some(&revision(&long)), None));
+        assert!(!by_rule(&long, None));
+        let mut next = long.clone();
+        next.request_id = "request-b".into();
+        assert!(!by_rule(&next, Some(&revision(&long))));
+        let cut = card("rm -rf bui", false);
+        assert!(!by_rule(&cut, Some(&revision(&cut))), "cut short");
     }
 
     #[test]
