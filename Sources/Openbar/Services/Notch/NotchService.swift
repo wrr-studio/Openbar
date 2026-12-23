@@ -155,10 +155,13 @@ final class NotchService: ObservableObject {
     private let sessionVoiceKey = QuickToolHotkey(id: 85)
     private var sessionKeysWork: DispatchWorkItem?
     /// Whether a session's request may take the island now: the desktop or
-    /// Openbar has been in front a moment. Otherwise it waits as the count.
+    /// Openbar has been in front a moment. Otherwise a notice tells of it.
     private var sessionPresentingAllowed = false
     private var sessionPresentingWork: DispatchWorkItem?
     private var sessionAttention = NotchSessionAttention()
+    /// Held requests gathered for one notice (#594), by session.
+    private var heldRequests: [String: NotchSessionAttention.Request] = [:]
+    private var heldRequestsWork: DispatchWorkItem?
     @Published private(set) var peeking = false
     @Published private(set) var dragPlaceholder = false
     @Published private(set) var choosingFileDropDestination = false
@@ -1417,6 +1420,9 @@ final class NotchService: ObservableObject {
         sessionAlwaysKey.unregister()
         sessionPresentingWork?.cancel(); sessionPresentingWork = nil
         sessionPresentingAllowed = false
+        heldRequestsWork?.cancel(); heldRequestsWork = nil
+        sessionAttention.untell(heldRequests.keys)
+        heldRequests.removeAll()
         nextMascotVisitWork?.cancel(); nextMascotVisitWork = nil
         mascotVisitWork?.cancel(); mascotVisitWork = nil
         mascotStepBackWork?.cancel(); mascotStepBackWork = nil
@@ -4522,15 +4528,19 @@ final class NotchService: ObservableObject {
         }
     }
 
-    /// A request arriving while another app is in front waits; a finished
-    /// turn interrupts nothing and is told at once.
+    /// A request arriving while another app is in front is told of in a
+    /// notice and waits to be presented; a finished turn interrupts nothing
+    /// and is told at once.
     private func showSessionEvent(_ event: ClaudeSessionEvent) {
         switch event {
         case .needsPermission(let id, _), .needsInput(let id):
             guard let session = ClaudeSessionService.shared.sessions.first(where: { $0.id == id }),
                   SessionQuiet.mayInterrupt(session, permission: session.phase == .waitingPermission),
-                  let request = NotchSessionAttention.request(of: session),
-                  sessionAttention.handle(id, request: request, allowed: sessionsMayPresent) else { return }
+                  let request = NotchSessionAttention.request(of: session) else { return }
+            guard sessionAttention.handle(id, request: request, allowed: sessionsMayPresent) else {
+                tellHeldRequests()
+                return
+            }
         case .finished: break
         }
         presentSessionEvent(event)
@@ -4544,6 +4554,60 @@ final class NotchService: ObservableObject {
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         return front == AssistiveKeyboard.bundleID
             || NotchSessionAttention.allowsPresenting(frontmost: front, own: Bundle.main.bundleIdentifier)
+    }
+
+    /// Whether a held request may be told of now: the person works in another
+    /// app, on whichever desktop, and the island can show over it.
+    private var sessionsMayTell: Bool {
+        guard running, !suspended, !hiddenInFullscreen else { return false }
+        let front = NSWorkspace.shared.frontmostApplication
+        return NotchSessionAttention.allowsTelling(appInFront: front != nil, frontmost: front?.bundleIdentifier,
+                                                   own: Bundle.main.bundleIdentifier)
+    }
+
+    /// Requests held while the person works in another app say so in a
+    /// notice over it (#594). With the terminal on another desktop, or behind
+    /// that app, the closed island's count was all there was to see. Those of
+    /// one moment share a notice, and one whose own tab is in front needs
+    /// none: the person reads the prompt itself (#210).
+    private func tellHeldRequests() {
+        guard sessionsMayTell else { return }
+        heldRequests.merge(sessionAttention.tell()) { $1 }
+        guard !heldRequests.isEmpty, heldRequestsWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.heldRequestsWork = nil
+            let held = self.heldRequests
+            self.heldRequests.removeAll()
+            let sessions = ClaudeSessionService.shared.sessions.filter { held[$0.id] != nil }
+            SessionAlerts.shared.unseen(sessions) { [weak self] unseen in
+                self?.showHeldRequests(held.filter { unseen.contains($0.key) })
+            }
+        }
+        heldRequestsWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + NotchSessionAttention.gatherDelay, execute: work)
+    }
+
+    /// One notice for the requests still held; a click opens the session, or
+    /// the list when there are several.
+    private func showHeldRequests(_ held: [String: NotchSessionAttention.Request]) {
+        guard sessionsMayTell else { sessionAttention.untell(held.keys); return }
+        // The menu bar's panel shows the sessions already (#331).
+        if SessionsMenuBar.shared.panelShown { return }
+        let service = ClaudeSessionService.shared
+        let waiting = service.sessions.filter { session in
+            held[session.id].map { sessionAttention.holds(session.id, $0) } == true
+                && SessionQuiet.mayInterrupt(session, permission: session.phase == .waitingPermission)
+                && !showsSessionInView(session.id)
+        }
+        guard let first = waiting.first else { return }
+        let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
+        let notice = waiting.count == 1 ? sessionNotice(waitingEvent(of: first), of: first)
+            : NotchNotice(event: .sessions, title: text.reminderTitle(waiting.count),
+                          detail: waiting.map { service.displayName($0) }.joined(separator: ", "),
+                          symbol: NotchClaudeSessionsSupport.symbol(first.phase))
+        // Refused while a message is held open, say: told of at the next reading.
+        if !show(notice) { sessionAttention.untell(waiting.map(\.id)) }
     }
 
     /// Locked, asleep or away from the console: nothing shows, so requests
@@ -4565,8 +4629,8 @@ final class NotchService: ObservableObject {
 
     /// Follows what is in front. Coming to the desktop or Openbar allows
     /// requests after a moment, so passing through does not open the
-    /// island; going to another app holds them at once and takes their
-    /// notice away. Either way the requests on hand are read afresh.
+    /// island; going to another app holds them at once. Either way the
+    /// requests on hand are read afresh.
     private func syncSessionPresenting() {
         guard running, NotchSupport.routes(.sessions) else { return }
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -4576,13 +4640,7 @@ final class NotchService: ObservableObject {
             && NotchSessionAttention.allowsPresenting(frontmost: front, own: Bundle.main.bundleIdentifier)
         guard allows else {
             sessionPresentingWork?.cancel(); sessionPresentingWork = nil
-            if sessionPresentingAllowed {
-                sessionPresentingAllowed = false
-                if let id = notice?.sessionID, notice?.event == .sessions,
-                   ClaudeSessionService.shared.sessions.contains(where: { $0.id == id && NotchSessionAttention.request(of: $0) != nil }) {
-                    dismissNotice()
-                }
-            }
+            sessionPresentingAllowed = false
             syncPendingSessions()
             return
         }
@@ -4664,15 +4722,19 @@ final class NotchService: ObservableObject {
         }, uniquingKeysWith: { first, _ in first })
         for id in sessionAttention.sync(waiting, allowed: sessionsMayPresent) {
             guard let session = sessions.first(where: { $0.id == id }) else { continue }
-            presentSessionEvent(session.phase == .waitingInput ? .needsInput(id: id)
-                                : .needsPermission(id: id, tool: session.permission?.tool ?? ""))
+            presentSessionEvent(waitingEvent(of: session))
         }
+        tellHeldRequests()
+    }
+
+    private func waitingEvent(of session: ClaudeSession) -> ClaudeSessionEvent {
+        session.phase == .waitingInput ? .needsInput(id: session.id)
+            : .needsPermission(id: session.id, tool: session.permission?.tool ?? "")
     }
 
     /// A session waiting on the person shows a notice and, when allowed,
     /// opens the island on its page; a finished turn only shows a notice.
     private func presentSessionEvent(_ event: ClaudeSessionEvent) {
-        let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
         let sessions = ClaudeSessionService.shared
         let id: String
         switch event {
@@ -4693,26 +4755,35 @@ final class NotchService: ObservableObject {
             sessions.focus(NotchPermissionQueue(sessions.sessions).shows ? nil : id)
             return
         }
+        show(sessionNotice(event, of: session))
+    }
+
+    /// A session's notice: its name and what it asks for, or how its turn ended.
+    private func sessionNotice(_ event: ClaudeSessionEvent, of session: ClaudeSession) -> NotchNotice {
+        let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
+        let title = ClaudeSessionService.shared.displayName(session)
         switch event {
         case .needsPermission(_, let tool):
-            show(NotchNotice(event: .sessions, title: sessions.displayName(session),
-                             detail: [text.permissionNotice, session.permission?.summary ?? tool].filter { !$0.isEmpty }
-                                .joined(separator: " · "),
-                             symbol: NotchClaudeSessionsSupport.symbol(.waitingPermission), agent: session.provider.agent, sessionID: id))
+            return NotchNotice(event: .sessions, title: title,
+                               detail: [text.permissionNotice, session.permission?.summary ?? tool].filter { !$0.isEmpty }
+                                   .joined(separator: " · "),
+                               symbol: NotchClaudeSessionsSupport.symbol(.waitingPermission), agent: session.provider.agent,
+                               sessionID: session.id)
         case .needsInput:
             // A question Claude asks through the hooks is named in the notice.
             let question = session.permission?.asksQuestions == true ? session.permission?.summary : nil
-            show(NotchNotice(event: .sessions, title: sessions.displayName(session),
-                             detail: [text.inputNotice, question ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
-                             symbol: NotchClaudeSessionsSupport.symbol(.waitingInput), agent: session.provider.agent, sessionID: id))
+            return NotchNotice(event: .sessions, title: title,
+                               detail: [text.inputNotice, question ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+                               symbol: NotchClaudeSessionsSupport.symbol(.waitingInput), agent: session.provider.agent,
+                               sessionID: session.id)
         case .finished(_, let duration):
             let locale = L10n.shared.language.formattingLocale()
             let done = duration.map { text.finishedAfter(AgentFormat.duration($0, locale: locale)) } ?? text.finishedNotice
             // What the turn left open, in amber after it (#404).
             let notice = NotchClaudeSessionsSupport.finishedNotice(done, session: session, text: text)
-            show(NotchNotice(event: .sessions, title: sessions.displayName(session), detail: notice.detail,
-                             symbol: NotchClaudeSessionsSupport.symbol(.finished), agent: session.provider.agent, sessionID: id,
-                             accent: notice.accent))
+            return NotchNotice(event: .sessions, title: title, detail: notice.detail,
+                               symbol: NotchClaudeSessionsSupport.symbol(.finished), agent: session.provider.agent,
+                               sessionID: session.id, accent: notice.accent)
         }
     }
 

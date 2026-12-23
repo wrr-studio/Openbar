@@ -4,11 +4,12 @@
 import Foundation
 
 /// When a session's request may take the island. While the person works in
-/// another app, a request only adds to the closed island's waiting count;
-/// it is presented once they are back at the desktop or in Openbar. The
-/// sessions on hand are the authority, so a request whose event was missed,
-/// or came before launch, is presented on return all the same, and one
-/// answered meanwhile never is.
+/// another app, a request says so in a notice, once, and adds to the closed
+/// island's waiting count (#594); it is presented once they are back at the
+/// desktop or in Openbar. The sessions on hand are the authority, so a
+/// request whose event was missed, or came before launch, is presented on
+/// return all the same, and one answered meanwhile never is. The same as
+/// Windows' `sessions/attention.ts`.
 struct NotchSessionAttention {
     /// One prompt a session waits on. The terminal's own record and the
     /// hook can tell of the same prompt a moment apart, the hook naming it
@@ -33,6 +34,12 @@ struct NotchSessionAttention {
     /// reading nor a return to the desktop brings back what the person
     /// already saw or dismissed.
     private var presented: [String: Request] = [:]
+    /// The held request a notice last told of, by session, so each is told
+    /// of once however often the sessions are read.
+    private var told: [String: Request] = [:]
+
+    /// How long held requests are gathered before one notice tells of them.
+    static let gatherDelay: TimeInterval = 0.3
 
     static func request(of session: ClaudeSession) -> Request? {
         switch session.phase {
@@ -70,7 +77,41 @@ struct NotchSessionAttention {
     mutating func sync(_ waiting: [String: Request], allowed: Bool) -> [String] {
         deferred = deferred.filter { waiting[$0.key] != nil }
         presented = presented.filter { waiting[$0.key] != nil }
+        told = told.filter { waiting[$0.key] != nil }
         return waiting.keys.sorted().filter { handle($0, request: waiting[$0]!, allowed: allowed) }
+    }
+
+    /// The held requests nothing has told of yet, by session, which count
+    /// as told of from now on.
+    mutating func tell() -> [String: Request] {
+        var fresh: [String: Request] = [:]
+        for (id, request) in deferred {
+            if let known = told[id], known.isSame(as: request) {
+                if known.id == nil { told[id] = request }
+                continue
+            }
+            told[id] = request
+            fresh[id] = request
+        }
+        return fresh
+    }
+
+    /// Whether the session's request is still the one held.
+    func holds(_ id: String, _ request: Request) -> Bool {
+        deferred[id].map { $0.isSame(as: request) } ?? false
+    }
+
+    /// Nothing could show when the notice was due, behind the lock or in a
+    /// full-screen app, so the requests are told of later.
+    mutating func untell(_ ids: some Sequence<String>) {
+        for id in ids { told[id] = nil }
+    }
+
+    /// Whether a held request may be told of over what is in front: any app
+    /// that is work, one without a bundle identifier too. With no app known
+    /// in front nothing is, and at the desktop it is about to be presented.
+    static func allowsTelling(appInFront: Bool, frontmost bundleID: String?, own: String?) -> Bool {
+        appInFront && !allowsPresenting(frontmost: bundleID, own: own)
     }
 
     /// The person is at the desktop, whose owner Finder is, or in Openbar

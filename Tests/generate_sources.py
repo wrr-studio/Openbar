@@ -914,6 +914,17 @@ def main():
           + "static let shared = PreciseVolumeRollerService()\n"
           + declaration("Sources/Openbar/Services/Audio/PreciseVolumeRollerService.swift", "    func syncWithPreferences()")
           + "}\n}\n")
+    write("NotchHeldRequests.swift", "import AppKit\nextension NotchHeldRequestTests {\nfinal class Service: State {\n"
+          + "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
+              "    private func showSessionEvent(", "    private var sessionsMayPresent:",
+              "    private var sessionsMayTell:", "    private func tellHeldRequests(",
+              "    private func showHeldRequests(", "    func showsSessionInView(",
+              "    private func syncSessionPresenting(", "    private func syncPendingSessions(",
+              "    private func waitingEvent(", "    private func presentSessionEvent(",
+              "    private func sessionNotice("])
+          .replace("NotchSupport.routes(.sessions)", "routesSessions")
+          .replace("NotchClaudeSessionsSupport.autoExpands()", "autoExpands")
+          + "}\n}\n")
     write("NotchNotice.swift", "import AppKit\n" + declaration(notch, "struct NotchNotice:"))
     recorder = "Sources/Openbar/Services/Recorder/RecorderEditorController.swift"
     write("RecorderZoomAiming.swift", "import Foundation\nimport Combine\n"

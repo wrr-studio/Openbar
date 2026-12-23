@@ -5,14 +5,16 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
-/// A request waits while another app is in front and takes the island once
-/// the person is back; the sessions on hand decide what still waits.
+/// A request that comes while another app is in front is told of in a notice
+/// and takes the island once the person is back; the sessions on hand decide
+/// what still waits.
 enum NotchSessionAttentionTests {
     static func run(_ suite: TestSuite) {
         suite.run("session attention requests") { requests(suite) }
         suite.run("session attention defers and resumes") { defers(suite) }
         suite.run("session attention reconciles") { reconciles(suite) }
         suite.run("session attention names one prompt once") { naming(suite) }
+        suite.run("session attention tells of held requests (#594)") { tells(suite) }
         suite.run("session attention context") { context(suite) }
         suite.run("session answer keys follow the layout") { keys(suite) }
         suite.run("session waiting sound") { waitingSound(suite) }
@@ -303,6 +305,50 @@ enum NotchSessionAttentionTests {
                      "a later wait is a new prompt")
     }
 
+    /// #594: with another app in front, on this desktop or another, a held
+    /// request is told of at once, and once.
+    static func tells(_ suite: TestSuite) {
+        var attention = NotchSessionAttention()
+        suite.expect(attention.tell().isEmpty, "nothing held, nothing to tell")
+        _ = attention.handle("a", request: r("r1"), allowed: false)
+        _ = attention.handle("b", request: r("r2"), allowed: false)
+        suite.expect(attention.tell() == ["a": r("r1"), "b": r("r2")], "requests over another app are told of")
+        suite.expect(attention.sync(["a": r("r1"), "b": r("r2")], allowed: false).isEmpty && attention.tell().isEmpty,
+                     "and not again at the next reading")
+        suite.expect(attention.holds("a", r("r1")) && !attention.holds("a", r("r9")) && !attention.holds("c", r("r1")),
+                     "a notice about to show asks whether its request is still the one held")
+        _ = attention.sync(["a": r("r3"), "b": r("r2")], allowed: false)
+        suite.expect(attention.tell() == ["a": r("r3")], "the session's next request is told of too")
+        suite.expect(attention.sync(["a": r("r3"), "b": r("r2")], allowed: true) == ["a", "b"],
+                     "being told of does not keep a request from opening the island on return")
+        _ = attention.sync(["a": r("r3"), "b": r("r2")], allowed: false)
+        suite.expect(attention.tell().isEmpty && !attention.holds("a", r("r3")),
+                     "one already presented is not told of afterwards (#382)")
+
+        // Nothing could show when the notice was due: told of later, once.
+        var locked = NotchSessionAttention()
+        _ = locked.sync(["a": r("r1")], allowed: false)
+        _ = locked.tell()
+        locked.untell(["a"])
+        suite.expect(locked.sync(["a": r("r1")], allowed: false).isEmpty && locked.tell() == ["a": r("r1")]
+                     && locked.tell().isEmpty, "a notice that could not show is told of at the next reading")
+        _ = locked.sync([:], allowed: false)
+        suite.expect(locked.tell().isEmpty && !locked.holds("a", r("r1")), "an answered request is not")
+
+        // The terminal's record comes first, the hook's name after it.
+        var named = NotchSessionAttention()
+        _ = named.sync(["a": r2(nil)], allowed: false)
+        suite.expect(named.tell().count == 1, "the record of a prompt is told of")
+        _ = named.sync(["a": r2("r1")], allowed: false)
+        suite.expect(named.tell().isEmpty && named.holds("a", r2(nil)), "the hook naming it is no second one")
+        _ = named.sync(["a": r2("r2")], allowed: false)
+        suite.expect(named.tell() == ["a": r2("r2")], "the next prompt in the same wait is")
+    }
+
+    static func r2(_ id: String?) -> NotchSessionAttention.Request {
+        NotchSessionAttention.Request(wait: "waitingPermission:5", id: id)
+    }
+
     static func context(_ suite: TestSuite) {
         let own = "com.openbar.app.dev"
         suite.expect(NotchSessionAttention.allowsPresenting(frontmost: "com.apple.finder", own: own),
@@ -311,6 +357,13 @@ enum NotchSessionAttentionTests {
         suite.expect(!NotchSessionAttention.allowsPresenting(frontmost: "com.apple.Terminal", own: own)
                      && !NotchSessionAttention.allowsPresenting(frontmost: nil, own: own),
                      "another app, or none known, does not")
+        suite.expect(NotchSessionAttention.allowsTelling(appInFront: true, frontmost: "com.mitchellh.ghostty", own: own)
+                     && NotchSessionAttention.allowsTelling(appInFront: true, frontmost: nil, own: own),
+                     "over another app, one without an identifier too, a request is told of")
+        suite.expect(!NotchSessionAttention.allowsTelling(appInFront: true, frontmost: "com.apple.finder", own: own)
+                     && !NotchSessionAttention.allowsTelling(appInFront: true, frontmost: own, own: own)
+                     && !NotchSessionAttention.allowsTelling(appInFront: false, frontmost: nil, own: own),
+                     "at the desktop it is about to be presented, and with nothing in front it waits")
     }
 
     static func keys(_ suite: TestSuite) {
