@@ -188,12 +188,20 @@ enum ClaudeCLI {
 
     private static let lock = NSLock()
     private static var cached: Shell?
+    private static var cachedAt = Date.distantPast
 
     /// The login shell's environment and the `claude` found through it. Asked
     /// once; a person who has just installed Claude Code gets looked for again.
     static func shell(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Shell {
         lock.lock()
         if let cached, cached.executable != nil { lock.unlock(); return cached }
+        // Without Claude Code its place is looked for each time, but the shell
+        // is not started anew for every git command of a look (#618).
+        if var known = cached, Date().timeIntervalSince(cachedAt) < 60 {
+            lock.unlock()
+            known.executable = locate(path: known.environment["PATH"], home: home)
+            return known
+        }
         lock.unlock()
         var environment = ProcessInfo.processInfo.environment
         if let result = run("/bin/zsh", ["-ilc", "env -0"], environment: environment, timeout: 5), result.status == 0 {
@@ -204,6 +212,7 @@ enum ClaudeCLI {
                           executable: locate(path: environment["PATH"], home: home))
         lock.lock()
         cached = shell
+        cachedAt = Date()
         lock.unlock()
         return shell
     }
