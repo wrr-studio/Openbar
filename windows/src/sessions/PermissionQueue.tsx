@@ -99,9 +99,12 @@ function useShortClock(...shown: (string | null)[]) {
     const el = line.current;
     if (!el) return;
     const fit = () => {
-      el.classList.remove("is-tight");
+      el.classList.remove("is-tight", "no-tool");
       const cut = [...el.children].some((child) => child.scrollWidth > child.clientWidth && child.clientWidth > 0);
       el.classList.toggle("is-tight", cut || el.scrollWidth > el.clientWidth);
+      // A letter or two of the tool says nothing; the project gets the room.
+      const tool = el.querySelector<HTMLElement>(".s-queue-tool");
+      el.classList.toggle("no-tool", !!tool && tool.scrollWidth > tool.clientWidth && tool.clientWidth < 28);
     };
     fit();
     const watch = new ResizeObserver(fit);

@@ -3472,6 +3472,10 @@
   display: block;
 }
 
+.s-queue-line1.no-tool .s-queue-tool {
+  display: none;
+}
+
 .s-queue-main > .s-more-slot {
   top: 12px;
   right: 0;
