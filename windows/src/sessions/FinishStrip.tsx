@@ -436,21 +436,28 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
       return;
     }
     let gone = false;
-    void look(false).then((found) => {
-      if (!gone && found) void look(true);
-    });
+    let later: ReturnType<typeof setTimeout> | undefined;
     const again = (online: boolean) => {
       if (!acting.current && document.visibilityState === "visible") void look(online);
     };
+    // Back in sight: merged meanwhile, perhaps. GitHub asked a moment before
+    // isn't asked now, so once more when it may be.
+    const back = () => {
+      again(true);
+      clearTimeout(later);
+      later = setTimeout(() => again(true), FOLLOW);
+    };
+    void look(false).then((found) => {
+      if (!gone && found) back();
+    });
     const timer = setInterval(() => again(false), LOOK_AGAIN);
-    // Back in sight: merged meanwhile, perhaps.
-    const back = () => again(true);
     document.addEventListener("visibilitychange", back);
     const stop = finishCalls.listen(() => again(false));
     return () => {
       gone = true;
       latest.current++;
       clearInterval(timer);
+      clearTimeout(later);
       document.removeEventListener("visibilitychange", back);
       stop();
     };

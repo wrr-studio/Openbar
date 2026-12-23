@@ -111,10 +111,15 @@ final class NotchSessionFinishModel: ObservableObject {
     func watch(_ session: ClaudeSession, _ name: String) async {
         let first = await look(session, name, .here)
         if first.found != nil { await look(session, name, .online) }
+        // Asked a moment before the strip opened, GitHub isn't asked then:
+        // once more when it may be, as the pull request may be merged by now.
+        var owed = first.found != nil
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(15))
+            try? await Task.sleep(for: .seconds(15.5))
             guard !Task.isCancelled, busy == nil else { continue }
-            await look(session, name, running && Date().timeIntervalSince(askedAt) >= 30 ? .online : .here)
+            let ask = (running || owed) && Date().timeIntervalSince(askedAt) >= 30
+            if ask { owed = false }
+            await look(session, name, ask ? .online : .here)
         }
     }
 

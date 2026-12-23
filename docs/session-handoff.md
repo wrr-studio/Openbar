@@ -31,7 +31,7 @@ A strip under the chips takes the finished work from uncommitted files to a merg
 - On the default branch or a detached `HEAD`, a new branch comes first.
 - **Commit and open PR** also pushes the branch and opens a draft through your own `gh`. A pull request the branch already has is picked up. Without `gh`, or on another host, the branch is pushed, the host's own page opens when it has one, and the strip says it can't follow the checks.
 - When a hook refuses the commit, its last line shows and **Send to** the agent hands it the output.
-- **Checks** shows each check of the pull request as it runs. GitHub is asked only while a check runs and the strip is on screen, at most every 30 seconds, and less often when it asks for a pause.
+- **Checks** shows each check of the pull request as it runs. GitHub is asked when the strip opens (and once more half a minute later) and while a check runs and the strip is on screen, at most every 30 seconds, and less often when it asks for a pause.
 - When a check fails, **Show log** opens the end of its log, and **Let Claude fix it** (or the session's own agent) sends the check's name and that log as an ordinary reply. You read the text before it goes. The button is missing for a session that can't take a reply, and the log for a check GitHub Actions didn't run.
 - You merge on GitHub. Once the pull request is merged with the worktree's last commit in it, squashed and rebased ones included, **Clean up** removes the worktree and its local branch. Changes nobody committed are asked about first. **Keep** leaves the worktree and doesn't ask about that branch again. Only worktrees Openbar or Claude Code made are ever removed.
 
