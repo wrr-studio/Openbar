@@ -544,7 +544,7 @@ private struct NotchSessionFinishCard: View {
             actions {
                 cancel
             } trailing: {
-                if model.status?.host == .none {
+                if model.status?.host == SessionFinish.Host.none {
                     button(words.commit, .primary, busy: .commit) { model.commit(session, name, withPR: false) }
                 } else {
                     button(words.commitOnly, .plain, busy: .commit) { model.commit(session, name, withPR: false) }
