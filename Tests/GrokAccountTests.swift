@@ -268,6 +268,46 @@ enum GrokAccountTests {
         suite.expect(ids([session, share("w1", 20), money("m", 9, of: 10)]) == ["claude.session", "w1"], "two rows fit")
         suite.expect(ids([money("m", 9, of: 10)]) == ["m"] && S.cardWindows(nil, now: now).isEmpty, "money alone, or nothing")
 
+        // The limit in the ring, the one the closed island shows, always has a row (#619).
+        func opus(_ used: Double) -> AgentLimitWindow {
+            AgentLimitWindow(id: "opus", kind: .weekly, minutes: 10_080, scope: "Opus", usedPercent: used,
+                             resetsAt: now.addingTimeInterval(5000))
+        }
+        func week(_ used: Double, resets: TimeInterval = 9000) -> AgentLimitWindow {
+            AgentLimitWindow(id: "week", kind: .weekly, minutes: 10_080, scope: nil, usedPercent: used,
+                             resetsAt: now.addingTimeInterval(resets))
+        }
+        let spent = share("claude.session", 96, resets: 3600, kind: .session)
+        let ring: [([AgentLimitWindow], NotchAgentLimitFocus, String, String)] = [
+            ([session, week(96)], .mostUsed, "week", "week"),
+            ([spent, week(10)], .mostUsed, "claude.session", "week"),
+            ([session, week(10)], .mostUsed, "week", "week"),
+            ([session, week(30), opus(90)], .mostUsed, "opus", "opus"),
+            ([session, week(60), opus(60)], .mostUsed, "week", "week"),
+            ([session, week(96, resets: -1)], .mostUsed, "claude.session", "week"),
+            ([session, week(96)], .session, "claude.session", "week"),
+            ([session, week(30), opus(90)], .weekly, "week", "week"),
+        ]
+        for (index, (windows, focus, headline, longer)) in ring.enumerated() {
+            let reading = limits(windows)
+            suite.expect(S.focusedLimit(reading, focus: focus, now: now)?.id == headline
+                         && S.cardWindows(reading, focus: focus, now: now).map(\.id) == ["claude.session", longer],
+                         "the ring's limit has its row, case \(index)")
+            // The closed island gives the ring's limit too: at rest, and beside a working agent as left or used.
+            var snapshot = AgentUsageSnapshot()
+            snapshot.limits = [reading.provider: reading]
+            snapshot.live = [AgentLiveSession(id: "live", provider: reading.provider, started: now, lastActivity: now, model: "",
+                                              project: "", tokens: AgentTokens(), cost: 0)]
+            let shown = S.focusedLimit(reading, focus: focus, now: now)
+            func strip(_ display: NotchAgentLimitDisplay) -> String {
+                S.stripReading(snapshot, readout: .limit, display: display, focus: focus, now: now)
+            }
+            suite.expect(S.restingLimit(snapshot, focus: focus, now: now)?.window.id == headline
+                         && strip(.remaining) == shown.map { AgentFormat.percent($0.remainingFraction) }
+                         && strip(.used) == shown.map { AgentFormat.percent($0.usedFraction) },
+                         "the closed island agrees with the ring, case \(index)")
+        }
+
         suite.expect(S.moneyName(money(Server.payAsYouGo, 1, of: 2), language: .enUS) == "Pay as you go"
                      && S.moneyName(money(Team.spending, 1, of: 2), language: .enUS) == "API spending limit"
                      && S.moneyName(share("grok.weekly", 1), language: .enUS) == nil, "a limit in money says what it is for")

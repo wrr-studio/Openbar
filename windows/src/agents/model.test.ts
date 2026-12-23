@@ -40,7 +40,7 @@ import {
 } from "./model";
 import { A } from "./strings";
 import { emptySnapshot, emptyTotals } from "./store";
-import type { LimitWindow, Limits } from "./types";
+import type { LimitFocus, LimitWindow, Limits } from "./types";
 
 const ids = (r: ReturnType<typeof rows>) => r.map((row) => row.map((t) => t.id));
 
@@ -188,6 +188,52 @@ describe("limit windows (AgentLimitSupport)", () => {
       now,
     );
     expect(list.map((w) => w.id)).toEqual(["s", "o"]);
+  });
+
+  it("keeps a row for the limit in the ring, the one the closed island shows (#619)", () => {
+    const session = (usedPercent: number, resetsAt = now + 1000) => window({ id: "s", usedPercent, resetsAt });
+    const week = (usedPercent: number, resetsAt = now + 9000) =>
+      window({ id: "w", kind: "weekly", usedPercent, resetsAt });
+    const opus = (usedPercent: number, resetsAt = now + 5000) =>
+      window({ id: "o", kind: "weekly", scope: "Opus", usedPercent, resetsAt });
+    const cases: [LimitWindow[], LimitFocus, string, string[]][] = [
+      [[session(9), week(96)], "mostUsed", "w", ["s", "w"]],
+      [[session(96), week(9)], "mostUsed", "s", ["s", "w"]],
+      [[session(60), week(60)], "mostUsed", "w", ["s", "w"]],
+      [[session(10), week(30), opus(90)], "mostUsed", "o", ["s", "o"]],
+      // On a tie the later reset binds, whichever is listed first.
+      [[session(10), opus(60), week(60)], "mostUsed", "w", ["s", "w"]],
+      // A limit that renewed has nothing spent, whatever it last read.
+      [[session(40), week(96, now - 1)], "mostUsed", "s", ["s", "w"]],
+      [[session(9), week(96)], "session", "s", ["s", "w"]],
+      [[session(96), week(9)], "weekly", "w", ["s", "w"]],
+      // The chosen week keeps its row though Opus is closer to running out.
+      [[session(10), week(30), opus(90)], "weekly", "w", ["s", "w"]],
+      [[week(30)], "session", "w", ["w"]],
+    ];
+    for (const [windows, focus, headline, rows] of cases) {
+      const reading = limits(windows);
+      expect(focusedLimit(reading, focus, now)?.id).toBe(headline);
+      expect(cardWindows(reading, now, focus).map((w) => w.id)).toEqual(rows);
+      const snapshot = { ...emptySnapshot(), limits: { claude: reading } };
+      expect(restingLimit(snapshot, focus, now)?.window.id).toBe(headline);
+      // Beside a working agent the closed island reads the ring's number, as left or used.
+      const used = focusedLimit(reading, focus, now)!.usedPercent;
+      const live = {
+        id: "a",
+        provider: "claude" as const,
+        started: now,
+        lastActivity: now,
+        model: "",
+        project: "",
+        tokens: emptyTotals().tokens,
+        cost: 0,
+      };
+      const working = { ...snapshot, live: [live] };
+      expect(stripReading(working, "limit", "remaining", focus, now)).toBe(`${100 - used}%`);
+      expect(stripReading(working, "limit", "used", focus, now)).toBe(`${used}%`);
+    }
+    expect(focusedLimit(undefined, "mostUsed", now)).toBeNull();
   });
 
   const money = (id: string, used: number, limit: number) =>

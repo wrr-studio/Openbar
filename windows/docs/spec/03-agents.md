@@ -650,7 +650,9 @@ All colors are SwiftUI `Color(red:green:blue:)` in the 0–1 range, sRGB. The is
 
 **Limits card** (`NAV:186-450`):
 * Header: provider mark, provider name (or "Codex · <account>"), plan chip, and a pulse dot when the provider is working.
-* Up to 2 rows: the session window, plus whichever non-session window has the highest usage.
+* Up to 2 rows: the session window, plus whichever non-session window has the highest usage. The limit in the ring always keeps its row (#619).
+* The ring and the number under it show the limit the closed island shows: the one "Limit to show" picks, by default the one that runs out first. Of two rows, that limit's wears a small ring and the other one's name is quieter (#619).
+* A limit's name stays whole beside the time it renews: the clock goes first, then the weekday.
 * Each row shows:
   * label 10 pt medium (white 85 %): "Session", "Week", "Week · Opus", or a duration for `other`;
   * a countdown `⟳ 2h 13m` at 9.5 pt secondary, prefixed `≈ ` when estimated. The countdown uses the 2 largest units, minimum 1 min, and never shows seconds;
@@ -751,7 +753,7 @@ Registered defaults: `DEF:1479-1497`. Keys: `DEF:870-889`.
 | `notchAgentsHiddenCards` | String CSV (sorted) | `""` | hidden cards |
 | `notchAgentsPeriod` | `today`/`week`/`month` | `today` | period for spend/trend/models/projects |
 | `notchAgentsLimitDisplay` | `remaining`/`used` | `remaining` | "Show limits as Left/Used" |
-| `notchAgentsLimitFocus` | `mostUsed`/`session`/`weekly` | `mostUsed` | "Limit to show" (strip limit readout + resting wing) |
+| `notchAgentsLimitFocus` | `mostUsed`/`session`/`weekly` | `mostUsed` | "Limit to show" (strip limit readout + resting wing + the usage cards' ring) |
 | `notchAgentsLiveActivity` | Bool | `true` | "Show it in the closed Dynamic Island" |
 | `notchAgentsReadout` | `elapsed`/`tokens`/`cost`/`limit` | `elapsed` | "Beside the camera" |
 | `notchAgentsFinishAlert` | Bool | `true` | "When a task finishes" |

@@ -137,6 +137,11 @@
     opacity 0.2s ease-out;
 }
 
+/* A limit that ran out empties the ring before the arc's round end goes. */
+.ag-u-arc.is-empty {
+  transition-delay: 0s, 0s, 0.8s;
+}
+
 .ag-u-sphere {
   display: block;
 }
@@ -188,6 +193,20 @@
   min-width: 0;
 }
 
+/* "Claude Usage" gives way to the agent's name alone, "Codex · Work" to the account's (useLineFit). */
+.ag-u-title-short,
+.ag-u-header:not([data-fit="title"]) .ag-u-title-long {
+  display: none;
+}
+
+.ag-u-header:not([data-fit="title"]) .ag-u-title-short {
+  display: inline;
+}
+
+.ag-u-header:not([data-fit="cut"]) .ag-u-title {
+  flex: none;
+}
+
 .ag-u-accessory {
   display: inline-flex;
   align-items: center;
@@ -213,20 +232,21 @@
   display: none;
 }
 
-/* Narrow cards drop the clock first, then the weekday. */
-@container (max-width: 232px) {
-  .ag-u-reset > svg {
-    display: none;
-  }
+/* Beside a long name the clock goes first, then the weekday (useLineFit). */
+.ag-u-line:not([data-fit="clock"]) .ag-u-reset > svg {
+  display: none;
 }
 
-@container (max-width: 206px) {
-  .ag-u-reset-long {
-    display: none;
-  }
-  .ag-u-reset-short {
-    display: inline;
-  }
+.ag-u-line:is([data-fit="time"], [data-fit="cut"]) .ag-u-reset-long {
+  display: none;
+}
+
+.ag-u-line:is([data-fit="time"], [data-fit="cut"]) .ag-u-reset-short {
+  display: inline;
+}
+
+.ag-u-line:not([data-fit="cut"]) .ag-u-label {
+  flex: none;
 }
 
 .ag-u-rows {
@@ -259,6 +279,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+/* Of two rows, the one in the big ring wears a small one; the other is quieter. */
+.ag-u-key {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border: 2px solid;
+  border-radius: 50%;
+  transition: border-color 0.4s ease-out;
+}
+
+.ag-u-row.is-other .ag-u-label {
+  color: rgba(255, 255, 255, 0.66);
 }
 
 .ag-u-reset {
@@ -334,6 +370,7 @@
     animation: none;
   }
   .ag-u-arc,
+  .ag-u-key,
   .ag-u-bar-fill {
     transition: none;
   }

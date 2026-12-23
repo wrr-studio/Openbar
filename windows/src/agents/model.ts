@@ -282,15 +282,19 @@ function mostSpent(windows: readonly LimitWindow[]): LimitWindow | undefined {
 /**
  * Two rows fit: the session and whichever longer window binds first. Grok has
  * no session, which leaves the second row for the limit in money closest to
- * running out (#602).
+ * running out (#602). The limit the ring shows always keeps its row (#619).
  */
-export function cardWindows(limits: Limits | undefined, now: number): LimitWindow[] {
+export function cardWindows(limits: Limits | undefined, now: number, focus: LimitFocus = "mostUsed"): LimitWindow[] {
   const all = (limits?.windows ?? []).map((w) => current(w, now));
+  const headline = focusedLimit(limits, focus, now)?.id;
+  const shown = (windows: LimitWindow[]) => windows.find((w) => w.id === headline);
   const shares = all.filter((w) => !w.spend);
-  const session = shares.find((w) => w.kind === "session");
-  const longer = mostSpent(shares.filter((w) => w.kind !== "session"));
-  const money = mostSpent(all.filter((w) => w.spend));
-  return [session, longer, money].filter((w): w is LimitWindow => w !== undefined).slice(0, 2);
+  const sessions = shares.filter((w) => w.kind === "session");
+  const others = shares.filter((w) => w.kind !== "session");
+  const spending = all.filter((w) => w.spend);
+  return [shown(sessions) ?? sessions[0], shown(others) ?? mostSpent(others), shown(spending) ?? mostSpent(spending)]
+    .filter((w): w is LimitWindow => w !== undefined)
+    .slice(0, 2);
 }
 
 /** Dollars with their cents only below $10: a card's line has room for little more. */

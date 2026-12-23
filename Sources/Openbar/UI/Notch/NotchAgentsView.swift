@@ -13,6 +13,7 @@ struct NotchAgentsView: View {
     @Environment(\.notchSettingsPreview) private var preview
     @AppStorage(DefaultsKey.notchAgentsPeriod) private var period = AgentPeriod.today.rawValue
     @AppStorage(DefaultsKey.notchAgentsLimitDisplay) private var display = NotchAgentLimitDisplay.remaining.rawValue
+    @AppStorage(DefaultsKey.notchAgentsLimitFocus) private var focus = NotchAgentLimitFocus.mostUsed.rawValue
     @AppStorage(DefaultsKey.notchAgentsCardOrder) private var cardOrder = ""
     @AppStorage(DefaultsKey.notchAgentsHiddenCards) private var hiddenCards = ""
     @AppStorage(DefaultsKey.notchAgentsClaude) private var claude = true
@@ -144,6 +145,7 @@ struct NotchAgentsView: View {
             if let provider = tile.provider {
                 NotchAgentLimitsCard(provider: provider, snapshot: snapshot, now: now,
                                      display: NotchAgentLimitDisplay(rawValue: display) ?? .remaining, text: text,
+                                     focus: NotchAgentLimitFocus(rawValue: focus) ?? .mostUsed,
                                      account: provider == .claude ? claudeAccount(tile, now: now) : account(tile, now: now),
                                      accountName: provider == .claude ? tile.accountID.map(name(of:)) : nil,
                                      problem: provider == .grok ? usage.grokStatus.failure.map {
@@ -255,6 +257,8 @@ struct NotchAgentLimitsCard: View {
     let now: Date
     let display: NotchAgentLimitDisplay
     let text: NotchAgentStrings
+    /// The limit in the ring, chosen as the closed island's is (#619).
+    var focus: NotchAgentLimitFocus = .mostUsed
     var account: NotchAgentAccount? = nil
     /// The Claude account the usual card reads, while others have cards.
     var accountName: String? = nil
@@ -273,7 +277,9 @@ struct NotchAgentLimitsCard: View {
         NotchAgentSupport.limitsAreStale(limits, provider: provider, account: account != nil, now: now)
     }
 
-    private var windows: [AgentLimitWindow] { NotchAgentSupport.cardWindows(limits, now: now) }
+    private var windows: [AgentLimitWindow] { NotchAgentSupport.cardWindows(limits, focus: focus, now: now) }
+
+    private var headline: AgentLimitWindow? { NotchAgentSupport.focusedLimit(limits, focus: focus, now: now) }
 
     private var usageText: NotchAgentUsageStrings { FeatureStrings.notchAgentUsage(L10n.shared.language) }
 
@@ -285,12 +291,13 @@ struct NotchAgentLimitsCard: View {
 
     var body: some View {
         let windows = windows
-        let first = windows.first
+        let headline = self.headline
         NotchAgentCardChrome(padding: EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 13)) {
             HStack(spacing: 12) {
                 NotchAgentUsageGauge(
-                    value: first.map { display == .remaining ? $0.remainingFraction : $0.usedFraction },
-                    tint: agentUsageTint(provider, usedFraction: first?.usedFraction ?? 0),
+                    value: headline.map(fraction),
+                    label: headline.map { usageLabel($0) + ": " + share($0) },
+                    tint: agentUsageTint(provider, usedFraction: headline?.usedFraction ?? 0),
                     dots: provider.usageDots,
                     working: account == nil && !snapshot.working(provider).isEmpty,
                     dimmed: stale)
@@ -330,13 +337,20 @@ struct NotchAgentLimitsCard: View {
     /// The mark and title, then the working pulse and the plan where the
     /// title still has its room, or the account's check.
     private var header: some View {
+        let short = account?.name ?? accountName ?? provider.displayName
         let titleView = HStack(spacing: 6) {
             NotchAgentMark(provider: provider, size: 16)
                 .frame(width: 20, height: 20)
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
+            // "Claude Usage" gives way to the agent's name alone before it is
+            // cut, and "Codex · Work" to the account's, beside the agent's mark.
+            ViewThatFits(in: .horizontal) {
+                Text(title).fixedSize()
+                Text(short).fixedSize()
+                Text(short)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
         }
         return HStack(spacing: 5) {
             if let account {
@@ -376,9 +390,22 @@ struct NotchAgentLimitsCard: View {
         .frame(height: 20)
     }
 
+    /// What a window's ring and bar are filled by: what is left of it or what is used.
+    private func fraction(_ window: AgentLimitWindow) -> Double {
+        display == .remaining ? window.remainingFraction : window.usedFraction
+    }
+
+    /// "4% left", or "96% used".
+    private func share(_ window: AgentLimitWindow) -> String {
+        let percent = AgentFormat.percent(fraction(window))
+        return display == .remaining ? text.left(percent) : text.usedShare(percent)
+    }
+
     private func meters(_ windows: [AgentLimitWindow]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(windows) { row($0) }
+        // A row alone needs no telling apart.
+        let headline = windows.count > 1 ? self.headline?.id : nil
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(windows) { window in row(window, inRing: headline.map { $0 == window.id }) }
         }
         .opacity(stale ? 0.6 : 1)
     }
@@ -397,33 +424,39 @@ struct NotchAgentLimitsCard: View {
     /// A window: its name and when it renews, the bar, and the share under
     /// it. A usage-based forecast would read as a promise, so a row says only
     /// what is spent and when the window renews.
-    private func row(_ window: AgentLimitWindow) -> some View {
+    /// `inRing` tells the limit the big number is for from the other row.
+    private func row(_ window: AgentLimitWindow, inRing: Bool?) -> some View {
         let pace = AgentLimitSupport.pace(for: window, now: now)
         let tint = agentUsageTint(provider, usedFraction: window.usedFraction)
         let remaining = display == .remaining
-        let fraction = remaining ? window.remainingFraction : window.usedFraction
-        let share = AgentFormat.percent(fraction)
+        let fraction = self.fraction(window)
         return VStack(alignment: .leading, spacing: 4) {
-            resetLine(window)
+            resetLine(window, inRing: inRing)
             NotchAgentUsageBar(value: fraction, pace: pace.map { remaining ? 1 - $0.elapsed : $0.elapsed }, tint: tint)
             // A limit in money also says how much of it was spent, whole or
             // not at all: half an amount reads as another one. The tooltip
             // always has it.
             if let spend = window.spend {
                 ViewThatFits(in: .horizontal) {
-                    shareLine(window, share: share, spend: NotchAgentSupport.spendText(spend, locale: locale))
-                    shareLine(window, share: share, spend: nil)
+                    shareLine(window, inRing: inRing, spend: NotchAgentSupport.spendText(spend, locale: locale))
+                    shareLine(window, inRing: inRing, spend: nil)
                 }
             } else {
-                shareLine(window, share: share, spend: nil)
+                shareLine(window, inRing: inRing, spend: nil)
             }
         }
         .help(help(window))
     }
 
-    private func shareLine(_ window: AgentLimitWindow, share: String, spend: String?) -> some View {
+    /// Of two rows, the one in the big ring wears a small one in its color.
+    private func shareLine(_ window: AgentLimitWindow, inRing: Bool?, spend: String?) -> some View {
         HStack(spacing: 4) {
-            Text(display == .remaining ? text.left(share) : text.usedShare(share))
+            if inRing == true {
+                Circle()
+                    .strokeBorder(agentUsageTint(provider, usedFraction: window.usedFraction), lineWidth: 2)
+                    .frame(width: 8, height: 8)
+            }
+            Text(share(window))
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(window.usedFraction >= 0.95 ? Color.red : Color.white.opacity(0.78))
             Spacer(minLength: 0)
@@ -441,25 +474,26 @@ struct NotchAgentLimitsCard: View {
     /// while there is room, then without the clock, then the time alone. A
     /// name still too long for the card is cut, or the card would push its
     /// row off the page.
-    @ViewBuilder private func resetLine(_ window: AgentLimitWindow) -> some View {
+    @ViewBuilder private func resetLine(_ window: AgentLimitWindow, inRing: Bool?) -> some View {
         if let resets = AgentLimitSupport.displayedReset(window, now: now) {
             let prefix = window.estimatedResetsAt == nil ? "" : "≈ "
             let long = prefix + resetTime(resets, short: false)
             let short = prefix + resetTime(resets, short: true)
             ViewThatFits(in: .horizontal) {
-                line(window, reset: long, clock: true)
-                line(window, reset: long, clock: false)
-                line(window, reset: short, clock: false)
-                line(window, reset: short, clock: false, whole: false)
+                line(window, inRing: inRing, reset: long, clock: true)
+                line(window, inRing: inRing, reset: long, clock: false)
+                line(window, inRing: inRing, reset: short, clock: false)
+                line(window, inRing: inRing, reset: short, clock: false, whole: false)
             }
         } else {
-            HStack { label(window, fixed: false); Spacer(minLength: 0) }.frame(height: 14)
+            HStack { label(window, inRing: inRing, fixed: false); Spacer(minLength: 0) }.frame(height: 14)
         }
     }
 
-    private func line(_ window: AgentLimitWindow, reset: String, clock: Bool, whole: Bool = true) -> some View {
+    private func line(_ window: AgentLimitWindow, inRing: Bool?, reset: String, clock: Bool,
+                      whole: Bool = true) -> some View {
         HStack(spacing: 0) {
-            label(window, fixed: whole)
+            label(window, inRing: inRing, fixed: whole)
             Spacer(minLength: 6)
             HStack(spacing: 4) {
                 if clock { Image(systemName: "clock").font(.system(size: 9, weight: .medium)) }
@@ -473,10 +507,11 @@ struct NotchAgentLimitsCard: View {
         .frame(height: 14)
     }
 
-    private func label(_ window: AgentLimitWindow, fixed: Bool) -> some View {
+    /// Of two rows, the one that is not in the big ring has a quieter name.
+    private func label(_ window: AgentLimitWindow, inRing: Bool?, fixed: Bool) -> some View {
         Text(usageLabel(window))
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.white.opacity(0.92))
+            .foregroundStyle(.white.opacity(inRing == false ? 0.66 : 0.92))
             .lineLimit(1)
             .minimumScaleFactor(fixed ? 1 : 0.85)
             .fixedSize(horizontal: fixed, vertical: false)

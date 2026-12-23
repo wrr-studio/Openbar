@@ -38,7 +38,7 @@ import {
 import { ResetsCard } from "./ResetsCard";
 import { useAgents } from "./store";
 import { A, periodName } from "./strings";
-import type { AgentPeriod, Provider } from "./types";
+import type { AgentPeriod, LimitDisplay, LimitFocus, Provider } from "./types";
 import { useClock } from "./useClock";
 
 /** The agents switched on in Settings, by provider. */
@@ -93,6 +93,7 @@ export function AgentsPage({ width, height }: PageProps) {
   const { providers, tiles: list } = usePageTiles();
   const period = useIsland((s) => s.settings.agentsPeriod);
   const display = useIsland((s) => s.settings.agentsLimitDisplay);
+  const focus = useIsland((s) => s.settings.agentsLimitFocus);
   const setPageContent = useIsland((s) => s.setPageContent);
   const budget = useIsland((s) => contentBudget(geometryOf(s), true));
   const now = useClock(15_000);
@@ -148,7 +149,7 @@ export function AgentsPage({ width, height }: PageProps) {
           {row.map((tile, c) => (
             // Cards come in row by row, left to right, as the page opens.
             <div key={tile.id} className="ag-enter" style={{ ["--ag-i" as string]: r * 2 + c }}>
-              <TileView tile={tile} providers={providers} period={period} display={display} now={now} />
+              <TileView tile={tile} providers={providers} period={period} display={display} focus={focus} now={now} />
             </div>
           ))}
         </div>
@@ -161,7 +162,8 @@ function TileView(props: {
   tile: Tile;
   providers: Provider[];
   period: AgentPeriod;
-  display: "remaining" | "used";
+  display: LimitDisplay;
+  focus: LimitFocus;
   now: number;
 }) {
   useLocale();
@@ -176,6 +178,7 @@ function TileView(props: {
           snapshot={snapshot}
           now={now}
           display={props.display}
+          focus={props.focus}
           account={
             tile.account && tile.provider === "codex"
               ? snapshot.codexAccounts.find((a) => a.id === tile.account)

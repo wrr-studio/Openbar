@@ -5,7 +5,7 @@
 // turning sphere of dots inside and the share under it, the window rows with
 // their renewal time and bar, and the motion that brings them in.
 
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { percent } from "./format";
 
@@ -48,7 +48,8 @@ export function useAnimatedNumber(target: number, duration = 900): number {
     }
     const start = performance.now();
     let frame = requestAnimationFrame(function step(now) {
-      const t = Math.min(1, (now - start) / duration);
+      // A frame can carry a time from before the change, which would count backwards at first.
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
       current.current = from + (target - from) * easeOut(t);
       setValue(current.current);
       if (t < 1) frame = requestAnimationFrame(step);
@@ -56,6 +57,41 @@ export function useAnimatedNumber(target: number, duration = 900): number {
     return () => cancelAnimationFrame(frame);
   }, [target, duration]);
   return value;
+}
+
+/** How much of the renewal time a row shows: all of it, no clock, no weekday, and only then a name cut short. */
+export const NAME_FITS = ["clock", "weekday", "time", "cut"] as const;
+/** A card's title: "Claude Usage", or the agent's or account's name alone, cut only when even that is too long. */
+export const TITLE_FITS = ["title", "name", "cut"] as const;
+
+/**
+ * Marks a line with the first of `steps` at which all of it fits, as the
+ * Mac's ViewThatFits does (#619). A limit's name says what the number in the
+ * ring is for, so it stays whole and the time it renews gives way: the
+ * tooltip keeps the date. `content` is whatever changes the line's width.
+ */
+export function useLineFit(steps: readonly string[], content: string): RefObject<HTMLDivElement | null> {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const line = ref.current;
+    if (!line) return;
+    const fit = () => {
+      for (const step of steps) {
+        line.dataset.fit = step;
+        // Until the last step nothing shrinks, so what doesn't fit reaches past the line.
+        const last = line.lastElementChild?.getBoundingClientRect().right ?? 0;
+        if (last <= line.getBoundingClientRect().right + 0.1) break;
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(line);
+    // What stands beside the text can come later, as an account's plan does.
+    if (line.lastElementChild) observer.observe(line.lastElementChild);
+    return () => observer.disconnect();
+  }, [steps, content]);
+  return ref;
 }
 
 // MARK: Sphere
@@ -153,10 +189,12 @@ export function ParticleSphere(props: { size: number; color: string; working: bo
 export const RING_SIZE = 60;
 const RING_LINE = 5;
 
-/** The ring filled by the first window's share, the sphere inside, and the share in large type under it. */
+/** The ring filled by one limit's share, the sphere inside, and the share in large type under it. */
 export function UsageRing(props: {
   /** 0…1, or null without a reading: an empty track and a dash. */
   value: number | null;
+  /** The limit and its share in words, for a screen reader. */
+  label?: string;
   tint: string;
   dots: string;
   working: boolean;
@@ -169,7 +207,12 @@ export function UsageRing(props: {
   const circumference = 2 * Math.PI * radius;
   const shown = entered ? value : 0;
   return (
-    <div className="ag-u-gauge" style={{ opacity: props.dimmed ? 0.6 : 1 }}>
+    <div
+      className="ag-u-gauge"
+      style={{ opacity: props.dimmed ? 0.6 : 1 }}
+      role={props.label ? "img" : undefined}
+      aria-label={props.label}
+    >
       <div className="ag-u-ring" style={{ width: RING_SIZE, height: RING_SIZE }}>
         <svg width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden>
           <circle
@@ -182,7 +225,7 @@ export function UsageRing(props: {
           />
           {props.value !== null ? (
             <circle
-              className="ag-u-arc"
+              className={`ag-u-arc${shown > 0 ? "" : " is-empty"}`}
               cx={RING_SIZE / 2}
               cy={RING_SIZE / 2}
               r={radius}
