@@ -98,6 +98,17 @@ pub fn onboarding_hookless_agents() -> Vec<AgentPresence> {
     hookless(|provider| installer::is_present(provider, &home))
 }
 
+/// The agents here that keeping hooks in step leaves without them, as the
+/// person asked: "Connecting…" would never end for these.
+#[tauri::command(async)]
+pub fn onboarding_left_alone_agents<R: Runtime>(app: AppHandle<R>) -> Vec<&'static str> {
+    let prefs = app.state::<Prefs>().get();
+    crate::sessions::service::agents_left_alone(&crate::prefs::hidden_agents(&prefs))
+        .into_iter()
+        .map(Provider::key)
+        .collect()
+}
+
 /// Connects the agents found now, as the service does every so often: one
 /// installed while the step is open shouldn't wait for its next round. The
 /// switches and the Hooks page's Remove hold here too.

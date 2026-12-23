@@ -390,7 +390,8 @@ struct OnboardingAgentsStep: View {
                 return OnboardingAgentTiles.hookless(provider, present: service.hooklessAgents)
             }
             return OnboardingAgentTiles.hooked(provider, answers: service.agentHooks,
-                                               failed: service.agentHookFailures[provider] != nil)
+                                               failed: service.agentHookFailures[provider] != nil,
+                                               leftAlone: service.agentsLeftAlone.contains(provider))
         }
     }
 
@@ -485,6 +486,9 @@ struct OnboardingAgentsStep: View {
             Text(text.agentConnected).font(.system(size: 11, weight: .medium)).foregroundStyle(.green).frame(height: 18)
         case .ready:
             Text(text.agentReady).font(.system(size: 11, weight: .medium)).foregroundStyle(.green).frame(height: 18)
+        case .off:
+            Text(FeatureStrings.notchAgents(l10n.language).off)
+                .font(.system(size: 11)).foregroundStyle(.secondary).frame(height: 18)
         case .failed:
             Button(text.retry) {
                 if provider == .claude { service.installHooks(true) } else { service.installAgentHooks(provider, true) }

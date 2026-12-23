@@ -261,6 +261,7 @@ function Agents() {
   const [codex, setCodex] = useState<CodexStatus | null>(null);
   const [hooks, setHooks] = useState<AgentHooks[] | null>(null);
   const [hookless, setHookless] = useState<AgentPresence[] | null>(null);
+  const [leftAlone, setLeftAlone] = useState<string[]>([]);
   const [failed, setFailed] = useState<Set<string>>(new Set());
   const [listed, setListed] = useState(false);
   const found = useRef<Provider[]>([]);
@@ -279,18 +280,20 @@ function Agents() {
       setHookless([]);
       return;
     }
-    const [present, status, codexStatus, agents, others] = await Promise.all([
+    const [present, status, codexStatus, agents, others, alone] = await Promise.all([
       invoke<boolean>("onboarding_claude_present"),
       invoke<ClaudeHooks>("claude_hooks_status"),
       invoke<CodexStatus>("sessions_codex_status"),
       invoke<AgentHooks[]>("sessions_agent_hooks_status"),
       invoke<AgentPresence[]>("onboarding_hookless_agents"),
+      invoke<string[]>("onboarding_left_alone_agents"),
     ]);
     setClaudePresent(present);
     setClaude(status);
     setCodex(codexStatus);
     setHooks(agents);
     setHookless(others);
+    setLeftAlone(alone);
   }, []);
 
   useEffect(() => {
@@ -333,7 +336,7 @@ function Agents() {
     await refresh();
   };
 
-  const states = tileStates({ claudePresent, claude, claudeFailed, codex, hooks, hookless, failed });
+  const states = tileStates({ claudePresent, claude, claudeFailed, codex, hooks, hookless, leftAlone, failed });
   const ready = settled(states);
   if (ready) found.current = foundAgents(found.current, states);
   const tiles = found.current;
@@ -437,6 +440,8 @@ function TileStatus({ state, onRetry }: { state: TileState; onRetry: () => void 
       return <span className="ob-status ob-ok">{O.agentConnected}</span>;
     case "ready":
       return <span className="ob-status ob-ok">{O.agentReady}</span>;
+    case "off":
+      return <span className="ob-status">{O.agentOff}</span>;
     case "failed":
       return (
         <button type="button" className="ob-retry" onClick={onRetry} title={O.agentFailed}>

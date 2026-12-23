@@ -10,20 +10,21 @@ enum OnboardingAgentTiles {
     typealias Provider = ClaudeSessionProvider
 
     enum State: Equatable {
-        case checking, connecting, connected, ready, missing, failed
+        case checking, connecting, connected, ready, off, missing, failed
     }
 
     /// An agent that gets hooks or a plugin. `answers` is nil until the
-    /// service looked; one it says nothing about isn't here.
+    /// service looked; one it says nothing about isn't here, and one that is
+    /// gone may have left its hooks behind. `leftAlone`: the service won't
+    /// connect it, as the person asked.
     static func hooked(_ provider: Provider,
                        answers: [Provider: (state: AgentHookInstaller.State, present: Bool)]?,
-                       failed: Bool) -> State {
+                       failed: Bool, leftAlone: Bool = false) -> State {
         guard let answers else { return .checking }
-        guard let hooks = answers[provider] else { return .missing }
-        let broken = failed || hooks.state == .unreadable
-        if hooks.state == .installed, !broken { return .connected }
-        if !hooks.present { return .missing }
-        return broken ? .failed : .connecting
+        guard let hooks = answers[provider], hooks.present else { return .missing }
+        if failed || hooks.state == .unreadable { return .failed }
+        if hooks.state == .installed { return .connected }
+        return leftAlone ? .off : .connecting
     }
 
     /// Cline, Goose and Aider get nothing put in: here or not is all there is to say.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HOOK_AGENTS, PROVIDERS, type HookAgent, type Provider } from "../sessions/types";
 import {
@@ -30,6 +31,7 @@ function answers(here: readonly Provider[], agents: readonly HookAgent[] = HOOK_
       .filter((a) => !HOOKLESS.includes(a))
       .map((agent) => ({ agent, present: present(agent), state: present(agent) ? "installed" : "missing" })),
     hookless: HOOKLESS.map((agent) => ({ agent, present: present(agent) })),
+    leftAlone: [],
     failed: new Set(),
   };
 }
@@ -83,6 +85,28 @@ describe("the agents found and the rest", () => {
     expect(moreAgents(["trae"])).toHaveLength(total - 1);
   });
 
+  it("doesn't keep connecting an agent the person turned off", () => {
+    const off = answers(["kiro"]);
+    off.hooks = off.hooks!.map((h) => (h.agent === "kiro" ? { ...h, state: "missing" } : h));
+    expect(tileStates(off).get("kiro")).toBe("connecting");
+    expect(tileStates({ ...off, leftAlone: ["kiro"] }).get("kiro")).toBe("off");
+    // Hooks put in on the way there still say so.
+    expect(tileStates({ ...answers(["kiro"]), leftAlone: ["kiro"] }).get("kiro")).toBe("connected");
+  });
+
+  it("drops the tile of an agent uninstalled while the step is open, its hooks left behind", () => {
+    const gone = answers(["kiro", "qwen"]);
+    gone.hooks = gone.hooks!.map((h) => (h.agent === "kiro" ? { ...h, present: false } : h));
+    expect(foundAgents(["kiro", "qwen"], tileStates(gone))).toEqual(["qwen"]);
+  });
+
+  it("draws the agents of the lists the rest of the app reads", () => {
+    expect(PROVIDERS).toEqual(["claude", "codex", ...HOOK_AGENTS]);
+    const rust = readFileSync(new URL("../../src-tauri/src/sessions/hook_agents.rs", import.meta.url), "utf8");
+    const list = /HOOK_AGENTS: \[Provider; \d+\] = \[([^\]]*)\]/.exec(rust)![1];
+    expect([...list.matchAll(/Provider::(\w+)/g)].map((m) => m[1].toLowerCase())).toEqual([...HOOK_AGENTS]);
+  });
+
   it("takes an agent added to the list later", () => {
     const added = "newagent" as HookAgent;
     const agents = [...PROVIDERS, added];
@@ -130,6 +154,8 @@ describe("first-run agent tiles", () => {
       "failed",
     );
     expect(hookAgentTile({ agent: "opencode", state: "missing", present: true }, true)).toBe("failed");
+    // Try again failed, then the service's own round got them in.
+    expect(hookAgentTile({ agent: "opencode", state: "installed", present: true }, true)).toBe("connected");
   });
 
   it("walks the same steps as the Mac, minus what Windows has no use for", () => {

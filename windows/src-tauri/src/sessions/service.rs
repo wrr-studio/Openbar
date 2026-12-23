@@ -6692,21 +6692,7 @@ pub(crate) fn sync_agent_hooks(hidden: &HashSet<models::Provider>) {
         return;
     };
     let endpoint = hooks::transport::endpoint(hooks::APP_ID);
-    let found: Vec<models::Provider> = models::Provider::INSTALLED_AGENTS
-        .into_iter()
-        .filter(|p| hook_agents::installer::is_present(*p, &home))
-        .collect();
-    let records = hook_records::all();
-    let states: HashMap<models::Provider, Derived> = models::Provider::INSTALLED_AGENTS
-        .into_iter()
-        .map(|p| {
-            let base = hook_agents::installer::state(p, &home, &exe, &endpoint, hooks::APP_ID);
-            (
-                p,
-                hook_records::agent_state(p, base, &home, hooks::APP_ID, &records),
-            )
-        })
-        .collect();
+    let (found, states) = read_agent_hooks(&home, &exe, &endpoint);
     let opted_out = hooks::page::opted_out_agents(&hooks::page::opt_out());
     let (install, remove) = hook_agents::installer::plan_with(
         &found,
@@ -6738,6 +6724,55 @@ pub(crate) fn sync_agent_hooks(hidden: &HashSet<models::Provider>) {
         };
     }
     hooks::page_service::announce(&put_back);
+}
+
+type AgentHookStates = HashMap<models::Provider, crate::diagnostics::hook_records::State>;
+
+/// The hook agents found, and what each one's hooks are.
+fn read_agent_hooks(
+    home: &Path,
+    exe: &Path,
+    endpoint: &str,
+) -> (Vec<models::Provider>, AgentHookStates) {
+    use crate::diagnostics::hook_records;
+    let found = models::Provider::INSTALLED_AGENTS
+        .into_iter()
+        .filter(|p| hook_agents::installer::is_present(*p, home))
+        .collect();
+    let records = hook_records::all();
+    let states = models::Provider::INSTALLED_AGENTS
+        .into_iter()
+        .map(|p| {
+            let base = hook_agents::installer::state(p, home, exe, endpoint, hooks::APP_ID);
+            (
+                p,
+                hook_records::agent_state(p, base, home, hooks::APP_ID, &records),
+            )
+        })
+        .collect();
+    (found, states)
+}
+
+/// The agents found that `sync_agent_hooks` leaves without working hooks, for
+/// the first run to say so (#614).
+pub(crate) fn agents_left_alone(hidden: &HashSet<models::Provider>) -> Vec<models::Provider> {
+    let (Some(home), Ok(exe)) = (hooks::installer::home_dir(), hooks::current_program()) else {
+        return Vec::new();
+    };
+    let endpoint = hooks::transport::endpoint(hooks::APP_ID);
+    let (found, states) = read_agent_hooks(&home, &exe, &endpoint);
+    hook_agents::installer::left_alone(
+        &found,
+        hidden,
+        |p| {
+            states
+                .get(&p)
+                .copied()
+                .unwrap_or(crate::diagnostics::hook_records::State::Missing)
+        },
+        &hooks::page::opted_out_agents(&hooks::page::opt_out()),
+        hooks::page::settings().auto_repair,
+    )
 }
 
 /// One agent's hooks put in or taken out, kept for a diagnostics file

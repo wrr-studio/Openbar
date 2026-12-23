@@ -90,6 +90,8 @@ final class ClaudeSessionService: ObservableObject {
     @Published private(set) var agentHooks: [ClaudeSessionProvider: (state: AgentHookInstaller.State, present: Bool)]?
     /// The agents on this Mac the island puts nothing into (Cline, Goose, Aider), for the first run (#614).
     @Published private(set) var hooklessAgents: Set<ClaudeSessionProvider>?
+    /// The agents here that keeping hooks in step leaves without them, as the person asked (#614).
+    @Published private(set) var agentsLeftAlone: Set<ClaudeSessionProvider> = []
     /// Whether Hermes was told to run the island's hooks (#244); nil until
     /// they are installed.
     @Published private(set) var hermesApproval: AgentHermes.Approval?
@@ -2351,6 +2353,7 @@ final class ClaudeSessionService: ObservableObject {
         let home = home
         let socket = Self.socketPath(home: home)
         let bundle = Self.bundleID
+        let shown = NotchClaudeSessionsSupport.shownAgents()
         actions.async {
             var states: [ClaudeSessionProvider: (state: AgentHookInstaller.State, present: Bool)] = [:]
             for provider in ClaudeSessionProvider.installedAgents {
@@ -2366,6 +2369,14 @@ final class ClaudeSessionService: ObservableObject {
                 let entry = states[provider]
                 return "\(provider.rawValue)=\(entry.map { "\($0.state)" } ?? "?")\(entry?.present == true ? "" : "(absent)")"
             }.joined(separator: " ")
+            let records = HookRecords.all()
+            let present = Set(states.filter(\.value.present).keys)
+            let leftAlone = AgentHookInstaller.leftAlone(
+                found: present, shown: shown,
+                states: Dictionary(uniqueKeysWithValues: present.map {
+                    ($0, AgentHookInstaller.diagnosticsState($0, home: home, socket: socket, bundle: bundle, records: records))
+                }),
+                optedOut: HookMaintenance.optedOutAgents(), repair: HookMaintenance.autoRepair())
             // Hermes runs a new hook only once the person allowed it there.
             let hermes = states[.hermes]?.state == .installed
                 ? AgentHermes.approval(home: home, socket: socket, bundle: bundle) : nil
@@ -2374,6 +2385,7 @@ final class ClaudeSessionService: ObservableObject {
                 self.agentHookSummary = summary
                 self.agentHooks = states
                 if self.hooklessAgents != hookless { self.hooklessAgents = hookless }
+                if self.agentsLeftAlone != leftAlone { self.agentsLeftAlone = leftAlone }
                 if self.hermesApproval != hermes { self.hermesApproval = hermes }
             }
         }

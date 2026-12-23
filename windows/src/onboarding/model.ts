@@ -7,7 +7,7 @@
 
 import { PROVIDERS, type HookAgent, type Provider } from "../sessions/types";
 
-export type TileState = "checking" | "connecting" | "connected" | "ready" | "missing" | "failed";
+export type TileState = "checking" | "connecting" | "connected" | "ready" | "off" | "missing" | "failed";
 
 export interface ClaudeHooks {
   installed: boolean;
@@ -53,10 +53,11 @@ export interface AgentPresence {
 
 /** The hook agents get their hooks from the service by themselves. */
 export function hookAgentTile(status: AgentHooks, failed: boolean): TileState {
-  const broken = failed || !!status.failure || status.state === "unreadable";
-  if (status.state === "installed" && !broken) return "connected";
+  // Uninstalled agents leave their hooks behind: those are no tile.
   if (!status.present) return "missing";
-  return broken ? "failed" : "connecting";
+  if (status.failure || status.state === "unreadable") return "failed";
+  if (status.state === "installed") return "connected";
+  return failed ? "failed" : "connecting";
 }
 
 /** What the backend said about the agents; null until it answered. */
@@ -67,6 +68,8 @@ export interface AgentAnswers {
   codex: CodexStatus | null;
   hooks: readonly AgentHooks[] | null;
   hookless: readonly AgentPresence[] | null;
+  /** The agents here that the service won't connect: switched off, or their hooks taken out in Settings. */
+  leftAlone: readonly string[];
   failed: ReadonlySet<string>;
 }
 
@@ -79,7 +82,10 @@ export function tileStates(a: AgentAnswers, agents: readonly Provider[] = PROVID
     if (provider === "codex") return codexTile(a.codex);
     if (!a.hooks || !a.hookless) return "checking";
     const hooks = a.hooks.find((h) => h.agent === provider);
-    if (hooks) return hookAgentTile(hooks, a.failed.has(provider));
+    if (hooks) {
+      const tile = hookAgentTile(hooks, a.failed.has(provider));
+      return tile === "connecting" && a.leftAlone.includes(provider) ? "off" : tile;
+    }
     return a.hookless.some((h) => h.agent === provider && h.present) ? "ready" : "missing";
   };
   return new Map(agents.map((provider) => [provider, state(provider)]));

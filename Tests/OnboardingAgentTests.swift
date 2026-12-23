@@ -100,6 +100,14 @@ enum OnboardingAgentTests {
                         && Tiles.hooked(.gemini, answers: [.gemini: (.unreadable, true)], failed: false) == .failed
                         && Tiles.hooked(.gemini, answers: [.gemini: (.unreadable, false)], failed: false) == .missing,
                      "a hook agent's tile follows its hooks, and one that isn't here gets none")
+        suite.expect(Tiles.hooked(.gemini, answers: [.gemini: (.missing, true)], failed: false, leftAlone: true) == .off
+                        && Tiles.hooked(.gemini, answers: [.gemini: (.installed, true)], failed: false, leftAlone: true) == .connected,
+                     "an agent the person turned off doesn't stay connecting")
+        suite.expect(Tiles.hooked(.gemini, answers: [.gemini: (.installed, false)], failed: false) == .missing,
+                     "an agent uninstalled with its hooks left behind loses its tile")
+        suite.expect(Set(agents) == Set([.claude, .codex] + ClaudeSessionProvider.hookAgents)
+                        && Tiles.more(found: [], agents: [.kiro]) == [.kiro],
+                     "the step takes its agents from the list the rest of the app reads")
     }
 
     static func strings(_ suite: TestSuite) {

@@ -43,6 +43,9 @@ export const O = {
   get agentReady() {
     return t("onboarding.agentReady");
   },
+  get agentOff() {
+    return t("notchAgents.off");
+  },
   agentsMore(count: number) {
     return tf("onboarding.agentsMoreFormat", count);
   },

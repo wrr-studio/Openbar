@@ -366,6 +366,15 @@ enum AgentHookInstaller {
         return (install, remove)
     }
 
+    /// The agents found that `plan` neither connects nor finds connected:
+    /// switched off, or their hooks taken out or changed by the person.
+    static func leftAlone(found: Set<ClaudeSessionProvider>, shown: Set<ClaudeSessionProvider>,
+                          states: [ClaudeSessionProvider: HookRecords.State], optedOut: Set<ClaudeSessionProvider>,
+                          repair: Bool) -> Set<ClaudeSessionProvider> {
+        let install = plan(found: found, shown: shown, states: states, optedOut: optedOut, repair: repair).install
+        return found.filter { ![.installed, .unreadable].contains(states[$0] ?? .missing) && !install.contains($0) }
+    }
+
     // MARK: Commands
 
     static func marker(bundle: String) -> String { ClaudeHookInstaller.marker(bundle: bundle) }
