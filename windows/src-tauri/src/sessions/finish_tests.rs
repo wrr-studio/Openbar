@@ -1,0 +1,639 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+//! Finishing a session's work, on real temporary repositories with a real
+//! remote beside them and a stand-in `gh` (#618).
+
+use super::*;
+use std::cell::RefCell;
+
+struct Repo {
+    base: std::path::PathBuf,
+    root: String,
+}
+
+impl Drop for Repo {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.base);
+    }
+}
+
+impl Repo {
+    /// A clone on `feat/x` with one commit on the remote's `main`.
+    fn new(name: &str) -> Self {
+        let base =
+            std::env::temp_dir().join(format!("openbar-finish-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("repo")).unwrap();
+        std::fs::create_dir_all(base.join("remote.git")).unwrap();
+        let folder = base.join("repo").to_string_lossy().into_owned();
+        let bare = base.join("remote.git").to_string_lossy().into_owned();
+        assert!(
+            git(&["init", "-q", "--bare", "-b", "main"], &bare)
+                .unwrap()
+                .ok
+        );
+        assert!(git(&["init", "-q", "-b", "main"], &folder).unwrap().ok);
+        let repo = Repo {
+            root: root_of(&folder).unwrap(),
+            base,
+        };
+        for (key, value) in [
+            ("user.name", "Sample"),
+            ("user.email", "sample@example.com"),
+            ("commit.gpgsign", "false"),
+            ("core.autocrlf", "false"),
+            ("core.hooksPath", ".git/hooks"),
+        ] {
+            repo.git(&["config", key, value]);
+        }
+        repo.write("a.txt", "one\n");
+        repo.write("b.txt", "one\n");
+        repo.git(&["add", "."]);
+        repo.git(&["commit", "-qm", "First"]);
+        repo.git(&["remote", "add", "origin", &bare.replace('\\', "/")]);
+        repo.git(&["push", "-q", "origin", "main"]);
+        repo.git(&["fetch", "-q"]);
+        repo.git(&["switch", "-q", "-c", "feat/x"]);
+        repo
+    }
+
+    fn git(&self, arguments: &[&str]) -> String {
+        let output = git(arguments, &self.root).unwrap();
+        assert!(output.ok, "{arguments:?}: {}", output.error);
+        String::from_utf8_lossy(&output.out).trim().to_owned()
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let file = Path::new(&self.root).join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+
+    fn hook(&self, name: &str, script: &str) {
+        self.write(
+            &format!(".git/hooks/{name}"),
+            &format!("#!/bin/sh\n{script}\n"),
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let file = Path::new(&self.root).join(format!(".git/hooks/{name}"));
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    fn head(&self) -> String {
+        self.git(&["rev-parse", "HEAD"])
+    }
+
+    fn keys(&self, paths: &[&str]) -> HashSet<u64> {
+        paths
+            .iter()
+            .map(|p| fnv1a(format!("{}/{p}", self.root).as_bytes()))
+            .collect()
+    }
+
+    fn status(&self, touched: &[&str]) -> Option<Status> {
+        status(&self.root, &self.keys(touched), "Dark mode", true, None)
+    }
+
+    fn commit(&self, files: &[&str], message: &str) -> Result<String, Problem> {
+        let files: Vec<String> = files.iter().map(|f| (*f).to_owned()).collect();
+        commit(&self.root, &self.head(), &files, message, None)
+    }
+
+    /// The branch as the remote has it.
+    fn pushed(&self, branch: &str) -> Option<String> {
+        let line = self.git(&["ls-remote", "origin", &format!("refs/heads/{branch}")]);
+        line.split_whitespace().next().map(str::to_owned)
+    }
+
+    /// Reads as a GitHub repository, while git still talks to the folder.
+    fn on_github(&self) {
+        let bare = self.git(&["remote", "get-url", "origin"]);
+        self.git(&["remote", "set-url", "origin", &bare]);
+        self.git(&[
+            "remote",
+            "set-url",
+            "--push",
+            "origin",
+            "https://github.com/sample/app.git",
+        ]);
+    }
+}
+
+fn ok(text: &str) -> Option<Output> {
+    Some(Output {
+        ok: true,
+        out: text.as_bytes().to_vec(),
+        error: String::new(),
+    })
+}
+
+fn no(error: &str) -> Option<Output> {
+    Some(Output {
+        ok: false,
+        out: Vec::new(),
+        error: error.to_owned(),
+    })
+}
+
+fn listed(number: u64, state: &str, head: &str, owner: &str) -> String {
+    format!(
+        r#"[{{"number":{number},"url":"https://github.com/sample/app/pull/{number}","state":"{state}","isDraft":true,"headRefOid":"{head}","headRepositoryOwner":{{"login":"{owner}"}}}}]"#
+    )
+}
+
+#[test]
+fn each_step_follows_from_the_repository() {
+    let repo = Repo::new("steps");
+    assert_eq!(repo.status(&[]), None, "nothing left to do");
+    repo.write("a.txt", "two\n");
+    repo.write("b.txt", "two\n");
+    let ready = repo.status(&["a.txt"]).unwrap();
+    assert_eq!(ready.step, Step::Commit);
+    assert_eq!(ready.branch.as_deref(), Some("feat/x"));
+    assert!(!ready.needs_branch && !ready.merging && !ready.worktree);
+    let picked: Vec<(&str, bool)> = ready
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.touched))
+        .collect();
+    assert_eq!(picked, [("a.txt", true), ("b.txt", false)]);
+    let made = repo.commit(&["a.txt"], "Change a").unwrap();
+    // The file nobody picked doesn't hold up what is ready.
+    let next = repo.status(&["a.txt"]).unwrap();
+    assert_eq!(
+        (next.step, next.ahead, next.file_count),
+        (Step::OpenPr, 1, 1)
+    );
+    assert_eq!(next.head, made);
+    assert_eq!(status("/not/here", &HashSet::new(), "", true, None), None);
+    assert_eq!(
+        status(
+            &repo.base.to_string_lossy(),
+            &HashSet::new(),
+            "",
+            true,
+            None
+        ),
+        None,
+        "not a repository"
+    );
+}
+
+#[test]
+fn a_commit_takes_only_what_was_picked() {
+    let repo = Repo::new("commit");
+    repo.write("a.txt", "two\n");
+    repo.write("b.txt", "two\n");
+    repo.write("new [1].txt", "new\n");
+    repo.write("staged.txt", "staged\n");
+    repo.git(&["add", "staged.txt"]);
+    let made = repo
+        .commit(&["a.txt", "new [1].txt"], "  Change a\n\nWith a body  ")
+        .unwrap();
+    assert_eq!(made, repo.head());
+    assert_eq!(
+        repo.git(&["show", "--name-only", "--format=", "HEAD"]),
+        "a.txt\nnew [1].txt"
+    );
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B|%an"]).trim(),
+        "Change a\n\nWith a body\n|Sample"
+    );
+    let left = repo.git(&["status", "--porcelain"]);
+    assert!(
+        left.contains("M b.txt") && left.contains("A  staged.txt"),
+        "{left}"
+    );
+
+    // A move and a delete go whole.
+    repo.git(&["mv", "a.txt", "moved.txt"]);
+    std::fs::remove_file(Path::new(&repo.root).join("b.txt")).unwrap();
+    repo.commit(&["moved.txt", "b.txt"], "Move").unwrap();
+    assert_eq!(
+        repo.git(&["ls-files"]),
+        "moved.txt\nnew [1].txt\nstaged.txt"
+    );
+}
+
+#[test]
+fn a_commit_that_cannot_be_made_says_why() {
+    let repo = Repo::new("refused");
+    repo.write("a.txt", "two\n");
+    assert_eq!(repo.commit(&["a.txt"], " \n "), Err(Problem::EmptyMessage));
+    assert_eq!(repo.commit(&[], "x"), Err(Problem::NothingPicked));
+    assert_eq!(repo.commit(&["b.txt"], "x"), Err(Problem::NothingPicked));
+    assert_eq!(
+        commit(&repo.root, "0000", &["a.txt".into()], "x", None),
+        Err(Problem::Moved)
+    );
+    // Hidden and secret-looking new files are counted, and can't be asked for.
+    repo.write(".env", "KEY=1\n");
+    repo.write("id_rsa", "key\n");
+    let ready = repo.status(&[]).unwrap();
+    assert_eq!((ready.file_count, ready.left_out), (1, 2));
+    assert_eq!(repo.commit(&[".env"], "x"), Err(Problem::NothingPicked));
+
+    // A hook's no: its words, and a new file is new again.
+    repo.write("new.txt", "new\n");
+    repo.hook(
+        "pre-commit",
+        "echo 'checking'; echo 'lint: 2 errors' >&2; exit 1",
+    );
+    let head = repo.head();
+    match repo.commit(&["a.txt", "new.txt"], "x") {
+        Err(Problem::Hook { message, output }) => {
+            assert_eq!(message, "lint: 2 errors");
+            assert!(output.contains("checking"));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(repo.head(), head);
+    assert!(repo.git(&["status", "--porcelain"]).contains("?? new.txt"));
+}
+
+#[test]
+fn the_default_branch_and_a_detached_head_ask_for_a_branch() {
+    let repo = Repo::new("branch");
+    repo.git(&["switch", "-q", "main"]);
+    repo.write("a.txt", "two\n");
+    let ready = repo.status(&["a.txt"]).unwrap();
+    assert!(ready.needs_branch);
+    assert_eq!(ready.branch_idea.as_deref(), Some("dark-mode"));
+    let files = vec!["a.txt".to_owned()];
+    let head = repo.head();
+    let on = |name: Option<&str>| commit(&repo.root, &head, &files, "x", name);
+    assert_eq!(on(None), Err(Problem::NeedsBranch));
+    assert_eq!(on(Some("main")), Err(Problem::BadBranch));
+    assert_eq!(on(Some("a b")), Err(Problem::BadBranch));
+    assert_eq!(on(Some("--force")), Err(Problem::BadBranch));
+    assert_eq!(on(Some("feat/x")), Err(Problem::BranchTaken));
+    on(Some("dark-mode")).unwrap();
+    assert_eq!(repo.git(&["branch", "--show-current"]), "dark-mode");
+    assert_eq!(repo.git(&["rev-parse", "main"]), head, "main stays put");
+
+    repo.git(&["checkout", "-q", "--detach"]);
+    repo.write("a.txt", "three\n");
+    let detached = repo.status(&["a.txt"]).unwrap();
+    assert!(detached.needs_branch && detached.branch.is_none());
+    assert_eq!(detached.branch_idea.as_deref(), Some("dark-mode-2"));
+}
+
+#[test]
+fn a_merge_under_way_is_left_alone() {
+    let repo = Repo::new("merge");
+    repo.write("a.txt", "ours\n");
+    repo.commit(&["a.txt"], "Ours").unwrap();
+    repo.git(&["switch", "-q", "-c", "other", "main"]);
+    repo.write("a.txt", "theirs\n");
+    repo.commit(&["a.txt"], "Theirs").unwrap();
+    assert!(!git(&["merge", "feat/x"], &repo.root).unwrap().ok);
+    assert!(repo.status(&["a.txt"]).unwrap().merging);
+    assert_eq!(repo.commit(&["a.txt"], "x"), Err(Problem::Merging));
+}
+
+#[test]
+fn touched_files_are_found_however_the_agent_names_them() {
+    let repo = Repo::new("names");
+    repo.write("web/app.ts", "x\n");
+    let folder = format!("{}/web", repo.root);
+    let touched = |name: String| {
+        let keys = HashSet::from([fnv1a(name.as_bytes())]);
+        status(&folder, &keys, "", true, None).unwrap().files[0].touched
+    };
+    assert!(touched(format!("{}/web/app.ts", repo.root)));
+    assert!(touched("app.ts".into()));
+    assert!(touched("web/app.ts".into()));
+    assert!(!touched("other/app.ts".into()));
+    if cfg!(windows) {
+        assert!(touched(format!(
+            "{}\\web\\app.ts",
+            repo.root.replace('/', "\\")
+        )));
+    }
+}
+
+#[test]
+fn see_changes_reads_the_whole_checkout() {
+    let repo = Repo::new("changes");
+    repo.write("a.txt", "two\n");
+    repo.write("new.txt", "new\n");
+    repo.write("empty.txt", "");
+    repo.write(".env", "KEY=1\n");
+    let diffs = changes(&repo.root).unwrap();
+    let mut read: Vec<_> = diffs
+        .iter()
+        .map(|d| (d.path.as_str(), d.change, d.added, d.removed))
+        .collect();
+    read.sort_by_key(|d| d.0);
+    assert_eq!(
+        read,
+        [
+            ("a.txt", Change::Update, 1, 1),
+            ("empty.txt", Change::Add, 0, 0),
+            ("new.txt", Change::Add, 1, 0),
+        ]
+    );
+    assert!(repo.git(&["status", "--porcelain"]).contains("?? new.txt"));
+}
+
+#[test]
+fn a_push_goes_to_the_branch_and_nowhere_else() {
+    let repo = Repo::new("push");
+    repo.write("a.txt", "two\n");
+    let head = repo.commit(&["a.txt"], "Change a").unwrap();
+    let main = repo.pushed("main");
+    let settings = repo.git(&["config", "--local", "--list"]);
+    // Not on a host with a page of its own: pushed, and that is said.
+    assert_eq!(
+        open_pr(&repo.root, &head, None, None),
+        Ok(Opened::Pushed { url: None })
+    );
+    assert_eq!(repo.pushed("feat/x"), Some(head.clone()));
+    assert_eq!(repo.pushed("main"), main);
+    assert_eq!(repo.git(&["config", "--local", "--list"]), settings);
+    assert_eq!(open_pr(&repo.root, "0000", None, None), Err(Problem::Moved));
+
+    // The remote's branch has other commits: refused, and not overwritten.
+    repo.git(&["commit", "-q", "--amend", "-m", "Again"]);
+    assert_eq!(
+        open_pr(&repo.root, &repo.head(), None, None),
+        Err(Problem::Rejected)
+    );
+    assert_eq!(repo.pushed("feat/x"), Some(head));
+}
+
+#[test]
+fn the_default_branch_is_never_pushed() {
+    let repo = Repo::new("default");
+    // The remote calls another branch its default than the last fetch said.
+    let bare = repo.git(&["remote", "get-url", "origin"]);
+    repo.write("a.txt", "two\n");
+    let head = repo.commit(&["a.txt"], "Change a").unwrap();
+    open_pr(&repo.root, &head, None, None).unwrap();
+    git(&["symbolic-ref", "HEAD", "refs/heads/feat/x"], &bare).unwrap();
+    repo.write("a.txt", "three\n");
+    let next = repo.commit(&["a.txt"], "More").unwrap();
+    assert_eq!(
+        open_pr(&repo.root, &next, None, None),
+        Err(Problem::DefaultBranch)
+    );
+    assert_eq!(repo.pushed("feat/x"), Some(head));
+
+    repo.git(&["switch", "-q", "main"]);
+    repo.write("b.txt", "two\n");
+    repo.git(&["commit", "-qam", "On main"]);
+    assert_eq!(
+        open_pr(&repo.root, &repo.head(), None, None),
+        Err(Problem::NeedsBranch)
+    );
+    let arguments = push_arguments("origin", "refs/heads/x:refs/heads/x");
+    assert!(!arguments.iter().any(|a| a.starts_with('+')
+        || a.contains("force")
+        || a.contains("no-verify")
+        || a.contains("upstream")));
+}
+
+#[test]
+fn a_push_that_fails_says_why() {
+    let repo = Repo::new("push-fails");
+    repo.write("a.txt", "two\n");
+    let head = repo.commit(&["a.txt"], "Change a").unwrap();
+    repo.hook("pre-push", "echo 'tests: 1 failed' >&2; exit 1");
+    match open_pr(&repo.root, &head, None, None) {
+        Err(Problem::Hook { message, .. }) => assert_eq!(message, "tests: 1 failed"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(repo.pushed("feat/x"), None);
+    repo.git(&["remote", "remove", "origin"]);
+    assert_eq!(
+        open_pr(&repo.root, &head, None, None),
+        Err(Problem::NoRemote)
+    );
+    // Committed with nowhere to push it: done.
+    assert_eq!(repo.status(&["a.txt"]), None);
+    for (said, problem) in [
+        (
+            "fatal: unable to access 'https://x/': Could not resolve host: x",
+            Problem::Network,
+        ),
+        (
+            "fatal: Authentication failed for 'https://x/'",
+            Problem::SignedOut,
+        ),
+        (
+            "To get started with GitHub CLI, please run:  gh auth login",
+            Problem::SignedOut,
+        ),
+        ("error connecting to api.github.com", Problem::Network),
+        ("GraphQL: something else", failed("GraphQL: something else")),
+    ] {
+        assert_eq!(network_problem(&no(said).unwrap()), problem, "{said}");
+    }
+}
+
+/// The steps that need GitHub, with git's side of the push left out: the
+/// address is GitHub's, so nothing here may reach the network.
+#[test]
+fn the_branchs_pull_request_is_followed() {
+    let repo = Repo::new("follow");
+    repo.write("a.txt", "two\n");
+    let head = repo.commit(&["a.txt"], "Change a").unwrap();
+    repo.git(&["push", "-q", "origin", "feat/x"]);
+    repo.on_github();
+    let answer = RefCell::new(String::from("[]"));
+    let gh = |arguments: &[&str], _: &str| match arguments[0] {
+        "repo" => ok(r#"{"isFork":false,"parent":null}"#),
+        _ => ok(&answer.borrow()),
+    };
+    let read = |online: bool| status(&repo.root, &HashSet::new(), "", online, Some(&gh)).unwrap();
+    assert_eq!(read(false).step, Step::Checking, "not asked yet");
+    assert_eq!(read(true).step, Step::OpenPr);
+    *answer.borrow_mut() = listed(7, "OPEN", &head, "sample");
+    let open = read(true);
+    assert_eq!((open.step, open.pr.unwrap().number), (Step::Open, 7));
+    assert_eq!(read(false).step, Step::Open, "remembered");
+    *answer.borrow_mut() = listed(7, "OPEN", &head, "someone-else");
+    assert_eq!(read(true).step, Step::OpenPr, "another fork's branch");
+    // Squashed: the branch's own commits never reach main.
+    *answer.borrow_mut() = listed(7, "MERGED", &head, "sample");
+    assert_eq!(read(true).step, Step::Merged);
+    *answer.borrow_mut() = listed(7, "CLOSED", &head, "sample");
+    assert_eq!(read(true).step, Step::OpenPr);
+    *answer.borrow_mut() = listed(7, "OPEN", &head, "sample");
+    repo.write("a.txt", "three\n");
+    repo.commit(&["a.txt"], "More").unwrap();
+    let more = read(true);
+    assert_eq!((more.step, more.unpushed), (Step::Push, 1));
+    *answer.borrow_mut() = listed(7, "MERGED", &head, "sample");
+    assert_eq!(read(true).step, Step::OpenPr, "work after the merge");
+    // Signed out or offline: the button is there, and says why when pressed.
+    let out = |_: &[&str], _: &str| no("gh auth login");
+    repo.git(&["branch", "-m", "feat/y"]);
+    assert_eq!(
+        status(&repo.root, &HashSet::new(), "", true, Some(&out))
+            .unwrap()
+            .step,
+        Step::OpenPr
+    );
+}
+
+/// `url.<base>.insteadOf` lets git reach the folder while the address in the
+/// settings stays GitHub's, which `gh` is asked with.
+#[test]
+fn a_draft_is_opened_once() {
+    let repo = Repo::new("draft");
+    let bare = repo.git(&["remote", "get-url", "origin"]);
+    repo.write("a.txt", "two\n");
+    repo.commit(&["a.txt"], "Change a\n\nBecause.").unwrap();
+    repo.write("b.txt", "two\n");
+    let head = repo.commit(&["b.txt"], "Change b").unwrap();
+    let checkout = Checkout::read(&repo.root).unwrap();
+    assert_eq!(
+        describe(&checkout),
+        ("Change a".into(), "- Change a\n- Change b".into())
+    );
+    let calls = RefCell::new(Vec::<String>::new());
+    let made = RefCell::new(false);
+    let gh = |arguments: &[&str], _: &str| {
+        calls.borrow_mut().push(arguments.join(" "));
+        match (arguments[0], arguments[1]) {
+            ("repo", _) => {
+                ok(r#"{"isFork":true,"parent":{"name":"app","owner":{"login":"upstream"}}}"#)
+            }
+            ("pr", "list") if *made.borrow() => {
+                ok(&listed(9, "OPEN", &head, "sample").replace("sample/app", "upstream/app"))
+            }
+            ("pr", "list") => ok("[]"),
+            _ => {
+                *made.borrow_mut() = true;
+                ok("https://github.com/upstream/app/pull/9\n")
+            }
+        }
+    };
+    // git pushes to the folder; what `gh` hears comes from the address.
+    let address = Address::parse("git@github.com:sample/app.git").unwrap();
+    let open = || finish_pr(&checkout, "feat/x", &address, &gh);
+    let first = open().unwrap();
+    assert!(matches!(&first, Opened::Pr { pr } if pr.number == 9 && pr.draft));
+    assert_eq!(open().unwrap(), first, "picked up, not opened again");
+    let calls = calls.borrow();
+    let created: Vec<&String> = calls
+        .iter()
+        .filter(|c| c.starts_with("pr create"))
+        .collect();
+    assert_eq!(created.len(), 1);
+    assert!(created[0].contains("-R github.com/upstream/app --head sample:feat/x --draft"));
+    assert!(!calls.iter().any(|c| c.contains("merge ")));
+    assert!(!bare.is_empty());
+}
+
+#[test]
+fn without_a_gh_that_can_the_browser_takes_over() {
+    let repo = Repo::new("browser");
+    repo.write("a.txt", "two\n");
+    repo.commit(&["a.txt"], "Change a").unwrap();
+    let checkout = Checkout::read(&repo.root).unwrap();
+    let address = Address::parse("https://github.com/sample/app.git").unwrap();
+    let page = Opened::Pushed {
+        url: Some("https://github.com/sample/app/compare/main...feat/x?expand=1".into()),
+    };
+    let out = |_: &[&str], _: &str| no("please run:  gh auth login");
+    assert_eq!(
+        finish_pr(&checkout, "feat/x", &address, &out),
+        Ok(page.clone())
+    );
+    let no_drafts = |arguments: &[&str], _: &str| match (arguments[0], arguments[1]) {
+        ("repo", _) => ok("{}"),
+        ("pr", "list") => ok("[]"),
+        _ => no(
+            "pull request create failed: GraphQL: Draft pull requests are not supported in this repository.",
+        ),
+    };
+    assert_eq!(
+        finish_pr(&checkout, "feat/x", &address, &no_drafts),
+        Ok(page)
+    );
+    let offline = |_: &[&str], _: &str| no("error connecting to api.github.com");
+    assert_eq!(
+        finish_pr(&checkout, "feat/x", &address, &offline),
+        Err(Problem::Network)
+    );
+}
+
+#[test]
+fn only_a_host_with_a_page_offers_one() {
+    let repo = Repo::new("page");
+    repo.write("a.txt", "two\n");
+    let has_page = || {
+        status(&repo.root, &HashSet::new(), "x", false, None)
+            .unwrap()
+            .has_page
+    };
+    // The remote is a folder: nothing to open.
+    assert!(!has_page());
+    repo.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        "https://github.com/sample/app.git",
+    ]);
+    assert!(has_page());
+}
+
+#[test]
+fn two_clicks_act_once() {
+    let repo = Repo::new("twice");
+    repo.write("a.txt", "two\n");
+    let held = Hold::take(&repo.root).unwrap();
+    assert_eq!(repo.commit(&["a.txt"], "x"), Err(Problem::Busy));
+    drop(held);
+    let head = repo.head();
+    let files = vec!["a.txt".to_owned()];
+    commit(&repo.root, &head, &files, "x", None).unwrap();
+    // The second one, sent from the same page, finds the commit made.
+    repo.write("a.txt", "three\n");
+    assert_eq!(
+        commit(&repo.root, &head, &files, "x", None),
+        Err(Problem::Moved)
+    );
+}
+
+#[test]
+fn addresses() {
+    let read = |url: &str| Address::parse(url).map(|a| (a.name(), a.is_github()));
+    for url in [
+        "https://github.com/o/r.git",
+        "https://user:token@github.com/o/r",
+        "git@github.com:o/r.git",
+        "git@github-work:o/r.git",
+        "ssh://git@github.com:22/o/r.git",
+    ] {
+        assert_eq!(read(url), Some(("github.com/o/r".into(), true)), "{url}");
+    }
+    assert_eq!(
+        read("git@gitlab.com:g/s/r.git"),
+        Some(("gitlab.com/g/s/r".into(), false))
+    );
+    for url in [
+        "C:/repos/r.git",
+        "C:\\repos\\r",
+        "/srv/r.git",
+        "file:///srv/o/r",
+    ] {
+        assert_eq!(read(url), None, "{url}");
+    }
+    let page = |url: &str| Address::parse(url).unwrap().new_pr("fix/a#1", Some("main"));
+    assert_eq!(
+        page("git@gitlab.com:g/r.git").unwrap(),
+        "https://gitlab.com/g/r/-/merge_requests/new?merge_request%5Bsource_branch%5D=fix%2Fa%231"
+    );
+    assert_eq!(
+        page("https://github.com/o/r").unwrap(),
+        "https://github.com/o/r/compare/main...fix/a%231?expand=1"
+    );
+    assert_eq!(page("https://git.example.com/o/r"), None);
+}

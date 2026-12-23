@@ -25,6 +25,8 @@ use super::codex::client::CodexClient;
 use super::codex::state::Answer as CodexAnswer;
 use super::containers;
 use super::engine::Engine;
+use super::file_diff::FileDiff;
+use super::finish;
 use super::hook_agents::{self, Tracker as HookAgents};
 use super::hook_message::{self, Decision, HookMessage};
 use super::inspection::Origin;
@@ -7759,6 +7761,111 @@ pub async fn sessions_worktree_open(
     })
     .await
     .map_err(|_| ())
+}
+
+/// The folder a session's finished work is in and the files it changed
+/// (#618); None while its agent works, and for one on another computer or in
+/// a container.
+fn finished_work(service: &Shared, session: &str) -> Option<(String, HashSet<u64>)> {
+    let inner = service.inner.lock().unwrap();
+    let session = inner.sessions.iter().find(|s| s.id == session)?;
+    let done = matches!(
+        session.phase,
+        super::models::SessionPhase::Finished | super::models::SessionPhase::Idle
+    );
+    if !done || session.remote.is_some() {
+        return None;
+    }
+    let keys = session
+        .session_handoff
+        .iter()
+        .chain(session.handoff.iter())
+        .flat_map(|h| h.changed_keys.iter().copied())
+        .collect();
+    Some((session.cwd.clone(), keys))
+}
+
+/// Runs `action` with this computer's `gh`, when it has one.
+fn with_gh<T>(action: impl FnOnce(Option<finish::Gh>) -> T) -> T {
+    match finish::gh_executable() {
+        Some(gh) => action(Some(&|arguments, folder| {
+            finish::run_gh(&gh, arguments, folder)
+        })),
+        None => action(None),
+    }
+}
+
+/// Which step a session's finished work is at (#618); null when nothing is
+/// left to do. `online` asks GitHub about its pull request.
+#[tauri::command]
+pub async fn sessions_finish_status(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    name: String,
+    online: bool,
+) -> Result<Option<finish::Status>, ()> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (folder, keys) = finished_work(&service, &session_id)?;
+        with_gh(|gh| finish::status(&folder, &keys, &name, online, gh))
+    })
+    .await
+    .map_err(|_| ())
+}
+
+/// Everything uncommitted in the session's checkout, for See changes.
+#[tauri::command]
+pub async fn sessions_finish_changes(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+) -> Result<Option<Vec<FileDiff>>, ()> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        finish::changes(&finished_work(&service, &session_id)?.0)
+    })
+    .await
+    .map_err(|_| ())
+}
+
+/// Commits the picked files; the new commit, or why not.
+#[tauri::command]
+pub async fn sessions_finish_commit(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    head: String,
+    files: Vec<String>,
+    message: String,
+    branch: Option<String>,
+) -> Result<String, finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (folder, _) = finished_work(&service, &session_id).ok_or(finish::Problem::Working)?;
+        finish::commit(&folder, &head, &files, &message, branch.as_deref())
+    })
+    .await
+    .map_err(|_| finish::Problem::Working)?
+}
+
+/// Pushes the branch and opens its draft pull request, or the host's page
+/// for one where `gh` can't.
+#[tauri::command]
+pub async fn sessions_finish_open_pr(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    head: String,
+    branch: Option<String>,
+) -> Result<finish::Opened, finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (folder, _) = finished_work(&service, &session_id).ok_or(finish::Problem::Working)?;
+        let opened = with_gh(|gh| finish::open_pr(&folder, &head, branch.as_deref(), gh))?;
+        if let finish::Opened::Pushed { url: Some(url) } = &opened {
+            let _ = tauri_plugin_opener::open_url(url, None::<&str>);
+        }
+        Ok(opened)
+    })
+    .await
+    .map_err(|_| finish::Problem::Working)?
 }
 
 /// Opens a folder in Explorer or the desktop's file manager.

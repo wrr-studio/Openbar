@@ -299,7 +299,14 @@ pub fn git_with(
         .args(arguments)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_OPTIONAL_LOCKS", "0")
-        .envs(extra.iter().copied())
+        .envs(extra.iter().copied());
+    output_of(command, timeout)
+}
+
+/// Runs a command with no window and nothing to ask, and ends it when it
+/// takes longer than `timeout`.
+pub fn output_of(mut command: Command, timeout: Duration) -> Option<Output> {
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

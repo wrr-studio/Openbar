@@ -151,6 +151,11 @@ export function demoSnapshot(): Snapshot {
     const done = sessions.find((session) => session.id === "d4");
     const kind = handoffCase.get("case");
     if (done) {
+      // &tree: it works in a worktree, whose bar takes some of the page (#618).
+      if (handoffCase.has("tree")) {
+        done.cwd = `C:\\Users\\vors\\Projekty\\${done.project}\\.openbar\\worktrees\\dark-mode`;
+        done.branch = "openbar/dark-mode";
+      }
       done.lastText =
         "Dark mode is in, every screen follows the system setting.\n\n**Still to do**\n- Deploy to TestFlight\n- Check the widgets in dark mode on a real phone";
       done.tasks = {

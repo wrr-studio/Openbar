@@ -111,6 +111,9 @@ pub struct Handoff {
     /// The turn's changes as diffs, with previews on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diffs: Option<Vec<FileDiff>>,
+    /// Every file changed, as the keys of its path (#618).
+    #[serde(skip)]
+    pub changed_keys: Vec<u64>,
 }
 
 // MARK: What a tool brings
@@ -535,6 +538,14 @@ impl Ledger {
             added: self.files.iter().map(|f| f.added).sum::<i64>() + self.more_added,
             removed: self.files.iter().map(|f| f.removed).sum::<i64>() + self.more_removed,
             changed,
+            changed_keys: self
+                .files
+                .iter()
+                .map(|f| f.key)
+                .chain(self.more_files.iter().copied())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect(),
             checks: self
                 .checks
                 .iter()

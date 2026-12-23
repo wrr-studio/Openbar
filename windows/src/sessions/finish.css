@@ -1,0 +1,380 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 Vorssaint */
+
+/* The strip that finishes a session's work (#618), under the Handoff chips.
+   Only the strip changes height; the rest moves by transform and opacity. */
+
+.s-finish-place:empty {
+  display: none;
+}
+/* While it grows and folds, nothing shows past its height. */
+.s-finish {
+  overflow: hidden;
+  /* Not a scroller: a field that takes the focus while it grows would scroll it. */
+  overflow: clip;
+}
+.s-finish-card {
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  /* Clipped at the card's own edge, outside every focus ring. */
+  overflow: hidden;
+  overflow: clip;
+}
+.s-finish-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* Room for the rings of what sits at the edge while the box is measured. */
+  padding: 3px;
+  margin: -3px;
+}
+
+.s-finish-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.s-finish-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.85);
+}
+.s-finish-text {
+  display: flex;
+  flex: 1 1 130px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.s-finish-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.s-finish-under {
+  display: flex;
+  min-width: 0;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 11px;
+  line-height: 14px;
+}
+.s-finish-branch {
+  display: flex;
+  min-width: 0;
+  font-size: 10.5px;
+  white-space: pre;
+}
+.s-finish-branch > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.s-finish-branch > span + span {
+  flex: none;
+}
+.s-finish-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.s-finish-button {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease-out,
+    opacity 0.14s ease-out,
+    transform 0.12s ease-out;
+}
+.s-finish-button.is-primary {
+  background: #fff;
+  color: #000;
+}
+.s-finish-button.is-quiet {
+  padding: 0 6px;
+  background: none;
+  color: rgba(255, 255, 255, 0.7);
+}
+.s-finish-button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.s-finish-button.is-primary:hover {
+  background: rgba(255, 255, 255, 0.88);
+}
+.s-finish-button.is-quiet:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.s-finish-button:active {
+  transform: scale(0.96);
+}
+.s-finish-button:focus {
+  outline: none;
+}
+.s-finish-button:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.6);
+  outline-offset: 1px;
+}
+.s-finish-button[aria-disabled] {
+  cursor: default;
+}
+.s-finish-button[aria-disabled]:not([aria-busy]) {
+  opacity: 0.45;
+}
+.s-finish-button[aria-disabled]:active {
+  transform: none;
+}
+.s-finish-button[aria-busy]:active {
+  transform: scale(0.96);
+}
+.s-finish-button-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* The spinner takes the words' place, and the button keeps their width. */
+.s-finish-button.is-slow .s-finish-button-label {
+  opacity: 0;
+}
+.s-finish-spinner {
+  position: absolute;
+  animation: p-spin 0.9s linear infinite;
+}
+
+.s-finish-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.s-finish-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.s-finish-field > span:first-child {
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 11px;
+}
+.s-finish-field.is-line {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.s-finish-field.is-line > input {
+  flex: 1 1 150px;
+  width: 0;
+}
+.s-finish-labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+.s-finish-field > input,
+.s-finish-field > textarea,
+.s-finish-words {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  outline: none;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 16px;
+  resize: none;
+  scrollbar-width: none;
+}
+.s-finish-field > input.is-mono {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 11.5px;
+}
+.s-finish-field > input:focus,
+.s-finish-field > textarea:focus,
+.s-finish-words:focus-visible {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+.s-finish-words {
+  max-height: 110px;
+  overflow-y: auto;
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 10.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.s-finish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.s-finish-gap {
+  flex: 1;
+}
+
+.s-finish-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.s-finish-toggle:hover {
+  color: #fff;
+}
+.s-finish-toggle:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.6);
+  outline-offset: 0;
+}
+.s-finish-toggle svg {
+  transition: transform 0.18s ease-out;
+}
+.s-finish-toggle svg.is-open {
+  transform: rotate(180deg);
+}
+.s-finish-files ul {
+  /* Whole rows, with the next one's top to say there are more. */
+  max-height: 96px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+.s-finish-files label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 22px;
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+.s-finish-files input {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0 0 0 3px;
+  accent-color: #fff;
+}
+.s-finish-left-out {
+  padding: 3px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 10.5px;
+}
+
+.s-finish-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: #ff8c80;
+  font-size: 11px;
+  line-height: 15px;
+}
+.s-finish-problem > svg {
+  flex: none;
+}
+.s-finish-problem > span {
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.s-finish-steps {
+  display: flex;
+  gap: 5px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.s-finish-steps li {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  /* 4.5:1 and more on the card, for the steps still ahead too. */
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 10.5px;
+  line-height: 14px;
+}
+.s-finish-steps li.is-current {
+  color: #fff;
+  font-weight: 600;
+}
+.s-finish-steps li.is-done {
+  color: #5cd685;
+}
+.s-finish-bar {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.is-current > .s-finish-bar {
+  background: #fff;
+}
+.s-finish-bar > i {
+  display: block;
+  height: 100%;
+  background: #5cd685;
+  transform-origin: left;
+}
+.s-finish-step {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.s-finish-tick {
+  display: inline-flex;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-finish-button,
+  .s-finish-toggle svg {
+    transition: none;
+  }
+  .s-finish-button:active,
+  .s-finish-button[aria-busy]:active {
+    transform: none;
+  }
+  .s-finish-spinner {
+    animation: none;
+  }
+}

@@ -22,6 +22,18 @@ The enlarged page shows the turn's handoff above its answer, and the whole sessi
 
 A session that never edits a file, runs a check or leaves anything open shows no handoff.
 
+## Finishing the work
+
+On Windows and Linux, a strip under the chips takes the finished work from uncommitted files to a draft pull request (#618). The Mac doesn't have it yet. It has four steps, **Commit**, **PR**, **Checks** and **Clean up** (no Clean up outside a worktree). The first two work today; the other two only show where the work is headed.
+
+- **See changes** shows every uncommitted change in the checkout, by the same rules as `/diff` from the phone.
+- **Commit** opens a message filled in from the session's name. The files the session changed are ticked; the others are listed and left out. New files that are hidden or named like a secret are never offered. Your own git identity, signing and hooks apply, and nothing is added to the message.
+- On the default branch or a detached `HEAD`, a new branch comes first.
+- **Commit and open PR** also pushes the branch and opens a draft through your own `gh`. A pull request the branch already has is picked up. Without `gh`, or on another host, the branch is pushed, the host's own page opens when it has one, and the strip says it can't follow the checks.
+- When a hook refuses the commit, its last line shows and **Send to** the agent hands it the output.
+
+Nothing is committed, pushed or sent without a click. Openbar never force pushes, merges, skips hooks, changes git settings or pushes to the default branch. The strip is hidden for sessions on remote hosts and in containers.
+
 ## What counts as a check
 
 A shell command counts when it runs a test, build, lint, type check or format check, for example `npm test`, `bun run typecheck`, `pnpm lint`, `tsc`, `vitest`, `swift test`, `./build.sh`, `xcodebuild`, `cargo test`/`build`/`clippy`/`check`, `pytest`, `go test`/`vet`, `make`, `gradle`, `mvn`, `dotnet test`, `rspec`, `mix test` or `deno test`. A leading `cd`, environment variables, `npx`, `bunx`, `uv run`, `poetry run`, `bundle exec` or `timeout` is skipped, and in `a && b | c` the first part that is a check decides. Installs, dev servers and formatters that rewrite files (`prettier --write`, `cargo fmt`) don't count.
@@ -39,11 +51,11 @@ The cases live in `Tests/Fixtures/handoff-commands.json` and `Tests/Fixtures/han
 
 ## Privacy
 
-Nothing is sent anywhere and no AI service is asked. Openbar works it out on your computer from what the Sessions page already reads.
+For the chips, nothing is sent anywhere and no AI service is asked. Openbar works it out on your computer from what the Sessions page already reads.
 
 - With Show previews off, a shell command is matched in memory and only the kind of check and its result are kept, never the command. The files chip shows a count, and open items say only what kind they are ("Tests failed", "A task not done yet"). The last reply isn't read.
 - With Show previews on, the turn's file paths, the commands' first lines, the open items' words and the turn's changes (at most 30) are kept in memory too. Turning previews off clears them.
 
 [PRIVACY.md](PRIVACY.md) has the rest.
 
-Code: `Services/ClaudeSessions/SessionHandoff.swift` and `UI/Notch/NotchSessionHandoffView.swift` on the Mac; `windows/src-tauri/src/sessions/handoff.rs`, `windows/src/sessions/Handoff.tsx` and `handoff.css` on Windows and Linux.
+Code: `Services/ClaudeSessions/SessionHandoff.swift` and `UI/Notch/NotchSessionHandoffView.swift` on the Mac; `windows/src-tauri/src/sessions/handoff.rs`, `windows/src/sessions/Handoff.tsx` and `handoff.css` on Windows and Linux. The strip is `windows/src-tauri/src/sessions/finish.rs`, `windows/src/sessions/FinishStrip.tsx` and `finish.css`.

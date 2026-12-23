@@ -85,8 +85,19 @@ if (!inTauri && new URLSearchParams(location.search).has("handoff")) {
     setTimeout(() => {
       island.useIsland.getState().open("sessions");
       store.useSessions.getState().focus("d4");
-      setTimeout(() => document.querySelector(".s-handoff")?.scrollIntoView({ block: "start" }), 700);
+      // &tree leaves the page where it opens, as the app does.
+      if (!new URLSearchParams(location.search).has("tree"))
+        setTimeout(() => document.querySelector(".s-handoff")?.scrollIntoView({ block: "start" }), 700);
     }, 500);
+  });
+}
+
+// &finish puts a sample checkout behind the strip under it (#618).
+if (!inTauri && new URLSearchParams(location.search).has("finish")) {
+  const query = new URLSearchParams(location.search);
+  void Promise.all([import("../sessions/finishDemo"), import("../sessions/demo")]).then(([finish, demo]) => {
+    const sample = demo.demoSnapshot().sessions.find((session) => session.id === "d4");
+    finish.startFinishDemo(query.get("finish") ?? "", Number(query.get("slow") ?? 900), sample?.handoff?.diffs ?? []);
   });
 }
 
