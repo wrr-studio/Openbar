@@ -14,19 +14,27 @@ export async function checkSessionNotice({ send, evaluate, base }) {
   }
   const frames = () => evaluate(`(async()=>{for(let i=0;i<8;i++)await new Promise(requestAnimationFrame)})()`);
   // Notices rather than the island opening: the demo's two waiting sessions
-  // arrive through the same path a real snapshot takes.
+  // arrive through the same path a real snapshot takes, the second once the
+  // first's notice is gone, as two up at once share one (#594).
   await evaluate(`(async()=>{
     window.island=(await import('/src/island/store.ts')).useIsland;
     window.sessions=(await import('/src/sessions/store.ts')).useSessions;
     const demo=(await import('/src/sessions/demo.ts')).demoSnapshot;
     await document.fonts.ready;
     sessions.setState(s=>({prefs:{...s.prefs,autoExpand:false}}));
-    sessions.getState().receive(demo());
+    window.all=demo();
+    const later=all.sessions.filter(s=>s.phase.startsWith('waiting')).at(-1).id;
+    sessions.getState().receive({...all,sessions:all.sessions.filter(s=>s.id!==later)});
   })()`);
-  for (let i = 0; i < 50; i++) {
-    if (await evaluate(`!!island.getState().notice?.session`)) break;
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  const arrived = async () => {
+    for (let i = 0; i < 50; i++) {
+      if (await evaluate(`!!island.getState().notice?.session`)) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  await arrived();
+  await evaluate(`island.getState().dismissNotice();sessions.getState().receive(all)`);
+  await arrived();
   await frames();
   const notice = await evaluate(`(()=>{
     const n=island.getState().notice;
