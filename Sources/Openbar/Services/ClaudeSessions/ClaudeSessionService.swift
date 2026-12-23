@@ -3562,7 +3562,8 @@ final class ClaudeSessionService: ObservableObject {
         let command = ClaudeHookInstaller.command(socket: Self.socketPath(home: home), bundle: bundle)
         let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
         actions.async {
-            let accounts = only.map { [$0] } ?? ClaudeAccounts.all(home: home).filter { !install || !$0.hidden }
+            let all = ClaudeAccounts.all(home: home)
+            let accounts = only.map { [$0] } ?? (install ? ClaudeAccounts.toInstall(all, home: home) : all)
             var failures: [String: String] = [:]
             // Two folders whose settings are one linked file change it once.
             var done = Set<String>()

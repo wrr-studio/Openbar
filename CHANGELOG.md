@@ -35,7 +35,7 @@ All notable changes to this project are documented here. The format follows
 - Linux: an island on a side edge keeps its rounded corners on X11. The window was cut to a plain rectangle there, so where WebKit left the corners painted, they showed square after the island opened and closed, and the open panel had none.
 - Windows and Linux: the gallery's tiles were blurred at 125% and other fractional scales, and with the island scaled to fit, with doubled edges and soft icons. Rims and icons now sit on whole pixels of the display (#604). On Linux the AppImage, whose WebKitGTK does not report a fractional text scale, still draws them a little soft at one.
 - Mac, Windows and Linux: the first run's "Your agents" step shows every agent it finds, each with its state (#614). Windows and Linux knew six of the 31, so someone with only Kiro CLI saw six "Not installed" tiles. A line below the agents found counts the others Openbar works with and opens their list, and with none found the step says so. An agent installed while the step is open is connected at once.
-- Mac: in the same step, Cline, Goose and Aider say Ready when they are installed, instead of checking forever (#614). On all three, an agent turned off in Settings says Off there instead of "Connecting…".
+- Mac: in the same step, Cline, Goose and Aider say Ready when they are installed, instead of checking forever, and a Claude Code installed but never opened is connected (#614). On all three, an agent turned off in Settings says Off there instead of "Connecting…".
 
 ## [3.18.0] - 2026-12-19
 
