@@ -69,18 +69,20 @@ struct OnboardingView: View {
             // metrics list outgrew it, issue #176) can never push the
             // navigation bar out of the fixed frame — without a scroll, the
             // footer was clipped away and the flow looked stuck.
-            ScrollView {
-                content
-                    .frame(minHeight: 566, alignment: centered ? .center : .top)
-                    .id(current)
-                    .transition(reduceMotion ? .opacity : .asymmetric(
-                        insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-                        removal: .opacity))
-                    .frame(maxWidth: .infinity, alignment: .top)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    content(scroll)
+                        .frame(minHeight: 566, alignment: centered ? .center : .top)
+                        .id(current)
+                        .transition(reduceMotion ? .opacity : .asymmetric(
+                            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                            removal: .opacity))
+                        .frame(maxWidth: .infinity, alignment: .top)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                // The heroes run under the transparent title bar, to the window's edge.
+                .ignoresSafeArea(.container, edges: .top)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            // The heroes run under the transparent title bar, to the window's edge.
-            .ignoresSafeArea(.container, edges: .top)
 
             Divider()
             navigationBar
@@ -99,12 +101,12 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ scroll: ScrollViewProxy) -> some View {
         switch current {
         case .welcome: WelcomeStep()
         case .purpose: PurposeStep(selectedFeatures: $selectedFeatures,
                                    selectedPreset: $selectedPreset)
-        case .agents: OnboardingAgentsStep()
+        case .agents: OnboardingAgentsStep(scroll: scroll)
         case .sessionPermissions: OnboardingSessionPermissionsStep()
         case .permissions: SelectedPermissionsStep(features: selectedFeatures,
                                                    permissions: setupPermissions)

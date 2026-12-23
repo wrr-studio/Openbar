@@ -249,6 +249,7 @@ struct OnboardingSessionKeys: View {
 /// here, since choosing the AI agents setup is choosing them; the others
 /// follow their switch as always.
 struct OnboardingAgentsStep: View {
+    let scroll: ScrollViewProxy
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = ClaudeSessionService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -294,7 +295,7 @@ struct OnboardingAgentsStep: View {
                 }
             } else if !found.isEmpty, !more.isEmpty {
                 VStack(spacing: 12) {
-                    Button { listed.toggle() } label: {
+                    Button(action: toggleList) {
                         HStack(spacing: 5) {
                             Text(String(format: text.agentsMoreFormat, more.count))
                             Image(systemName: "chevron.down")
@@ -307,7 +308,7 @@ struct OnboardingAgentsStep: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    if listed { list(more) }
+                    if listed { list(more).id(Self.listID) }
                 }
             }
         }
@@ -343,6 +344,17 @@ struct OnboardingAgentsStep: View {
             }
         }
         .onChange(of: service.hooksInstalled) { _, _ in connectClaude() }
+    }
+
+    private static let listID = "agents-list"
+
+    /// Opened below the fold, the list comes into view.
+    private func toggleList() {
+        listed.toggle()
+        guard listed else { return }
+        Task { @MainActor in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { scroll.scrollTo(Self.listID) }
+        }
     }
 
     private func refresh() {
