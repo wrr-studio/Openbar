@@ -84,7 +84,7 @@ import type {
   Share,
   Totals,
 } from "./types";
-import { UsageBar, UsageRing, useNameFit } from "./UsageParts";
+import { NAME_FITS, TITLE_FITS, UsageBar, UsageRing, useLineFit } from "./UsageParts";
 import { useClock } from "./useClock";
 
 // MARK: Limits
@@ -131,6 +131,7 @@ export function LimitsCard(props: {
       stale={stale}
       working={working}
       title={accountName ? `${PROVIDER_NAMES[provider]} · ${accountName}` : A.usageTitle(PROVIDER_NAMES[provider])}
+      short={accountName ? undefined : PROVIDER_NAMES[provider]}
       accessory={
         <>
           {working ? <Pulse tint={PROVIDER_TINTS[provider]} /> : null}
@@ -178,6 +179,8 @@ function UsageCard(props: {
   stale: boolean;
   working: boolean;
   title: string;
+  /** What the title says where there is no room for all of it. */
+  short?: string;
   accessory: ReactNode;
   children: ReactNode;
 }) {
@@ -186,6 +189,7 @@ function UsageCard(props: {
   const used = headline ? usedFraction(headline) : 0;
   const value = display === "remaining" ? 1 - used : used;
   const share = display === "remaining" ? A.left(percent(value)) : A.used(percent(value));
+  const header = useLineFit(TITLE_FITS, `${props.title}|${props.short}|${props.working}`);
   return (
     <Card className="ag-usage">
       <UsageRing
@@ -197,11 +201,14 @@ function UsageCard(props: {
         dimmed={props.stale}
       />
       <div className="ag-u-body">
-        <div className="ag-u-header">
+        <div className="ag-u-header" ref={header}>
           <span className="ag-u-mark">
             <Mark provider={provider} size={16} />
           </span>
-          <span className="ag-u-title">{props.title}</span>
+          <span className="ag-u-title">
+            <span className="ag-u-title-long">{props.title}</span>
+            <span className="ag-u-title-short">{props.short ?? props.title}</span>
+          </span>
           <span className="ag-u-accessory">{props.accessory}</span>
         </div>
         {props.children}
@@ -389,7 +396,7 @@ function UsageRow(props: {
   if (props.old) help.push(props.old);
   const long = resets === null ? "" : (window.estimatedResetsAt !== null ? "≈ " : "") + resetTime(resets, now);
   const short = resets === null ? "" : (window.estimatedResetsAt !== null ? "≈ " : "") + resetTime(resets, now, true);
-  const line = useNameFit(`${label}|${long}|${short}`);
+  const line = useLineFit(NAME_FITS, `${label}|${long}|${short}`);
   return (
     <div className={`ag-u-row${props.rank === "other" ? " is-other" : ""}`} title={help.join(" · ")}>
       <div className="ag-u-line" ref={line}>

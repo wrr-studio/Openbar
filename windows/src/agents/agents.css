@@ -193,6 +193,20 @@
   min-width: 0;
 }
 
+/* "Claude Usage" gives way to the agent's name alone before it is cut (useLineFit). */
+.ag-u-title-short,
+.ag-u-header:not([data-fit="title"]) .ag-u-title-long {
+  display: none;
+}
+
+.ag-u-header:not([data-fit="title"]) .ag-u-title-short {
+  display: inline;
+}
+
+.ag-u-header:not([data-fit="cut"]) .ag-u-title {
+  flex: none;
+}
+
 .ag-u-accessory {
   display: inline-flex;
   align-items: center;
@@ -218,7 +232,7 @@
   display: none;
 }
 
-/* Beside a long name the clock goes first, then the weekday (useNameFit). */
+/* Beside a long name the clock goes first, then the weekday (useLineFit). */
 .ag-u-line:not([data-fit="clock"]) .ag-u-reset > svg {
   display: none;
 }

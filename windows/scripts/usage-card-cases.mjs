@@ -35,7 +35,7 @@ export async function checkUsageCards({ send, evaluate, base }) {
           offset:+(getComputedStyle(c.querySelector('.ag-u-arc')??c).strokeDashoffset.replace('px','')),
           marked:rows.findIndex(r=>r.querySelector('.ag-u-key')), rows:rows.length,
           shares:rows.map(r=>r.querySelector('.ag-u-used').textContent),
-          cut:rows.flatMap(r=>[...r.querySelectorAll('.ag-u-label')]).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)};
+          cut:rows.flatMap(r=>[...r.querySelectorAll('.ag-u-label')]).concat(c.querySelector('.ag-u-title')).filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)};
       };
       await document.fonts.ready;
     })()`);
@@ -80,7 +80,7 @@ export async function checkUsageCards({ send, evaluate, base }) {
     await capture(name);
   }
 
-  // Long names stay whole beside the time they renew, which gives up its clock and weekday first.
+  // Long names stay whole: the time a limit renews gives up its clock and weekday, a title all but the agent.
   await set({ agentsLimitDisplay: "remaining", agentsLimitFocus: "mostUsed" });
   await evaluate(`spend('codex',9,96)`);
   for (const [language, name] of [
@@ -89,7 +89,7 @@ export async function checkUsageCards({ send, evaluate, base }) {
   ]) {
     await set({ language });
     await pause(500);
-    for (const n of [0, 1]) assert.deepEqual((await evaluate(`card(${n})`)).cut, [], `a limit's ${name} name is cut`);
+    for (const n of [0, 1]) assert.deepEqual((await evaluate(`card(${n})`)).cut, [], `a ${name} name is cut`);
     await capture(name);
   }
   await set({ language: "en-US" });
@@ -131,7 +131,7 @@ export async function checkUsageCards({ send, evaluate, base }) {
 
   await load("agents=accounts&open");
   const work = await evaluate(
-    `card([...document.querySelectorAll('.ag-usage')].findIndex(c=>c.querySelector('.ag-u-title').textContent.includes('Work')))`,
+    `card([...document.querySelectorAll('.ag-usage')].findIndex(c=>c.querySelector('.ag-u-title').innerText.includes('Work')))`,
   );
   assert.deepEqual([work.number, work.marked], ["18%", 1], "an added account's card");
   await capture("accounts");
