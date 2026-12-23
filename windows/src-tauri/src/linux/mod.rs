@@ -85,8 +85,12 @@ fn webkit_settings(
             settings.push(("WEBKIT_DISABLE_DMABUF_RENDERER", "1"));
         }
     }
-    // Where the X server has no DRI3 (Xvfb, a VM without 3D) the island stays invisible, so compose in software.
-    if dri3 == Some(false) && !chosen("WEBKIT_DISABLE_COMPOSITING_MODE") {
+    // Where the X server has no DRI3 (Xvfb, a VM without 3D) an older WebKit leaves the
+    // island blank unless it composes in software; a newer one stops drawing if it does.
+    if dri3 == Some(false)
+        && webkit < DMABUF_DRAWS_ON_X11
+        && !chosen("WEBKIT_DISABLE_COMPOSITING_MODE")
+    {
         settings.push(("WEBKIT_DISABLE_COMPOSITING_MODE", "1"));
     }
     settings
@@ -94,7 +98,9 @@ fn webkit_settings(
 
 /// The first WebKitGTK seen drawing the island with the DMABUF renderer on X11
 /// (2.54; the AppImage's 2.50 leaves it blank). From it on, turning that renderer
-/// off leaves it blank, so an AppImage that brings a newer one keeps the default.
+/// off leaves it blank, so an AppImage that brings a newer one keeps the default,
+/// and so does turning compositing off where there is no DRI3 (#539): 2.53.1
+/// moved the mode without compositing onto the same buffers.
 const DMABUF_DRAWS_ON_X11: (u32, u32) = (2, 54);
 
 #[link(name = "webkit2gtk-4.1")]
@@ -234,10 +240,6 @@ mod tests {
                 webkit_settings(with(&[]), true, false, webkit, true, Some(true)),
                 [SHM]
             );
-            assert_eq!(
-                webkit_settings(with(&[]), true, false, webkit, false, Some(false)),
-                [SOFTWARE]
-            );
         }
     }
 
@@ -251,10 +253,6 @@ mod tests {
             assert_eq!(
                 webkit_settings(with(&[]), true, true, webkit, true, Some(true)),
                 [SHM]
-            );
-            assert_eq!(
-                webkit_settings(with(&[]), true, true, webkit, false, Some(false)),
-                [SOFTWARE]
             );
         }
         assert_eq!(
@@ -320,6 +318,36 @@ mod tests {
         assert_eq!(
             webkit_settings(both, true, true, OLD, false, Some(false)),
             []
+        );
+    }
+
+    #[test]
+    fn only_an_older_webkit_composes_in_software_without_dri3() {
+        for (webkit, expected) in [
+            ((2, 50), vec![SOFTWARE]),
+            // Ubuntu 24.04's: blank with compositing on, drawn with it off.
+            ((2, 52), vec![SOFTWARE]),
+            // The other way round (#539).
+            ((2, 54), vec![]),
+            ((2, 56), vec![]),
+            ((3, 0), vec![]),
+        ] {
+            for x11 in [true, false] {
+                assert_eq!(
+                    webkit_settings(with(&[]), x11, false, webkit, false, Some(false)),
+                    expected,
+                    "{webkit:?} on X11: {x11}"
+                );
+            }
+        }
+        // An AppImage that brings a newer one, and NVIDIA, which still needs shared memory.
+        assert_eq!(
+            webkit_settings(with(&[]), true, true, (2, 54), false, Some(false)),
+            []
+        );
+        assert_eq!(
+            webkit_settings(with(&[]), true, false, (2, 54), true, Some(false)),
+            [SHM]
         );
     }
 
