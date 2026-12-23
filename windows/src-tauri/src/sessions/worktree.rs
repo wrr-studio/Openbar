@@ -592,8 +592,27 @@ pub enum Removal {
 /// `force` says to lose them. Its branch is kept, so commits on it never go
 /// with it.
 pub fn remove(path: &str, force: bool) -> Removal {
+    if !is_own(path) {
+        return Removal::Failed {
+            message: String::new(),
+        };
+    }
+    remove_made(path, force)
+}
+
+/// Whether the island or Claude Code made the worktree `cwd` is in.
+pub fn is_made(cwd: &str) -> bool {
+    is_own(cwd)
+        || cwd
+            .replace('\\', "/")
+            .to_ascii_lowercase()
+            .contains("/.claude/worktrees/")
+}
+
+/// The same for one Claude Code made too, once its work is merged (#618).
+pub fn remove_made(path: &str, force: bool) -> Removal {
     let failed = |message: String| Removal::Failed { message };
-    let (true, Some(folder)) = (is_own(path), worktree_folder(path)) else {
+    let (true, Some(folder)) = (is_made(path), worktree_folder(path)) else {
         return failed(String::new());
     };
     let root = repository_of(&folder).to_owned();

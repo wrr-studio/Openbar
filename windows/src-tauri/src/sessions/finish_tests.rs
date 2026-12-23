@@ -460,7 +460,11 @@ fn the_branchs_pull_request_is_followed() {
     assert_eq!(read(true).step, Step::OpenPr, "another fork's branch");
     // Squashed: the branch's own commits never reach main.
     *answer.borrow_mut() = listed(7, "MERGED", &head, "sample");
-    assert_eq!(read(true).step, Step::Merged);
+    let read_none = status(&repo.root, &HashSet::new(), "", true, Some(&gh));
+    assert_eq!(
+        read_none, None,
+        "merged, the main checkout has nothing left to do"
+    );
     *answer.borrow_mut() = listed(7, "CLOSED", &head, "sample");
     assert_eq!(read(true).step, Step::OpenPr);
     *answer.borrow_mut() = listed(7, "OPEN", &head, "sample");
@@ -519,7 +523,7 @@ fn a_draft_is_opened_once() {
     let open = || finish_pr(&checkout, "feat/x", &address, &gh);
     let first = open().unwrap();
     assert!(matches!(&first, Opened::Pr { pr } if pr.number == 9 && pr.draft));
-    assert_eq!(open().unwrap(), first, "picked up, not opened again");
+    assert!(matches!(open().unwrap(), Opened::Pr { pr } if pr.number == 9));
     let calls = calls.borrow();
     let created: Vec<&String> = calls
         .iter()
@@ -636,4 +640,246 @@ fn addresses() {
         "https://github.com/o/r/compare/main...fix/a%231?expand=1"
     );
     assert_eq!(page("https://git.example.com/o/r"), None);
+}
+
+// MARK: Checks and clean up (#618)
+
+/// A worktree the island made on `openbar/x`, one commit ahead and pushed.
+fn made_worktree(repo: &Repo, maker: &str) -> String {
+    repo.on_github();
+    let folder = format!("{}/{maker}/worktrees/x", repo.root);
+    repo.git(&[
+        "worktree",
+        "add",
+        "-q",
+        "-b",
+        "openbar/x",
+        &folder,
+        "origin/main",
+    ]);
+    std::fs::write(Path::new(&folder).join("a.txt"), "two\n").unwrap();
+    at(&folder, &["commit", "-qam", "Change a"]);
+    folder
+}
+
+fn at(folder: &str, arguments: &[&str]) -> String {
+    let output = git(arguments, folder).unwrap();
+    assert!(output.ok, "{arguments:?}: {}", output.error);
+    String::from_utf8_lossy(&output.out).trim().to_owned()
+}
+
+/// A `gh` with one pull request, whose checks are `rollup`.
+fn github<'a>(
+    state: &'a str,
+    head: &'a str,
+    rollup: &'a str,
+) -> impl Fn(&[&str], &str) -> Option<Output> + Sync + 'a {
+    move |arguments: &[&str], _: &str| {
+        assert!(!arguments.contains(&"merge"));
+        match (arguments[0], arguments[1]) {
+            ("pr", "list") => ok(&listed(7, state, head, "sample")),
+            ("pr", "view") => ok(&format!(
+                r#"{{"headRefOid":"{head}","statusCheckRollup":{rollup}}}"#
+            )),
+            ("api", "--hostname") if arguments[3].contains("/compare/") => ok("diverged\n"),
+            ("api", "--hostname") if arguments[3].ends_with("/logs") => ok(concat!(
+                "\u{feff}2026-01-01T10:00:00.0000000Z ##[group]Run tests\n",
+                "2026-01-01T10:00:01.0000000Z ThemeTests: 1 of 48\n",
+                "2026-01-01T10:00:02.0000000Z ##[error]Process completed with exit code 1.\n",
+                "2026-01-01T10:00:03.0000000Z Post job cleanup.\n"
+            )),
+            _ => ok(""),
+        }
+    }
+}
+
+fn run(name: &str, status: &str, conclusion: &str, started: &str, job: u64) -> String {
+    format!(
+        r#"{{"__typename":"CheckRun","name":"{name}","workflowName":"CI","status":"{status}","conclusion":"{conclusion}","startedAt":"{started}","detailsUrl":"https://github.com/sample/app/actions/runs/1/job/{job}"}}"#
+    )
+}
+
+#[test]
+fn checks_are_read_the_latest_run_of_each() {
+    let list = format!(
+        "[{},{},{},{},{},{}]",
+        run("Tests", "COMPLETED", "FAILURE", "2026-01-01T10:00:00Z", 1),
+        run("Build", "COMPLETED", "SUCCESS", "2026-01-01T10:00:00Z", 2),
+        run("Tests", "IN_PROGRESS", "", "2026-01-01T11:00:00Z", 3),
+        run("Docs", "COMPLETED", "SKIPPED", "2026-01-01T10:00:00Z", 4),
+        run("Slow", "COMPLETED", "CANCELLED", "2026-01-01T10:00:00Z", 5),
+        r#"{"__typename":"StatusContext","context":"ci/old","state":"ERROR","targetUrl":"https://ci.example.com/1"}"#
+    );
+    let checks = parse_checks(&serde_json::from_str(&list).unwrap());
+    let states: Vec<(&str, CheckState, bool)> = checks
+        .iter()
+        .map(|c| (c.name.as_str(), c.state, c.log))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("Tests", CheckState::Running, true),
+            ("Build", CheckState::Passed, true),
+            ("Docs", CheckState::Skipped, true),
+            ("Slow", CheckState::Cancelled, true),
+            ("ci/old", CheckState::Failed, false),
+        ]
+    );
+    assert!(parse_checks(&Value::Null).is_empty());
+}
+
+#[test]
+fn checks_are_followed_and_a_new_push_starts_them_over() {
+    let repo = Repo::new("checks");
+    let folder = made_worktree(&repo, ".openbar");
+    let head = at(&folder, &["rev-parse", "HEAD"]);
+    let look = |rollup: &str, head: &str| {
+        let gh = github("OPEN", head, rollup);
+        status(&folder, &HashSet::new(), "", true, Some(&gh))
+            .unwrap()
+            .pr
+            .unwrap()
+    };
+    let none = look("[]", &head);
+    assert!(!none.running() && none.broken().is_none() && !none.waiting);
+    let started = "2026-01-01T10:00:00Z";
+    let running = format!("[{}]", run("Tests", "QUEUED", "", started, 1));
+    assert!(look(&running, &head).running());
+    let passed = format!("[{}]", run("Tests", "COMPLETED", "SUCCESS", started, 1));
+    let done = look(&passed, &head);
+    assert!(!done.running() && done.broken().is_none());
+    let cancelled = format!("[{}]", run("Tests", "COMPLETED", "CANCELLED", started, 1));
+    assert_eq!(
+        look(&cancelled, &head).broken().unwrap().state,
+        CheckState::Cancelled
+    );
+    let failing = format!("[{}]", run("Tests", "COMPLETED", "FAILURE", started, 1));
+    assert_eq!(look(&failing, &head).broken().unwrap().name, "Tests");
+    let gh = github("OPEN", &head, &failing);
+    assert_eq!(
+        log(&folder, "Tests", Some(&gh)).unwrap(),
+        "Run tests\nThemeTests: 1 of 48\nProcess completed with exit code 1."
+    );
+    assert_eq!(log(&folder, "Other", Some(&gh)), Err(Problem::NoLog));
+
+    // Pushed again: GitHub still answers with the commit before for a moment.
+    std::fs::write(Path::new(&folder).join("a.txt"), "three\n").unwrap();
+    at(&folder, &["commit", "-qam", "Again"]);
+    PUSHED
+        .lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .insert(root_of(&folder).unwrap(), Instant::now());
+    let again = look(&failing, &head);
+    assert!(again.waiting && again.checks.is_empty() && again.running());
+}
+
+#[test]
+fn a_rate_limit_is_told_apart_and_the_pause_grows() {
+    let minutes: Vec<u64> = (0..7).map(|t| pause_length(t).as_secs() / 60).collect();
+    assert_eq!(minutes, [1, 2, 4, 8, 16, 30, 30]);
+}
+
+#[test]
+fn a_merged_worktree_and_its_branch_go() {
+    // Squashed or rebased, the default branch has other commits: only the
+    // pull request's own head counts, so none of the three needs a fetch.
+    for (name, maker) in [("gone-own", ".openbar"), ("gone-claude", ".claude")] {
+        let repo = Repo::new(name);
+        let folder = made_worktree(&repo, maker);
+        let head = at(&folder, &["rev-parse", "HEAD"]);
+        let gh = github("MERGED", &head, "[]");
+        let gh: Gh = &gh;
+        let merged = status(&folder, &HashSet::new(), "", true, Some(gh)).unwrap();
+        assert!(merged.step == Step::Merged && merged.worktree);
+        let remove = |force: bool| worktree::remove_made(&folder, force);
+        // A file nobody committed is asked about first.
+        std::fs::write(Path::new(&folder).join("new.txt"), "x\n").unwrap();
+        assert_eq!(
+            clean_up(&folder, &head, false, Some(gh), &remove),
+            Err(Problem::Unsaved)
+        );
+        assert!(Path::new(&folder).join("new.txt").exists());
+        assert_eq!(clean_up(&folder, &head, true, Some(gh), &remove), Ok(()));
+        assert!(!Path::new(&folder).exists());
+        assert_eq!(repo.git(&["branch", "--list", "openbar/x"]), "");
+        assert_eq!(
+            clean_up(&folder, &head, true, Some(gh), &remove),
+            Err(Problem::Moved),
+            "a second click finds nothing"
+        );
+    }
+}
+
+#[test]
+fn what_is_not_merged_or_not_ours_stays() {
+    let repo = Repo::new("stays");
+    let folder = made_worktree(&repo, ".openbar");
+    let pushed = at(&folder, &["rev-parse", "HEAD"]);
+    let never = |_: bool| -> worktree::Removal { panic!("nothing may be removed") };
+    for state in ["OPEN", "CLOSED"] {
+        let gh = github(state, &pushed, "[]");
+        assert_eq!(
+            clean_up(&folder, &pushed, true, Some(&gh), &never),
+            Err(Problem::NotMerged)
+        );
+    }
+    assert_eq!(
+        clean_up(&folder, &pushed, true, None, &never),
+        Err(Problem::NotMerged)
+    );
+    // A commit made after the merge is in no pull request.
+    std::fs::write(Path::new(&folder).join("a.txt"), "three\n").unwrap();
+    at(&folder, &["commit", "-qam", "Later"]);
+    let later = at(&folder, &["rev-parse", "HEAD"]);
+    let gh = github("MERGED", &pushed, "[]");
+    assert_eq!(
+        clean_up(&folder, &later, true, Some(&gh), &never),
+        Err(Problem::NotMerged)
+    );
+    let left = status(&folder, &HashSet::new(), "", true, Some(&gh)).unwrap();
+    assert_ne!(left.step, Step::Merged);
+
+    // Someone else's worktree, and the main checkout.
+    let other = repo.base.join("other").to_string_lossy().into_owned();
+    repo.git(&["worktree", "add", "-q", "-b", "theirs", &other, "openbar/x"]);
+    let head = at(&other, &["rev-parse", "HEAD"]);
+    let gh = github("MERGED", &head, "[]");
+    for (folder, head) in [(&other, &head), (&repo.root, &repo.head())] {
+        assert_eq!(
+            clean_up(folder, head, true, Some(&gh), &never),
+            Err(Problem::NotMerged)
+        );
+        assert!(Path::new(folder).exists());
+    }
+}
+
+#[test]
+fn a_branch_used_elsewhere_or_moved_stays() {
+    let repo = Repo::new("branch");
+    let first = repo.git(&["rev-parse", "origin/main"]);
+    repo.git(&["branch", "old", "origin/main"]);
+    delete_branch(&repo.root, "feat/x", &repo.head());
+    delete_branch(
+        &repo.root,
+        "old",
+        &"0".repeat(39).chars().chain(['1']).collect::<String>(),
+    );
+    assert_eq!(repo.git(&["rev-parse", "feat/x"]), first);
+    assert_eq!(repo.git(&["rev-parse", "old"]), first);
+    delete_branch(&repo.root, "old", &first);
+    assert_eq!(repo.git(&["branch", "--list", "old"]), "");
+}
+
+#[test]
+fn a_kept_worktree_is_not_asked_about_again() {
+    let repo = Repo::new("kept");
+    let folder = made_worktree(&repo, ".openbar");
+    let head = at(&folder, &["rev-parse", "HEAD"]);
+    let gh = github("MERGED", &head, "[]");
+    let look = || status(&folder, &HashSet::new(), "", true, Some(&gh));
+    assert_eq!(look().unwrap().step, Step::Merged);
+    keep(&folder, &head).unwrap();
+    assert_eq!(look(), None);
+    assert!(Path::new(&folder).exists());
 }

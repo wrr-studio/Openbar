@@ -431,6 +431,15 @@ impl Service {
         if let Ok(dir) = app.path().app_config_dir() {
             super::batch_log::LOG.set_path(dir.join("sessions").join("batch-approvals.json"));
         }
+        // Merged worktrees the person kept, and who hears of a finished step (#618).
+        if let Ok(dir) = app.path().app_config_dir() {
+            finish::load_kept(dir.join("sessions").join("finish-kept.json"));
+        }
+        let telling = app.clone();
+        finish::on_action(move |root| {
+            let _ = telling.emit("sessions://finish", root);
+            crate::phone::finish_changed(root);
+        });
         // Starts and prompts waiting for later outlive a restart (#512).
         let schedule = app
             .path()
@@ -7863,6 +7872,76 @@ pub async fn sessions_finish_open_pr(
             let _ = tauri_plugin_opener::open_url(url, None::<&str>);
         }
         Ok(opened)
+    })
+    .await
+    .map_err(|_| finish::Problem::Working)?
+}
+
+/// The end of a failed check's log.
+#[tauri::command]
+pub async fn sessions_finish_log(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    check: String,
+) -> Result<String, finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || finish_log(&service, &session_id, &check))
+        .await
+        .map_err(|_| finish::Problem::Working)?
+}
+
+fn finish_log(service: &Shared, session: &str, check: &str) -> Result<String, finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    with_gh(|gh| finish::log(&folder, check, gh))
+}
+
+/// Removes a merged session's worktree and its local branch.
+#[tauri::command]
+pub async fn sessions_finish_clean_up(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    head: String,
+    anyway: bool,
+) -> Result<(), finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        finish_clean_up(&service, &session_id, &head, anyway)
+    })
+    .await
+    .map_err(|_| finish::Problem::Working)?
+}
+
+fn finish_clean_up(
+    service: &Shared,
+    session: &str,
+    head: &str,
+    anyway: bool,
+) -> Result<(), finish::Problem> {
+    let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
+    // A background session of Claude Code's goes with its worktree, as its
+    // Remove does; the island's own and a terminal's lose only the folder.
+    let job = !super::worktree::is_own(&folder) && service.background_of(session).is_some();
+    let remove = |anyway: bool| {
+        if job {
+            remove_job(service, session, anyway)
+        } else {
+            super::worktree::remove_made(&folder, anyway)
+        }
+    };
+    with_gh(|gh| finish::clean_up(&folder, head, anyway, gh, &remove))
+}
+
+/// Leaves a merged session's worktree, and doesn't ask again.
+#[tauri::command]
+pub async fn sessions_finish_keep(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    head: String,
+) -> Result<(), finish::Problem> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (folder, _) = finished_work(&service, &session_id).ok_or(finish::Problem::Working)?;
+        finish::keep(&folder, &head)
     })
     .await
     .map_err(|_| finish::Problem::Working)?

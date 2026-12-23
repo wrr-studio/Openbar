@@ -410,6 +410,16 @@ export const bridge = {
       invoke<string>("sessions_finish_commit", { sessionId, head, files, message, branch }),
     finishOpenPr: (sessionId: string, head: string, branch: string | null) =>
       invoke<import("../sessions/finish").FinishOpened>("sessions_finish_open_pr", { sessionId, head, branch }),
+    /** The end of a failed check's log. */
+    finishLog: (sessionId: string, check: string) => invoke<string>("sessions_finish_log", { sessionId, check }),
+    finishCleanUp: (sessionId: string, head: string, anyway: boolean) =>
+      invoke<null>("sessions_finish_clean_up", { sessionId, head, anyway }),
+    finishKeep: (sessionId: string, head: string) => invoke<null>("sessions_finish_keep", { sessionId, head }),
+    /** A step was taken, here or on the phone. */
+    onFinish(handler: () => void): Promise<UnlistenFn> {
+      if (!inTauri) return Promise.resolve(() => {});
+      return listen<string>("sessions://finish", () => handler());
+    },
     /** null when a stopped session keeps no output. */
     backgroundLogs: (sessionId: string) => call<string | null>("sessions_background_logs", { sessionId }),
     recentFolders: () => call<RecentFolder[]>("sessions_recent_folders"),

@@ -4,14 +4,15 @@
 //! Finishing a session's work from its page (#618): which step the checkout
 //! it works in is at, the commit, and the draft pull request. Every step is
 //! read from the repository each time, so a restart in the middle changes
-//! nothing. It never forces a push, merges, skips a hook, writes git's
+//! nothing. Then the pull request's checks, and once it is merged, the
+//! worktree and its branch are cleaned up. It never forces a push, merges, skips a hook, writes git's
 //! settings or pushes to the default branch.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -30,6 +31,11 @@ const PUSH: Duration = Duration::from_secs(10 * 60);
 const FILES_LISTED: usize = 500;
 /// Lines of a hook's output kept for the agent.
 const HOOK_LINES: usize = 60;
+/// Lines of a failed check's log kept for the agent, and how long they may be.
+const LOG_LINES: usize = 60;
+const LOG_CHARACTERS: usize = 3500;
+/// GitHub lists a push's checks a moment after it.
+const CHECKS_COME: Duration = Duration::from_secs(90);
 
 /// `gh` with these arguments in this folder; None when it couldn't run.
 pub type Gh<'a> = &'a dyn Fn(&[&str], &str) -> Option<Output>;
@@ -72,10 +78,50 @@ pub struct Pr {
     pub number: u64,
     pub url: String,
     pub draft: bool,
+    /// What GitHub runs on its last commit.
+    pub checks: Vec<Check>,
+    /// Pushed just now: its checks aren't listed yet.
+    pub waiting: bool,
     #[serde(skip)]
-    merged: bool,
+    pub merged: bool,
     #[serde(skip)]
     head: String,
+    /// The repository it is in, as `gh -R` takes it.
+    #[serde(skip)]
+    repository: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CheckState {
+    Running,
+    Passed,
+    Failed,
+    Cancelled,
+    Skipped,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Check {
+    pub name: String,
+    pub state: CheckState,
+    /// GitHub Actions ran it, so its log can be read.
+    pub log: bool,
+    #[serde(skip)]
+    job: Option<u64>,
+}
+
+impl Pr {
+    pub fn running(&self) -> bool {
+        self.waiting || self.checks.iter().any(|c| c.state == CheckState::Running)
+    }
+
+    /// The first check that went wrong, a failed one before a cancelled one.
+    pub fn broken(&self) -> Option<&Check> {
+        let first = |state| self.checks.iter().find(|c| c.state == state);
+        first(CheckState::Failed).or_else(|| first(CheckState::Cancelled))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -112,7 +158,9 @@ pub struct Status {
     pub has_page: bool,
     /// A merge, rebase or the like is under way, or files are in conflict.
     pub merging: bool,
-    /// In a worktree an agent or the island made, which has a fourth step.
+    /// GitHub asked for a pause: it is asked less often.
+    pub limited: bool,
+    /// In a worktree Claude Code or the island made, which has a fourth step.
     pub worktree: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pr: Option<Pr>,
@@ -148,6 +196,14 @@ pub enum Problem {
     NoRemote,
     Network,
     SignedOut,
+    /// GitHub limits how often it is asked.
+    Limited,
+    /// The pull request isn't merged, or not with everything in the worktree.
+    NotMerged,
+    /// The worktree has changes that would be lost.
+    Unsaved,
+    /// The check keeps no log that can be read.
+    NoLog,
     Failed {
         message: String,
     },
@@ -436,15 +492,17 @@ fn step(
     unpushed: usize,
     pr: Option<&Pr>,
     known: bool,
+    made: bool,
 ) -> Option<Step> {
     if files.iter().any(|f| f.touched) {
         return Some(Step::Commit);
     }
-    if ahead > 0 && !known {
+    if !known {
         return Some(Step::Checking);
     }
     match pr {
-        Some(pr) if pr.merged => Some(Step::Merged),
+        Some(pr) if pr.merged && made => Some(Step::Merged),
+        Some(pr) if pr.merged => (!files.is_empty()).then_some(Step::Commit),
         Some(_) if unpushed > 0 => Some(Step::Push),
         Some(_) => Some(Step::Open),
         None if ahead > 0 => Some(Step::OpenPr),
@@ -494,6 +552,7 @@ pub fn status(
         (Some(_), Some(a)) if a.is_github() => Host::Github,
         _ => Host::Other,
     };
+    let made = worktree::is_made(folder);
     let mut known = true;
     let mut pr = None;
     if let (Some(branch), Some(address), Some(gh), Host::Github, true, false) = (
@@ -501,12 +560,13 @@ pub fn status(
         &address,
         gh,
         host,
-        ahead > 0,
+        // Merged and fetched, a branch may have nothing of its own left.
+        ahead > 0 || made,
         checkout.on_default(),
     ) {
-        if online {
+        if online && !limited() && due(&checkout.root) {
             // A look that failed leaves what was known; the button says why.
-            match find_pr(gh, &checkout.root, address, branch) {
+            match follow(gh, &checkout, address, branch) {
                 Ok(found) => {
                     keep_pr(&checkout.root, branch, found.clone());
                     pr = found;
@@ -521,13 +581,9 @@ pub fn status(
         }
     }
     // Work done after the merge isn't in it.
-    if let Some(merged) = pr.as_ref().filter(|p| p.merged)
-        && merged.head != checkout.head
-        && !git(
-            &["merge-base", "--is-ancestor", "HEAD", &merged.head],
-            &checkout.root,
-        )
-        .is_some_and(|o| o.ok)
+    if pr
+        .as_ref()
+        .is_some_and(|p| p.merged && !contained(&checkout, p))
     {
         pr = None;
     }
@@ -543,7 +599,10 @@ pub fn status(
         .address()
         .and_then(|a| a.new_pr(checkout.branch.as_deref()?, None))
         .is_some();
-    let step = step(&files, ahead, unpushed, pr.as_ref(), known)?;
+    let step = step(&files, ahead, unpushed, pr.as_ref(), known, made)?;
+    if step == Step::Merged && is_kept(&checkout) {
+        return None;
+    }
     let needs_branch = checkout.needs_branch();
     let file_count = files.len();
     files.truncate(FILES_LISTED);
@@ -552,7 +611,8 @@ pub fn status(
         branch_idea: needs_branch.then(|| branch_idea(&checkout.root, name)),
         needs_branch,
         merging: conflict || checkout.merging(),
-        worktree: worktree::worktree_name(folder).is_some(),
+        limited: limited(),
+        worktree: made,
         branch: checkout.branch,
         head: checkout.head,
         files,
@@ -617,6 +677,13 @@ pub fn changes(folder: &str) -> Option<Vec<FileDiff>> {
 
 static AT_WORK: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
+/// Told the root of each checkout an action was at, once it is over.
+static ACTED: OnceLock<Box<dyn Fn(&str) + Send + Sync>> = OnceLock::new();
+
+pub fn on_action(tell: impl Fn(&str) + Send + Sync + 'static) {
+    let _ = ACTED.set(Box::new(tell));
+}
+
 /// Holds a checkout while an action is at it: a second click, or the same
 /// button on the phone, finds it taken.
 struct Hold(String);
@@ -639,6 +706,14 @@ impl Drop for Hold {
     fn drop(&mut self) {
         if let Some(held) = AT_WORK.lock().unwrap().as_mut() {
             held.remove(&self.0);
+        }
+        // What it changed is asked about at once.
+        if let Some(asked) = ASKED.lock().unwrap().as_mut() {
+            asked.remove(&self.0);
+        }
+        // The other places that show this checkout look again.
+        if let Some(tell) = ACTED.get() {
+            tell(&self.0);
         }
     }
 }
@@ -946,8 +1021,26 @@ impl Address {
     }
 }
 
-/// The repository a pull request goes to: the one a fork came from.
+/// The repository a pull request goes to: the one a fork came from. Asked
+/// once a run.
 fn target(gh: Gh, root: &str, address: &Address) -> Result<String, Problem> {
+    static KNOWN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+    let name = address.name();
+    if !cfg!(test)
+        && let Some(found) = KNOWN.lock().unwrap().as_ref().and_then(|k| k.get(&name))
+    {
+        return Ok(found.clone());
+    }
+    let found = asked_target(gh, root, address)?;
+    KNOWN
+        .lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .insert(name, found.clone());
+    Ok(found)
+}
+
+fn asked_target(gh: Gh, root: &str, address: &Address) -> Result<String, Problem> {
     let name = address.name();
     let output =
         gh(&["repo", "view", &name, "--json", "isFork,parent"], root).ok_or_else(|| failed(""))?;
@@ -993,10 +1086,10 @@ fn find_pr(gh: Gh, root: &str, address: &Address, branch: &str) -> Result<Option
     if !output.ok {
         return Err(network_problem(&output));
     }
-    Ok(pick_pr(&output.out, address.owner()))
+    Ok(pick_pr(&output.out, address.owner(), &repository))
 }
 
-fn pick_pr(list: &[u8], owner: &str) -> Option<Pr> {
+fn pick_pr(list: &[u8], owner: &str, repository: &str) -> Option<Pr> {
     let list: Vec<Value> = serde_json::from_slice(list).ok()?;
     let read = |state: &str| {
         list.iter()
@@ -1012,8 +1105,11 @@ fn pick_pr(list: &[u8], owner: &str) -> Option<Pr> {
                     number: p["number"].as_u64()?,
                     url: p["url"].as_str()?.to_owned(),
                     draft: p["isDraft"].as_bool().unwrap_or(false),
+                    checks: Vec::new(),
+                    waiting: false,
                     merged: state == "MERGED",
                     head: p["headRefOid"].as_str().unwrap_or("").to_owned(),
+                    repository: repository.to_owned(),
                 })
             })
             .max_by_key(|p| p.number)
@@ -1026,7 +1122,10 @@ fn network_problem(output: &Output) -> Problem {
     let text = plain(&output.error);
     let lower = text.to_lowercase();
     let says = |words: &[&str]| words.iter().any(|w| lower.contains(w));
-    if says(&[
+    if says(&["rate limit", "http 429", "abuse detection"]) {
+        pause();
+        Problem::Limited
+    } else if says(&[
         "gh auth login",
         "authentication failed",
         "could not read username",
@@ -1101,6 +1200,11 @@ fn push(checkout: &Checkout) -> Result<(), Problem> {
     )
     .ok_or(Problem::Network)?;
     if output.ok {
+        PUSHED
+            .lock()
+            .unwrap()
+            .get_or_insert_with(HashMap::new)
+            .insert(checkout.root.clone(), Instant::now());
         return Ok(());
     }
     if output.error.contains("[rejected]") {
@@ -1244,14 +1348,373 @@ fn finish_pr(
             number,
             url: url.to_owned(),
             draft: true,
+            checks: Vec::new(),
+            waiting: true,
             merged: false,
             head: checkout.head.clone(),
+            repository,
         }),
         None => match find()? {
             Some(pr) => opened(pr),
             None => Err(failed("")),
         },
     }
+}
+
+// MARK: Checks
+
+/// When each checkout was last pushed from here.
+static PUSHED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+
+/// Until when GitHub isn't asked, and how many pauses it asked for in a row.
+static PAUSE: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
+
+/// A minute, then twice as long each time it says so again, half an hour at most.
+fn pause_length(times: u32) -> Duration {
+    Duration::from_secs((60u64 << times.min(5)).min(30 * 60))
+}
+
+fn pause() {
+    let mut pause = PAUSE.lock().unwrap();
+    let times = pause.map_or(0, |(_, times)| times + 1);
+    *pause = Some((Instant::now() + pause_length(times), times));
+}
+
+/// GitHub is asked about a checkout at most this often, whoever looks.
+const ASK_AGAIN: Duration = Duration::from_secs(30);
+static ASKED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
+
+/// Whether GitHub may be asked about this checkout now, and notes that it is.
+fn due(root: &str) -> bool {
+    let mut asked = ASKED.lock().unwrap();
+    let asked = asked.get_or_insert_with(HashMap::new);
+    let wait = if cfg!(test) {
+        Duration::ZERO
+    } else {
+        ASK_AGAIN
+    };
+    if asked.get(root).is_some_and(|at| at.elapsed() < wait) {
+        return false;
+    }
+    asked.insert(root.to_owned(), Instant::now());
+    true
+}
+
+fn limited() -> bool {
+    PAUSE
+        .lock()
+        .unwrap()
+        .is_some_and(|(until, _)| Instant::now() < until)
+}
+
+/// The branch's pull request with its checks.
+fn follow(
+    gh: Gh,
+    checkout: &Checkout,
+    address: &Address,
+    branch: &str,
+) -> Result<Option<Pr>, Problem> {
+    let Some(mut pr) = find_pr(gh, &checkout.root, address, branch)? else {
+        return Ok(None);
+    };
+    if pr.merged {
+        if !contained(checkout, &pr) && github_contains(gh, checkout, &pr) {
+            // As far as this checkout goes, it is all in there.
+            pr.head = checkout.head.clone();
+        }
+    } else {
+        let (head, checks) = read_checks(gh, &checkout.root, &pr)?;
+        let pushed = PUSHED
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|p| p.get(&checkout.root))
+            .is_some_and(|at| at.elapsed() < CHECKS_COME);
+        // Those of the commit before the one just pushed say nothing of it.
+        let old = head != checkout.head && pushed && ancestor(&checkout.root, &head, "HEAD");
+        pr.waiting = pushed && (old || checks.is_empty());
+        pr.checks = if old { Vec::new() } else { checks };
+        pr.head = head;
+    }
+    *PAUSE.lock().unwrap() = None;
+    Ok(Some(pr))
+}
+
+fn read_checks(gh: Gh, root: &str, pr: &Pr) -> Result<(String, Vec<Check>), Problem> {
+    let output = gh(
+        &[
+            "pr",
+            "view",
+            &pr.number.to_string(),
+            "-R",
+            &pr.repository,
+            "--json",
+            "headRefOid,statusCheckRollup",
+        ],
+        root,
+    )
+    .ok_or_else(|| failed(""))?;
+    if !output.ok {
+        return Err(network_problem(&output));
+    }
+    let value: Value = serde_json::from_slice(&output.out).unwrap_or_default();
+    let head = value["headRefOid"].as_str().unwrap_or(&pr.head).to_owned();
+    Ok((head, parse_checks(&value["statusCheckRollup"])))
+}
+
+/// The latest run of each check, in the order GitHub lists them. A check run
+/// has a status and a conclusion; an older kind of status has one state.
+fn parse_checks(list: &Value) -> Vec<Check> {
+    let mut found: Vec<(String, String, Check)> = Vec::new();
+    for item in list.as_array().into_iter().flatten() {
+        let text = |key: &str| item[key].as_str().unwrap_or("");
+        let run = !text("name").is_empty();
+        let name = if run { text("name") } else { text("context") };
+        if name.is_empty() {
+            continue;
+        }
+        let state = if run {
+            match (text("status"), text("conclusion")) {
+                ("COMPLETED", "SUCCESS") => CheckState::Passed,
+                ("COMPLETED", "NEUTRAL" | "SKIPPED") => CheckState::Skipped,
+                ("COMPLETED", "CANCELLED" | "STALE") => CheckState::Cancelled,
+                ("COMPLETED", _) => CheckState::Failed,
+                _ => CheckState::Running,
+            }
+        } else {
+            match text("state") {
+                "SUCCESS" => CheckState::Passed,
+                "FAILURE" | "ERROR" => CheckState::Failed,
+                _ => CheckState::Running,
+            }
+        };
+        let job = text("detailsUrl")
+            .split_once("/job/")
+            .filter(|(before, _)| before.contains("/actions/runs/"))
+            .and_then(|(_, id)| id.split(['?', '#', '/']).next()?.parse().ok());
+        let check = Check {
+            name: name.to_owned(),
+            state,
+            log: job.is_some(),
+            job,
+        };
+        let key = format!("{}\u{1}{name}", text("workflowName"));
+        let started = text("startedAt").to_owned();
+        match found.iter_mut().find(|(k, _, _)| *k == key) {
+            Some(old) if old.1 <= started => *old = (key, started, check),
+            Some(_) => {}
+            None => found.push((key, started, check)),
+        }
+    }
+    found.into_iter().map(|(_, _, check)| check).collect()
+}
+
+/// The end of a check's log, up to what went wrong in it.
+pub fn log(folder: &str, name: &str, gh: Option<Gh>) -> Result<String, Problem> {
+    let checkout = Checkout::read(folder).ok_or(Problem::Moved)?;
+    let branch = checkout.branch.as_deref().ok_or(Problem::Moved)?;
+    let pr = known_pr(&checkout.root, branch)
+        .flatten()
+        .ok_or(Problem::Moved)?;
+    let job = pr
+        .checks
+        .iter()
+        .find(|c| c.name == name && c.state == CheckState::Failed)
+        .or_else(|| pr.checks.iter().find(|c| c.name == name))
+        .and_then(|c| c.job)
+        .ok_or(Problem::NoLog)?;
+    let gh = gh.ok_or(Problem::NoLog)?;
+    let (host, path) = pr.repository.split_once('/').ok_or(Problem::NoLog)?;
+    // Not `gh run view`, which waits for the whole run to end.
+    let output = gh(
+        &[
+            "api",
+            "--hostname",
+            host,
+            &format!("repos/{path}/actions/jobs/{job}/logs"),
+        ],
+        &checkout.root,
+    )
+    .ok_or(Problem::Network)?;
+    if !output.ok {
+        return Err(match network_problem(&output) {
+            Problem::Failed { .. } => Problem::NoLog,
+            problem => problem,
+        });
+    }
+    let text = log_end(&String::from_utf8_lossy(&output.out));
+    if text.is_empty() {
+        Err(Problem::NoLog)
+    } else {
+        Ok(text)
+    }
+}
+
+/// The last lines up to the last error: what comes after it only tidies up.
+fn log_end(raw: &str) -> String {
+    let text = plain(raw.trim_start_matches('\u{feff}'));
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| match line.split_once(' ') {
+            Some((time, rest)) if time.ends_with('Z') && time.contains('T') => rest,
+            _ => line.strip_suffix('Z').map_or(line, |_| ""),
+        })
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let end = lines
+        .iter()
+        .rposition(|line| line.starts_with("##[error]"))
+        .map_or(lines.len(), |at| at + 1);
+    let kept: Vec<&str> = lines[end.saturating_sub(LOG_LINES)..end]
+        .iter()
+        .filter(|line| !line.starts_with("##[endgroup]"))
+        .map(|line| {
+            ["##[error]", "##[group]", "##[warning]", "##[command]"]
+                .iter()
+                .find_map(|mark| line.strip_prefix(mark))
+                .unwrap_or(line)
+        })
+        .collect();
+    let text = kept.join("\n");
+    let over = text.chars().count().saturating_sub(LOG_CHARACTERS);
+    text.chars().skip(over).collect()
+}
+
+// MARK: Clean up
+
+fn ancestor(root: &str, older: &str, newer: &str) -> bool {
+    git(&["merge-base", "--is-ancestor", older, newer], root).is_some_and(|o| o.ok)
+}
+
+/// Whether the pull request has the checkout's last commit in it. A squash
+/// or a rebase leaves the branch's own commits out of the default branch,
+/// so the pull request's own are what counts.
+fn contained(checkout: &Checkout, pr: &Pr) -> bool {
+    !pr.head.is_empty() && (pr.head == checkout.head || ancestor(&checkout.root, "HEAD", &pr.head))
+}
+
+/// The same asked of GitHub, for a pull request someone else added to.
+fn github_contains(gh: Gh, checkout: &Checkout, pr: &Pr) -> bool {
+    let Some((host, path)) = pr.repository.split_once('/') else {
+        return false;
+    };
+    let compare = format!("repos/{path}/compare/{}...{}", checkout.head, pr.head);
+    gh(
+        &["api", "--hostname", host, &compare, "--jq", ".status"],
+        &checkout.root,
+    )
+    .filter(|o| o.ok)
+    .is_some_and(|o| {
+        matches!(
+            String::from_utf8_lossy(&o.out).trim(),
+            "ahead" | "identical"
+        )
+    })
+}
+
+/// Removes the worktree of a merged pull request through `remove`, then its
+/// local branch. GitHub is asked once more first, and changes nobody
+/// committed stay unless `anyway` says to lose them.
+pub fn clean_up(
+    folder: &str,
+    head: &str,
+    anyway: bool,
+    gh: Option<Gh>,
+    remove: &dyn Fn(bool) -> worktree::Removal,
+) -> Result<(), Problem> {
+    let (checkout, _hold) = begin(folder, head)?;
+    if !worktree::is_made(folder) || checkout.on_default() {
+        return Err(Problem::NotMerged);
+    }
+    let (Some(branch), Some(address), Some(gh)) =
+        (checkout.branch.as_deref(), checkout.address(), gh)
+    else {
+        return Err(Problem::NotMerged);
+    };
+    let pr = follow(gh, &checkout, &address, branch)?;
+    if !pr.is_some_and(|p| p.merged && contained(&checkout, &p)) {
+        return Err(Problem::NotMerged);
+    }
+    let clean =
+        git(&["status", "--porcelain"], &checkout.root).is_some_and(|o| o.ok && o.out.is_empty());
+    if !clean && !anyway {
+        return Err(Problem::Unsaved);
+    }
+    let repository = worktree::repository_of(folder).to_owned();
+    match remove(anyway) {
+        worktree::Removal::Done => {}
+        worktree::Removal::Unsaved => return Err(Problem::Unsaved),
+        worktree::Removal::Failed { message } => return Err(failed(message)),
+    }
+    delete_branch(&repository, branch, head);
+    if let Some(known) = KNOWN.lock().unwrap().as_mut() {
+        known.remove(&(checkout.root.clone(), branch.to_owned()));
+    }
+    Ok(())
+}
+
+/// Deletes the local branch, only while it is still at the merged commit and
+/// no other checkout is on it. One that stays does no harm.
+fn delete_branch(repository: &str, branch: &str, head: &str) {
+    let name = format!("refs/heads/{branch}");
+    let used = said(git(&["worktree", "list", "--porcelain"], repository))
+        .is_none_or(|list| list.lines().any(|l| l == format!("branch {name}")));
+    if !used {
+        let _ = git(&["update-ref", "-d", &name, head], repository);
+    }
+}
+
+/// Branches whose merged worktree stays, and the file they are kept in.
+struct Kept {
+    file: Option<PathBuf>,
+    list: Vec<String>,
+}
+
+static KEPT: Mutex<Kept> = Mutex::new(Kept {
+    file: None,
+    list: Vec::new(),
+});
+const KEPT_MOST: usize = 500;
+
+pub fn load_kept(file: PathBuf) {
+    let list = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    *KEPT.lock().unwrap() = Kept {
+        file: Some(file),
+        list,
+    };
+}
+
+fn kept_name(checkout: &Checkout) -> String {
+    format!(
+        "{}\u{1}{}",
+        checkout.root,
+        checkout.branch.as_deref().unwrap_or("")
+    )
+}
+
+fn is_kept(checkout: &Checkout) -> bool {
+    KEPT.lock().unwrap().list.contains(&kept_name(checkout))
+}
+
+/// Keep: the merged branch's worktree stays and isn't asked about again.
+pub fn keep(folder: &str, head: &str) -> Result<(), Problem> {
+    let (checkout, _hold) = begin(folder, head)?;
+    let name = kept_name(&checkout);
+    let mut kept = KEPT.lock().unwrap();
+    kept.list.retain(|k| *k != name);
+    kept.list.push(name);
+    let over = kept.list.len().saturating_sub(KEPT_MOST);
+    kept.list.drain(..over);
+    if let Some(file) = &kept.file {
+        if let Some(folder) = file.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
+        let _ = std::fs::write(file, serde_json::to_string(&kept.list).unwrap_or_default());
+    }
+    Ok(())
 }
 
 // MARK: gh

@@ -151,6 +151,40 @@ export async function checkFinishStrip({ send, evaluate, base, part }) {
     await pause(600);
     assert.match(await text(), /line too long/);
     await seen("send");
+    // The whole way, checks and merge included.
+    await open("finish&story&slow=100");
+    await press("Commit");
+    await press("Commit and open PR");
+    const says = (words) => `document.querySelector(".s-finish")?.innerText.includes(${JSON.stringify(words)})`;
+    await until(says("Draft PR #128 is open"), "the draft opens");
+    await until(`!!document.querySelector(".s-finish-ring")`, "a running check turns");
+    await pause(500);
+    await seen("checks");
+    await until(says("All checks passed"), "the checks pass");
+    await pause(700);
+    assert.equal(await evaluate(`document.querySelectorAll(".s-finish-steps .is-done").length`), 3);
+    await seen("passed");
+    await until(says("PR #128 is merged"), "the merge is noticed");
+    await pause(600);
+    await seen("merged");
+    await press("Clean up");
+    await until(says("All done"), "the worktree goes");
+    await pause(700);
+    assert.equal(await evaluate(`document.querySelectorAll(".s-finish-steps .is-done").length`), 4);
+    await seen("all-done");
+    await until(`!document.querySelector(".s-finish")`, "and the strip folds away");
+    // A failed check: its log, then the words before they are sent.
+    await open("finish=failed&slow=100");
+    assert.match(await text(), /Tests failed on GitHub/);
+    await seen("failed");
+    await press("Show log");
+    await until(says("ThemeTests: 1 of 48"), "the log shows");
+    await pause(600);
+    await seen("log");
+    await press("Let Claude Code fix it");
+    await until(says("The check “Tests” failed"), "the words to send show first");
+    await pause(600);
+    await seen("fix");
     // A host without a page of its own: nothing to open.
     await open("finish=other&slow=100");
     await press("Commit");
@@ -201,6 +235,19 @@ export async function checkFinishStrip({ send, evaluate, base, part }) {
     await pause(700);
     assert.equal(await evaluate(`document.querySelectorAll(".s-finish-files input:checked").length`), 0);
     await seen("files");
+    for (const kind of ["cancelled", "nochecks", "many"]) {
+      await open(`finish=${kind}`);
+      await seen(kind);
+    }
+    await open("finish=unsaved&tree&slow=100");
+    await seen("merged-worktree", true);
+    await press("Clean up");
+    await until(`document.querySelector(".s-finish")?.innerText.includes("Remove anyway")`, "it asks first");
+    await pause(600);
+    await seen("unsaved", true);
+    await open("finish=merged&slow=100");
+    await press("Keep");
+    await until(`!document.querySelector(".s-finish")`, "kept, the strip leaves");
     await open("finish=merging");
     await seen("merging");
     await open("finish=none&slow=100");

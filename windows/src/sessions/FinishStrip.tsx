@@ -12,10 +12,14 @@ import {
   ChevronLeft,
   CircleAlert,
   CircleCheck,
+  CircleSlash,
+  CircleX,
   GitBranch,
   GitMerge,
   GitPullRequest,
   LoaderCircle,
+  Trash2,
+  Wrench,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -24,13 +28,19 @@ import { useLocale } from "../i18n";
 import { bridge, inTauri } from "../shared/bridge";
 import { FileDiffView } from "./FileDiffView";
 import {
+  allPassed,
   asProblem,
+  brokenCheck,
   cutInMiddle,
+  endOf,
   finishCalls,
+  type FinishCheckState,
+  type FinishPr,
   type FinishProblem,
   type FinishStatus,
   type FinishView,
   firstMessage,
+  isRunning,
   stepsDone,
   viewOf,
 } from "./finish";
@@ -47,6 +57,10 @@ const FADE = { duration: 0.12 } as const;
 const GOODBYE = 2000;
 /** The person may commit in a terminal meanwhile; this reads the checkout alone. */
 const LOOK_AGAIN = 15_000;
+/** GitHub is asked at most every 30 s, and only while a check runs. */
+const FOLLOW = 31_000;
+/** More checks than this show as one count. */
+const CHECKS_SHOWN = 3;
 
 /** What was typed and picked, kept while the island is closed. */
 interface Draft {
@@ -76,6 +90,7 @@ function Button({
   busy = false,
   disabled = false,
   icon,
+  lead,
   onClick,
   children,
   autoFocus,
@@ -84,6 +99,8 @@ function Button({
   busy?: boolean;
   disabled?: boolean;
   icon?: ReactNode;
+  /** An icon before the words. */
+  lead?: ReactNode;
   onClick: () => void;
   children: ReactNode;
   autoFocus?: boolean;
@@ -101,6 +118,7 @@ function Button({
       onClick={() => !off && onClick()}
     >
       <span className="s-finish-button-label">
+        {lead}
         {children}
         {icon}
       </span>
@@ -129,8 +147,113 @@ function Problem({ problem, children }: { problem: FinishProblem; children?: Rea
   );
 }
 
+/** Words that change in place: the old ones are gone before the new ones come. */
+function Swap({ children }: { children: string }) {
+  return (
+    <AnimatePresence initial={false} mode="wait">
+      <motion.span
+        key={children}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={FADE}
+      >
+        {children}
+      </motion.span>
+    </AnimatePresence>
+  );
+}
+
+/** A check's ring, which becomes its mark where it is. */
+function Mark({ state }: { state: FinishCheckState }) {
+  const reduce = useReducedMotion();
+  return (
+    <span className={`s-finish-mark is-${state}`} aria-hidden>
+      <AnimatePresence initial={false}>
+        <motion.span
+          key={state}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
+          animate={reduce ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, transition: FADE }}
+          transition={reduce ? FADE : POP}
+        >
+          {state === "running" ? (
+            <svg className="s-finish-ring" width={12} height={12} viewBox="0 0 12 12">
+              <circle
+                cx={6}
+                cy={6}
+                r={5}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.6}
+                strokeDasharray="3.3 1.94"
+              />
+            </svg>
+          ) : state === "passed" ? (
+            <CircleCheck size={12} strokeWidth={2.4} />
+          ) : state === "failed" ? (
+            <CircleX size={12} strokeWidth={2.4} />
+          ) : (
+            <CircleSlash size={12} strokeWidth={2.4} />
+          )}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+function Checks({ pr }: { pr: FinishPr }) {
+  if (!pr.checks.length)
+    return pr.waiting ? (
+      <span className="s-finish-check">
+        <Mark state="running" />
+        {S.finishWaiting}
+      </span>
+    ) : (
+      <span>{S.finishNoChecks}</span>
+    );
+  if (pr.checks.length > CHECKS_SHOWN) {
+    const passed = pr.checks.filter((c) => c.state === "passed" || c.state === "skipped").length;
+    return (
+      <span
+        className="s-finish-check"
+        title={pr.checks.map((c) => `${c.name}: ${S.finishCheckState(c.state)}`).join("\n")}
+      >
+        <Mark state={isRunning(pr) ? "running" : "passed"} />
+        {S.finishChecksOf(passed, pr.checks.length)}
+      </span>
+    );
+  }
+  return (
+    <span className="s-finish-checks">
+      {pr.checks.map((check, i) => (
+        <span
+          key={`${i}:${check.name}`}
+          className="s-finish-check"
+          role="img"
+          title={check.name}
+          aria-label={`${check.name}: ${S.finishCheckState(check.state)}`}
+        >
+          <Mark state={check.state} />
+          <span aria-hidden>{check.name}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** The four steps, in the same place in every state; three outside a worktree. */
-function Steps({ done, current, cleanUp }: { done: number; current: number | null; cleanUp: boolean }) {
+function Steps({
+  done,
+  current,
+  failed,
+  cleanUp,
+}: {
+  done: number;
+  current: number | null;
+  failed: boolean;
+  cleanUp: boolean;
+}) {
   const reduce = useReducedMotion();
   const before = useRef(done);
   const from = before.current;
@@ -148,9 +271,11 @@ function Steps({ done, current, cleanUp }: { done: number; current: number | nul
         return (
           <li
             key={i}
-            className={isDone ? "is-done" : isCurrent ? "is-current" : ""}
+            className={isDone ? "is-done" : isCurrent ? `is-current${failed ? " is-failed" : ""}` : ""}
             aria-current={isCurrent ? "step" : undefined}
-            aria-label={isDone ? S.finishStepDone(name) : name}
+            aria-label={
+              isDone ? S.finishStepDone(name) : isCurrent && failed ? `${name}: ${S.finishCheckState("failed")}` : name
+            }
           >
             <span className="s-finish-bar" aria-hidden>
               <motion.i
@@ -241,10 +366,15 @@ function followInto(card: HTMLElement, reduce: boolean): () => void {
   return stop;
 }
 
+/** A log opens at its end, where what went wrong is. */
+const toEnd = (node: HTMLElement | null) => {
+  if (node) node.scrollTop = node.scrollHeight;
+};
+
 // MARK: The strip
 
-type Panel = "form" | "branch" | "send" | null;
-type Busy = "commit" | "commitPr" | "pr" | "send" | null;
+type Panel = "form" | "branch" | "send" | "log" | "fix" | "unsaved" | null;
+type Busy = "commit" | "commitPr" | "pr" | "send" | "clean" | "keep" | null;
 
 export function FinishStrip({ session, onChanges }: { session: Session; onChanges?: () => void }) {
   useLocale();
@@ -256,7 +386,9 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
   const [panel, setPanel] = useState<Panel>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [problem, setProblem] = useState<FinishProblem | null>(null);
-  const [goodbye, setGoodbye] = useState(false);
+  const [goodbye, setGoodbye] = useState<"committed" | "allDone" | null>(null);
+  /** The failed check's log: null when it has none that can be read. */
+  const [log, setLog] = useState<{ check: string; text: string | null } | null>(null);
   /** Pushed, with its pull request left to the browser. */
   const [pushedHead, setPushedHead] = useState<string | null>(null);
   /** The commit of "Commit and open PR" is in, the pull request on its way. */
@@ -307,19 +439,36 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
     void look(false).then((found) => {
       if (!gone && found) void look(true);
     });
-    const timer = setInterval(() => {
-      if (!acting.current && document.visibilityState === "visible") void look(false);
-    }, LOOK_AGAIN);
+    const again = (online: boolean) => {
+      if (!acting.current && document.visibilityState === "visible") void look(online);
+    };
+    const timer = setInterval(() => again(false), LOOK_AGAIN);
+    // Back in sight: merged meanwhile, perhaps.
+    const back = () => again(true);
+    document.addEventListener("visibilitychange", back);
+    const stop = finishCalls.listen(() => again(false));
     return () => {
       gone = true;
       latest.current++;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
+      stop();
     };
   }, [shown, look, session.turnEndedAt]);
 
+  // GitHub is asked again only while a check runs and the strip can be seen.
+  const running = shown && status?.step === "open" && isRunning(status.pr);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      if (!acting.current && document.visibilityState === "visible") void look(true);
+    }, FOLLOW);
+    return () => clearInterval(timer);
+  }, [running, look]);
+
   useEffect(() => {
     if (!goodbye) return;
-    const timer = setTimeout(() => setGoodbye(false), GOODBYE);
+    const timer = setTimeout(() => setGoodbye(null), GOODBYE);
     return () => clearTimeout(timer);
   }, [goodbye]);
 
@@ -330,8 +479,8 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
   }, []);
 
   const view = shown ? viewOf(status, pushedHead) : null;
-  const page: FinishView | "form" | "branch" | "send" | "goodbye" | null = goodbye
-    ? "goodbye"
+  const page: FinishView | Exclude<Panel, null> | "committed" | "allDone" | null = goodbye
+    ? goodbye
     : (view && panel) || view;
 
   // What the person opened, or an answer to it, is never left under the page's edge.
@@ -352,7 +501,7 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
   const branch = status?.needsBranch ? (draft.branch ?? status.branchIdea ?? "").trim() : null;
 
   /** One action at a time, and the step read again after it. */
-  const act = async (what: Busy, run: (at: FinishStatus) => Promise<void>) => {
+  const act = async (what: Busy, run: (at: FinishStatus) => Promise<void>, bye?: "committed" | "allDone") => {
     if (acting.current || !status) return;
     acting.current = true;
     latest.current++;
@@ -368,6 +517,7 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
     acting.current = false;
     setBusy(null);
     setCommitted(false);
+    if (failure?.kind === "unsaved") return setPanel("unsaved");
     if (failure) {
       setProblem(failure);
       // The commit went in before the push failed: its form is behind us.
@@ -377,7 +527,7 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
     setPanel(null);
     drafts.delete(key);
     setDraft({});
-    if (found === null) setGoodbye(true);
+    if (bye === "allDone" || (bye && found === null)) setGoodbye(bye);
   };
 
   const openPr = async (head: string, on: string | null) => {
@@ -385,19 +535,26 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
     if (opened.kind === "pushed") setPushedHead(head);
   };
   const commit = (withPr: boolean) =>
-    act(withPr ? "commitPr" : "commit", async (at) => {
-      const head = await finishCalls.commit(
-        session.id,
-        at.head,
-        picked.map((file) => file.path),
-        message,
-        branch,
-      );
-      if (!withPr) return;
-      setCommitted(true);
-      // The new branch is checked out by now.
-      await openPr(head, null);
-    });
+    act(
+      withPr ? "commitPr" : "commit",
+      async (at) => {
+        const head = await finishCalls.commit(
+          session.id,
+          at.head,
+          picked.map((file) => file.path),
+          message,
+          branch,
+        );
+        if (!withPr) return;
+        setCommitted(true);
+        // The new branch is checked out by now.
+        await openPr(head, null);
+      },
+      "committed",
+    );
+  const cleanUp = (anyway: boolean) =>
+    act("clean", (at) => finishCalls.cleanUp(session.id, at.head, anyway), "allDone");
+  const keep = () => act("keep", (at) => finishCalls.keep(session.id, at.head));
   const pullRequest = () =>
     status?.needsBranch && panel !== "branch"
       ? (setProblem(null), setPanel("branch"))
@@ -415,20 +572,44 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
   };
   const hook = useRef("");
   if (problem?.kind === "hook") hook.current = problem.output;
-  const handover = S.finishHookPrompt(hook.current);
   const agent = PROVIDER_NAMES[session.provider];
   const pr = status?.pr;
+  const broken = brokenCheck(pr);
+  // The step bar keeps its four steps while "All done" shows.
+  const made = useRef(false);
+  if (status) made.current = status.worktree;
+  // The log is read when it is asked for.
+  const reading = (panel === "log" || panel === "fix") && broken?.log ? broken.name : null;
+  useEffect(() => {
+    if (!reading) return;
+    let gone = false;
+    setLog((before) => (before?.check === reading ? before : null));
+    void finishCalls
+      .log(session.id, reading)
+      .catch(() => null)
+      .then((text) => !gone && setLog({ check: reading, text }));
+    return () => {
+      gone = true;
+    };
+  }, [reading, session.id]);
+  const logReady = !broken?.log || log?.check === broken.name;
+  const handover =
+    panel === "fix" && broken
+      ? S.finishCheckPrompt(broken.name, endOf((logReady && log?.text) || (pr?.url ?? "")))
+      : S.finishHookPrompt(endOf(hook.current));
   const visit = () => pr && inTauri && void openUrl(pr.url);
   const see = onChanges ? <Button onClick={onChanges}>{S.finishSeeChanges}</Button> : null;
   const place = status?.branch ? <BranchName name={status.branch} /> : <span>{S.finishNoBranch}</span>;
 
-  const row = (icon: ReactNode, title: string, under: ReactNode, buttons?: ReactNode) => (
+  const row = (icon: ReactNode, title: string, under: ReactNode, buttons?: ReactNode, look = "") => (
     <div className="s-finish-row">
-      <span className="s-finish-icon" aria-hidden>
+      <span className={`s-finish-icon ${look}`} aria-hidden>
         {icon}
       </span>
       <div className="s-finish-text">
-        <span className="s-finish-title">{title}</span>
+        <span className="s-finish-title" role="status">
+          <Swap>{title}</Swap>
+        </span>
         <span className="s-finish-under">{under}</span>
       </div>
       {buttons ? <div className="s-finish-buttons">{buttons}</div> : null}
@@ -578,8 +759,12 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
       case "open":
         return row(
           <GitPullRequest size={14} />,
-          page === "push" ? S.finishUnpushed(status!.unpushed) : S.finishPrOpen(pr!.number, pr!.draft),
-          place,
+          page === "push"
+            ? S.finishUnpushed(status!.unpushed)
+            : allPassed(pr)
+              ? S.finishChecksPassed
+              : S.finishPrOpen(pr!.number, pr!.draft),
+          page === "push" ? place : <Checks pr={pr!} />,
           <>
             <Button icon={<ArrowUpRight size={12} strokeWidth={2.6} />} onClick={visit}>
               {S.finishViewPr}
@@ -591,13 +776,110 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
             ) : null}
           </>,
         );
+      case "failed": {
+        const more = pr!.checks.filter((c) => c.state === "failed" && c !== broken).length;
+        const cancelled = broken!.state === "cancelled";
+        const fix = session.acceptsReplies && !cancelled;
+        return row(
+          <CircleX size={15} />,
+          S.finishCheckEnded(broken!.name, cancelled),
+          more ? S.finishMoreFailed(more) : place,
+          <>
+            {broken!.log && !cancelled ? <Button onClick={() => show("log")}>{S.finishShowLog}</Button> : null}
+            {broken!.log && fix ? null : (
+              <Button icon={<ArrowUpRight size={12} strokeWidth={2.6} />} onClick={visit}>
+                {S.finishViewPr}
+              </Button>
+            )}
+            {fix ? (
+              <Button kind="primary" lead={<Wrench size={12} strokeWidth={2.4} />} onClick={() => show("fix")}>
+                {S.finishFix(agent)}
+              </Button>
+            ) : null}
+          </>,
+          "is-failed",
+        );
+      }
+      case "merged":
+        return row(
+          <Check size={15} strokeWidth={2.6} />,
+          S.finishMerged(pr!.number),
+          S.finishMergedNote,
+          <>
+            <Button busy={busy === "keep"} disabled={busy !== null} onClick={() => void keep()}>
+              {S.finishKeep}
+            </Button>
+            <Button
+              kind="primary"
+              lead={<Trash2 size={12} strokeWidth={2.4} />}
+              busy={busy === "clean"}
+              disabled={busy !== null}
+              onClick={() => void cleanUp(false)}
+            >
+              {S.finishStepCleanUp}
+            </Button>
+          </>,
+          "is-done",
+        );
+      case "unsaved":
+        return row(
+          <CircleAlert size={14} />,
+          S.finishMerged(pr!.number),
+          S.finishProblem({ kind: "unsaved" }),
+          <>
+            <Button disabled={busy !== null} onClick={() => show(null)}>
+              {S.finishCancel}
+            </Button>
+            <Button kind="primary" busy={busy === "clean"} onClick={() => void cleanUp(true)}>
+              {S.removeAnyway}
+            </Button>
+          </>,
+        );
+      case "log":
+        return (
+          <div
+            className="s-finish-form"
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.stopPropagation();
+              show(null);
+            }}
+          >
+            <div className="s-finish-field">
+              <span>{S.finishLogOf(broken?.name ?? "")}</span>
+              <pre className="s-finish-words is-mono is-log" tabIndex={0} aria-busy={!logReady} ref={toEnd}>
+                {logReady ? (log?.text ?? S.finishProblem({ kind: "noLog" })) : S.finishReadingLog}
+              </pre>
+            </div>
+            <div className="s-finish-actions">
+              <Button kind="quiet" onClick={() => show(null)} autoFocus>
+                {S.back}
+              </Button>
+              <span className="s-finish-gap" />
+              <Button icon={<ArrowUpRight size={12} strokeWidth={2.6} />} onClick={visit}>
+                {S.finishViewPr}
+              </Button>
+              {session.acceptsReplies ? (
+                <Button
+                  kind="primary"
+                  lead={<Wrench size={12} strokeWidth={2.4} />}
+                  disabled={!logReady}
+                  onClick={() => show("fix")}
+                >
+                  {S.finishFix(agent)}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        );
       case "send":
+      case "fix":
         return (
           <div className="s-finish-form">
             <div className="s-finish-field">
               <span>{S.finishSendTo(agent)}</span>
-              <pre className="s-finish-words is-mono" tabIndex={0}>
-                {handover}
+              <pre className="s-finish-words is-mono" tabIndex={0} aria-busy={!logReady}>
+                {page === "send" || logReady ? handover : S.finishReadingLog}
               </pre>
             </div>
             <div className="s-finish-actions">
@@ -605,20 +887,29 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
                 {S.finishCancel}
               </Button>
               <span className="s-finish-gap" />
-              <Button kind="primary" busy={busy === "send"} onClick={() => void send()} autoFocus>
+              <Button
+                kind="primary"
+                busy={busy === "send"}
+                disabled={page === "fix" && !logReady}
+                onClick={() => void send()}
+                autoFocus
+              >
                 {S.finishSend}
               </Button>
             </div>
           </div>
         );
-      case "goodbye":
+      case "committed":
         return row(<CircleCheck size={14} />, S.finishCommitted, name);
+      case "allDone":
+        return row(<Check size={15} strokeWidth={2.6} />, S.finishAllDone, name, undefined, "is-done");
       default:
         return null;
     }
   };
 
-  const done = page === "goodbye" || committed ? 1 : view ? stepsDone(view) : 0;
+  const done = goodbye === "allDone" ? 4 : goodbye || committed ? 1 : view ? stepsDone(view, pr) : 0;
+  const resting = goodbye || (view === "open" && !running);
   return (
     <div ref={root} className="s-finish-place">
       <AnimatePresence>
@@ -644,7 +935,7 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
                     transition={reduce ? FADE : SPRING}
                   >
                     {content()}
-                    {problem && page !== "send" ? (
+                    {problem && page !== "send" && page !== "fix" ? (
                       <Problem problem={problem}>
                         {problem.kind === "hook" && session.acceptsReplies ? (
                           <Button onClick={() => show("send")}>{S.finishSendTo(agent)}</Button>
@@ -658,8 +949,9 @@ export function FinishStrip({ session, onChanges }: { session: Session; onChange
               </Tall>
               <Steps
                 done={done}
-                current={page === "goodbye" || view === "open" ? null : view === "push" ? 1 : done}
-                cleanUp={status?.worktree ?? false}
+                current={resting ? null : view === "push" ? 1 : done}
+                failed={view === "failed"}
+                cleanUp={made.current}
               />
             </div>
           </motion.section>

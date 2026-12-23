@@ -5,7 +5,7 @@
 // tables (one per language under Core/Localizations); Mac-only wording is
 // swapped for Windows here.
 
-import type { FinishProblem } from "./finish";
+import type { FinishCheckState, FinishProblem } from "./finish";
 import {
   CLAUDE_DESKTOP,
   type CheckKind,
@@ -907,6 +907,53 @@ export const S = {
   get finishNotSent() {
     return t("windows.sessions.finishNotSent");
   },
+  get finishWaiting() {
+    return t("windows.sessions.finishWaiting");
+  },
+  get finishNoChecks() {
+    return t("windows.sessions.finishNoChecks");
+  },
+  get finishChecksPassed() {
+    return t("windows.sessions.finishChecksPassed");
+  },
+  get finishShowLog() {
+    return t("windows.sessions.finishShowLog");
+  },
+  get finishMergedNote() {
+    return t("windows.sessions.finishMergedNote");
+  },
+  get finishKeep() {
+    return t("windows.sessions.finishKeep");
+  },
+  get finishAllDone() {
+    return t("windows.sessions.finishAllDone");
+  },
+  get finishReadingLog() {
+    return t("windows.sessions.finishReadingLog");
+  },
+  finishChecksOf: (passed: number, of: number) => tf("windows.sessions.finishChecksOf", String(passed), String(of)),
+  finishCheckEnded: (check: string, cancelled: boolean) =>
+    tf(cancelled ? "windows.sessions.finishCheckCancelled" : "windows.sessions.finishCheckFailed", check),
+  finishMoreFailed: (n: number) => tf("windows.sessions.finishMoreFailed", String(n)),
+  finishFix: (agent: string) => tf("windows.sessions.finishFix", agent),
+  finishLogOf: (check: string) => tf("windows.sessions.finishLogOf", check),
+  finishCheckPrompt: (check: string, log: string) =>
+    [tf("windows.sessions.finishCheckPrompt", check), log].join("\n\n"),
+  finishMerged: (number: number) => tf("windows.sessions.finishMerged", String(number)),
+  finishCheckState: (state: FinishCheckState): string => {
+    switch (state) {
+      case "running":
+        return t("windows.sessions.finishStateRunning");
+      case "passed":
+        return t("windows.sessions.finishStatePassed");
+      case "failed":
+        return t("windows.sessions.finishStateFailed");
+      case "cancelled":
+        return t("windows.sessions.finishStateCancelled");
+      case "skipped":
+        return t("windows.sessions.finishStateSkipped");
+    }
+  },
   finishPrOpen: (number: number, draft: boolean) =>
     tf(draft ? "windows.sessions.finishDraftOpen" : "windows.sessions.finishPrOpen", String(number)),
   finishPicked: (picked: number, of: number) => tf("windows.sessions.finishPicked", String(picked), String(of)),
@@ -950,6 +997,14 @@ export const S = {
         return t("windows.sessions.finishProblemNetwork");
       case "signedOut":
         return t("windows.sessions.finishProblemSignedOut");
+      case "limited":
+        return t("windows.sessions.finishProblemLimited");
+      case "notMerged":
+        return t("windows.sessions.finishProblemNotMerged");
+      case "unsaved":
+        return t("notchClaudeSessions.worktreeUnsaved");
+      case "noLog":
+        return t("windows.sessions.finishProblemNoLog");
     }
   },
   // While you were away (#215).

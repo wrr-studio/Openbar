@@ -64,6 +64,10 @@ fn bridge_of(channel: Channel) -> Option<&'static Arc<Bridge>> {
     }
 }
 
+/// A step of finishing a checkout's work was taken, here or in the island
+/// (#618): the buttons about the step before go.
+pub fn finish_changed(_root: &str) {}
+
 /// The sessions' figures asked of the island, by number, waiting for its drawing.
 fn figures() -> &'static Mutex<HashMap<u64, Sender<Vec<u8>>>> {
     static FIGURES: OnceLock<Mutex<HashMap<u64, Sender<Vec<u8>>>>> = OnceLock::new();

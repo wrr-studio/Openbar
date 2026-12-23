@@ -18,10 +18,22 @@ export interface FinishFile {
   touched: boolean;
 }
 
+export type FinishCheckState = "running" | "passed" | "failed" | "cancelled" | "skipped";
+
+export interface FinishCheck {
+  name: string;
+  state: FinishCheckState;
+  /** GitHub Actions ran it, so its log can be read. */
+  log: boolean;
+}
+
 export interface FinishPr {
   number: number;
   url: string;
   draft: boolean;
+  checks: FinishCheck[];
+  /** Pushed just now: its checks aren't listed yet. */
+  waiting: boolean;
 }
 
 export interface FinishStatus {
@@ -68,7 +80,11 @@ export type FinishProblem =
         | "defaultBranch"
         | "noRemote"
         | "network"
-        | "signedOut";
+        | "signedOut"
+        | "limited"
+        | "notMerged"
+        | "unsaved"
+        | "noLog";
     };
 
 export type FinishOpened = { kind: "pr"; pr: FinishPr } | { kind: "pushed"; url?: string | null };
@@ -82,6 +98,18 @@ export const finishCalls = {
     bridge.sessions.finishCommit(id, head, files, message, branch),
   openPr: (id: string, head: string, branch: string | null): Promise<FinishOpened> =>
     bridge.sessions.finishOpenPr(id, head, branch),
+  log: (id: string, check: string): Promise<string> => bridge.sessions.finishLog(id, check),
+  cleanUp: async (id: string, head: string, anyway: boolean): Promise<void> => {
+    await bridge.sessions.finishCleanUp(id, head, anyway);
+  },
+  keep: async (id: string, head: string): Promise<void> => {
+    await bridge.sessions.finishKeep(id, head);
+  },
+  /** Calls back once a step was taken anywhere; returns how to stop. */
+  listen: (changed: () => void): (() => void) => {
+    const listening = bridge.sessions.onFinish(changed);
+    return () => void listening.then((stop) => stop());
+  },
 };
 
 export function asProblem(error: unknown): FinishProblem {
@@ -91,7 +119,13 @@ export function asProblem(error: unknown): FinishProblem {
 }
 
 /** What the strip shows for a step. */
-export type FinishView = "merging" | "commit" | "openPr" | "pushed" | "push" | "open";
+export type FinishView = "merging" | "commit" | "openPr" | "pushed" | "push" | "open" | "failed" | "merged";
+
+export const isRunning = (pr?: FinishPr) => !!pr && (pr.waiting || pr.checks.some((c) => c.state === "running"));
+/** The first check that went wrong, a failed one before a cancelled one. */
+export const brokenCheck = (pr?: FinishPr) =>
+  pr?.checks.find((c) => c.state === "failed") ?? pr?.checks.find((c) => c.state === "cancelled");
+export const allPassed = (pr?: FinishPr) => !!pr?.checks.length && !isRunning(pr) && !brokenCheck(pr);
 
 export function viewOf(status: FinishStatus | null, pushedHead?: string | null): FinishView | null {
   if (!status) return null;
@@ -104,17 +138,37 @@ export function viewOf(status: FinishStatus | null, pushedHead?: string | null):
     case "push":
       return "push";
     case "open":
-      return "open";
-    // Clean up comes with its own step; until GitHub answers, nothing is claimed.
+      return brokenCheck(status.pr) ? "failed" : "open";
     case "merged":
+      return "merged";
+    // Until GitHub answers, nothing is claimed.
     case "checking":
       return null;
   }
 }
 
 /** How many of the steps at the bottom are done. */
-export function stepsDone(view: FinishView): number {
-  return view === "open" || view === "push" ? 2 : view === "openPr" || view === "pushed" ? 1 : 0;
+export function stepsDone(view: FinishView, pr?: FinishPr): number {
+  switch (view) {
+    case "merged":
+      return 3;
+    case "open":
+      return allPassed(pr) ? 3 : 2;
+    case "failed":
+    case "push":
+      return 2;
+    case "openPr":
+    case "pushed":
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+/** A reply holds 4000 characters, and what went wrong is at the end of an output. */
+export function endOf(output: string, most = 3500): string {
+  const letters = Array.from(output);
+  return letters.length > most ? letters.slice(-most).join("") : output;
 }
 
 /** The first commit message: the session's name on one line. */

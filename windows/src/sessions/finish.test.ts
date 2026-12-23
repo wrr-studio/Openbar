@@ -2,7 +2,25 @@
 // Copyright (C) 2026 Vorssaint
 
 import { expect, it } from "vitest";
-import { asProblem, cutInMiddle, type FinishStatus, firstMessage, stepsDone, viewOf } from "./finish";
+import {
+  asProblem,
+  cutInMiddle,
+  endOf,
+  type FinishCheckState,
+  type FinishStatus,
+  firstMessage,
+  isRunning,
+  stepsDone,
+  viewOf,
+} from "./finish";
+
+const pull = (...states: FinishCheckState[]) => ({
+  number: 7,
+  url: "",
+  draft: true,
+  waiting: false,
+  checks: states.map((state, i) => ({ name: `Check ${i}`, state, log: true })),
+});
 
 const at = (over: Partial<FinishStatus>): FinishStatus => ({
   step: "commit",
@@ -43,6 +61,25 @@ it("knows a branch that is pushed where its pull request can't be followed", () 
 
 it("counts the steps that are done", () => {
   expect([stepsDone("commit"), stepsDone("openPr"), stepsDone("push"), stepsDone("open")]).toEqual([0, 1, 2, 2]);
+});
+
+it("follows the checks and the merge", () => {
+  const open = (...states: FinishCheckState[]) => at({ step: "open", pr: pull(...states) });
+  expect(viewOf(open("running", "passed"))).toBe("open");
+  expect(viewOf(open("running", "failed"))).toBe("failed");
+  expect(viewOf(open("cancelled", "passed"))).toBe("failed");
+  expect(viewOf(at({ step: "merged", pr: pull() }))).toBe("merged");
+  expect(stepsDone("open", pull("passed", "skipped"))).toBe(3);
+  expect(stepsDone("open", pull("passed", "running"))).toBe(2);
+  // No checks at all isn't the same as checks that passed.
+  expect(stepsDone("open", pull())).toBe(2);
+  expect(stepsDone("merged", pull())).toBe(3);
+  expect(isRunning({ ...pull(), waiting: true })).toBe(true);
+});
+
+it("keeps the end of a long output for the agent", () => {
+  expect(endOf("short")).toBe("short");
+  expect(endOf(`${"x".repeat(5000)}error`, 10)).toBe("xxxxxerror");
 });
 
 it("starts the message from the session's name, on one line", () => {
