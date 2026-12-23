@@ -23,8 +23,23 @@ enum NotchPanelTests {
         expect(NotchPanel.fullscreenLevel.rawValue > NSWindow.Level.normal.rawValue
                && NotchPanel.fullscreenLevel.rawValue < NSWindow.Level.mainMenu.rawValue,
                "the simulated full-screen cutout stays over app content but yields to the revealed menu bar")
+        staysUnresizable(expect: expect)
         sheetContracts(expect: expect)
         activeGlass(expect: expect)
+    }
+
+    /// ReplayKit, loaded by ScreenCaptureKit, may make a window it does not
+    /// own resizable (#606). It only knows the island as an `NSWindow`.
+    private static func staysUnresizable(expect: (Bool, String) -> Void) {
+        let style: NSWindow.StyleMask = [.borderless, .nonactivatingPanel]
+        let frame = CGRect(x: 0, y: 0, width: 200, height: 40)
+        let island: NSWindow = NotchPanel(contentRect: frame, styleMask: style, backing: .buffered, defer: true)
+        let plain: NSWindow = NSPanel(contentRect: frame, styleMask: style, backing: .buffered, defer: true)
+        island.styleMask.insert(.resizable)
+        plain.styleMask.insert(.resizable)
+        expect(plain.styleMask.contains(.resizable) && island.styleMask == style,
+               "a framework that makes the island's window resizable leaves its style as it was, "
+               + "so its edges cannot be dragged")
     }
 
     /// Liquid Glass draws a dull stand-in in a window that looks inactive. The
