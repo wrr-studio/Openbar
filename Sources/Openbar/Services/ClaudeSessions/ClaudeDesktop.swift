@@ -429,7 +429,9 @@ enum ClaudeCoworkLog {
                 let id = json["uuid"] as? String ?? UUID().uuidString
                 guard !state.pending.contains(where: { $0.id == id }) else { return }
                 state.pending.append(Ask(id: id, tool: json["tool_name"] as? String ?? "", since: at))
-            case "permission_response":
+            // The app logs a request it drops unanswered as withdrawn, and one
+            // its own page answers as approved by itself.
+            case "permission_response", "permission_withdrawn", "permission_auto_approved":
                 if let id = json["uuid"] as? String { state.pending.removeAll { $0.id == id } }
             default: break
             }
