@@ -88,6 +88,12 @@ final class ClaudeSessionService: ObservableObject {
     /// Whether Gemini CLI, Copilot CLI, OpenCode and Cursor hold the island's
     /// hooks or plugin, and whether each seems installed; nil until checked.
     @Published private(set) var agentHooks: [ClaudeSessionProvider: (state: AgentHookInstaller.State, present: Bool)]?
+    /// The agents on this Mac the island puts nothing into (Codex, Cline, Goose, Aider), for the first run (#614).
+    @Published private(set) var hooklessAgents: Set<ClaudeSessionProvider>?
+    /// The agents here that keeping hooks in step leaves without them, as the person asked (#614).
+    @Published private(set) var agentsLeftAlone: Set<ClaudeSessionProvider> = []
+    private var checkingAgentHooks = false
+    private var checkAgentHooksAgain = false
     /// Whether Hermes was told to run the island's hooks (#244); nil until
     /// they are installed.
     @Published private(set) var hermesApproval: AgentHermes.Approval?
@@ -2349,21 +2355,40 @@ final class ClaudeSessionService: ObservableObject {
         }
     }
 
+    /// Asked for again while one runs, it runs once more after it: the first
+    /// run asks every second or two, and with no Claude Code found each check
+    /// starts a login shell for the `PATH`, which can take longer than that.
     func checkAgentHooks() {
+        guard !checkingAgentHooks else { checkAgentHooksAgain = true; return }
+        checkingAgentHooks = true
         let home = home
         let socket = Self.socketPath(home: home)
         let bundle = Self.bundleID
+        let shown = NotchClaudeSessionsSupport.shownAgents()
         actions.async {
             var states: [ClaudeSessionProvider: (state: AgentHookInstaller.State, present: Bool)] = [:]
+            let path = ClaudeCLI.shell(home: home).environment["PATH"]
             for provider in ClaudeSessionProvider.installedAgents {
                 let state = AgentHookInstaller.state(provider, home: home, socket: socket, bundle: bundle)
-                let path = ClaudeCLI.shell(home: home).environment["PATH"]
                 states[provider] = (state, AgentHookInstaller.isPresent(provider, home: home, path: path))
             }
+            var hookless = Set(ClaudeSessionProvider.hookAgents.filter {
+                !$0.installsHooks && AgentHookInstaller.isPresent($0, home: home, path: path)
+            })
+            // By its command: the folder `checkCodex` goes by is made on Codex's first run.
+            if CodexCLI.locate(path: path, home: home) != nil { hookless.insert(.codex) }
             let summary = ClaudeSessionProvider.installedAgents.map { provider in
                 let entry = states[provider]
                 return "\(provider.rawValue)=\(entry.map { "\($0.state)" } ?? "?")\(entry?.present == true ? "" : "(absent)")"
             }.joined(separator: " ")
+            let records = HookRecords.all()
+            let present = Set(states.filter(\.value.present).keys)
+            let leftAlone = AgentHookInstaller.leftAlone(
+                found: present, shown: shown,
+                states: Dictionary(uniqueKeysWithValues: present.map {
+                    ($0, AgentHookInstaller.diagnosticsState($0, home: home, socket: socket, bundle: bundle, records: records))
+                }),
+                optedOut: HookMaintenance.optedOutAgents(), repair: HookMaintenance.autoRepair())
             // Hermes runs a new hook only once the person allowed it there.
             let hermes = states[.hermes]?.state == .installed
                 ? AgentHermes.approval(home: home, socket: socket, bundle: bundle) : nil
@@ -2371,7 +2396,14 @@ final class ClaudeSessionService: ObservableObject {
                 if self.agentHookSummary != summary { DiagnosticsLog.info("hooks", "agent hooks: \(summary)") }
                 self.agentHookSummary = summary
                 self.agentHooks = states
+                if self.hooklessAgents != hookless { self.hooklessAgents = hookless }
+                if self.agentsLeftAlone != leftAlone { self.agentsLeftAlone = leftAlone }
                 if self.hermesApproval != hermes { self.hermesApproval = hermes }
+                self.checkingAgentHooks = false
+                if self.checkAgentHooksAgain {
+                    self.checkAgentHooksAgain = false
+                    self.checkAgentHooks()
+                }
             }
         }
     }
@@ -3534,7 +3566,8 @@ final class ClaudeSessionService: ObservableObject {
         let command = ClaudeHookInstaller.command(socket: Self.socketPath(home: home), bundle: bundle)
         let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
         actions.async {
-            let accounts = only.map { [$0] } ?? ClaudeAccounts.all(home: home).filter { !install || !$0.hidden }
+            let all = ClaudeAccounts.all(home: home)
+            let accounts = only.map { [$0] } ?? (install ? ClaudeAccounts.toInstall(all, home: home) : all)
             var failures: [String: String] = [:]
             // Two folders whose settings are one linked file change it once.
             var done = Set<String>()

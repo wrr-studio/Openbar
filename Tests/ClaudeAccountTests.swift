@@ -90,6 +90,10 @@ enum ClaudeAccountTests {
         defer { try? FileManager.default.removeItem(at: home) }
         let manager = FileManager.default
         let standard = home.appending(path: ".claude", directoryHint: .isDirectory)
+        let fresh = ClaudeAccounts.all(found: [standard], settings: [], home: home)
+        suite.expect(fresh.isEmpty && ClaudeAccounts.toInstall(fresh, home: home).map(\.settingsURL.path)
+                     == [standard.standardizedFileURL.appending(path: "settings.json").path],
+                     "a Claude Code never run has no folder yet; the hooks make ~/.claude")
         let work = home.appending(path: ".claude-work", directoryHint: .isDirectory)
         let stale = home.appending(path: ".claude-old", directoryHint: .isDirectory)
         for folder in [standard, work.appending(path: "sessions"), stale] {
@@ -107,6 +111,9 @@ enum ClaudeAccountTests {
         suite.expect(!accounts.contains { $0.path.hasSuffix(".config/claude") }, "a standard folder that is not there is no account")
         suite.expect(ClaudeAccounts.account(for: linked.path, in: accounts)?.name == "Job", "a session found through a link is the same account")
 
+        suite.expect(ClaudeAccounts.toInstall(accounts, home: home).map(\.name) == [ClaudeAccounts.defaultName],
+                     "a hidden account gets no hooks")
+        suite.expect(ClaudeAccounts.toInstall(accounts.filter(\.hidden), home: home).isEmpty, "nor does ~/.claude in its place")
         let shown = accounts.map { account -> ClaudeAccount in var account = account; account.hidden = false; return account }
         suite.expect(ClaudeAccounts.preferred(shown, last: work.path, folder: standard.path)?.name == "Job", "the last account used first")
         suite.expect(ClaudeAccounts.preferred(shown, last: "/gone", folder: work.path)?.name == "Job", "else the folder's own")
