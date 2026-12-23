@@ -1321,6 +1321,8 @@ final class ClipboardHistoryService: ObservableObject {
                                              .fullSizeContentView, .nonactivatingPanel],
                                  backing: .buffered,
                                  defer: false)
+        // The list is resized by its edges, the cards are not: `position`.
+        panel.canBecomeResizable = true
         panel.title = FeatureStrings.clipboard(L10n.shared.language).title
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden
