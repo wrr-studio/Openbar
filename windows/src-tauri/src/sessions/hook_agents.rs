@@ -5873,7 +5873,7 @@ pub mod installer {
 
     /// Where Antigravity's app and IDE are put: the per-user installs on
     /// Windows, the packages' folders on Linux.
-    fn antigravity_apps(home: &Path) -> Vec<PathBuf> {
+    pub(super) fn antigravity_apps(home: &Path) -> Vec<PathBuf> {
         if cfg!(windows) {
             let local = std::env::var_os("LOCALAPPDATA")
                 .map(PathBuf::from)
@@ -5888,6 +5888,8 @@ pub mod installer {
                 PathBuf::from("/usr/share/antigravity/antigravity"),
                 PathBuf::from("/usr/share/antigravity-ide/antigravity-ide"),
                 PathBuf::from("/opt/Antigravity/antigravity"),
+                // The app's own package, apart from the IDE's (Antigravity 2.42.0).
+                PathBuf::from("/opt/Antigravity/antigravity-app"),
                 PathBuf::from("/opt/Antigravity IDE/antigravity-ide"),
             ]
         }
@@ -12369,6 +12371,18 @@ mod tests {
         assert!(antigravity_last_reply(&other).is_none());
         assert!(antigravity_last_reply(&folder.join("gone/transcript.jsonl")).is_none());
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn antigravitys_linux_package_is_known_by_its_program() {
+        let apps = installer::antigravity_apps(Path::new("/home/me"));
+        for program in [
+            "/opt/Antigravity/antigravity-app",
+            "/opt/Antigravity IDE/antigravity-ide",
+        ] {
+            assert!(apps.iter().any(|p| p == Path::new(program)), "{program}");
+        }
     }
 
     #[test]
