@@ -185,15 +185,27 @@ export function paintSleigh(context: Context, x: number, y: number, frame: numbe
   });
 }
 
+/** The trail behind a spark: how long ago it was there, and how much of it is left. */
+const TRAIL = [
+  [0.13, 0.2],
+  [0.065, 0.45],
+  [0, 1],
+] as const;
+
 export function paintFireworks(context: Context, fireworks: Fireworks) {
   for (const rocket of fireworks.rockets) {
     context.fillStyle = rgb(rocket.color, 0.9);
     context.fillRect(Math.round(rocket.x), Math.round(rocket.y), 2, 4);
+    context.fillStyle = rgb(rocket.color, 0.3);
+    context.fillRect(Math.round(rocket.x), Math.round(rocket.y) + 4, 1, 8);
   }
   for (const spark of fireworks.sparks) {
     const left = 1 - spark.age / spark.life;
-    context.fillStyle = rgb(spark.color, Math.min(1, left * 1.6));
-    const size = left > 0.55 ? 2 : 1;
-    context.fillRect(Math.round(spark.x), Math.round(spark.y), size, size);
+    for (const [back, dim] of TRAIL) {
+      const ago = Math.min(back, spark.age);
+      const size = back === 0 && left > 0.55 ? 2 : 1;
+      context.fillStyle = rgb(spark.color, Math.min(1, left * 1.6) * dim);
+      context.fillRect(Math.round(spark.x - spark.vx * ago), Math.round(spark.y - spark.vy * ago), size, size);
+    }
   }
 }

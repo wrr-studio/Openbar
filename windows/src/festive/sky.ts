@@ -139,11 +139,13 @@ export class Fireworks {
       rocket.y += rocket.vy * dt;
       rocket.vy *= 1 - 0.55 * dt;
       if (rocket.y > rocket.burstAt && rocket.vy < -30) return true;
-      const pieces = 26 + Math.floor(this.random() * 12);
+      const reach = 70 + this.random() * 60;
+      const pieces = Math.round(reach * 0.7);
       const second = FIRE[Math.floor(this.random() * FIRE.length)]!;
+      // Every other spark flies to the rim; the rest fill the middle.
       for (let i = 0; i < pieces; i++) {
         const angle = (i / pieces) * Math.PI * 2;
-        const speed = (i % 3 === 0 ? 34 : 62) * (0.85 + this.random() * 0.3);
+        const speed = reach * (i % 2 === 0 ? 0.2 + this.random() * 0.6 : 0.92 + this.random() * 0.16);
         this.sparks.push({
           x: rocket.x,
           y: rocket.y,
@@ -151,7 +153,7 @@ export class Fireworks {
           vy: Math.sin(angle) * speed,
           age: 0,
           life: 1 + this.random() * 0.6,
-          color: i % 3 === 0 ? second : rocket.color,
+          color: i % 2 === 0 ? second : rocket.color,
         });
       }
       return false;
