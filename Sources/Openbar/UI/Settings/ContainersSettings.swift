@@ -8,6 +8,7 @@ import SwiftUI
 /// or taking Openbar out of it, each after the person confirms. Nothing runs
 /// in a container the person didn't pick.
 struct ContainersSettings: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = ClaudeSessionService.shared
     @AppStorage(DefaultsKey.notchSessionsContainersEnabled) private var enabled = false
     /// The picked containers as stored; the service writes a setup's mark here too.
@@ -23,29 +24,24 @@ struct ContainersSettings: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(symbol: "shippingbox", title: ContainerStrings.enable) {
-                Toggle(ContainerStrings.enable, isOn: $enabled).labelsHidden().toggleStyle(.switch)
-            }
-            Text(ContainerStrings.hint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, settingsRowTextInset)
-            if enabled {
-                ForEach(targets) { target in
-                    row(target)
-                        .padding(.leading, settingsRowTextInset)
+        SettingsFoldingCard(symbol: "shippingbox", title: ContainerStrings.title,
+                            state: enabled ? AgentPagesSummary.names(targets.map(\.title), language: l10n.language) : nil,
+                            anchor: .sessionsContainers) {
+            Toggle(ContainerStrings.enable, isOn: $enabled).labelsHidden().toggleStyle(.switch)
+                .help(ContainerStrings.enable)
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSubCaption(ContainerStrings.hint)
+                if enabled {
+                    ForEach(targets) { target in row(target) }
+                    pickList
+                        // The running ones are looked up only once somebody looks.
+                        .onAppear(perform: look)
                 }
-                pickList
-                    .padding(.leading, settingsRowTextInset)
             }
+            .padding(.leading, settingsRowTextInset)
         }
-        .onChange(of: enabled) { _, on in
-            service.syncWithPreferences()
-            if on { look() }
-        }
-        .onAppear { if enabled { look() } }
+        .onChange(of: enabled) { _, _ in service.syncWithPreferences() }
         .alert(confirmTitle, isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
             Button(ContainerStrings.cancel, role: .cancel) { confirming = nil }
             Button(confirming?.install == false ? ContainerStrings.removeHooks : ContainerStrings.setUp) {

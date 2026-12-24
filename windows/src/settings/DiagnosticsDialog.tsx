@@ -24,7 +24,7 @@ import { getLanguage, t, tf, useLocale } from "../i18n";
 import { EVENT_COUNT, LOG_DAYS, PARTS, type PartId, request } from "../diagnostics/diagnostics";
 import { inTauri } from "../shared/bridge";
 import { useSettings } from "./state";
-import { Button, SubRow, Toggle } from "./ui";
+import { Button, Toggle } from "./ui";
 import "./diagnostics.css";
 
 const ICONS: Record<PartId, LucideIcon> = {
@@ -198,7 +198,7 @@ export function DiagnosticsDialog(props: {
   );
 }
 
-/** The dialog and how to open it, for About and Settings › Sessions. */
+/** The dialog and how to open it, for About. */
 export function useDiagnosticsExport(): {
   dialog: React.JSX.Element | null;
   open: (options?: { forBugReport?: boolean; then?: (path: string) => void }) => void;
@@ -218,18 +218,4 @@ export function useDiagnosticsExport(): {
     dialog,
     open: (options) => setShown({ forBugReport: options?.forBugReport ?? false, then: options?.then }),
   };
-}
-
-/** Export diagnostics in Settings › Content › Sessions, beside the hooks it reports on. */
-export function DiagnosticsSubRow() {
-  useLocale();
-  const exporter = useDiagnosticsExport();
-  return (
-    <>
-      <SubRow title={t("diagnostics.settingsTitle")} caption={t("diagnostics.settingsCaption")}>
-        <Button onClick={() => exporter.open()}>{t("diagnostics.exportButton")}</Button>
-      </SubRow>
-      {exporter.dialog}
-    </>
-  );
 }

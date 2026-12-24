@@ -64,7 +64,7 @@ build cannot establish their runtime behavior.
 
 ## Custom sound packs
 
-Open **Settings → Sessions → Sounds → Import sound pack…** and choose a folder or a ZIP file. On Windows and Linux, find **Sessions** under **Content**. Openbar copies the sounds into its app data folder. You can move or delete the original pack after importing it.
+Open **Settings → Sessions → Sounds → Import sound pack…** and choose a folder or a ZIP file. Openbar copies the sounds into its app data folder. You can move or delete the original pack after importing it.
 
 After importing, choose **Apply sounds** to apply every event mapped by the pack, or keep your current choices and select the pack in individual event pickers. Use the play button to preview an event at the session sound volume. **Remove pack** resets events using that pack. **Restore default sounds** restores the Openbar chime for permission requests and questions and silence for the other four events. Volume, temporary mute, and installed packs are preserved when you restore defaults.
 

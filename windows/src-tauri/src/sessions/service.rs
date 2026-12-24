@@ -7201,7 +7201,7 @@ fn phase_of(inner: &Inner, id: &str) -> Option<models::SessionPhase> {
     inner.sessions.iter().find(|s| s.id == id).map(|s| s.phase)
 }
 
-/// For Settings › Content › Sessions: each hook agent's hooks or plugin.
+/// For Settings › Sessions: each hook agent's hooks or plugin.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentHooksStatus {
@@ -7284,7 +7284,7 @@ pub fn sessions_agent_hooks_install(agent: String, install: bool) -> Result<(), 
     result
 }
 
-/// For Settings › Content › Sessions: whether the island hears Codex.
+/// For Settings › Sessions: whether the island hears Codex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CodexStatus {

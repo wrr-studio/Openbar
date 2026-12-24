@@ -5,7 +5,7 @@ permission requests are allowed as they come, with no card, no sound and no
 wait, and its page lists each one under **Let through**. Questions and plans
 still come to the island. The row and the page show an **auto** mark.
 
-Settings → Dynamic Island → Content → Sessions:
+Settings → Approvals:
 
 - **Let auto-mode sessions run without the island**, per agent whose mode the
   island can read (Claude Code, Codex, Grok CLI). On by default.

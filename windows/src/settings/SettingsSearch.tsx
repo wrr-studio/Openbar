@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t, useLocale } from "../i18n";
+import { useClaudeDesktop } from "./claudeDesktop";
 import { searchSettings, type SettingsPageId, type SettingsResult } from "./search";
 
 export function SettingsSearch(props: {
@@ -21,7 +22,8 @@ export function SettingsSearch(props: {
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
   const label = t("windows.settings.search");
-  const results = open ? searchSettings(query, props.pages) : [];
+  const claudeDesktop = useClaudeDesktop();
+  const results = open ? searchSettings(query, props.pages, claudeDesktop) : [];
   const showResults = Boolean(query.trim());
 
   const dismiss = (restoreFocus = false) => {

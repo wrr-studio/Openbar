@@ -133,14 +133,13 @@ A clear report gets fixed faster. Try to include the following.
 
 One file tells us the versions, which features are on, each agent's version and hook state, the last session events and Openbar's own logs, so we don't have to ask for them one by one.
 
-- **Mac:** Settings › About › Export diagnostics…, or Settings › Dynamic Island › Sessions › Diagnostics.
-- **Windows and Linux:** Settings › About › Export diagnostics…, or Settings › Content › Sessions › Diagnostics.
+On the Mac, Windows and Linux it is in Settings › About › Export diagnostics….
 
 A short screen lists what goes in; switch off any optional part you'd rather keep, then save. Drag the zip into the Diagnostics box of the bug report. Prompts, replies, commands and file contents are never in it, and your home folder, email addresses, tokens and API keys are masked. [Privacy](PRIVACY.md#logs-and-the-diagnostics-file) describes it in full.
 
 With **Attach a diagnostics file** switched on (Settings › General › Feedback on a Mac, Settings › About on Windows and Linux), Report a bug saves the file first and opens the form next to it.
 
-A hook state of `removedByHand` or `changedByHand` in `agents.json` means the hook Openbar installed was taken out or edited outside Openbar. Installing the hooks again from Settings › Sessions puts it back.
+A hook state of `removedByHand` or `changedByHand` in `agents.json` means the hook Openbar installed was taken out or edited outside Openbar. Installing the hooks again from Settings › Hooks puts it back.
 
 If you have a build from source, the self test prints a quick health summary that is handy to paste in.
 

@@ -6,6 +6,7 @@
 // one stands, and setting one up or taking Openbar out of it, asked first in
 // place. Nothing runs in a container the person didn't pick.
 
+import { Box } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { t, tf, useLocale } from "../i18n";
@@ -19,7 +20,8 @@ import {
   targetOf,
 } from "../sessions/containers";
 import { useSettings } from "./state";
-import { Button, SubRow, Toggle } from "./ui";
+import { Button, Expander, SubRow, Toggle } from "./ui";
+import { names } from "./agentPages";
 
 /** How a container's link stands (sessions/remote.rs `State`). */
 type ContainerState =
@@ -130,17 +132,20 @@ export function Containers() {
   const picked = new Set(targets.map(targetId));
   const unpicked = running.filter((c) => !picked.has(targetId(targetOf(c))));
   return (
-    <>
-      <SubRow
-        title={t("windows.settings.sessions.containersTitle")}
-        caption={t("windows.settings.sessions.containersCaption")}
-      >
+    <Expander
+      icon={Box}
+      title={t("windows.settings.sessions.containersTitle")}
+      state={enabled ? names(targets.map((target) => containerTitle(targetAlias(target)))) : undefined}
+      section="containers"
+      control={
         <Toggle
           label={t("windows.settings.sessions.containersTitle")}
           checked={enabled}
           onChange={(on) => set("containersEnabled", on)}
         />
-      </SubRow>
+      }
+    >
+      <p className="st-note">{t("windows.settings.sessions.containersCaption")}</p>
       {enabled
         ? targets.map((target) => {
             const alias = targetAlias(target);
@@ -246,6 +251,6 @@ export function Containers() {
             </SubRow>
           ))
         : null}
-    </>
+    </Expander>
   );
 }

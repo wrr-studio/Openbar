@@ -148,9 +148,9 @@ struct NotchSessionContinueMark: View {
     }
 }
 
-/// Settings › Sessions › Continue after the limit resets (#511), as
-/// ContinueAfterLimit.tsx on Windows and Linux: Off, Ask on each session or
-/// Always, and the reply Openbar types into the session.
+/// Settings › Sessions › Keep agents going › Continue after the limit resets
+/// (#511), as ContinueAfterLimit.tsx on Windows and Linux: Off, Ask on each
+/// session or Always, and the reply Openbar types into the session.
 struct SessionLimitResumeSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchSessionsContinueAfterLimit) private var modeRaw = SessionLimitResume.Mode.off.rawValue
@@ -162,28 +162,22 @@ struct SessionLimitResumeSettings: View {
     private var mode: SessionLimitResume.Mode { SessionLimitResume.Mode(stored: modeRaw) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                SettingsRow(symbol: NotchSessionLimitResume.symbol, title: text.continueAfterLimitSetting) {
-                    Picker(text.continueAfterLimitSetting, selection: Binding(get: { mode }, set: { modeRaw = $0.rawValue })) {
-                        ForEach(SessionLimitResume.Mode.allCases, id: \.self) { Text(text.continueAfterLimitMode($0)).tag($0) }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 200)
+        VStack(alignment: .leading, spacing: 13) {
+            SettingsSubRow(text.continueAfterLimitSetting, caption: text.continueAfterLimitCaption) {
+                Picker(text.continueAfterLimitSetting, selection: Binding(get: { mode }, set: { modeRaw = $0.rawValue })) {
+                    ForEach(SessionLimitResume.Mode.allCases, id: \.self) { Text(text.continueAfterLimitMode($0)).tag($0) }
                 }
-                caption(text.continueAfterLimitCaption)
+                .labelsHidden()
+                .fixedSize()
             }
             if mode != .off {
-                VStack(alignment: .leading, spacing: 4) {
-                    SettingsRow(symbol: "text.cursor", title: text.continueAfterLimitText) {
-                        TextField(SessionLimitResume.defaultText, text: $draft)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: 200)
-                            .focused($focused)
-                            .onSubmit(save)
-                            .accessibilityLabel(text.continueAfterLimitText)
-                    }
-                    caption(text.continueAfterLimitTextCaption)
+                SettingsSubRow(text.continueAfterLimitText, caption: text.continueAfterLimitTextCaption) {
+                    TextField(SessionLimitResume.defaultText, text: $draft)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 200)
+                        .focused($focused)
+                        .onSubmit(save)
+                        .accessibilityLabel(text.continueAfterLimitText)
                 }
             }
         }
@@ -199,13 +193,5 @@ struct SessionLimitResumeSettings: View {
         let saved = SessionLimitResume.replyText(draft)
         draft = saved
         if saved != reply { reply = saved }
-    }
-
-    private func caption(_ words: String) -> some View {
-        Text(words)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, settingsRowTextInset)
     }
 }

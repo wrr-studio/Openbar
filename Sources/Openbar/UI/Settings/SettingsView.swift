@@ -603,6 +603,9 @@ struct SettingsView: View {
         case .windowLayout: WindowLayoutSettings()
         case .shelf: ShelfSettings()
         case .shortcuts: ShortcutsSettings()
+        case .sessions: SessionsSettings()
+        case .approvals: ApprovalsSettings()
+        case .phone: PhoneApprovalsSettings()
         case .hooks: HooksSettings()
         case .advanced: AdvancedSettings()
         case .about: AboutSettings()
@@ -780,6 +783,7 @@ struct AboutSettings: View {
             Button(FeatureStrings.diagnostics(l10n.language).exportButton) {
                 DiagnosticsExportWindow.shared.show()
             }
+            .settingsSectionAnchor(.notchSessionDiagnostics)
             Text(AppInfo.copyright)
                 .font(.caption2)
                 .foregroundStyle(.tertiary)

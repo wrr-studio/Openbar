@@ -638,12 +638,48 @@ select {
   background: var(--st-card);
 }
 
-.st-expander-body[data-section="sessions"] {
-  --st-subrow-inset: 16px;
+/* The state sits across from the title, and under it where both don't fit. */
+.st-expander-toggle .st-card-text.has-state {
+  flex-flow: row wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 16px;
 }
 
-.st-expander-body[data-section="sessions"] :is(.st-note, .st-account-row) {
-  padding-inline-start: var(--st-subrow-inset);
+.st-group-cards.is-dense :is(.st-card, .st-expander-toggle) {
+  min-height: 52px;
+}
+
+.st-group-cards.is-dense :is(.st-card:not(.st-expander-head), .st-expander-toggle) {
+  padding-block: 8px;
+}
+
+.st-group-cards.is-dense .st-subrow {
+  min-height: 52px;
+  padding-block: 9px;
+}
+
+/* A link from outside or a search lands with a little of the page above it. */
+.st-expander {
+  scroll-margin-top: 12px;
+}
+
+/* A heading over some of an expander's rows, in line with their titles. */
+.st-subheading {
+  margin: 14px 16px 4px var(--st-subrow-inset);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--st-text);
+}
+
+/* Buttons for the rows above them, in line with their titles. */
+.st-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 14px var(--st-subrow-inset);
 }
 
 .st-subrow {
@@ -656,6 +692,16 @@ select {
 
 .st-subrow + .st-subrow {
   border-top: 1px solid var(--st-divider);
+}
+
+/* Choices side by side drop under their title where they would leave it a sliver. */
+.st-subrow:has(> .st-card-control > .st-segmented) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.st-subrow:has(> .st-card-control > .st-segmented) > .st-card-text:has(> .st-card-caption) {
+  flex: 1 1 220px;
 }
 
 /* MARK: Controls */
@@ -1063,6 +1109,24 @@ select {
   }
 }
 
+/* MARK: Low windows */
+
+/* Every page in the sidebar shows at the window's own height, 620. */
+@media (max-height: 720px) {
+  .st-nav {
+    padding-block: 12px;
+  }
+  .st-brand {
+    padding-bottom: 12px;
+  }
+  .st-nav-heading {
+    padding-block: 10px 4px;
+  }
+  .st-nav-item {
+    min-height: 34px;
+  }
+}
+
 /* MARK: Narrow windows */
 
 @media (max-width: 760px) {
@@ -1088,6 +1152,13 @@ select {
   }
   .st-settings-search-trigger span {
     display: none;
+  }
+}
+
+/* Every page's icon shows in the smallest window too, 720 by 480. */
+@media (max-width: 760px) and (max-height: 520px) {
+  .st-nav-item {
+    min-height: 30px;
   }
 }
 
@@ -1132,9 +1203,6 @@ select {
     margin: -4px 0 12px 50px;
     max-width: calc(100% - 50px);
   }
-  .st-note {
-    padding-left: 16px;
-  }
   .st-slider input {
     width: 140px;
   }
@@ -1153,7 +1221,7 @@ select {
 
 .st-note {
   margin: 0;
-  padding: 14px 16px 14px 50px;
+  padding: 14px 16px 14px var(--st-subrow-inset);
   font-size: 12px;
   line-height: 16px;
   color: var(--st-text-2);
@@ -2139,7 +2207,7 @@ select {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 16px 8px 50px;
+  padding: 8px 16px 8px var(--st-subrow-inset);
   border-top: 1px solid var(--st-divider);
   transition: opacity 0.2s ease;
 }
@@ -2212,16 +2280,10 @@ select {
 .st-session-sounds {
   min-width: 0;
 }
-.st-session-sounds > .st-group-title,
-.st-session-sounds > .st-card-caption,
-.st-session-sounds > .st-bot > .st-card-caption {
+.st-session-sounds > :is(.st-card-caption, .st-error, .st-phone-steps, .st-phone-link) {
   margin-inline: var(--st-subrow-inset) 16px;
 }
-.st-session-sounds > .st-group-title {
-  margin-block: 12px 4px;
-}
-.st-session-sounds > .st-card-caption,
-.st-session-sounds > .st-bot > .st-card-caption {
+.st-session-sounds > .st-card-caption {
   margin-block: 0 10px;
 }
 .st-session-sounds .st-subrow {
@@ -2468,15 +2530,10 @@ select {
   align-items: flex-start;
   gap: 8px 16px;
 }
-.st-batch-log-head > div {
+.st-batch-log-head .st-card-caption {
   flex: 1 1 240px;
   min-width: 0;
-}
-.st-batch-log-head .st-group-title {
   margin: 0;
-}
-.st-batch-log-head .st-card-caption {
-  margin: 4px 0 0;
 }
 .st-batch-log-empty {
   margin: 8px 0 0;
@@ -2633,6 +2690,10 @@ select {
 .st-rules .st-card-title {
   overflow-wrap: anywhere;
 }
+/* Allow, Ask or Deny: a short word, so the rule beside it keeps the room. */
+.st-rules .st-select-trigger {
+  min-width: max(112px, calc(var(--rule-word) + 56px));
+}
 .st-rules .st-rule-scope {
   display: block;
   overflow: hidden;
@@ -2645,7 +2706,6 @@ select {
  * webhook. */
 .st-phone-privacy {
   box-sizing: border-box;
-  margin-right: 16px;
   padding-left: 10px;
   border-left: 2px solid color-mix(in srgb, var(--st-warn) 55%, transparent);
 }
@@ -2674,33 +2734,9 @@ select {
 .st-phone-token {
   max-width: 280px;
 }
-.st-phone-subtitle {
-  margin: 14px 0 2px;
-  color: var(--st-text);
-  font-size: 13px;
-  font-weight: 600;
-}
 .st-away-events button:disabled {
   opacity: 0.5;
   cursor: default;
-}
-.st-away-channel {
-  padding-top: 4px;
-  border-top: 1px solid var(--st-divider);
-}
-/* While Discord's bot holds the webhook: under the switch's caption, in line with it. */
-.st-away-held {
-  margin: 0 16px 8px var(--st-subrow-inset);
-}
-.st-away-topic {
-  margin: 4px 0;
-  font:
-    500 13px/1.3 "Cascadia Mono",
-    Consolas,
-    ui-monospace,
-    monospace;
-  overflow-wrap: anywhere;
-  user-select: all;
 }
 .st-phone-link {
   display: flex;

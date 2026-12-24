@@ -15,7 +15,7 @@ import { MODULES, type ModuleId, visibleModules } from "../island/modules";
 import { type IdleContent, sectionEnabled } from "../island/settings";
 import { LowBatteryControls } from "./LowBatteryControls";
 import { QuickAccessSettings } from "./QuickAccessSettings";
-import { SessionsOptions } from "./SessionsSettings";
+import { SessionsLink } from "./SessionsSettings";
 import { SystemOptions } from "./SystemSettings";
 import { CalendarOptions } from "./CalendarSettings";
 import { ControlsOptions, MixerOptions } from "./ControlsSettings";
@@ -106,7 +106,7 @@ function Options({ id }: { id: ModuleId }) {
     case "downloads":
       return <DownloadOptions />;
     case "sessions":
-      return <SessionsOptions />;
+      return <SessionsLink />;
     case "system":
       return <SystemOptions />;
     case "tools":
@@ -263,7 +263,6 @@ export function ContentSettings() {
               icon={info.icon}
               title={title}
               caption={T.summaries[id]}
-              defaultOpen={id === "sessions" || id === "weather"}
               section={id}
               control={<Toggle label={`${title}: ${T.content.show}`} checked={on} onChange={(v) => setShown(id, v)} />}
             >

@@ -1,21 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-// Sessions options: Claude Code, Codex and the agents that report through
-// hooks in the island. Claude Code needs Openbar's hooks in its
+// Settings › Sessions (#615): where sessions show and their list, open, then
+// a folded group per topic with a line that says how it stands, and what
+// Openbar is connected to: Claude Code, Codex and the agents that report
+// through hooks in the island. Claude Code needs Openbar's hooks in its
 // settings.json; Codex needs nothing, its app-server already tells the island
 // everything (spec 02-sessions, 07-codex-sessions); Gemini CLI, Copilot CLI,
 // OpenCode, Cursor, Pi, Mistral Vibe and Devin CLI each get the island's
 // hooks or plugin on Install (docs/more-session-agents.md).
 
 import { useLocale, t, tf } from "../i18n";
-import { CLAUDE_DESKTOP, type ClaudeAccount, HOOK_AGENTS, type HookAgent, PROVIDER_NAMES } from "../sessions/types";
+import { CLAUDE_DESKTOP, type ClaudeAccount, type HookAgent, PROVIDER_NAMES } from "../sessions/types";
 import { type HookRow, linkCaption, summary } from "./hooks";
 import { openSettingsPage } from "./navigation";
 import { ProviderMark } from "../sessions/glyphs";
 import type { ClaudeAccountSetting, Grouping, ProgressStyle, SessionPrefs, SessionsPlacement } from "../shared/prefs";
 import { RECENT_DAYS } from "../shared/prefs";
-import { Eye, EyeOff, MinusCircle } from "lucide-react";
+import {
+  AppWindow,
+  Bot,
+  CircleUser,
+  Eye,
+  EyeOff,
+  Link2,
+  List,
+  Mic,
+  MinusCircle,
+  PanelTop,
+  Plug,
+  Puzzle,
+  RefreshCw,
+  Server,
+  Terminal,
+} from "lucide-react";
 
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
@@ -24,8 +42,19 @@ import { ShortcutField } from "../shared/ui/ShortcutField";
 import { formatAccelerator } from "../shared/shortcut";
 import { getLanguage } from "../i18n";
 import { Select } from "./Select";
+import { useClaudeDesktop } from "./claudeDesktop";
 import { useSettings } from "./state";
-import { Button, Segmented, Status, SubRow, Toggle } from "./ui";
+import { Button, Expander, Group, Page, Row, Segmented, Status, SubRow, Toggle } from "./ui";
+import {
+  AGENT_PREF,
+  agentsSummary,
+  foundFirst,
+  keepGoingSummary,
+  listSummary,
+  names,
+  off,
+  placementSummary,
+} from "./agentPages";
 
 /** Minutes without input the away card counts as a break (#215). */
 const AWAY_MINUTES = [5, 10, 15, 30, 60];
@@ -36,14 +65,10 @@ function recentDayChoices(current: number): number[] {
 }
 import { T } from "./strings";
 import { SessionSounds } from "./SessionSounds";
+import { SessionsOff } from "./SessionsOff";
 import { SessionReminders } from "./SessionReminders";
-import { SessionQuiet } from "./SessionQuiet";
+import { QuietFolders, QuietHours } from "./SessionQuiet";
 import { ContinueAfterLimitRows } from "./ContinueAfterLimit";
-import { SessionAutoMode } from "./SessionAutoMode";
-import { SessionRules } from "./SessionRules";
-import { BatchApprovals } from "./BatchApprovals";
-import { PhoneApprovals } from "./PhoneApprovals";
-import { DiagnosticsSubRow } from "./DiagnosticsDialog";
 import { restartDone } from "./jetbrains";
 import { Containers } from "./Containers";
 
@@ -155,18 +180,13 @@ function ClaudeAccounts() {
   };
 
   return (
-    <>
-      <SubRow
-        title={t("windows.claudeAccounts.title")}
-        caption={
-          <>
-            {t("windows.claudeAccounts.hint")}
-            {notAdded ? <div className="st-error">{t("windows.claudeAccounts.notAdded")}</div> : null}
-          </>
-        }
-      >
-        <Button onClick={() => void add()}>{t("windows.claudeAccounts.add")}</Button>
-      </SubRow>
+    <Expander
+      icon={CircleUser}
+      title={t("windows.claudeAccounts.title")}
+      state={accounts ? names(accounts.filter((a) => !a.hidden).map((a) => a.name)) : undefined}
+      section="accounts"
+    >
+      <p className="st-note">{t("windows.claudeAccounts.hint")}</p>
       {(accounts ?? []).map((account) => (
         <div key={account.id} className={`st-account-row${account.hidden ? " is-hidden" : ""}`}>
           <div className="st-account-main">
@@ -220,7 +240,11 @@ function ClaudeAccounts() {
           )}
         </div>
       ))}
-    </>
+      <div className="st-row-actions">
+        <Button onClick={() => void add()}>{t("windows.claudeAccounts.add")}</Button>
+        {notAdded ? <div className="st-error">{t("windows.claudeAccounts.notAdded")}</div> : null}
+      </div>
+    </Expander>
   );
 }
 
@@ -262,10 +286,13 @@ function EditorExtensions() {
     }
   };
   return (
-    <>
-      <SubRow title={T.sessions.bridge} caption={T.sessions.bridgeCaption}>
-        {editors?.length === 0 ? <Status tone="off">{T.sessions.bridgeNoEditors}</Status> : null}
-      </SubRow>
+    <Expander
+      icon={Puzzle}
+      title={T.sessions.bridge}
+      state={editors ? bridgeSummary(editors, T.sessions.bridgeNoEditors) : undefined}
+      section="editors"
+    >
+      <p className="st-note">{T.sessions.bridgeCaption}</p>
       {editors?.map((editor) => (
         <SubRow
           key={editor.id}
@@ -300,8 +327,17 @@ function EditorExtensions() {
           ) : null}
         </SubRow>
       ))}
-    </>
+    </Expander>
   );
+}
+
+/** The editors or IDEs that have the bridge, or that it isn't in any; one that wants an update says so. */
+function bridgeSummary(found: readonly { name: string; state: EditorStatus["state"] }[], empty: string): string {
+  if (found.length === 0) return empty;
+  const stale = found.filter((f) => f.state === "outdated").map((f) => f.name);
+  if (stale.length) return `${T.sessions.bridgeStale}: ${names(stale)}`;
+  const on = found.filter((f) => f.state === "current").map((f) => f.name);
+  return on.length ? `${T.sessions.bridgeOn}: ${names(on)}` : T.sessions.bridgeOff;
 }
 
 interface JetBrainsStatus {
@@ -396,10 +432,13 @@ function JetBrainsPlugins() {
     }
   };
   return (
-    <>
-      <SubRow title={T.sessions.jetbrains} caption={T.sessions.jetbrainsCaption}>
-        {ides?.length === 0 ? <Status tone="off">{T.sessions.jetbrainsNone}</Status> : null}
-      </SubRow>
+    <Expander
+      icon={Plug}
+      title={T.sessions.jetbrains}
+      state={ides ? bridgeSummary(ides, T.sessions.jetbrainsNone) : undefined}
+      section="jetbrains"
+    >
+      <p className="st-note">{T.sessions.jetbrainsCaption}</p>
       {ides?.map((ide) => {
         const note = notes[ide.id];
         return (
@@ -428,74 +467,91 @@ function JetBrainsPlugins() {
           </SubRow>
         );
       })}
-    </>
+    </Expander>
   );
 }
 
-const AGENT_PREF = {
-  gemini: "agentGemini",
-  copilot: "agentCopilot",
-  opencode: "agentOpencode",
-  cursor: "agentCursor",
-  pi: "agentPi",
-  vibe: "agentVibe",
-  devin: "agentDevin",
-  antigravity: "agentAntigravity",
-  grok: "agentGrok",
-  zcode: "agentZcode",
-  hermes: "agentHermes",
-  qwen: "agentQwen",
-  droid: "agentDroid",
-  cline: "agentCline",
-  kimi: "agentKimi",
-  kiro: "agentKiro",
-  openclaw: "agentOpenclaw",
-  goose: "agentGoose",
-  aider: "agentAider",
-  amp: "agentAmp",
-  deepseek: "agentDeepseek",
-  codebuddy: "agentCodebuddy",
-  commandcode: "agentCommandcode",
-  minimax: "agentMinimax",
-  mimo: "agentMimo",
-  ohmypi: "agentOhmypi",
-  qoder: "agentQoder",
-  kilo: "agentKilo",
-  trae: "agentTrae",
-  traecli: "agentTraecli",
-} as const satisfies Record<HookAgent, keyof SessionPrefs>;
+/** Agents a plain browser shows as found. */
+const DEMO_FOUND = ["gemini", "opencode", "cursor", "grok"];
 
-/** Gemini CLI, Copilot CLI, OpenCode, Cursor, Pi, Mistral Vibe, Devin CLI,
- * Google Antigravity, Grok CLI and ZCode: each found on this PC is connected by itself, and its
- * switch shows it in the list or takes its hooks out. Where its hooks stand
- * is on the Hooks page (#236). */
+/** Which of the agents under More agents are on this PC; none until the app answers. */
+function useFoundAgents(): ReadonlySet<string> {
+  const [found, setFound] = useState<ReadonlySet<string>>(new Set(inTauri ? [] : DEMO_FOUND));
+  useEffect(() => {
+    if (!inTauri) return;
+    let live = true;
+    const check = () => {
+      type Presence = { agent: string; present: boolean };
+      void Promise.all([
+        invoke<Presence[]>("sessions_agent_hooks_status"),
+        // Cline, Goose and Aider take no hooks, so the first list leaves them out.
+        invoke<Presence[]>("onboarding_hookless_agents"),
+      ])
+        .then((lists) => {
+          if (live)
+            setFound(
+              new Set(
+                lists
+                  .flat()
+                  .filter((a) => a.present)
+                  .map((a) => a.agent),
+              ),
+            );
+        })
+        .catch(() => undefined);
+    };
+    check();
+    window.addEventListener("focus", check);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", check);
+    };
+  }, []);
+  return found;
+}
+
+/** Gemini CLI, Copilot CLI, OpenCode, Cursor and the rest: each found on this
+ * PC is connected by itself, and its switch shows it in the list or takes its
+ * hooks out. One row that says how many are on; opened, the ones on this PC
+ * come first (#615). Where their hooks stand is on the Hooks page (#236). */
 function MoreAgents() {
   useLocale();
   const prefs = useSettings((s) => s.prefs.sessions);
   const set = useSettings((s) => s.sessions);
-  return (
-    <>
-      <SubRow
-        title={t("windows.settings.sessions.moreAgents")}
-        caption={t("windows.settings.sessions.moreAgentsCaption")}
+  const { here, others } = foundFirst(useFoundAgents());
+  const row = (agent: HookAgent) => (
+    <SubRow
+      key={agent}
+      title={PROVIDER_NAMES[agent]}
+      caption={agent === "hermes" ? <HermesCaption shown={prefs[AGENT_PREF[agent]]} /> : undefined}
+    >
+      <span className="st-agent-mark" aria-hidden>
+        <ProviderMark provider={agent} size={14} />
+      </span>
+      <Toggle
+        label={tf("windows.settings.sessions.showAgent", PROVIDER_NAMES[agent])}
+        checked={prefs[AGENT_PREF[agent]]}
+        onChange={(on) => set(AGENT_PREF[agent], on)}
       />
-      {HOOK_AGENTS.map((agent) => (
-        <SubRow
-          key={agent}
-          title={PROVIDER_NAMES[agent]}
-          caption={agent === "hermes" ? <HermesCaption shown={prefs[AGENT_PREF[agent]]} /> : undefined}
-        >
-          <span className="st-agent-mark" aria-hidden>
-            <ProviderMark provider={agent} size={14} />
-          </span>
-          <Toggle
-            label={tf("windows.settings.sessions.showAgent", PROVIDER_NAMES[agent])}
-            checked={prefs[AGENT_PREF[agent]]}
-            onChange={(on) => set(AGENT_PREF[agent], on)}
-          />
-        </SubRow>
-      ))}
-    </>
+    </SubRow>
+  );
+  return (
+    <Expander
+      icon={Bot}
+      title={t("windows.settings.sessions.moreAgents")}
+      state={agentsSummary(prefs)}
+      section="agents"
+    >
+      <p className="st-note">{t("windows.settings.sessions.moreAgentsCaption")}</p>
+      {here.length ? (
+        <>
+          <h3 className="st-subheading">{t("windows.settings.agentPages.foundHere")}</h3>
+          {here.map(row)}
+          <h3 className="st-subheading">{t("windows.settings.agentPages.notFoundHere")}</h3>
+        </>
+      ) : null}
+      {others.map(row)}
+    </Expander>
   );
 }
 
@@ -529,21 +585,14 @@ function ClaudeDesktopAgent() {
   useLocale();
   const prefs = useSettings((s) => s.prefs.sessions);
   const set = useSettings((s) => s.sessions);
-  const [installed, setInstalled] = useState(!inTauri);
-  useEffect(() => {
-    if (!inTauri) return;
-    void invoke<boolean>("sessions_claude_desktop_installed")
-      .then(setInstalled)
-      .catch(() => setInstalled(false));
-  }, []);
+  const installed = useClaudeDesktop();
   if (!installed) return null;
+  const shown = [
+    prefs.claudeDesktop && t("windows.settings.sessions.claudeDesktopCodeTab"),
+    prefs.claudeDesktop && prefs.claudeCowork && t("windows.settings.sessions.claudeDesktopCowork"),
+  ].filter((s) => s !== false);
   return (
-    <>
-      <SubRow title={CLAUDE_DESKTOP}>
-        <span className="st-agent-mark" aria-hidden>
-          <ProviderMark provider="claude" size={14} />
-        </span>
-      </SubRow>
+    <Expander icon={AppWindow} title={CLAUDE_DESKTOP} state={shown.length ? names(shown) : off()} section="desktop">
       <SubRow
         title={t("windows.settings.sessions.claudeDesktopCodeTab")}
         caption={t("windows.settings.sessions.claudeDesktopCodeTabCaption")}
@@ -565,7 +614,7 @@ function ClaudeDesktopAgent() {
           onChange={(on) => set("claudeCowork", on)}
         />
       </SubRow>
-    </>
+    </Expander>
   );
 }
 
@@ -599,9 +648,9 @@ function HooksLink() {
     };
   }, []);
   return (
-    <SubRow title={t("windows.hooks.title")} caption={caption}>
+    <Row icon={Link2} title={t("windows.hooks.title")} caption={caption}>
       <Button onClick={() => openSettingsPage("hooks")}>{t("windows.hooks.open")}</Button>
-    </SubRow>
+    </Row>
   );
 }
 
@@ -694,14 +743,20 @@ function RemoteHosts() {
     void refresh();
   };
   return (
-    <>
-      <SubRow title={t("windows.settings.sessions.remoteTitle")} caption={t("windows.settings.sessions.remoteCaption")}>
+    <Expander
+      icon={Server}
+      title={t("windows.settings.sessions.remoteTitle")}
+      state={enabled ? names(hosts) : undefined}
+      section="remote"
+      control={
         <Toggle
           label={t("windows.settings.sessions.remoteTitle")}
           checked={enabled}
           onChange={(on) => set("remoteHostsEnabled", on)}
         />
-      </SubRow>
+      }
+    >
+      <p className="st-note">{t("windows.settings.sessions.remoteCaption")}</p>
       {enabled
         ? hosts.map((alias) => {
             const status = statuses.find((s) => s.alias === alias);
@@ -784,7 +839,7 @@ function RemoteHosts() {
           </Button>
         </SubRow>
       ) : null}
-    </>
+    </Expander>
   );
 }
 
@@ -849,15 +904,33 @@ function VoiceReplies({
     ),
   ];
   const model = voice.model;
+  const modelState =
+    model &&
+    (model.phase === "ready"
+      ? t("windows.settings.sessions.voiceModelReady")
+      : model.phase === "downloading"
+        ? tf(
+            "windows.settings.sessions.voiceModelDownloading",
+            `${Math.floor((model.downloaded / Math.max(1, model.size)) * 100)}%`,
+          )
+        : t("windows.settings.sessions.voiceModelMissing"));
   return (
-    <>
-      <SubRow title={t("windows.settings.sessions.voice")} caption={t("windows.settings.sessions.voiceCaption")}>
+    <Expander
+      icon={Mic}
+      title={t("windows.settings.sessions.voice")}
+      state={
+        prefs.voiceReplies && modelState ? `${t("windows.settings.sessions.voiceModel")}: ${modelState}` : undefined
+      }
+      section="voice"
+      control={
         <Toggle
           label={t("windows.settings.sessions.voice")}
           checked={prefs.voiceReplies}
           onChange={(on) => set("voiceReplies", on)}
         />
-      </SubRow>
+      }
+    >
+      <p className="st-note">{t("windows.settings.sessions.voiceCaption")}</p>
       {prefs.voiceReplies ? (
         <>
           <SubRow
@@ -873,19 +946,14 @@ function VoiceReplies({
           >
             {model?.phase === "ready" ? (
               <>
-                <Status tone="ok">{t("windows.settings.sessions.voiceModelReady")}</Status>
+                <Status tone="ok">{modelState}</Status>
                 <Button onClick={voice.remove}>{t("windows.settings.sessions.voiceModelDelete")}</Button>
               </>
             ) : model?.phase === "downloading" ? (
-              <Status tone="warn">
-                {tf(
-                  "windows.settings.sessions.voiceModelDownloading",
-                  `${Math.floor((model.downloaded / Math.max(1, model.size)) * 100)}%`,
-                )}
-              </Status>
+              <Status tone="warn">{modelState}</Status>
             ) : model ? (
               <>
-                <Status tone="off">{t("windows.settings.sessions.voiceModelMissing")}</Status>
+                <Status tone="off">{modelState}</Status>
                 <Button accent onClick={voice.download}>
                   {tf("windows.settings.sessions.voiceModelDownload", voice.megabytes(model.size))}
                 </Button>
@@ -957,11 +1025,10 @@ function VoiceReplies({
           </SubRow>
         </>
       ) : null}
-    </>
+    </Expander>
   );
 }
 
-/** The Sessions section's options, inside its card on the Content tab. */
 type CodexStatus = "connected" | "notRunning" | "notFound";
 
 /** Whether the island hears Codex now; checked again when the window comes back. */
@@ -977,16 +1044,19 @@ function useCodexStatus(): CodexStatus | null {
   return status;
 }
 
-export function SessionsOptions() {
-  useLocale();
-  const prefs = useSettings((s) => s.prefs.sessions);
-  const set = useSettings((s) => s.sessions);
-  const codex = useCodexStatus();
+type Set = <K extends keyof SessionPrefs>(key: K, value: SessionPrefs[K]) => void;
 
+/** The island, the tray or both, and what the island does by itself. First, as on the Mac (#331). */
+function WhereSessionsShow({ prefs, set }: { prefs: SessionPrefs; set: Set }) {
+  useLocale();
   return (
-    <>
-      <p className="st-note">{T.sessions.lead}</p>
-      {/* Where they show comes first, as on the Mac (#331). */}
+    <Expander
+      icon={PanelTop}
+      title={t("windows.settings.agentPages.whereTitle")}
+      state={placementSummary(prefs)}
+      section="placement"
+      defaultOpen
+    >
       <SubRow
         title={t("windows.settings.sessions.placement")}
         caption={t("windows.settings.sessions.placementCaption")}
@@ -1014,21 +1084,6 @@ export function SessionsOptions() {
           />
         </SubRow>
       ) : null}
-      <HooksLink />
-      <ClaudeAccounts />
-      <EditorExtensions />
-      <JetBrainsPlugins />
-      <SubRow title={t("windows.settings.codex")} caption={T.sessions.codexCaption}>
-        {codex === "connected" ? (
-          <Status tone="ok">{T.sessions.codexConnected}</Status>
-        ) : codex === "notRunning" ? (
-          <Status tone="off">{T.sessions.codexNotRunning}</Status>
-        ) : codex === "notFound" ? (
-          <Status tone="off">{T.sessions.codexNotFound}</Status>
-        ) : null}
-      </SubRow>
-      <MoreAgents />
-      <ClaudeDesktopAgent />
       {/* The strip and opening by itself are the island's alone (#331). */}
       {prefs.placement !== "tray" ? (
         <>
@@ -1040,29 +1095,21 @@ export function SessionsOptions() {
           </SubRow>
         </>
       ) : null}
-      <SessionSounds prefs={prefs} set={set} />
-      <SessionReminders prefs={prefs} set={set} />
-      <SubRow title={t("keepAwakeAutomation.agentWorkToggle")} caption={t("keepAwakeAutomation.agentWorkCaption")}>
-        <Toggle
-          label={t("keepAwakeAutomation.agentWorkToggle")}
-          checked={prefs.keepAwakeWhileAgentsWork}
-          onChange={(on) => set("keepAwakeWhileAgentsWork", on)}
-        />
-      </SubRow>
-      <ContinueAfterLimitRows prefs={prefs} set={set} />
-      <SessionQuiet prefs={prefs} set={set} />
-      <SessionRules prefs={prefs} set={set} />
-      <SessionAutoMode prefs={prefs} set={set} />
-      <BatchApprovals />
-      <SubRow title={T.sessions.previews} caption={T.sessions.previewsCaption}>
-        <Toggle label={T.sessions.previews} checked={prefs.previews} onChange={(on) => set("previews", on)} />
-      </SubRow>
-      <SubRow title={T.sessions.buddies} caption={T.sessions.buddiesCaption}>
-        <Toggle label={T.sessions.buddies} checked={prefs.buddies} onChange={(on) => set("buddies", on)} />
-      </SubRow>
-      <SubRow title={T.sessions.limits} caption={T.sessions.limitsCaption}>
-        <Toggle label={T.sessions.limits} checked={prefs.limits} onChange={(on) => set("limits", on)} />
-      </SubRow>
+    </Expander>
+  );
+}
+
+/** What the list holds and what each row shows. */
+function SessionList({ prefs, set }: { prefs: SessionPrefs; set: Set }) {
+  useLocale();
+  return (
+    <Expander
+      icon={List}
+      title={t("windows.settings.agentPages.listTitle")}
+      state={listSummary(prefs)}
+      section="list"
+      defaultOpen
+    >
       <SubRow title={T.sessions.grouping} caption={T.sessions.groupingCaption}>
         <Segmented<Grouping>
           label={T.sessions.grouping}
@@ -1106,6 +1153,15 @@ export function SessionsOptions() {
       <SubRow title={T.sessions.contextUse} caption={T.sessions.contextUseCaption}>
         <Toggle label={T.sessions.contextUse} checked={prefs.contextUse} onChange={(on) => set("contextUse", on)} />
       </SubRow>
+      <SubRow title={T.sessions.limits} caption={T.sessions.limitsCaption}>
+        <Toggle label={T.sessions.limits} checked={prefs.limits} onChange={(on) => set("limits", on)} />
+      </SubRow>
+      <SubRow title={T.sessions.buddies} caption={T.sessions.buddiesCaption}>
+        <Toggle label={T.sessions.buddies} checked={prefs.buddies} onChange={(on) => set("buddies", on)} />
+      </SubRow>
+      <SubRow title={T.sessions.previews} caption={T.sessions.previewsCaption}>
+        <Toggle label={T.sessions.previews} checked={prefs.previews} onChange={(on) => set("previews", on)} />
+      </SubRow>
       <SubRow title={T.sessions.awayCard} caption={T.sessions.awayCardCaption}>
         <Toggle label={T.sessions.awayCard} checked={prefs.awayCard} onChange={(on) => set("awayCard", on)} />
       </SubRow>
@@ -1119,11 +1175,97 @@ export function SessionsOptions() {
           />
         </SubRow>
       ) : null}
-      <VoiceReplies prefs={prefs} set={set} />
-      <RemoteHosts />
-      <Containers />
-      <PhoneApprovals />
-      <DiagnosticsSubRow />
-    </>
+    </Expander>
+  );
+}
+
+/** Keep the computer awake while an agent works (#443), and continue after the limit resets (#511). */
+function KeepGoing({ prefs, set }: { prefs: SessionPrefs; set: Set }) {
+  useLocale();
+  return (
+    <Expander
+      icon={RefreshCw}
+      title={t("windows.settings.agentPages.keepGoing")}
+      state={keepGoingSummary(prefs)}
+      section="going"
+    >
+      <SubRow title={t("keepAwakeAutomation.agentWorkToggle")} caption={t("keepAwakeAutomation.agentWorkCaption")}>
+        <Toggle
+          label={t("keepAwakeAutomation.agentWorkToggle")}
+          checked={prefs.keepAwakeWhileAgentsWork}
+          onChange={(on) => set("keepAwakeWhileAgentsWork", on)}
+        />
+      </SubRow>
+      <ContinueAfterLimitRows prefs={prefs} set={set} />
+    </Expander>
+  );
+}
+
+/** Codex needs nothing installed: only whether the island hears it. */
+function CodexRow() {
+  useLocale();
+  const codex = useCodexStatus();
+  return (
+    <Expander
+      icon={Terminal}
+      title={t("windows.settings.codex")}
+      section="codex"
+      control={
+        codex === "connected" ? (
+          <Status tone="ok">{T.sessions.codexConnected}</Status>
+        ) : codex === "notRunning" ? (
+          <Status tone="off">{T.sessions.codexNotRunning}</Status>
+        ) : codex === "notFound" ? (
+          <Status tone="off">{T.sessions.codexNotFound}</Status>
+        ) : undefined
+      }
+    >
+      <p className="st-note">{T.sessions.codexCaption}</p>
+    </Expander>
+  );
+}
+
+export function SessionsSettings() {
+  useLocale();
+  const prefs = useSettings((s) => s.prefs.sessions);
+  const set = useSettings((s) => s.sessions);
+  return (
+    <Page title={t("module.sessions")} lead={T.sessions.lead}>
+      <SessionsOff />
+      <Group dense>
+        <WhereSessionsShow prefs={prefs} set={set} />
+        <SessionList prefs={prefs} set={set} />
+        <SessionSounds prefs={prefs} set={set} />
+        <SessionReminders prefs={prefs} set={set} />
+        <QuietFolders prefs={prefs} set={set} />
+        <QuietHours prefs={prefs} set={set} />
+        <KeepGoing prefs={prefs} set={set} />
+        <VoiceReplies prefs={prefs} set={set} />
+      </Group>
+      <Group title={t("windows.settings.agentPages.connections")} dense>
+        <HooksLink />
+        <ClaudeAccounts />
+        <CodexRow />
+        <ClaudeDesktopAgent />
+        <MoreAgents />
+        <EditorExtensions />
+        <JetBrainsPlugins />
+        <RemoteHosts />
+        <Containers />
+      </Group>
+    </Page>
+  );
+}
+
+/** Under Content, Sessions keeps its switch and its place in the island; everything else is a click away (#615). */
+export function SessionsLink() {
+  useLocale();
+  return (
+    <SubRow
+      title={t("windows.settings.agentPages.allOptions")}
+      caption={t("windows.settings.agentPages.allOptionsCaption")}
+    >
+      <Button onClick={() => openSettingsPage("sessions")}>{t("windows.settings.agentPages.openSessions")}</Button>
+    </SubRow>
   );
 }

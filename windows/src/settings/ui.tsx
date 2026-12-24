@@ -16,7 +16,7 @@ import type { Option } from "./Select";
 export { Select } from "./Select";
 export type { Option } from "./Select";
 
-export function Page(props: { title: string; lead?: string; children: ReactNode }) {
+export function Page(props: { title: string; lead?: ReactNode; children: ReactNode }) {
   useLocale();
   return (
     <section className="st-page" aria-labelledby="st-page-title">
@@ -29,12 +29,13 @@ export function Page(props: { title: string; lead?: string; children: ReactNode 
   );
 }
 
-export function Group(props: { title?: string; children: ReactNode }) {
+export function Group(props: { title?: string; dense?: boolean; children: ReactNode }) {
   useLocale();
   return (
     <div className="st-group">
       {props.title ? <h2 className="st-group-title">{props.title}</h2> : null}
-      <div className="st-group-cards">{props.children}</div>
+      {/* Dense: many cards that say how they stand in one line (#615). */}
+      <div className={`st-group-cards${props.dense ? " is-dense" : ""}`}>{props.children}</div>
     </div>
   );
 }
@@ -73,6 +74,10 @@ export function Expander(props: {
   icon?: LucideIcon;
   title: string;
   caption?: ReactNode;
+  /** How it stands, in a few words beside the title: "22:00 to 08:00" (#615). */
+  state?: ReactNode;
+  /** A line shown only while folded, since its rows say it too. */
+  folded?: ReactNode;
   control?: ReactNode;
   defaultOpen?: boolean;
   /** Its name for a link from outside the window, which opens it and scrolls to it. */
@@ -88,18 +93,27 @@ export function Expander(props: {
     if (!section) return;
     const reveal = () => {
       setOpen(true);
-      // After the page's own scroll to the top, which runs once this is drawn.
-      requestAnimationFrame(() => {
+      // Once it stays where it is: the page sliding in and the group unfolding both move it.
+      let place = "";
+      let frames = 0;
+      const settle = () => {
+        const card = ref.current;
+        if (!card) return;
+        const { top, height } = card.getBoundingClientRect();
+        frames = place === `${top} ${height}` ? frames + 1 : 0;
+        place = `${top} ${height}`;
+        if (frames < 4) return void requestAnimationFrame(settle);
         const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        ref.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
-      });
+        card.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+      };
+      requestAnimationFrame(settle);
     };
     if (takeSection(section)) reveal();
     return onSection(section, reveal);
   }, [section]);
   const Icon = props.icon;
   return (
-    <div ref={ref} className={`st-expander${open ? " is-open" : ""}`}>
+    <div ref={ref} className={`st-expander${open ? " is-open" : ""}`} data-section={section}>
       <div className="st-card st-expander-head">
         <button
           type="button"
@@ -109,9 +123,11 @@ export function Expander(props: {
           onClick={() => setOpen((o) => !o)}
         >
           {Icon ? <Icon className="st-card-icon" size={18} strokeWidth={1.75} aria-hidden /> : null}
-          <span className="st-card-text">
+          <span className={`st-card-text${props.state ? " has-state" : ""}`}>
             <span className="st-card-title">{props.title}</span>
+            {props.state ? <span className="st-card-caption">{props.state}</span> : null}
             {props.caption ? <span className="st-card-caption">{props.caption}</span> : null}
+            {props.folded && !open ? <span className="st-card-caption">{props.folded}</span> : null}
           </span>
         </button>
         {props.control ? <div className="st-card-control">{props.control}</div> : null}
@@ -127,9 +143,7 @@ export function Expander(props: {
         </button>
       </div>
       <Collapse open={open} id={bodyId}>
-        <div className="st-expander-body" data-section={section}>
-          {props.children}
-        </div>
+        <div className="st-expander-body">{props.children}</div>
       </Collapse>
     </div>
   );

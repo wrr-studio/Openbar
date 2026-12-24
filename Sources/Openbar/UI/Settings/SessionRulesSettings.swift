@@ -4,7 +4,7 @@
 import Combine
 import SwiftUI
 
-/// Approval rules for every agent (#513), on the Sessions page: the list,
+/// Approval rules for every agent (#513), open on the Approvals page: the list,
 /// each with its action and an on/off switch, and a form for a new one that
 /// "Make a rule…" on a permission card fills in. The same layout and words
 /// as the Windows and Linux settings.
@@ -29,16 +29,11 @@ struct SessionRulesSettings: View {
     private var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(l10n.language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(symbol: "checklist", title: text.rulesTitle, caption: text.rulesCaption) {
-                EmptyView()
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                if rules.isEmpty {
-                    Text(text.rulesEmpty)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+        SettingsFoldingCard(symbol: "checklist", title: text.rulesTitle,
+                            state: AgentPagesSummary.rules(rules, language: l10n.language),
+                            anchor: .approvalsRules, startsOpen: true) {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsSubCaption(text.rulesCaption)
                 ForEach(rules) { rule in row(rule) }
                 form
             }
@@ -112,19 +107,18 @@ struct SessionRulesSettings: View {
             Text(text.ruleNew)
                 .font(.callout.weight(.semibold))
                 .padding(.top, 6)
-            HStack(spacing: 8) {
-                Picker(text.ruleWhat, selection: $target) {
-                    ForEach(ApprovalRules.Target.allCases, id: \.self) { Text(text.ruleTarget($0)).tag($0) }
+            // One under the other in the languages where both don't fit on a
+            // line, and a menu where a row is too long by itself, as in French:
+            // a row wider than the page moves all of it aside.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { targetChoice; actionChoice }
+                    .pickerStyle(.segmented)
+                VStack(alignment: .leading, spacing: 8) { targetChoice; actionChoice }
+                    .pickerStyle(.segmented)
+                VStack(alignment: .leading, spacing: 8) {
+                    targetChoice.pickerStyle(.menu)
+                    actionChoice.pickerStyle(.segmented)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
-                Picker(text.ruleActionLabel, selection: $action) {
-                    ForEach(ApprovalRules.Action.allCases, id: \.self) { Text(text.ruleAction($0)).tag($0) }
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .fixedSize()
             }
             TextField(text.ruleFolder, text: $folder, prompt: Text(text.ruleAllProjects))
                 .textFieldStyle(.roundedBorder)
@@ -166,6 +160,24 @@ struct SessionRulesSettings: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// What the new rule is about.
+    private var targetChoice: some View {
+        Picker(text.ruleWhat, selection: $target) {
+            ForEach(ApprovalRules.Target.allCases, id: \.self) { Text(text.ruleTarget($0)).tag($0) }
+        }
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    /// What the new rule does.
+    private var actionChoice: some View {
+        Picker(text.ruleActionLabel, selection: $action) {
+            ForEach(ApprovalRules.Action.allCases, id: \.self) { Text(text.ruleAction($0)).tag($0) }
+        }
+        .labelsHidden()
+        .fixedSize()
     }
 
     private func add() {

@@ -4,39 +4,41 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
-/// Settings › Sessions › Notifications away from the computer, #214: what
-/// leaves the Mac and where to, when messages go out, the two bots (Telegram,
-/// with a token from BotFather and the one-time code that links the phone,
-/// and Discord's the same way, #497) and a Discord webhook set up before.
+/// Settings › Phone, notifications away from the computer (#214, #615): what
+/// leaves the Mac, when messages go out, then a card per channel with its
+/// state: the two bots (Telegram, with a token from BotFather and the one-time
+/// code that links the phone, and Discord's the same way, #497) and a Discord
+/// webhook set up before. The same cards as PhoneSettings.tsx on Windows and
+/// Linux.
 struct PhoneApprovalsSettings: View {
+    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchSessionsPhoneAwayMinutes) private var awayMinutes = 5
     @AppStorage(DefaultsKey.notchSessionsPhoneSendAlways) private var sendAlways = false
     @AppStorage(DefaultsKey.notchSessionsAwayChannels) private var webhooks = "[]"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(symbol: "iphone.gen3", title: PhoneApprovalStrings.title, caption: PhoneApprovalStrings.hint) {
-                Link(PhoneApprovalStrings.howTo, destination: URL(string: PhoneApprovalStrings.guide)!).font(.callout)
-                    .buttonStyle(.link)
-            }
-            Group {
-                Label(PhoneApprovalStrings.privacy, systemImage: "paperplane")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        let pages = FeatureStrings.agentPages(l10n.language)
+        AgentSettingsPage(title: pages.phone, lead: lead) {
+            SettingsCardStack {
+                SettingsRow(symbol: "hand.raised", title: pages.whatLeaves, caption: PhoneApprovalStrings.privacy) {
+                    EmptyView()
+                }
+                .modifier(SettingsStackedCard())
+                .settingsSectionAnchor(.notchAwayNotifications, cornerRadius: SettingsStackedCard.cornerRadius)
                 when
-                Divider()
                 PhoneChannelSection(bridge: .shared)
-                Divider()
                 PhoneChannelSection(bridge: .discord)
                 // The bot took the webhook's place: a webhook shows only once one was set up.
-                if hasWebhook {
-                    Divider()
-                    AwayChannelsSettings()
-                }
+                if hasWebhook { AwayChannelsSettings() }
             }
-            .padding(.leading, settingsRowTextInset)
         }
+    }
+
+    /// What the page is for, ending in the link to the setup guide.
+    private var lead: Text {
+        var guide = AttributedString(PhoneApprovalStrings.howTo)
+        guide.link = URL(string: PhoneApprovalStrings.guide)
+        return Text(AttributedString(PhoneApprovalStrings.hint + " ") + guide)
     }
 
     private var hasWebhook: Bool {
@@ -46,10 +48,11 @@ struct PhoneApprovalsSettings: View {
 
     /// When anything goes out, on every channel.
     private var when: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(PhoneApprovalStrings.whenTitle).font(.headline)
-            HStack(spacing: 6) {
-                Text(PhoneApprovalStrings.awayAfter)
+        SettingsFoldingCard(symbol: "clock", title: PhoneApprovalStrings.whenTitle,
+                            state: sendAlways ? PhoneApprovalStrings.sendAlways
+                                : String(format: PhoneApprovalStrings.awayMinutes, awayMinutes),
+                            anchor: .phoneWhen) {
+            SettingsSubRow(PhoneApprovalStrings.awayAfter, caption: PhoneApprovalStrings.awayHint) {
                 Picker(PhoneApprovalStrings.awayAfter, selection: $awayMinutes) {
                     ForEach(PhoneSettings.awayChoices, id: \.self) { minutes in
                         Text(String(format: PhoneApprovalStrings.awayMinutes, minutes)).tag(minutes)
@@ -59,10 +62,7 @@ struct PhoneApprovalsSettings: View {
                 .fixedSize()
                 .disabled(sendAlways)
             }
-            Text(PhoneApprovalStrings.awayHint).font(.caption).foregroundStyle(.secondary)
-            Toggle(PhoneApprovalStrings.sendAlways, isOn: $sendAlways).toggleStyle(.checkbox)
-            Text(PhoneApprovalStrings.quietHint).font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            SettingsSubSwitch(PhoneApprovalStrings.sendAlways, caption: PhoneApprovalStrings.quietHint, isOn: $sendAlways)
         }
     }
 
@@ -78,10 +78,11 @@ struct PhoneApprovalsSettings: View {
     }
 }
 
-/// One bot's part of the page, Telegram's or Discord's (#214, #497): how to
-/// set the bot up, its token, the code that links a chat, and once linked
-/// its switch, what it tells of and Don't send code.
+/// One bot's card, Telegram's or Discord's (#214, #497): how it stands, and
+/// opened how to set the bot up, its token, the code that links a chat, and
+/// once linked its switch, what it tells of and Don't send code.
 struct PhoneChannelSection: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var bridge: TelegramBridge
     @AppStorage private var enabled: Bool
     @AppStorage private var hideCode: Bool
@@ -103,36 +104,47 @@ struct PhoneChannelSection: View {
 
     private var discord: Bool { bridge.channel.kind == .discord }
 
+    private var state: AgentPagesSummary.Channel {
+        AgentPagesSummary.channel(linked: bridge.link != nil, linking: bridge.linking != nil && bridge.bot != nil,
+                                  enabled: enabled)
+    }
+
+    private var tone: SettingsStatus.Tone {
+        if bridge.problem != nil { return .waiting }
+        switch state {
+        case .off: return .off
+        case .waiting: return .waiting
+        case .connected: return .on
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(discord ? PhoneApprovalStrings.discordTitle : PhoneApprovalStrings.telegramTitle).font(.headline)
-                    Text(discord ? PhoneApprovalStrings.discordHint : PhoneApprovalStrings.telegramHint)
-                        .font(.caption).foregroundStyle(.secondary)
+        // Folded, the card says what is wrong, or who it is linked to.
+        SettingsFoldingCard(symbol: discord ? "bubble.left.and.bubble.right" : "paperplane",
+                            title: discord ? PhoneApprovalStrings.discordTitle : PhoneApprovalStrings.telegramTitle,
+                            state: bridge.problem ?? bridge.link.map(linkedText), warns: bridge.problem != nil,
+                            foldedOnly: true, anchor: discord ? .phoneDiscord : .phoneTelegram) {
+            SettingsStatus(text: AgentPagesSummary.channel(state, language: l10n.language), tone: tone)
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSubCaption(discord ? PhoneApprovalStrings.discordHint : PhoneApprovalStrings.telegramHint)
+                if let link = bridge.link {
+                    linked(link)
+                } else if let linking = bridge.linking, let bot = bridge.bot {
+                    code(linking, bot: bot)
+                } else if let bot = bridge.bot {
+                    ready(bot)
+                } else {
+                    setup
+                }
+                if let problem = bridge.problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
-                if bridge.link != nil {
-                    Toggle(discord ? PhoneApprovalStrings.discordEnable : PhoneApprovalStrings.enable, isOn: $enabled)
-                        .labelsHidden().toggleStyle(.switch)
-                }
             }
-            if let link = bridge.link {
-                linked(link)
-            } else if let linking = bridge.linking, let bot = bridge.bot {
-                code(linking, bot: bot)
-            } else if let bot = bridge.bot {
-                ready(bot)
-            } else {
-                setup
-            }
-            if let problem = bridge.problem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .padding(.leading, settingsRowTextInset)
         }
         .alert(discord ? PhoneApprovalStrings.discordUnlinkTitle : PhoneApprovalStrings.unlinkConfirmTitle,
                isPresented: $confirmingUnlink) {
@@ -260,11 +272,13 @@ struct PhoneChannelSection: View {
     private func linked(_ link: PhoneLink) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             // The names keep their whole width; the actions sit below them.
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Circle().fill(enabled ? Color.green : Color.secondary).frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(linkedText(link))
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(enableTitle).fixedSize(horizontal: false, vertical: true)
+                    SettingsSubCaption(linkedText(link))
+                }
+                Spacer(minLength: 12)
+                Toggle(enableTitle, isOn: $enabled).labelsHidden().toggleStyle(.switch)
             }
             threadsNote
             if discord, (bridge.members ?? 0) > 1 {
@@ -294,6 +308,8 @@ struct PhoneChannelSection: View {
         }
         .toggleStyle(.checkbox)
     }
+
+    private var enableTitle: String { discord ? PhoneApprovalStrings.discordEnable : PhoneApprovalStrings.enable }
 
     private func linkedText(_ link: PhoneLink) -> String {
         if discord { return String(format: PhoneApprovalStrings.discordLinkedFormat, link.name, bridge.bot ?? "the bot") }

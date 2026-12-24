@@ -5,8 +5,9 @@ import { useLocale, t } from "../i18n";
 
 import { initializeLocalization } from "../i18n/start";
 
-// The settings window: Windows 11's Settings layout, with the Mac's island
-// tabs (Layout, Content, Activity, Behavior) as pages beside General.
+// The settings window: Windows 11's Settings layout, with the agents' pages
+// (Sessions, Approvals, Phone, Hooks; #615) and the Mac's island tabs
+// (Layout, Content, Activity, Behavior) as groups beside General.
 
 import "@fontsource-variable/inter";
 import {
@@ -16,8 +17,11 @@ import {
   LayoutTemplate,
   type LucideIcon,
   Settings2,
+  ShieldCheck,
   SlidersHorizontal,
+  Smartphone,
   Smile,
+  SquareTerminal,
   Wand2,
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
@@ -25,6 +29,7 @@ import ReactDOM from "react-dom/client";
 import { PageEnter, SlidingHighlight, SPRING_TAB } from "../shared/ui/motionKit";
 import { AboutSettings } from "./AboutSettings";
 import { ActivitySettings } from "./ActivitySettings";
+import { ApprovalsSettings } from "./ApprovalsSettings";
 import { BehaviorSettings } from "./BehaviorSettings";
 import { ContentSettings } from "./ContentSettings";
 import { GeneralSettings } from "./GeneralSettings";
@@ -32,6 +37,8 @@ import { HooksSettings } from "./HooksSettings";
 import { LayoutSettings } from "./LayoutSettings";
 import { MascotSettings } from "./MascotSettings";
 import { OPEN_PAGE_EVENT, revealSearchResult } from "./navigation";
+import { PhoneSettings } from "./PhoneSettings";
+import { SessionsSettings } from "./SessionsSettings";
 import { SettingsSearch } from "./SettingsSearch";
 import type { SettingsPageId, SettingsResult } from "./search";
 import { startSettings, useSettings } from "./state";
@@ -43,7 +50,19 @@ import "../shared/controls.css";
 
 type PageId = SettingsPageId;
 
-const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JSX.Element; island?: boolean }[] = [
+/** The sidebar's headings: pages of one group sit together under it. */
+const GROUPS = {
+  agents: () => t("windows.settings.agentPages.agents"),
+  island: () => T.nav.island,
+};
+
+const PAGES: {
+  id: PageId;
+  icon: LucideIcon;
+  label: string;
+  Page: () => React.JSX.Element;
+  group?: keyof typeof GROUPS;
+}[] = [
   {
     id: "general",
     icon: Settings2,
@@ -51,14 +70,6 @@ const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JS
       return T.nav.general;
     },
     Page: GeneralSettings,
-  },
-  {
-    id: "hooks",
-    icon: Link2,
-    get label() {
-      return t("windows.hooks.title");
-    },
-    Page: HooksSettings,
   },
   {
     id: "about",
@@ -69,13 +80,49 @@ const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JS
     Page: AboutSettings,
   },
   {
+    id: "sessions",
+    icon: SquareTerminal,
+    get label() {
+      return t("module.sessions");
+    },
+    Page: SessionsSettings,
+    group: "agents",
+  },
+  {
+    id: "approvals",
+    icon: ShieldCheck,
+    get label() {
+      return t("windows.settings.agentPages.approvals");
+    },
+    Page: ApprovalsSettings,
+    group: "agents",
+  },
+  {
+    id: "phone",
+    icon: Smartphone,
+    get label() {
+      return t("windows.settings.agentPages.phone");
+    },
+    Page: PhoneSettings,
+    group: "agents",
+  },
+  {
+    id: "hooks",
+    icon: Link2,
+    get label() {
+      return t("windows.hooks.title");
+    },
+    Page: HooksSettings,
+    group: "agents",
+  },
+  {
     id: "layout",
     icon: LayoutTemplate,
     get label() {
       return T.nav.layout;
     },
     Page: LayoutSettings,
-    island: true,
+    group: "island",
   },
   {
     id: "content",
@@ -84,7 +131,7 @@ const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JS
       return T.nav.content;
     },
     Page: ContentSettings,
-    island: true,
+    group: "island",
   },
   {
     id: "activity",
@@ -93,7 +140,7 @@ const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JS
       return T.nav.activity;
     },
     Page: ActivitySettings,
-    island: true,
+    group: "island",
   },
   {
     id: "behavior",
@@ -102,7 +149,7 @@ const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JS
       return T.nav.behavior;
     },
     Page: BehaviorSettings,
-    island: true,
+    group: "island",
   },
   {
     id: "mascot",
@@ -111,7 +158,7 @@ const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JS
       return T.nav.mascot;
     },
     Page: MascotSettings,
-    island: true,
+    group: "island",
   },
 ];
 
@@ -190,7 +237,9 @@ function App() {
         />
         {PAGES.map((p, i) => (
           <React.Fragment key={p.id}>
-            {p.island && !PAGES[i - 1]?.island ? <div className="st-nav-heading">{T.nav.island}</div> : null}
+            {p.group && PAGES[i - 1]?.group !== p.group ? (
+              <div className="st-nav-heading">{GROUPS[p.group]()}</div>
+            ) : null}
             <button
               type="button"
               className="st-nav-item"

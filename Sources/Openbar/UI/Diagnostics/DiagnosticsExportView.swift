@@ -168,8 +168,8 @@ struct DiagnosticsExportView: View {
     }
 }
 
-/// The window the export screen opens in, from About, Settings › Sessions
-/// or a bug report. Main thread.
+/// The window the export screen opens in, from About or a bug report. Main
+/// thread.
 final class DiagnosticsExportWindow: NSObject, NSWindowDelegate {
     static let shared = DiagnosticsExportWindow()
     private var window: NSWindow?

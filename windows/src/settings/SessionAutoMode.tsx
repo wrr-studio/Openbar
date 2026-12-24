@@ -3,14 +3,16 @@
 
 // Sessions in their agent's no-ask mode, per agent, and the opt-in to let
 // every request of an agent through (#234). Turning Always proceed on asks
-// first and says what it means. The same as the Mac's Sessions settings.
+// first and says what it means. The same as on the Mac.
 
-import { useState } from "react";
+import { CheckCheck, FastForward } from "lucide-react";
+import { Fragment, useState } from "react";
 import { useLocale } from "../i18n";
 import type { SessionPrefs } from "../shared/prefs";
 import { PROVIDER_NAMES, type Provider } from "../sessions/types";
 import { T } from "./strings";
-import { Button, SubRow, Toggle } from "./ui";
+import { Button, Expander, SubRow, Toggle } from "./ui";
+import { agentsOn } from "./agentPages";
 
 type Key = keyof SessionPrefs;
 
@@ -27,21 +29,17 @@ const ALWAYS: [Provider, Key][] = [
   ["grok", "alwaysProceedGrok"],
 ];
 
-export function SessionAutoMode({
-  prefs,
-  set,
-}: {
+interface Props {
   prefs: SessionPrefs;
   set: <K extends keyof SessionPrefs>(key: K, value: SessionPrefs[K]) => void;
-}) {
+}
+
+export function AutoMode({ prefs, set }: Props) {
   useLocale();
   const S = T.sessions;
-  // The agent whose Always proceed waits on the person's yes.
-  const [confirming, setConfirming] = useState<Provider | null>(null);
   return (
-    <section className="st-session-sounds" aria-label={S.autoMode}>
-      <h3 className="st-group-title">{S.autoMode}</h3>
-      <p className="st-card-caption">{S.autoModeCaption}</p>
+    <Expander icon={FastForward} title={S.autoMode} state={agentsOn(prefs, AUTO_RUN)} section="auto">
+      <p className="st-note">{S.autoModeCaption}</p>
       {AUTO_RUN.map(([provider, key]) => (
         <SubRow key={key} title={PROVIDER_NAMES[provider]}>
           <Toggle
@@ -51,13 +49,29 @@ export function SessionAutoMode({
           />
         </SubRow>
       ))}
-      <h3 className="st-group-title">{S.alwaysProceed}</h3>
-      <p className="st-card-caption">{S.alwaysProceedCaption}</p>
+    </Expander>
+  );
+}
+
+export function AlwaysProceed({ prefs, set }: Props) {
+  useLocale();
+  const S = T.sessions;
+  // The agent whose Always proceed waits on the person's yes.
+  const [confirming, setConfirming] = useState<Provider | null>(null);
+  const state = agentsOn(prefs, ALWAYS);
+  return (
+    <Expander
+      icon={CheckCheck}
+      title={S.alwaysProceed}
+      state={ALWAYS.some(([, key]) => prefs[key]) ? <span className="st-warning">{state}</span> : state}
+      section="always"
+    >
+      <p className="st-note">{S.alwaysProceedCaption}</p>
       {ALWAYS.map(([provider, key]) => {
         const on = prefs[key] as boolean;
         const name = PROVIDER_NAMES[provider];
         return (
-          <div key={key}>
+          <Fragment key={key}>
             <SubRow title={name} caption={on ? <span className="st-warning">{S.alwaysProceedOn}</span> : undefined}>
               <Toggle
                 label={`${S.alwaysProceed}: ${name}`}
@@ -89,9 +103,9 @@ export function SessionAutoMode({
                 </div>
               </div>
             ) : null}
-          </div>
+          </Fragment>
         );
       })}
-    </section>
+    </Expander>
   );
 }

@@ -97,14 +97,15 @@ private struct SettingsSectionFocusModifier: ViewModifier {
         // completed layout. Retry once after the first run-loop turn because
         // grouped Forms can register their section IDs on the following pass.
         // A section behind one of the Dynamic Island page's tabs is built one
-        // pass later still, once its tab and island section are open (#488).
+        // pass later still, once its tab and island section are open (#488), and
+        // so is what sits inside a folded group of an Agents page (#615).
         DispatchQueue.main.async {
             guard self.highlightID == request.id else { return }
             focus(anchor, using: proxy)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                 guard self.highlightID == request.id else { return }
                 focus(anchor, using: proxy)
-                if NotchSettingsLanding(anchor) != nil {
+                if Self.opensLate(anchor) {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                         guard self.highlightID == request.id else { return }
                         focus(anchor, using: proxy)
@@ -124,6 +125,13 @@ private struct SettingsSectionFocusModifier: ViewModifier {
         }
     }
 
+    /// Whether the section is only built, or only grows to its size, once
+    /// asked for: behind a tab of the Dynamic Island page, or folded into its
+    /// header on an Agents page.
+    private static func opensLate(_ anchor: SettingsSectionAnchor) -> Bool {
+        NotchSettingsLanding(anchor) != nil || [.sessions, .approvals, .phone].contains(anchor.page)
+    }
+
     /// Centered, so the section lands in the middle of the eye line rather
     /// than at an edge of the window.
     private func focus(_ anchor: SettingsSectionAnchor, using proxy: ScrollViewProxy) {
@@ -133,10 +141,10 @@ private struct SettingsSectionFocusModifier: ViewModifier {
             focusedAnchor = anchor
             return
         }
-        // A section of the Dynamic Island page can be taller than the pane,
-        // as the away notifications are in a short window; centered, its
-        // start would sit above the top (#488).
-        let point: UnitPoint = NotchSettingsLanding(anchor) != nil ? .top : .center
+        // A section of the Dynamic Island page, or an opened group of an
+        // Agents page, can be taller than the pane, as More agents is;
+        // centered, its start would sit above the top (#488).
+        let point: UnitPoint = Self.opensLate(anchor) ? .top : .center
         if reduceMotion {
             proxy.scrollTo(anchor, anchor: point)
             focusedAnchor = anchor

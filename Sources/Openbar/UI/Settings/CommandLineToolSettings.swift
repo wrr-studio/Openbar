@@ -16,37 +16,33 @@ struct CommandLineToolSettings: View {
     private static let docs = URL(string: "https://github.com/wrr-studio/OpenBar/blob/main/docs/island-protocol.md")!
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            SettingsRow(symbol: "terminal", title: text.cliTitle, caption: text.cliCaption) {
-                HStack(spacing: 8) {
-                    if working { ProgressView().controlSize(.small) }
-                    switch state {
-                    case .installed(let path) where CommandLineTool.ownsLink(path):
-                        Button(text.cliUninstall) { run(install: false) }
-                    case .installed:
-                        // Homebrew's cask made it, and `brew uninstall` takes it away.
-                        EmptyView()
-                    case .missing:
-                        EmptyView()
-                    case .notInstalled, .occupied:
-                        Button(text.cliInstall) { run(install: true) }
-                    }
+        SettingsFoldingCard(symbol: "terminal", title: text.cliTitle, state: status, warns: failure != nil,
+                            anchor: .sessionsCommandLine) {
+            HStack(spacing: 8) {
+                if working { ProgressView().controlSize(.small) }
+                switch state {
+                case .installed(let path) where CommandLineTool.ownsLink(path):
+                    Button(text.cliUninstall) { run(install: false) }
+                case .installed:
+                    // Homebrew's cask made it, and `brew uninstall` takes it away.
+                    EmptyView()
+                case .missing:
+                    EmptyView()
+                case .notInstalled, .occupied:
+                    Button(text.cliInstall) { run(install: true) }
                 }
-                .controlSize(.small)
-                .disabled(working)
-                .fixedSize()
             }
-            HStack(spacing: 6) {
-                Text(status)
-                    .foregroundStyle(failure == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
-                    .textSelection(.enabled)
+            .controlSize(.small)
+            .disabled(working)
+            .fixedSize()
+        } content: {
+            VStack(alignment: .leading, spacing: 6) {
+                SettingsSubCaption(text.cliCaption)
                 Link(text.cliDocs, destination: Self.docs)
                     .buttonStyle(.link)
+                    .font(.caption)
             }
-            .font(.caption)
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, settingsRowTextInset)
-            .animation(.easeOut(duration: 0.15), value: status)
         }
         .onAppear(perform: refresh)
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)) { _ in
