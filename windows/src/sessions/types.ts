@@ -45,6 +45,7 @@ export type HostKind =
   | "kitty"
   | "alacritty"
   | "warp"
+  | "linuxTab"
   | "orca"
   | "app"
   | "background"
@@ -803,11 +804,11 @@ export type SessionEvent =
 
 export type Decision = "allow" | "always" | "deny";
 
-/** Why a reply didn't go. The warp ones typed nothing into a tab that
- * couldn't be told apart for sure (#325), and say why. */
+/** Why a reply didn't go. The tab ones typed nothing into a tab that
+ * couldn't be told apart for sure (#325, #540), and say why. */
 /** "asked" and "notReturned": the words went in but weren't sent, so they sit in its prompt (#497). */
 export type ReplyFailure =
-  "waiting" | "asked" | "notReturned" | "unreachable" | "noBridge" | "warpNotShown" | "warpSeveral" | "warpTaken";
+  "waiting" | "asked" | "notReturned" | "unreachable" | "noBridge" | "tabNotShown" | "tabSeveral" | "tabTaken";
 
 /** A reply whose words went in but weren't sent: its field empties, so they don't go in twice (#497). */
 export const leftTyped = (failure: ReplyFailure | null): boolean => failure === "asked" || failure === "notReturned";

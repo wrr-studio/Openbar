@@ -32,6 +32,7 @@ import { loadPrefs, onPrefs, type Prefs } from "../shared/prefs";
 import { DownloadsLeading, DownloadsPage, DownloadStrip, subscribeDownloads } from "../downloads/Downloads";
 import { bridge, inTauri, type AttentionContext } from "../shared/bridge";
 import { DeferredSessionAttention, HELD_AFTER_UNLOCK_MS, HeldRequests, reachOf } from "../sessions/attention";
+import { closeForApp } from "../sessions/typing";
 import {
   inView,
   samePrompt,
@@ -447,13 +448,16 @@ function syncPendingSessions() {
   void sessionAttention.sync(events);
   void presentHeldQuestions();
 }
-function applyAttention(context: AttentionContext) {
+// Taskbar panels are opened explicitly and stay open while the person
+// works in another app, including when that app asks for approval.
+function closeSessions() {
   const island = useIsland.getState();
+  if (island.settings.shellMode !== "taskbar" && island.expanded && island.selected === "sessions") island.collapse();
+}
+function applyAttention(context: AttentionContext) {
   useIsland.setState({ autoPresentAllowed: context.canAutoPresent, attentionFullscreen: context.fullscreen });
   if (context.busy) {
-    // Taskbar panels are opened explicitly and stay open while the person
-    // works in another app, including when that app asks for approval.
-    if (island.settings.shellMode !== "taskbar" && island.expanded && island.selected === "sessions") island.collapse();
+    closeForApp(closeSessions);
   }
   // Re-read current pending requests on both transitions. Relying only on
   // queued events misses prompts that existed before the listener started.

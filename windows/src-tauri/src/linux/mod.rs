@@ -32,6 +32,7 @@ pub mod kitty;
 pub mod kwin;
 pub mod layer;
 pub mod locale;
+pub mod mark;
 pub mod net;
 pub mod net_process;
 pub mod ocr;
@@ -47,6 +48,7 @@ pub mod sessions_panel;
 pub mod shelf;
 pub mod sound;
 pub mod sqlite;
+pub mod tabs;
 #[cfg(test)]
 pub mod testbus;
 pub mod tmux;

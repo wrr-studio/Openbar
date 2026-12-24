@@ -16,6 +16,7 @@ import { islandSettings, applyPlacement } from "../sessions/placement";
 import { startSharedState } from "../sessions/sharedState";
 import { subscribeSessions, useSessions } from "../sessions/store";
 import { S } from "../sessions/strings";
+import { onTyping } from "../sessions/typing";
 import { useVoice } from "../sessions/voice";
 import { bridge, inTauri, type SessionsPanelFrame } from "../shared/bridge";
 import { loadPrefs, onPrefs, type Prefs } from "../shared/prefs";
@@ -116,6 +117,12 @@ export function startPanel() {
     if (state.pinned !== previous.pinned) void bridge.sessionsPanel.setPinned(state.pinned);
     if (state.sessionsEnlarged !== previous.sessionsEnlarged)
       void bridge.sessionsPanel.setEnlarged(state.sessionsEnlarged);
+  });
+  // So does a terminal that has to come forward for a reply. The panel closes
+  // once the words went in, when it no longer has the keyboard.
+  onTyping((typing, through) => {
+    void bridge.sessionsPanel.setPinned(typing || useIsland.getState().pinned);
+    if (!typing && through && !document.hasFocus()) void bridge.sessionsPanel.hide();
   });
   window.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.isComposing || event.key !== "Escape") return;

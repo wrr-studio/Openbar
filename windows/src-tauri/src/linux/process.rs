@@ -42,7 +42,8 @@ fn stat(pid: u32) -> Option<(char, u32, u64)> {
     parse_stat(&std::fs::read_to_string(proc(pid, "stat")).ok()?)
 }
 
-fn comm(pid: u32) -> Option<String> {
+/// The name the system shows for the process, cut at 15 characters.
+pub fn comm(pid: u32) -> Option<String> {
     let text = std::fs::read_to_string(proc(pid, "comm")).ok()?;
     Some(text.trim_end().to_owned())
 }

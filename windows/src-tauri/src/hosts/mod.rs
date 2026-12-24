@@ -98,6 +98,14 @@ pub enum Host {
         focus: String,
         app_pid: u32,
     },
+    /// A tab of GNOME Terminal, Konsole, Xfce Terminal or Ghostty on Linux
+    /// (X11), by the terminal's name and process (#540). Replies go into the
+    /// window that is found to show it.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    LinuxTab {
+        name: String,
+        app_pid: u32,
+    },
     /// A terminal of Orca (#570), by the handle Orca put in the session's
     /// environment and the data folder of the Orca that runs it, whose file
     /// names the socket Orca answers on (Linux and Windows).
@@ -128,6 +136,7 @@ impl Host {
                 | Host::Kitty { .. }
                 | Host::Alacritty { .. }
                 | Host::Warp { .. }
+                | Host::LinuxTab { .. }
                 | Host::Orca { .. }
         ) || matches!(self, Host::JetBrains { ide_pid, .. } if jetbrains::listening(*ide_pid))
     }
@@ -156,7 +165,7 @@ impl Host {
             Host::Alacritty { .. } => Some("Alacritty".into()),
             Host::Warp { .. } => Some("Warp".into()),
             Host::Orca { .. } => Some("Orca".into()),
-            Host::App { name } => Some(name.clone()),
+            Host::App { name } | Host::LinuxTab { name, .. } => Some(name.clone()),
             Host::Conhost | Host::Unknown => None,
         }
     }
@@ -518,7 +527,7 @@ pub enum DeliveryError {
     /// The session's editor has no terminal bridge to reach it through.
     NoBridge,
     /// The session's tab couldn't be told apart for sure, so nothing was
-    /// typed (Warp on Linux, #325).
+    /// typed (Warp, #325, and the terminals with tabs on Linux, #540).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Unsure(Doubt),
 }
@@ -527,7 +536,7 @@ pub enum DeliveryError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub enum Doubt {
-    /// Warp didn't bring the session's tab forward.
+    /// No window was found to show the session's tab.
     NotShown,
     /// More than one window matched the session.
     Several,
@@ -552,9 +561,9 @@ impl Doubt {
     /// What the island is told, which it says in words.
     pub fn code(self) -> &'static str {
         match self {
-            Doubt::NotShown => "warpNotShown",
-            Doubt::Several => "warpSeveral",
-            Doubt::Taken => "warpTaken",
+            Doubt::NotShown => "tabNotShown",
+            Doubt::Several => "tabSeveral",
+            Doubt::Taken => "tabTaken",
         }
     }
 }
@@ -566,7 +575,7 @@ pub fn deliver(
     text: &str,
     images: &[String],
 ) -> Result<(), DeliveryError> {
-    type_reply(pid, located, text, images, &|| true)
+    deliver_checked(pid, located, text, images, &|| Ok(()))
 }
 
 /// `deliver`, with `before_return` asked right before the Return in the
@@ -707,7 +716,11 @@ fn type_reply(
         )
         .map_err(|_| DeliveryError::Unreachable),
         #[cfg(target_os = "linux")]
-        Host::Tmux { .. } | Host::Kitty { .. } | Host::Alacritty { .. } | Host::Warp { .. } => {
+        Host::Tmux { .. }
+        | Host::Kitty { .. }
+        | Host::Alacritty { .. }
+        | Host::Warp { .. }
+        | Host::LinuxTab { .. } => {
             crate::linux::hosts::deliver(pid, located, text, images, may_return)
         }
         _ => Err(DeliveryError::Unreachable),
@@ -847,7 +860,9 @@ pub fn takes_keys(host: &Host) -> bool {
     match host {
         Host::WindowsTerminal { .. } | Host::Conhost => cfg!(windows),
         Host::Wezterm { .. } | Host::Zellij { .. } | Host::Herdr { .. } | Host::Orca { .. } => true,
-        Host::Tmux { .. } | Host::Kitty { .. } => cfg!(target_os = "linux"),
+        Host::Tmux { .. } | Host::Kitty { .. } | Host::LinuxTab { .. } => {
+            cfg!(target_os = "linux")
+        }
         // Into its console on Windows, into its window on Linux (#326, #325).
         Host::Alacritty { .. } | Host::Warp { .. } => cfg!(any(windows, target_os = "linux")),
         // The JetBrains bridge types keys as they are (#329).
@@ -1009,7 +1024,11 @@ pub fn press_times(pid: u32, located: &Located, key: Key, times: u32) -> Result<
             | Key::Letter(_)
             | Key::BackTab
             | Key::ClearRow,
-            Host::Tmux { .. } | Host::Kitty { .. } | Host::Alacritty { .. } | Host::Warp { .. },
+            Host::Tmux { .. }
+            | Host::Kitty { .. }
+            | Host::Alacritty { .. }
+            | Host::Warp { .. }
+            | Host::LinuxTab { .. },
         ) => crate::linux::hosts::keys(pid, located, key, times),
         (
             Key::Interrupt,
@@ -1041,7 +1060,11 @@ pub fn press_times(pid: u32, located: &Located, key: Key, times: u32) -> Result<
         #[cfg(target_os = "linux")]
         (
             Key::Interrupt,
-            Host::Tmux { .. } | Host::Kitty { .. } | Host::Alacritty { .. } | Host::Warp { .. },
+            Host::Tmux { .. }
+            | Host::Kitty { .. }
+            | Host::Alacritty { .. }
+            | Host::Warp { .. }
+            | Host::LinuxTab { .. },
         ) => crate::linux::hosts::interrupt(pid, located),
         _ => Err(DeliveryError::Unreachable),
     }
@@ -1140,9 +1163,11 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
             true
         }
         #[cfg(target_os = "linux")]
-        Host::Tmux { .. } | Host::Kitty { .. } | Host::Alacritty { .. } | Host::Warp { .. } => {
-            crate::linux::hosts::focus(pid, located, cwd)
-        }
+        Host::Tmux { .. }
+        | Host::Kitty { .. }
+        | Host::Alacritty { .. }
+        | Host::Warp { .. }
+        | Host::LinuxTab { .. } => crate::linux::hosts::focus(pid, located, cwd),
         // Warp shows the pane's tab in its window, which comes forward (#325).
         #[cfg(windows)]
         Host::Warp { focus, app_pid } => focus_warp(pid, *app_pid, focus, &located.ancestors, cwd),
@@ -1156,7 +1181,7 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
         #[cfg(not(any(windows, target_os = "linux")))]
         Host::Alacritty { .. } | Host::Warp { .. } => false,
         #[cfg(not(target_os = "linux"))]
-        Host::Tmux { .. } | Host::Kitty { .. } => false,
+        Host::Tmux { .. } | Host::Kitty { .. } | Host::LinuxTab { .. } => false,
         // A terminal the island can't type into still comes forward.
         Host::App { .. } => platform_raise_host(&located.ancestors, cwd),
         Host::Unknown => false,
@@ -1317,6 +1342,7 @@ fn focus_client(client: u32, outer: &Located, cwd: &str) -> bool {
         | Host::Kitty { .. }
         | Host::Alacritty { .. }
         | Host::Warp { .. }
+        | Host::LinuxTab { .. }
         | Host::Orca { .. }
         | Host::Wezterm { .. }
         | Host::JetBrains { .. } => focus(client, outer, cwd),
@@ -1541,6 +1567,7 @@ pub fn types_codex(host: &Host) -> bool {
                 | Host::Kitty { .. }
                 | Host::Alacritty { .. }
                 | Host::Warp { .. }
+                | Host::LinuxTab { .. }
                 | Host::Orca { .. }
                 | Host::Wezterm { .. }
         )
@@ -2427,12 +2454,9 @@ mod tests {
     fn a_reply_that_typed_nothing_says_why() {
         assert_eq!(DeliveryError::Unreachable.code(), "unreachable");
         assert_eq!(DeliveryError::NoBridge.code(), "noBridge");
-        assert_eq!(
-            DeliveryError::Unsure(Doubt::NotShown).code(),
-            "warpNotShown"
-        );
-        assert_eq!(DeliveryError::Unsure(Doubt::Several).code(), "warpSeveral");
-        assert_eq!(DeliveryError::Unsure(Doubt::Taken).code(), "warpTaken");
+        assert_eq!(DeliveryError::Unsure(Doubt::NotShown).code(), "tabNotShown");
+        assert_eq!(DeliveryError::Unsure(Doubt::Several).code(), "tabSeveral");
+        assert_eq!(DeliveryError::Unsure(Doubt::Taken).code(), "tabTaken");
     }
 
     #[test]

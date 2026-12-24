@@ -11,7 +11,7 @@
 //! windows, has been in front for a moment (#190).
 //! Included by `fullscreen.rs` as its `imp`, so it can reach what the module keeps private.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -28,6 +28,8 @@ static COMPACT_SESSIONS: AtomicBool = AtomicBool::new(false);
 static STOPPED: AtomicBool = AtomicBool::new(false);
 static LAST: Mutex<Option<super::AttentionContext>> = Mutex::new(None);
 static CHANGED: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+/// The last window of another app in front (0 for none yet).
+static LAST_APP: AtomicU32 = AtomicU32::new(0);
 
 struct Atoms {
     active: Atom,
@@ -141,8 +143,19 @@ fn x11_front(probe: &Probe) -> Front {
     if own || kinds.contains(&probe.atoms.desktop) || kinds.contains(&probe.atoms.dock) {
         Front::Desktop
     } else {
+        LAST_APP.store(window, Ordering::Relaxed);
         Front::App
     }
+}
+
+/// The window the person was in before one of Openbar's own (X11).
+pub fn last_app() -> Option<u32> {
+    Some(LAST_APP.load(Ordering::Relaxed)).filter(|w| *w != 0)
+}
+
+/// Makes `window` that one again, after a terminal came forward for a reply.
+pub fn set_last_app(window: u32) {
+    LAST_APP.store(window, Ordering::Relaxed);
 }
 
 fn wayland_front() -> Front {

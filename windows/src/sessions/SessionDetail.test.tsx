@@ -202,11 +202,13 @@ it("points a Warp that names no tab to tmux or zellij, and says why a Warp reply
   expect(html).toContain('placeholder="Replies reach Warp when the session runs inside tmux or zellij"');
   const other = { ...base, host: "app" as const, hostName: "Tabby", acceptsReplies: false };
   expect(renderToStaticMarkup(<SessionDetail session={other} enlarged />)).not.toContain("tmux or zellij");
-  expect(S.replyFailure("warpNotShown")).toBe(
+  expect(S.replyFailure("tabNotShown", "Warp")).toBe(
     "Couldn’t tell that this session’s Warp tab is in front, so nothing was typed",
   );
-  expect(S.replyFailure("warpSeveral")).toBe("More than one Warp tab looked like this session’s, so nothing was typed");
-  expect(S.replyFailure("warpTaken")).toBe(
+  expect(S.replyFailure("tabSeveral", "Warp")).toBe(
+    "More than one Warp tab looked like this session’s, so nothing was typed",
+  );
+  expect(S.replyFailure("tabTaken", "Warp")).toBe(
     "Something else runs in front of this session in its Warp tab, so nothing was typed",
   );
   expect(S.replyFailure("waiting")).toBe(S.sendWhileWaiting);
@@ -214,6 +216,18 @@ it("points a Warp that names no tab to tmux or zellij, and says why a Warp reply
   // An editor without the terminal bridge is named (#510).
   expect(S.replyFailure("noBridge", "Antigravity")).toBe("Install the terminal bridge in Antigravity");
   expect(S.replyFailure("noBridge")).toBe(S.sendFailed);
+});
+
+it("takes a reply in a terminal with tabs on Linux, and names it when its tab can't be told (#540)", () => {
+  const base = { ...demoSnapshot().sessions[2]!, phase: "finished" as const, waitingFor: undefined };
+  const app = { ...base, host: "app" as const, hostName: "Xfce Terminal", acceptsReplies: false };
+  const refused = "Replies aren’t available in Xfce Terminal yet";
+  expect(renderToStaticMarkup(<SessionDetail session={app} enlarged />)).toContain(refused);
+  const tab = { ...app, host: "linuxTab" as const, acceptsReplies: true };
+  expect(renderToStaticMarkup(<SessionDetail session={tab} enlarged />)).not.toContain(refused);
+  expect(S.replyFailure("tabNotShown", tab.hostName)).toBe(
+    "Couldn’t tell that this session’s Xfce Terminal tab is in front, so nothing was typed",
+  );
 });
 
 it("leads a JetBrains session without the bridge plugin to Settings (#329)", () => {

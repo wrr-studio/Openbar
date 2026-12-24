@@ -462,8 +462,8 @@ export const S = {
   get sendWhileWaiting() {
     return t("notchClaudeSessions.sendWhileWaiting");
   },
-  /** Why a reply didn't go, in words; `editor` names the app the session runs in. */
-  replyFailure(failure: ReplyFailure, editor?: string): string {
+  /** Why a reply didn't go, in words; `app` names what the session runs in. */
+  replyFailure(failure: ReplyFailure, app = ""): string {
     switch (failure) {
       case "waiting":
         return t("notchClaudeSessions.sendWhileWaiting");
@@ -472,17 +472,17 @@ export const S = {
         return t("windows.sessions.replyAsked");
       case "notReturned":
         return t("windows.sessions.replyNotSent");
-      case "warpNotShown":
-        return t("windows.sessions.warpNotShown");
-      case "warpSeveral":
-        return t("windows.sessions.warpSeveral");
-      case "warpTaken":
-        return t("windows.sessions.warpTaken");
+      case "tabNotShown":
+        return tf("windows.sessions.tabNotShown", app);
+      case "tabSeveral":
+        return tf("windows.sessions.tabSeveral", app);
+      case "tabTaken":
+        return tf("windows.sessions.tabTaken", app);
       case "unreachable":
         return t("notchClaudeSessions.sendFailed");
       // The session's editor has no terminal bridge (#510).
       case "noBridge":
-        return editor ? tf("windows.sessions.replyNoBridge", editor) : t("notchClaudeSessions.sendFailed");
+        return app ? tf("windows.sessions.replyNoBridge", app) : t("notchClaudeSessions.sendFailed");
     }
   },
   /** On Linux a Warp that names no tab (from before May 2026, or on Wayland) is reached through tmux or zellij (#325). */

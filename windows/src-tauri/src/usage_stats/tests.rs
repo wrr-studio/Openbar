@@ -223,6 +223,10 @@ fn terminals_map_to_fixed_ids() {
         Some("gnome-terminal")
     );
     assert_eq!(
+        terminal_id(HostKind::LinuxTab, Some("Konsole")),
+        Some("konsole")
+    );
+    assert_eq!(
         terminal_id(HostKind::App, Some("My Private Tool")),
         Some("other")
     );
