@@ -394,6 +394,22 @@ if (( TEST )); then
         Sources/Openbar/Services/ClaudeSessions/ContainerRelay.swift
         Sources/Openbar/Core/ContainerStrings.swift
         Sources/Openbar/Services/ClaudeSessions/ClawdCostume.swift
+        Sources/Openbar/Core/FestiveStrings.swift
+        Sources/Openbar/Services/Festive/FestiveSeason.swift
+        Sources/Openbar/Services/Festive/FestiveTally.swift
+        Sources/Openbar/Services/Festive/FestiveBeat.swift
+        Sources/Openbar/Services/Festive/FestiveLights.swift
+        Sources/Openbar/Services/Festive/FestiveFlurry.swift
+        Sources/Openbar/Services/Festive/FestiveSnow.swift
+        Sources/Openbar/Services/Festive/FestiveSnowman.swift
+        Sources/Openbar/Services/Festive/FestiveSky.swift
+        Sources/Openbar/Services/Festive/FestiveSnowCap.swift
+        Sources/Openbar/Services/Festive/FestiveNewYear.swift
+        Sources/Openbar/Services/Festive/FestivePixels.swift
+        Sources/Openbar/Services/Festive/FestiveScene.swift
+        Sources/Openbar/Services/Festive/FestiveLandscape.swift
+        Sources/Openbar/Services/Festive/FestiveHat.swift
+        Sources/Openbar/UI/Festive/FestiveCards.swift
         Sources/Openbar/Services/ClaudeSessions/ClaudeAgentColors.swift
         Sources/Openbar/Services/ClaudeSessions/CodexSessionState.swift
         Sources/Openbar/Services/ClaudeSessions/CodexSessionClient.swift

@@ -24,6 +24,7 @@ struct NotchNotificationsView: View {
                     Image(systemName: "bell").font(.system(size: 26, weight: .light)).foregroundStyle(.white.opacity(0.6))
                         .frame(width: 56, height: 56)
                         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .festiveGlyphHat()
                     VStack(alignment: .leading, spacing: 4) {
                         Text(service.monitoring ? text.empty : text.waiting).font(.headline)
                         Text(text.privacy).font(.caption).foregroundStyle(.white.opacity(0.65))

@@ -132,6 +132,10 @@ enum SelfTest {
             || BlackHoleGlyph.mark(symbolName: missingSymbol) !== BlackHoleGlyph.mark(symbolName: "") {
             failures.append("unknown menu bar symbol does not fall back to the glyph")
         }
+        if let dressed = BlackHoleGlyph.festiveImage(over: BlackHoleGlyph.mark(symbolName: "")),
+           dressed.size != BlackHoleGlyph.pointSize || inkTouchesEdge(of: dressed) {
+            failures.append("menu bar glyph in its Santa hat does not fit its canvas")
+        }
 
         // The Sessions page installs this extension into Antigravity.
         if let bridge = Bundle.main.url(forResource: "AntigravityBridge", withExtension: nil) {

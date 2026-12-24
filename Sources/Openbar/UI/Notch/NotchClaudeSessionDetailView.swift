@@ -529,6 +529,7 @@ struct NotchClaudeSessionPermissionCard: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + NotchClaudeSessionsSupport.settleDelay) { settling = false }
         }
         .background(session.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .festiveCard(cornerRadius: 12)
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(session.tint.opacity(0.35), lineWidth: 1)

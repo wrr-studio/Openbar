@@ -696,6 +696,7 @@ struct NotchClaudeSessionComposer: View {
                 .frame(height: size * 4)
                 .padding(10)
                 .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .festiveCard(cornerRadius: 14)
                 .overlay {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(.white.opacity(dropping ? 0.6 : focused ? 0.3 : 0.08), lineWidth: 1)

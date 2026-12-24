@@ -101,6 +101,7 @@ private struct NotchDownloadsSetupView: View {
             .foregroundStyle(.white.opacity(0.65))
             .frame(width: 56, height: 56)
             .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .festiveGlyphHat()
             .accessibilityHidden(true)
     }
 

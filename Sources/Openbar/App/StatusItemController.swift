@@ -193,6 +193,13 @@ final class StatusItemController {
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &cancellables)
 
+        FestiveService.shared.$parts
+            .map(\.outfits)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateIconAppearance() }
+            .store(in: &cancellables)
+
         L10n.shared.$language
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }
@@ -385,6 +392,11 @@ final class StatusItemController {
                 mustShowForSignal: signal || keepAwakeSignal)
         mainItemHiddenByChoice = mainItemHidden
         let keepAwakeActive = KeepAwakeManager.shared.isActive
+        // In the holidays the mark wears a hat. A symbol in its place does not,
+        // nor does the glyph that announces an update.
+        let wearsHat = FestiveService.shared.parts.outfits && !updateAvailable
+            && BlackHoleGlyph.chosenSymbolName.isEmpty
+            && !(keepAwakeActive && KeepAwakeActiveIcon.current.systemSymbolName != nil)
 
         // refresh() runs on every monitor tick and lands here; re-rendering
         // the same image every 2 seconds would be wasted composition, so the
@@ -392,7 +404,7 @@ final class StatusItemController {
         let stateKey = [String(hidden), String(mainItemHidden), String(updateAvailable),
                         String(keepAwakeActive), KeepAwakeIconTint.current.rawValue,
                         KeepAwakeActiveIcon.current.rawValue, BlackHoleGlyph.chosenSymbolName,
-                        String(micBadgeActive)].joined(separator: "|")
+                        String(micBadgeActive), String(wearsHat)].joined(separator: "|")
         guard stateKey != lastIconStateKey else { return }
         lastIconStateKey = stateKey
 
@@ -404,12 +416,13 @@ final class StatusItemController {
             button.image = Self.emptyStatusImage
             return
         }
-        let stateImage: NSImage?
+        var stateImage: NSImage?
         if updateAvailable {
             stateImage = BlackHoleGlyph.attentionImage()
         } else {
             stateImage = BlackHoleGlyph.image(active: keepAwakeActive)
         }
+        if wearsHat { stateImage = BlackHoleGlyph.festiveImage(over: stateImage) }
         if micBadgeActive {
             button.image = BlackHoleGlyph.micMutedImage(over: stateImage) ?? stateImage
         } else {
@@ -1057,6 +1070,28 @@ enum BlackHoleGlyph {
         }
         composed.isTemplate = false
         return composed
+    }
+
+    /// The mark in a Santa hat, a point lower to make room for it. The hat has
+    /// colors of its own, so like the microphone it can't stay a template.
+    static func festiveImage(over mark: NSImage?) -> NSImage? {
+        guard let mark, let hat = FestiveHat.picture.enlarged(by: 8).image else { return mark }
+        let dressed = NSImage(size: mark.size, flipped: false) { rect in
+            let glyphRect = rect.offsetBy(dx: 0, dy: -1)
+            mark.draw(in: glyphRect, from: .zero, operation: .sourceOver, fraction: 1)
+            if mark.isTemplate {
+                NSColor.labelColor.setFill()
+                glyphRect.fill(using: .sourceAtop)
+            }
+            guard let context = NSGraphicsContext.current?.cgContext else { return true }
+            context.interpolationQuality = .high
+            context.translateBy(x: rect.midX - 0.9, y: rect.maxY - 4.8)
+            context.rotate(by: 10 * .pi / 180)
+            context.draw(hat, in: CGRect(x: -5.75, y: -3.7, width: 11.5, height: 7.4))
+            return true
+        }
+        dressed.isTemplate = false
+        return dressed
     }
 
     private static func tintedImage(_ source: NSImage, color: NSColor) -> NSImage? {

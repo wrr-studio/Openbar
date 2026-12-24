@@ -54,6 +54,7 @@ struct NotchSectionTileFace: View {
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.white.opacity(highlighted ? 0.12 : 0.045), in: shape)
+        .festiveCard(cornerRadius: 16)
         .overlay {
             shape.strokeBorder(.white.opacity(highlighted ? 0.55 : contrast == .increased ? 0.4 : 0.04), lineWidth: 1)
         }
@@ -99,6 +100,7 @@ struct NotchSectionTileFace: View {
                 NotchEdgeLight(shape: shape, pointer: pointer, pointed: pointed, highlighted: highlighted, resting: lit)
             }
         }
+        .festiveCard(cornerRadius: NotchGlass.labeledTileRadius)
         // The open section's mark sits on the rim's bottom edge, under the
         // icon or the shortcut: the corners curve away, and a badge at the
         // icon's corner runs into strokes such as Agents' sparkles.

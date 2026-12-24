@@ -600,6 +600,7 @@ struct NotchSideNoticeCard: View {
             ? ClaudeSessionPhase.finished.tint : ClaudeSessionPhase.waitingPermission.tint
         case .timer: return .orange
         case .voiceChat: return NotchVoiceMarks.tint(notice.voice)
+        case .festive: return notice.tint?.color ?? .white
         default: return .white
         }
     }

@@ -77,6 +77,7 @@ struct NotchPermissionQueueView: View {
         }
         .padding(8)
         .background(Self.tint.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .festiveCard(cornerRadius: 14)
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Self.tint.opacity(0.4), lineWidth: 1)

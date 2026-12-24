@@ -1761,7 +1761,7 @@ enum NotchQuickAccessLayout {
 }
 
 enum NotchEvent: String, CaseIterable {
-    case volume, brightness, battery, clipboard, capture, systemNotification, keyboardLight, timer, accessory, download, agents, sessions, track, microphone, voiceChat, watch, inputSource
+    case volume, brightness, battery, clipboard, capture, systemNotification, keyboardLight, timer, accessory, download, agents, sessions, track, microphone, voiceChat, watch, inputSource, festive
 
     var preferenceKey: String {
         switch self {
@@ -1782,6 +1782,8 @@ enum NotchEvent: String, CaseIterable {
         case .battery: return DefaultsKey.notchBattery
         case .clipboard: return DefaultsKey.notchClipboard
         case .capture: return DefaultsKey.notchCapture
+        // Only while the holiday look is on, which FestiveService knows.
+        case .festive: return DefaultsKey.notchEnabled
         }
     }
 
@@ -1789,7 +1791,7 @@ enum NotchEvent: String, CaseIterable {
         switch self {
         case .volume, .brightness, .keyboardLight, .microphone, .voiceChat, .inputSource: return 3
         case .capture, .timer, .watch, .sessions: return 2
-        case .battery, .systemNotification, .accessory, .agents: return 1
+        case .battery, .systemNotification, .accessory, .agents, .festive: return 1
         case .clipboard, .download, .track: return 0
         }
     }
@@ -1804,6 +1806,7 @@ enum NotchEvent: String, CaseIterable {
         case .battery, .accessory: return 4
         case .clipboard: return 2.5
         case .capture: return 12
+        case .festive: return 8
         }
     }
 }
@@ -2221,7 +2224,7 @@ enum NotchSupport {
         case .track: return modules(in: defaults).contains(.music)
         // A layout notice needs no feature of its own, only its own toggle;
         // nor does Discord's mute, which needs Accessibility to be read.
-        case .inputSource, .voiceChat: return true
+        case .inputSource, .voiceChat, .festive: return true
         }
     }
 

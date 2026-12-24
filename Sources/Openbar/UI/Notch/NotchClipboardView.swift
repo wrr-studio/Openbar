@@ -519,6 +519,7 @@ struct NotchClipboardView: View {
         .frame(height: searchOpen ? NotchLayout.clipboardSearchHeight : 0, alignment: .top)
         .opacity(searchOpen ? 1 : 0)
         .clipped()
+        .festiveClip()
         .allowsHitTesting(searchOpen)
         .accessibilityHidden(!searchOpen)
     }

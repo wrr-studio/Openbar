@@ -88,6 +88,7 @@ struct NotchQuickAccessView: View {
         let buttons = ZStack(alignment: .topLeading) {
             ForEach(motion.placements) { placement in
                 bubble(placement.button)
+                    .festiveSnowCap(size: NotchQuickAccessLayout.diameter, seed: placement.index, slidesLeft: placement.side == .left)
                     .scaleEffect(0.4 + 0.6 * motion.progress)
                     .opacity(Double(motion.progress))
                     .position(placement.center(progress: motion.progress))

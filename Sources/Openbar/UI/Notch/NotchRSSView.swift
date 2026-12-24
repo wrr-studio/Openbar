@@ -47,6 +47,7 @@ struct NotchRSSView: View {
             Image(systemName: symbol).font(.system(size: 24, weight: .light)).foregroundStyle(.white.opacity(0.6))
                 .frame(width: 56, height: 56)
                 .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .festiveGlyphHat()
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.headline)
                 if let detail {
@@ -109,6 +110,7 @@ private struct NotchRSSCard: View {
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(.white.opacity(hovering ? 0.1 : 0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .festiveCard(cornerRadius: 14)
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 14))

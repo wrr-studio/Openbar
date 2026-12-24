@@ -60,6 +60,8 @@ struct NotchMascotLook: Equatable {
     var texture: NotchMascotTexture
     var palette: NotchMascotPalette
     var item: NotchMascotItem
+    /// Santa's hat, while the winter outfits are on.
+    var santa = false
 
     /// Pearl felt in the helmet from the logo.
     static let standard = NotchMascotLook(texture: .plush, palette: .pearl, item: .helmet)
@@ -964,7 +966,8 @@ enum NotchMascotSupport {
             palette: NotchMascotPalette(rawValue: defaults.string(forKey: DefaultsKey.notchMascotPalette) ?? "")
                 ?? NotchMascotLook.standard.palette,
             item: NotchMascotItem(rawValue: defaults.string(forKey: DefaultsKey.notchMascotItem) ?? "")
-                ?? NotchMascotLook.standard.item)
+                ?? NotchMascotLook.standard.item,
+            santa: FestiveOutfits.on)
     }
 
     /// The closest new look to one picked before the companion was Openbar's:

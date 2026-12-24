@@ -104,7 +104,7 @@ enum SettingsDirectory {
         }
         // The companion lives in the island, and its settings in a tab of the
         // island's page rather than a row of their own.
-        let islandPages: Set<SettingsSidebarItem.ID> = [.page(.notch)]
+        let islandPages: Set<SettingsSidebarItem.ID> = [.page(.notch), .page(.festive)]
         let island = grouped.first(where: { $0.id == 4 })?.items.filter {
             islandPages.contains($0.id)
         } ?? []
@@ -442,6 +442,10 @@ enum SettingsDirectory {
                                       title: FeatureStrings.notchMascot(language).title,
                                       icon: AppFeature.notchMascot.symbolName,
                                       keywords: FeatureStrings.notchMascot(language).searchKeywords),
+                SettingsDirectoryItem(page: .festive,
+                                      title: FestiveStrings.localized(language).title,
+                                      icon: "snowflake",
+                                      keywords: FestiveStrings.localized(language).searchKeywords),
                 SettingsDirectoryItem(page: .commandBar,
                                       title: FeatureStrings.commandBar(language).pageTitle,
                                       icon: "command",

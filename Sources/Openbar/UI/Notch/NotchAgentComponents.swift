@@ -46,6 +46,7 @@ struct NotchAgentCardChrome<Content: View>: View {
             } else {
                 framed
                     .background(.white.opacity(hovering ? NotchCardTone.hover : NotchCardTone.fill), in: shape)
+                    .festiveCard(cornerRadius: 18)
                     .overlay {
                         shape.strokeBorder(.white.opacity(hovering ? NotchCardTone.hoverStroke : NotchCardTone.stroke),
                                            lineWidth: 1)

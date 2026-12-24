@@ -581,7 +581,7 @@ final class ClaudeSessionService: ObservableObject {
     /// What a subagent's Clawd wears: its own lot, in the color its
     /// definition gives it.
     func costume(for agent: ClaudeSubagent, in session: ClaudeSession) -> ClawdCostume {
-        ClawdCostume.seeded(NotchClaudeSessionsSupport.costumeKey(agent, in: session), agentColor: agent.color)
+        ClawdCostume.own(NotchClaudeSessionsSupport.costumeKey(agent, in: session), agentColor: agent.color)
     }
 
     /// Dresses a session's Clawd, or with nil gives it its own costume back.

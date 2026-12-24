@@ -1210,9 +1210,11 @@ final class NotchService: ObservableObject {
             showsCaptureTool: captureControls != nil || captureID.map(isCaptureVisible(id:)) == true)
     }
 
-    /// The island's window and its copies on other displays, as shown.
+    /// The island's window, its copies on other displays and what hangs
+    /// around them in the holidays, as shown.
     private var islandWindowIDs: Set<CGWindowID> {
-        let panels: [NotchPanel?] = [panel] + mirrors.values.map { $0.host.panel }
+        let panels: [NotchPanel?] = [panel, windowHost?.festive.window]
+            + mirrors.values.flatMap { [$0.host.panel, $0.host.festive.window] }
         return Set(panels.compactMap { panel -> CGWindowID? in
             guard let panel, panel.isVisible, panel.windowNumber > 0 else { return nil }
             return CGWindowID(panel.windowNumber)
@@ -1255,6 +1257,7 @@ final class NotchService: ObservableObject {
         // permission prompt still finds it when it comes back.
         ClaudeSessionService.shared.syncWithPreferences()
         SessionAlerts.shared.sync()
+        FestiveService.shared.syncWithPreferences()
         guard !suspended else {
             if session.canRunTimer { NotchTimerService.shared.syncWithPreferences() }
             else { NotchTimerService.shared.suspend() }
@@ -1389,6 +1392,7 @@ final class NotchService: ObservableObject {
         NotchLyricsService.shared.stop()
         NotchFileToolsService.shared.stop()
         MainActor.assumeIsolated { NotchRSSService.shared.stop() }
+        FestiveService.shared.stop()
         // Sessions in the menu bar go on without the island (#331): the
         // menu bar keeps the sessions and the limits they show.
         if !SessionsMenuBar.shared.followsSessions {
@@ -2625,6 +2629,8 @@ final class NotchService: ObservableObject {
             }
             return
         }
+        // Whatever it opens on, the snow is there.
+        if selectedNotice.event == .festive { open(); return }
         open(selectedNotice.event == .download ? .downloads : selectedNotice.event == .timer ? .timer
              : selectedNotice.event == .accessory ? .system : selectedNotice.event == .systemNotification ? .notifications
              : selectedNotice.event == .clipboard ? .clipboard : selectedNotice.event == .agents ? .agents

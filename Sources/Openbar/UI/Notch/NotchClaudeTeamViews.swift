@@ -51,7 +51,7 @@ struct NotchTeammateAvatar: View {
     var body: some View {
         if buddies {
             let key = session.id + "/team:" + mate.name
-            NotchClawd(costume: ClawdCostume.seeded(key, agentColor: mate.color), character: session.provider.character,
+            NotchClawd(costume: ClawdCostume.own(key, agentColor: mate.color), character: session.provider.character,
                        motion: NotchClaudeTeam.motion(mate.state), seed: ClawdCostume.seed(key), since: mate.since, size: size)
                 .opacity(mate.state == .shutDown ? 0.5 : 1)
                 .accessibilityHidden(true)

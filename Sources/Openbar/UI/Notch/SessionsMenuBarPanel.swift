@@ -89,6 +89,7 @@ struct SessionsMenuBarPanelView: View {
             .padding(.top, SessionsMenuBarSupport.headerTopInset)
             .padding(.bottom, NotchLayout.bottomInset)
             .frame(width: size.width, height: size.height, alignment: .top)
+            .modifier(FestiveScenery(.panel(size)))
             .background(shape.fill(.black))
             .overlay(shape.strokeBorder(.white.opacity(0.08), lineWidth: 1))
             .clipShape(shape)

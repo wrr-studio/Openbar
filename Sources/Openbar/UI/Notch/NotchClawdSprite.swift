@@ -1106,6 +1106,16 @@ enum NotchClawdSprite {
                                             ".KKKKK.......",
                                             ".KKKKK.......",
                                             "..KKK........"])
+        case .redNose:
+            return Stamp(x: 5, y: 3, rows: ["RWR",
+                                            "RRR",
+                                            ".R."])
+        case .whiteBeard:
+            return Stamp(x: 1, y: 4, rows: ["WWWWW.WWWWW",
+                                            "WWWwKKKwWWW",
+                                            "WWWWWWWWWWW",
+                                            ".WWWWWWWWW.",
+                                            "..wWWWWWw.."])
         }
     }
 
@@ -1254,6 +1264,43 @@ enum NotchClawdSprite {
                                               ".WwwW...WwwW.",
                                               "..WwW...WwW..",
                                               "..WWW...WWW.."])]
+        case .elfHat:
+            return [Stamp(x: -2, y: -6, rows: ["..YY.............",
+                                               "..YYQQ...........",
+                                               "....QQQQQ........",
+                                               ".....QQQQQQQ.....",
+                                               "....QQQQQQQQQ....",
+                                               "...RRRRRRRRRRR...",
+                                               "..RrRrRrRrRrRrR.."])]
+        case .antlers:
+            return [Stamp(x: -1, y: -7, rows: ["N..N.......N..N",
+                                               "N.NN.N...N.NN.N",
+                                               "NNN..N...N..NNN",
+                                               ".NN.NN...NN.NN.",
+                                               "..NNN.....NNN..",
+                                               "...NNrrrrrNN...",
+                                               "..rRRRRRRRRRr.."])]
+        case .earmuffs:
+            return [Stamp(x: -2, y: -3, rows: ["....RRRRRRRRR....",
+                                               "..RR.........RR..",
+                                               ".R.............R.",
+                                               "WWW...........WWW",
+                                               "WWWW.........WWWW",
+                                               "WWWW.........WWWW",
+                                               "wWW...........WWw"])]
+        case .treeHat:
+            return [Stamp(x: 1, y: -7, rows: [".....Y.....",
+                                              "....YYY....",
+                                              "....QQQ....",
+                                              tick == 0 ? "...QQRQQ..." : "...QQYQQ...",
+                                              tick == 0 ? "..QYQQQQQ.." : "..QRQQQQQ..",
+                                              tick == 0 ? ".QQQQQBQQQ." : ".QQQQQYQQQ.",
+                                              "qqqqqqqqqqq"])]
+        case .snowPile:
+            return [Stamp(x: 0, y: -3, rows: [".....WWW.....",
+                                              "..WWWWWWWWW..",
+                                              "WWWWWWWWWWWWW",
+                                              "wWW.wWWw.WWWw"])]
         }
     }
 
@@ -1495,6 +1542,24 @@ enum NotchClawdSprite {
         case .pizza:
             let hand = rightHand(arms, character: character)
             return [Stamp(x: hand.x - 2, y: hand.y - 3, rows: ["NNNNN", "YRYYY", ".YYR.", "..Y.."])]
+        case .stringLights:
+            // The bulbs take turns, a step at a time.
+            let bulbs = tick == 0 ? ["Y", "R", "T"] : ["R", "T", "Y"]
+            return [Stamp(x: 0, y: 5, rows: ["q\(bulbs[0])q......q\(bulbs[1])qq",
+                                             "...q\(bulbs[2])qqq\(bulbs[0])q...",
+                                             "....q...q...."])]
+        case .cocoa:
+            let hand = rightHand(arms, character: character)
+            return [Stamp(x: hand.x - 2, y: hand.y - 3, rows: [tick == 0 ? ".w..." : "..w..",
+                                                               "WwW..", "RRRrr", "RRR.r", "RRRrr"])]
+        case .snowball:
+            let hand = rightHand(arms, character: character)
+            return [Stamp(x: hand.x - 1, y: hand.y - 2, rows: [".WW.", "WWWW", "WWWw", ".ww."])]
+        case .sparkler:
+            let hand = rightHand(arms, character: character)
+            let sparks = tick == 0 ? ["Y.W.Y", ".YYY.", "WYWYW", ".YYY.", "Y.W.Y"]
+                : [".Y.Y.", "Y.W.Y", ".WYW.", "Y.W.Y", ".Y.Y."]
+            return [Stamp(x: hand.x - 2, y: hand.y - 4, rows: sparks + ["..S.."])]
         }
     }
 
