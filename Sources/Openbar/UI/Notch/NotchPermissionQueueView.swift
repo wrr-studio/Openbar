@@ -259,14 +259,23 @@ struct NotchPermissionQueueRow: View {
         return ask.tool
     }
 
+    /// An answered row leaves and the next one moves up at once, so the second
+    /// click of a double click would answer whichever ask took its place.
+    private var secondClick: Bool {
+        guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return false }
+        return event.clickCount > 1
+    }
+
     @ViewBuilder private var buttons: some View {
         HStack(spacing: 5) {
             if row.answersHere {
                 NotchClaudeDecisionButton(title: text.deny, symbol: "xmark", role: .deny, compact: true) {
+                    guard !secondClick else { return }
                     service.decide(session.id, request: ask.requestID, .deny)
                 }
                 if row.offersAlways {
                     NotchClaudeDecisionButton(title: text.alwaysAllow, symbol: "checkmark.seal", role: .secondary, compact: true) {
+                        guard !secondClick else { return }
                         // Codex's Always lasts its turn, as on its card.
                         if session.codexServer {
                             service.decide(session.id, request: ask.requestID, .allow, autoAllowTurn: true)
@@ -276,6 +285,7 @@ struct NotchPermissionQueueRow: View {
                     }
                 }
                 NotchClaudeDecisionButton(title: text.allow, symbol: "checkmark", role: .allow, compact: true) {
+                    guard !secondClick else { return }
                     service.decide(session.id, request: ask.requestID, .allow)
                 }
             } else {
