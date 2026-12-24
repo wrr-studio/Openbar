@@ -2,6 +2,8 @@
   <img src="docs/assets/brand/openbar-hero.gif" width="100%" alt="Openbar. Your coding agents, in the notch. A MacBook on a dark stage with its notch opened into a list of coding agent sessions, and little voxel agents in costumes floating beside it">
 </p>
 
+https://github.com/user-attachments/assets/309d9aa6-f3ea-4d5f-a578-3115ea008ec3
+
 <p align="center">
   Openbar lists every session of Claude Code, Codex and 29 other coding agents at the top of your screen.<br>
   When one needs you, you allow it, answer it or reply from there.
