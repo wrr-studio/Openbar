@@ -651,7 +651,7 @@ struct NotchClaudeSessionPermissionCard: View {
             NotchClaudeDecisionButton(title: text.makeRule, symbol: "list.bullet.rectangle", role: .secondary,
                                       compact: true, help: text.makeRule) {
                 ApprovalRules.draft.rule = ApprovalRules.rule(from: permission, agent: session.provider, cwd: session.cwd)
-                NotchService.shared.openSettings(showing: .sessions)
+                NotchService.shared.openSettings(at: .approvalsRules)
             }
             .accessibilityLabel(text.makeRule)
         }

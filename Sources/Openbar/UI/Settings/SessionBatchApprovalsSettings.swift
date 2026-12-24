@@ -5,7 +5,7 @@ import SwiftUI
 
 /// What the queue's Allow all let through (#281): every ask it answered,
 /// with its session, agent, tool and whole command, newest first and grouped
-/// by click. Asks allowed one by one aren't listed.
+/// by click. Asks allowed one by one aren't listed. On the Approvals page.
 struct SessionBatchApprovalsSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var log = BatchApprovalLog.shared
@@ -33,18 +33,17 @@ struct SessionBatchApprovalsSettings: View {
 
     var body: some View {
         let batches = Self.batches(log.entries)
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(symbol: "checklist.checked", title: text.batchApprovals, caption: text.batchApprovalsHint) {
+        SettingsFoldingCard(symbol: "checklist.checked", title: text.batchApprovals, state: state(batches),
+                            anchor: .approvalsBatch) {
+            HStack(alignment: .top, spacing: 12) {
+                SettingsSubCaption(text.batchApprovalsHint)
+                Spacer(minLength: 0)
                 if !batches.isEmpty {
                     Button(text.batchApprovalsClear) { log.clear() }
                 }
             }
-            if batches.isEmpty {
-                Text(text.batchApprovalsEmpty)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, settingsRowTextInset)
-            } else {
+            .padding(.leading, settingsRowTextInset)
+            if !batches.isEmpty {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                         ForEach(Array(batches.enumerated()), id: \.offset) { index, batch in
@@ -69,11 +68,21 @@ struct SessionBatchApprovalsSettings: View {
         }
     }
 
+    /// "24 Dec 2026 at 15:04 · 3 allowed": the last click, or that there was none.
+    private func state(_ batches: [Batch]) -> String {
+        guard let last = batches.first else { return text.batchApprovalsEmpty }
+        return Self.when(last) + " · " + text.batchApprovalsCount(last.entries.count)
+    }
+
+    private static func when(_ batch: Batch) -> String {
+        batch.at.formatted(date: .abbreviated, time: .shortened)
+    }
+
     private func header(_ batch: Batch, first: Bool) -> some View {
         VStack(spacing: 0) {
             if !first { Divider() }
             HStack {
-                Text(batch.at.formatted(date: .abbreviated, time: .shortened))
+                Text(Self.when(batch))
                     .font(.caption.weight(.semibold))
                 Spacer(minLength: 8)
                 Text(text.batchApprovalsCount(batch.entries.count))

@@ -4,52 +4,31 @@
 import AppKit
 import SwiftUI
 
-/// Muted and hidden folders, and quiet hours (#310), on the Sessions page.
-struct SessionQuietSettings: View {
+/// Muted and hidden folders (#310), on the Sessions page.
+struct SessionFoldersSettings: View {
     @ObservedObject private var l10n = L10n.shared
-    @AppStorage(DefaultsKey.notchSessionsQuietHours) private var hoursOn = false
-    @AppStorage(DefaultsKey.notchSessionsQuietFrom) private var from = "22:00"
-    @AppStorage(DefaultsKey.notchSessionsQuietTo) private var to = "08:00"
-    @AppStorage(DefaultsKey.notchSessionsQuietAsksThrough) private var asksThrough = true
-    @AppStorage(DefaultsKey.notchSessionsQuietFocus) private var focus = false
     @State private var folders: [[String: String]] = SessionQuiet.storedFolders()
-    @State private var days: Set<Int> = SessionQuiet.Hours.load().days
 
     private var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(l10n.language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            folderList
-            hours
+        SettingsFoldingCard(symbol: "folder.badge.minus", title: text.quietFolders,
+                            state: AgentPagesSummary.folders(folders.compactMap { $0["path"] }, language: l10n.language),
+                            anchor: .sessionsFolders) {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSubCaption(text.quietFoldersCaption)
+                if folders.isEmpty { SettingsSubCaption(text.quietFoldersEmpty) }
+                ForEach(Array(folders.enumerated()), id: \.offset) { _, folder in
+                    folderRow(folder)
+                }
+                Button(text.quietAddFolder, action: addFolder)
+            }
+            .padding(.leading, settingsRowTextInset)
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)) { _ in
             let stored = SessionQuiet.storedFolders()
             if stored != folders { folders = stored }
-            let storedDays = SessionQuiet.Hours.load().days
-            if storedDays != days { days = storedDays }
-        }
-    }
-
-    // MARK: Folders
-
-    private var folderList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(symbol: "folder.badge.minus", title: text.quietFolders, caption: text.quietFoldersCaption) {
-                Button(text.quietAddFolder, action: addFolder)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                if folders.isEmpty {
-                    Text(text.quietFoldersEmpty)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                ForEach(Array(folders.enumerated()), id: \.offset) { _, folder in
-                    folderRow(folder)
-                }
-            }
-            .padding(.leading, settingsRowTextInset)
         }
     }
 
@@ -106,23 +85,30 @@ struct SessionQuietSettings: View {
         folders = SessionQuiet.storedFolders()
         ClaudeSessionService.shared.syncWithPreferences()
     }
+}
 
-    // MARK: Quiet hours
+/// Quiet hours (#310), on the Sessions page: the switch, then from when to
+/// when, on which days and what still gets through, once it is on.
+struct SessionQuietHoursSettings: View {
+    @ObservedObject private var l10n = L10n.shared
+    @AppStorage(DefaultsKey.notchSessionsQuietHours) private var hoursOn = false
+    @AppStorage(DefaultsKey.notchSessionsQuietFrom) private var from = "22:00"
+    @AppStorage(DefaultsKey.notchSessionsQuietTo) private var to = "08:00"
+    @AppStorage(DefaultsKey.notchSessionsQuietAsksThrough) private var asksThrough = true
+    @AppStorage(DefaultsKey.notchSessionsQuietFocus) private var focus = false
+    @State private var days: Set<Int> = SessionQuiet.Hours.load().days
 
-    private var hours: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                SettingsRow(symbol: "moon.zzz", title: text.quietHours) {
-                    Toggle(text.quietHours, isOn: $hoursOn).labelsHidden().toggleStyle(.switch)
-                }
-                Text(text.quietHoursCaption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, settingsRowTextInset)
-            }
+    private var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(l10n.language) }
+
+    var body: some View {
+        SettingsFoldingCard(symbol: "moon.zzz", title: text.quietHours,
+                            state: hoursOn ? AgentPagesSummary.quietHours(from: from, to: to, language: l10n.language) : nil,
+                            anchor: .sessionsQuietHours) {
+            Toggle(text.quietHours, isOn: $hoursOn).labelsHidden().toggleStyle(.switch)
+        } content: {
+            SettingsSubCaption(text.quietHoursCaption).padding(.leading, settingsRowTextInset)
             if hoursOn {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 14) {
                         time(text.quietFrom, $from, fallback: 22 * 60)
                         time(text.quietTo, $to, fallback: 8 * 60)
@@ -147,6 +133,11 @@ struct SessionQuietSettings: View {
                 .toggleStyle(.checkbox)
                 .padding(.leading, settingsRowTextInset)
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)) { _ in
+            let stored = SessionQuiet.Hours.load().days
+            if stored != days { days = stored }
         }
     }
 

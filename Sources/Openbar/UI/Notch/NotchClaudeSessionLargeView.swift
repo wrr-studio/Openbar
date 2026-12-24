@@ -1036,7 +1036,7 @@ struct NotchJetBrainsBridgeLink: View {
     var body: some View {
         if NotchClaudeSessionsSupport.needsJetBrainsBridge(session) {
             Button {
-                NotchService.shared.openSettings(showing: .sessions)
+                NotchService.shared.openSettings(at: .sessionsJetBrains)
             } label: {
                 Label(text.bridgeSettings, systemImage: "gearshape")
                     .font(.system(size: fontSize, weight: .medium))

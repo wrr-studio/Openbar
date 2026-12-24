@@ -2185,10 +2185,33 @@ def main():
           + "}\n" + f'#sourceLocation(file: {json.dumps(checks)}, line: 1)\n'
           + (ROOT / checks).read_text() + "\n#sourceLocation()\n")
     # A directory entry pairs each keyword with its section and its feature
-    # in parallel lists; the rest of the directory needs the running app (#488).
+    # in parallel lists, and the Agents group's entries are only words (#615);
+    # the rest of the directory needs the running app (#488).
+    directory = "Sources/Openbar/UI/Settings/SettingsDirectory.swift"
     write("SettingsDirectoryItem.swift", "import Foundation\nextension SettingsSearchLandingTests {\n"
-          + declaration("Sources/Openbar/UI/Settings/SettingsDirectory.swift", "struct SettingsDirectoryItem:")
+          + declaration(directory, "struct SettingsDirectoryItem:")
+          + declaration(directory, "    private static func agentItems(").replace("private ", "", 1)
           + "}\n")
+    # The Approvals page's new rule and what the Sounds group says of a mute,
+    # each drawn with values of its own instead of the saved ones (#615).
+    rules = "Sources/Openbar/UI/Settings/SessionRulesSettings.swift"
+    write("AgentPagesLayout.swift", "import SwiftUI\n\nextension AgentPagesLayoutTests {\n"
+          + "struct NewRule: View {\nlet language: AppLanguage\n"
+          + "@State var action: ApprovalRules.Action\n"
+          + "@State var target = ApprovalRules.Target.command\n"
+          + '@State var pattern = ""\n@State var folder = ""\n@State var agents: Set<String> = []\n'
+          + "@State var outside = false\n@State var refused = true\n@FocusState var patternFocused: Bool\n"
+          + "static let agentChoices = ClaudeSessionProvider.hookAgents\n"
+          + "var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(language) }\n"
+          + "var body: some View { form }\nfunc add() {}\n"
+          + declaration(rules, "    private var form: some View {")
+          + declaration(rules, "    private var targetChoice: some View {")
+          + declaration(rules, "    private var actionChoice: some View {")
+          + "}\nstruct Sounds: View {\nlet until: Double\nlet drawn: (Bool) -> Void\n@State var ended = 0.0\n"
+          + declaration("Sources/Openbar/UI/Settings/SessionSoundsSettings.swift", "    var body: some View {",
+                        "struct SessionSoundsSettings: View {")
+          + "func card(muted: Bool) -> some View {\ndrawn(muted)\nreturn Color.clear.frame(width: 40, height: 20)\n}\n"
+          + "}\n}\n")
     hud = "Sources/Openbar/UI/QuitProtection/QuitProtectionHUD.swift"
     checks = "Tests/Fixtures/QuitProtectionHUDChecks.swift"
     write("QuitProtectionHUDBodies.swift",

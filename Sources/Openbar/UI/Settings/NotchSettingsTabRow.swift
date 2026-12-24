@@ -9,7 +9,7 @@ enum NotchSettingsTab: CaseIterable {
 
 /// Where a search result for one of the Dynamic Island page's sections lands:
 /// the tab that holds it and, on the Content tab, the island section whose
-/// options it is among. Without this, a result like Telegram opened the page
+/// options it is among. Without this, a result like Lock screen opened the page
 /// on whichever tab was showing and never reached its section (#488).
 struct NotchSettingsLanding: Equatable {
     let tab: NotchSettingsTab
@@ -32,10 +32,8 @@ struct NotchSettingsLanding: Equatable {
         case .notchCalendar: self.init(tab: .content, module: .calendar)
         case .notchTimer: self.init(tab: .content, module: .timer)
         case .notchAgents, .notchAgentsTeam: self.init(tab: .content, module: .agents)
-        case .notchSessions, .notchSessionHooks, .notchSessionBridge, .notchSessionBuddies,
-             .notchSessionAgentWork, .notchSessionLimitResume, .notchSessionDiagnostics,
-             .notchAwayNotifications:
-            self.init(tab: .content, module: .sessions)
+        // Its options are pages of their own (#615); the section keeps its row.
+        case .notchSessions: self.init(tab: .content, module: .sessions)
         default: return nil
         }
     }

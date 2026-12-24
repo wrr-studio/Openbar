@@ -19,12 +19,11 @@ enum SettingsSearchLandingTests {
         let island = SettingsDirectoryItem(
             page: .notch, title: "Dynamic Island", icon: "macbook",
             keywords: ["notch", "island"],
-            anchoredKeywords: [(.notchAwayNotifications, ["Telegram", "BotFather"]),
+            anchoredKeywords: [(.notchCalendar, ["Reminders", "iCal"]),
                                (.notchFeedback, ["mute"])],
             featureKeywords: [(.keepAwake, ["Keep awake"])])
-        suite.expect(island.keywords == ["notch", "island", "Telegram", "BotFather", "mute", "Keep awake"]
-                && island.keywordAnchors == [nil, nil, .notchAwayNotifications, .notchAwayNotifications,
-                                             .notchFeedback, nil]
+        suite.expect(island.keywords == ["notch", "island", "Reminders", "iCal", "mute", "Keep awake"]
+                && island.keywordAnchors == [nil, nil, .notchCalendar, .notchCalendar, .notchFeedback, nil]
                 && island.keywordFeatures == [nil, nil, nil, nil, nil, .keepAwake],
                "a directory entry pairs each keyword with its own section and feature")
         let plain = SettingsDirectoryItem(page: .cleaner, title: "Cleaner", icon: "sparkles",
@@ -38,16 +37,20 @@ enum SettingsSearchLandingTests {
         let island = SettingsSearchItem(
             id: .page(.notch), destination: FeatureSettingsDestination(.notch),
             title: "Dynamic Island", icon: "macbook",
-            keywords: ["notch", "Discord", "mute", "Telegram", "Discord webhook", "elsewhere"],
-            keywordFeatures: [nil, nil, nil, nil, nil, nil],
-            keywordAnchors: [nil, .notchFeedback, .notchFeedback, .notchAwayNotifications,
-                             .notchAwayNotifications, .whatsAppDownloads],
+            keywords: ["notch", "Discord", "mute", "Lock screen", "elsewhere"],
+            keywordFeatures: [nil, nil, nil, nil, nil],
+            keywordAnchors: [nil, .notchFeedback, .notchFeedback, .notchLockScreen, .whatsAppDownloads],
             feature: .notch)
+        let phone = SettingsSearchItem(
+            id: .page(.phone), destination: FeatureSettingsDestination(.phone),
+            title: "Phone", icon: "iphone.gen3",
+            keywords: ["phone", "Telegram", "Discord webhook"], keywordFeatures: [nil, nil, nil],
+            keywordAnchors: [nil, .phoneTelegram, .phoneWebhook])
         func destinations(_ query: String, items: [SettingsSearchItem] = [],
                           isAvailable: @escaping (AppFeature) -> Bool = all)
             -> [String: FeatureSettingsDestination] {
             let groups = SettingsSearchSupport.groupedMatchingItems(
-                query: query, items: [island] + items, isAvailable: isAvailable)
+                query: query, items: [island, phone] + items, isAvailable: isAvailable)
             var result: [String: FeatureSettingsDestination] = [:]
             for suggestion in groups.flatMap(\.suggestions) {
                 result[suggestion.title] = SettingsSearchSupport.route(
@@ -56,35 +59,26 @@ enum SettingsSearchLandingTests {
             return result
         }
 
+        suite.expect(destinations("lock")["Lock screen"]
+                == FeatureSettingsDestination(.notch, sectionAnchor: .notchLockScreen),
+               "Lock screen opens the Dynamic Island page on its section")
         suite.expect(destinations("telegram")["Telegram"]
-                == FeatureSettingsDestination(.notch, sectionAnchor: .notchAwayNotifications),
-               "Telegram opens the Dynamic Island page on the away notifications section")
+                == FeatureSettingsDestination(.phone, sectionAnchor: .phoneTelegram),
+               "Telegram opens the Phone page on Telegram's card (#615)")
         let discord = destinations("discord")
         suite.expect(discord["Discord"] == FeatureSettingsDestination(.notch, sectionAnchor: .notchFeedback)
                 && discord["Discord webhook"]
-                    == FeatureSettingsDestination(.notch, sectionAnchor: .notchAwayNotifications),
-               "Discord's mute and Discord's webhook are two rows, each landing on its own section")
-        let bot = SettingsSearchItem(
-            id: .page(.notch), destination: FeatureSettingsDestination(.notch),
-            title: "Dynamic Island", icon: "macbook",
-            keywords: ["Discord", "Discord bot"], keywordFeatures: [nil, nil],
-            keywordAnchors: [.notchFeedback, .notchAwayNotifications], feature: .notch)
-        let botRows = SettingsSearchSupport.groupedMatchingItems(query: "discord bot", items: [bot], isAvailable: all)
-            .flatMap(\.suggestions)
-        suite.expect(botRows.first { $0.title == "Discord bot" }.map {
-            SettingsSearchSupport.route(for: $0, isAvailable: all).destination
-        } == FeatureSettingsDestination(.notch, sectionAnchor: .notchAwayNotifications),
-               "Discord's bot opens the away notifications section, not Discord's mute")
-        suite.expect(destinations("webhook")["Discord webhook"]
-                == FeatureSettingsDestination(.notch, sectionAnchor: .notchAwayNotifications),
-               "webhook finds the away notifications too")
+                    == FeatureSettingsDestination(.phone, sectionAnchor: .phoneWebhook),
+               "Discord's mute and Discord's webhook are two rows, each landing on its own page and section")
         suite.expect(destinations("notch")["notch"] == FeatureSettingsDestination(.notch),
                "a keyword without a section still opens its page")
         suite.expect(destinations("elsewhere")["elsewhere"] == FeatureSettingsDestination(.notch),
                "a section of another page is never asked for, the row opens its own page")
         let islandFeatures = Set(FeatureVisibilitySupport.features(for: .notch))
-        suite.expect(destinations("telegram", isAvailable: { !islandFeatures.contains($0) }).isEmpty,
+        suite.expect(destinations("lock", isAvailable: { !islandFeatures.contains($0) }).isEmpty,
                "with the island removed, its sections are not offered")
+        suite.expect(destinations("telegram", isAvailable: { $0 != .notchAgents }).isEmpty,
+               "with AI agents removed, what is on the Agents pages is not offered")
 
         // A page that has both feature keywords and section keywords keeps
         // each kind on its own destination.
@@ -107,10 +101,10 @@ enum SettingsSearchLandingTests {
         let short = SettingsSearchItem(
             id: .page(.notch), destination: FeatureSettingsDestination(.notch),
             title: "Dynamic Island", icon: "macbook",
-            keywords: ["Telegram", "BotFather"], keywordFeatures: [nil, nil],
-            keywordAnchors: [.notchAwayNotifications], feature: .notch)
+            keywords: ["Lock screen", "notification content"], keywordFeatures: [nil, nil],
+            keywordAnchors: [.notchLockScreen], feature: .notch)
         let shortGroups = SettingsSearchSupport.groupedMatchingItems(
-            query: "bot", items: [short], isAvailable: all)
+            query: "content", items: [short], isAvailable: all)
         suite.expect(shortGroups.flatMap(\.suggestions).first.map {
             SettingsSearchSupport.route(for: $0, isAvailable: all).destination
         } == FeatureSettingsDestination(.notch),
@@ -124,9 +118,8 @@ enum SettingsSearchLandingTests {
         suite.expect(SettingsSectionAnchor.allCases.filter { $0.page != .notch }
                 .allSatisfy { NotchSettingsLanding($0) == nil },
                "sections of other pages never switch the island's tabs")
-        suite.expect(NotchSettingsLanding(.notchAwayNotifications)
-                == NotchSettingsLanding(tab: .content, module: .sessions),
-               "away notifications sit under the Sessions section of the Content tab")
+        suite.expect(NotchSettingsLanding(.notchSessions) == NotchSettingsLanding(tab: .content, module: .sessions),
+               "the island's Sessions row stays under its section of the Content tab (#615)")
         suite.expect(NotchSettingsLanding(.notchFeedback) == NotchSettingsLanding(tab: .activity)
                 && NotchSettingsLanding(.notchLockScreen) == NotchSettingsLanding(tab: .activity)
                 && NotchSettingsLanding(.notchDestinations) == NotchSettingsLanding(tab: .behavior)
@@ -153,15 +146,17 @@ enum SettingsSearchLandingTests {
             guard let anchor = NotchSettingsLanding.headerAnchor(for: module) else { return true }
             return NotchSettingsLanding(anchor) == NotchSettingsLanding(tab: .content, module: module)
         }, "a section's header anchor opens that section")
+        let pages: Set<SettingsPage> = [.notch, .sessions, .approvals, .phone, .about, .cleaner]
         suite.expect(SettingsSectionAnchor.searchSections.allSatisfy {
-            FeatureSettingsDestination($0.page, sectionAnchor: $0).hasValidSectionAnchor
-                && ($0.page == .notch || $0.page == .cleaner)
-        } && Set(islandAnchors).isSubset(of: SettingsSectionAnchor.searchSections),
-               "search-only sections belong to the Dynamic Island and Cleaner pages")
+            FeatureSettingsDestination($0.page, sectionAnchor: $0).hasValidSectionAnchor && pages.contains($0.page)
+        } && SettingsSectionAnchor.searchSections.isSuperset(of: SettingsSectionAnchor.allCases.filter {
+            [.notch, .sessions, .approvals, .phone].contains($0.page)
+        }), "search-only sections belong to the Dynamic Island, Agents, About and Cleaner pages")
     }
 
     /// The directory itself needs the running app's services, so its island
-    /// keywords are checked in the source: each sits in a section group.
+    /// keywords are checked in the source: each sits in a section group. The
+    /// Agents group's entries run as they are, in AgentPagesTests.
     private static func directoryContract(_ suite: TestSuite) {
         let source = (try? String(contentsOfFile: "Sources/Openbar/UI/Settings/SettingsDirectory.swift",
                                   encoding: .utf8)) ?? ""
@@ -177,21 +172,7 @@ enum SettingsSearchLandingTests {
             let rest = entry[open.upperBound...]
             return String(rest[..<(rest.range(of: "])")?.lowerBound ?? rest.endIndex)])
         }
-        suite.expect(group("notchAwayNotifications").contains("\"Telegram\"")
-                && group("notchAwayNotifications").contains("\"BotFather\"")
-                && group("notchAwayNotifications").contains("\"Discord webhook\""),
-               "Telegram, BotFather and the Discord webhook land on away notifications")
-        suite.expect(group("notchAwayNotifications").contains("\"Discord bot\"")
-                && group("notchAwayNotifications").contains("\"Developer Portal\"")
-                && group("notchAwayNotifications").contains("\"Message Content Intent\""),
-               "Discord's bot and where it's set up land on away notifications (#497)")
-        suite.expect(["voice note", "/diff", "/mode", "/usage"].allSatisfy { group("notchAwayNotifications").contains("\"\($0)\"") },
-               "voice notes and the phone's commands land on away notifications (#497)")
-        suite.expect(group("notchFeedback").contains("\"Discord\"")
-                && group("notchSessionHooks").contains("\"hooks\"")
-                && group("notchSessionBridge").contains("\"VS Code\"")
-                && group("notchSessions").contains("\"Ghostty\""),
-               "Discord's mute, hooks, editors and terminals each land on their section")
+        suite.expect(group("notchFeedback").contains("\"Discord\""), "Discord's mute lands on its section")
         suite.expect(["xAI", "management key", "prepaid", "balance", "billing"].allSatisfy { group("notchAgentsTeam").contains("\"\($0)\"") }
                 && group("notchAgentsTeam").contains("teamCredit"),
                "an xAI API team's credit is found by its key and its money (#602)")
@@ -205,8 +186,13 @@ enum SettingsSearchLandingTests {
         let named = source.components(separatedBy: "(.").dropFirst().compactMap {
             $0.split(separator: ",", maxSplits: 1).first.map(String.init)
         }
-        suite.expect(Set(SettingsSectionAnchor.searchSections.map(\.rawValue)).isSubset(of: Set(named)),
+        let agents = agentItems(.enUS, claudeDesktop: true, webhook: true).flatMap(\.keywordAnchors)
+            .compactMap { $0?.rawValue }
+        suite.expect(Set(SettingsSectionAnchor.searchSections.map(\.rawValue)).isSubset(of: Set(named + agents)),
                "every search-only section is reached by at least one keyword")
+        suite.expect(entry.contains("(.notchSessions, [FeatureStrings.notchClaudeSessions(language).title])")
+                && !entry.contains("PhoneApprovalStrings") && !entry.contains("VoiceReplyStrings"),
+               "of the session words the island's page keeps its row's own, the rest is on the Agents pages (#615)")
         suite.expect(source.contains("keywordAnchors: item.keywordAnchors"),
                "the directory hands each page's keyword sections to its search row")
     }

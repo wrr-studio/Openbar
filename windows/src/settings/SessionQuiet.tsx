@@ -3,7 +3,7 @@
 
 // Folders whose sessions are muted or hidden, and quiet hours (#310).
 
-import { MinusCircle } from "lucide-react";
+import { FolderX, MinusCircle, Moon } from "lucide-react";
 import { useState } from "react";
 import { getLanguage, useLocale } from "../i18n";
 import type { QuietFolder, SessionPrefs } from "../shared/prefs";
@@ -11,7 +11,8 @@ import { withFolder } from "../sessions/quiet";
 import { S as SessionStrings } from "../sessions/strings";
 import { Select } from "./Select";
 import { T } from "./strings";
-import { Button, SubRow, Toggle } from "./ui";
+import { Button, Expander, SubRow, Toggle } from "./ui";
+import { foldersSummary, quietSummary } from "./agentPages";
 
 /** Every half hour, plus a time typed into the file by hand. */
 function timeOptions(current: string) {
@@ -31,13 +32,12 @@ function dayName(day: number) {
   return new Date(2024, 0, 7 + day).toLocaleDateString(getLanguage(), { weekday: "short" });
 }
 
-export function SessionQuiet({
-  prefs,
-  set,
-}: {
+interface Props {
   prefs: SessionPrefs;
   set: <K extends keyof SessionPrefs>(key: K, value: SessionPrefs[K]) => void;
-}) {
+}
+
+export function QuietFolders({ prefs, set }: Props) {
   useLocale();
   const S = T.sessions;
   const [draft, setDraft] = useState("");
@@ -57,16 +57,10 @@ export function SessionQuiet({
       "quietFolders",
       patch ? folders.map((f) => (f === folder ? { ...f, ...patch } : f)) : folders.filter((f) => f !== folder),
     );
-  const toggleDay = (day: number) =>
-    set(
-      "quietDays",
-      (prefs.quietDays.includes(day) ? prefs.quietDays.filter((d) => d !== day) : [...prefs.quietDays, day]).sort(),
-    );
   return (
-    <>
+    <Expander icon={FolderX} title={S.quietFolders} state={foldersSummary(prefs)} section="folders">
       <section className="st-session-sounds" aria-label={S.quietFolders}>
-        <h3 className="st-group-title">{S.quietFolders}</h3>
-        <p className="st-card-caption">{S.quietFoldersCaption}</p>
+        <p className="st-note">{S.quietFoldersCaption}</p>
         {folders.length === 0 ? <p className="st-card-caption">{S.quietFoldersEmpty}</p> : null}
         {/* Each folder as a row of the list, like the rows around it. */}
         {folders.map((folder) => (
@@ -107,12 +101,30 @@ export function SessionQuiet({
           </Button>
         </SubRow>
       </section>
+    </Expander>
+  );
+}
+
+export function QuietHours({ prefs, set }: Props) {
+  useLocale();
+  const S = T.sessions;
+  const toggleDay = (day: number) =>
+    set(
+      "quietDays",
+      (prefs.quietDays.includes(day) ? prefs.quietDays.filter((d) => d !== day) : [...prefs.quietDays, day]).sort(),
+    );
+  return (
+    <Expander
+      icon={Moon}
+      title={S.quietHours}
+      state={quietSummary(prefs)}
+      section="quiet"
+      control={
+        <Toggle label={S.quietHours} checked={prefs.quietHours} onChange={(value) => set("quietHours", value)} />
+      }
+    >
       <section className="st-session-sounds" aria-label={S.quietHours}>
-        <h3 className="st-group-title">{S.quietHours}</h3>
-        <p className="st-card-caption">{S.quietHoursCaption}</p>
-        <SubRow title={S.quietHours}>
-          <Toggle label={S.quietHours} checked={prefs.quietHours} onChange={(value) => set("quietHours", value)} />
-        </SubRow>
+        <p className="st-note">{S.quietHoursCaption}</p>
         {prefs.quietHours ? (
           <>
             <SubRow title={S.quietFrom}>
@@ -158,6 +170,6 @@ export function SessionQuiet({
           </>
         ) : null}
       </section>
-    </>
+    </Expander>
   );
 }

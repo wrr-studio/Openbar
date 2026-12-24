@@ -66,11 +66,10 @@ describe("Discord's bot in Settings (#497)", () => {
     expect(text).not.toContain("Add to server");
   });
 
-  it("names its group after its own title, so its token field and buttons have a context", () => {
-    const html = render(base);
-    const labelled = html.match(/role="group" aria-labelledby="([^"]+)"/)?.[1];
-    expect(labelled).toBeTruthy();
-    expect(html).toMatch(new RegExp(`<h4 class="st-phone-subtitle" id="${labelled}">Discord</h4>`));
+  it("names its group after the bot, so its token field and buttons have a context", () => {
+    // Its title is on the card around it (#615).
+    expect(render(base)).toContain('role="group" aria-label="Discord"');
+    expect(render({ ...DEMO }, "telegram")).toContain('role="group" aria-label="Telegram"');
   });
 
   it("asks for the bot on a server before linking, once the bot is known", () => {
@@ -180,7 +179,7 @@ describe("Discord's bot in Settings (#497)", () => {
     resetSettings(resolve({ sessions: { phoneEnabled: true } }));
     const threadsOff = render({ ...base, bot: "openbar_bot", linked: "Ada", threads: false }, "telegram");
     const text = words(threadsOff);
-    expect(text).toContain("Telegram");
+    expect(threadsOff).toContain('aria-label="Telegram"');
     expect(text).toContain("Linked to Ada through @openbar_bot.");
     expect(text).toContain("Turn on Threaded Mode in BotFather’s app");
     expect(buttons(threadsOff)).toContain("Open BotFather");

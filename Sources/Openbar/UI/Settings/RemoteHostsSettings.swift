@@ -7,6 +7,7 @@ import SwiftUI
 /// their ssh config alias, how each stands, and setting a host up or taking
 /// Openbar off it, each after the person confirms.
 struct RemoteHostsSettings: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = ClaudeSessionService.shared
     @AppStorage(DefaultsKey.notchSessionsRemoteHostsEnabled) private var enabled = false
     @State private var hosts: [RemoteHost] = RemoteHostPrefs.hosts()
@@ -16,23 +17,20 @@ struct RemoteHostsSettings: View {
     @State private var confirming: (alias: String, install: Bool)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(symbol: "network", title: RemoteHostStrings.enable) {
-                Toggle(RemoteHostStrings.enable, isOn: $enabled).labelsHidden().toggleStyle(.switch)
-            }
-            Text(RemoteHostStrings.hint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, settingsRowTextInset)
-            if enabled {
-                ForEach(hosts) { host in
-                    row(host)
-                        .padding(.leading, settingsRowTextInset)
+        SettingsFoldingCard(symbol: "network", title: RemoteHostStrings.title,
+                            state: enabled ? AgentPagesSummary.names(hosts.map(\.alias), language: l10n.language) : nil,
+                            anchor: .sessionsRemote) {
+            Toggle(RemoteHostStrings.enable, isOn: $enabled).labelsHidden().toggleStyle(.switch)
+                .help(RemoteHostStrings.enable)
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSubCaption(RemoteHostStrings.hint)
+                if enabled {
+                    ForEach(hosts) { host in row(host) }
+                    addRow
                 }
-                addRow
-                    .padding(.leading, settingsRowTextInset)
             }
+            .padding(.leading, settingsRowTextInset)
         }
         .onChange(of: enabled) { _, _ in service.syncWithPreferences() }
         .onAppear { suggestions = RemoteHostPrefs.configAliases() }

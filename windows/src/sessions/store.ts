@@ -61,7 +61,7 @@ interface SessionsState {
   toggleAutoAllow(id: string): void;
   /** Codex's Always tapped on the phone (#214): on for the turn, never toggled off. */
   enableAutoAllow(id: string): void;
-  /** The section's preferences (Settings › Content › Sessions). */
+  /** The section's preferences (Settings › Sessions). */
   prefs: SessionPrefs;
   /** Outfits changed in the wardrobe, by session (or subagent) key. */
   costumes: Record<string, string>;

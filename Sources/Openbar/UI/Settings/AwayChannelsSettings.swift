@@ -3,10 +3,12 @@
 
 import SwiftUI
 
-/// A Discord webhook set up before Discord's bot (#214), which only tells.
-/// It shows its switch, the events it hears of, Don't send code, Send a test
-/// message and Remove. A new one can't be added: the bot took its place (#497).
+/// A Discord webhook set up before Discord's bot (#214), which only tells: the
+/// Phone page's last card. It shows its switch, the events it hears of, Don't
+/// send code, Send a test message and Remove. A new one can't be added: the
+/// bot took its place (#497).
 struct AwayChannelsSettings: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var notifier = AwayNotifier.shared
     @AppStorage(DefaultsKey.notchSessionsAwayChannels) private var stored = "[]"
     @State private var removing: AwayChannelKind?
@@ -17,10 +19,14 @@ struct AwayChannelsSettings: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(PhoneApprovalStrings.channelsTitle).font(.headline)
+        let on = channels.contains(where: \.enabled)
+        SettingsFoldingCard(symbol: "link", title: PhoneApprovalStrings.channelsTitle, anchor: .phoneWebhook) {
+            SettingsStatus(text: AgentPagesSummary.channel(on ? .connected : .off, language: l10n.language),
+                           tone: on ? .on : .off)
+        } content: {
             ForEach(channels) { channel in
                 row(channel)
+                    .padding(.leading, settingsRowTextInset)
             }
         }
         .alert(String(format: PhoneApprovalStrings.removeConfirmTitle, removing?.title ?? ""),

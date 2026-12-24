@@ -641,6 +641,10 @@ if (( TEST )); then
         Sources/Openbar/UI/Settings/SettingsSearchSupport.swift
         Sources/Openbar/UI/Settings/SettingsSidebarSupport.swift
         Sources/Openbar/UI/Settings/FeatureVisibilitySupport.swift
+        Sources/Openbar/UI/Settings/AgentPagesSummary.swift
+        Sources/Openbar/Core/AgentPagesStrings.swift
+        Sources/Openbar/Core/PhoneApprovalStrings.swift
+        Sources/Openbar/Core/SessionSoundStrings.swift
         Sources/Openbar/UI/Onboarding/WhatsNewSupport.swift
         Sources/Openbar/UI/Settings/SettingsWindow.swift
         Sources/Openbar/Core/SettingsNavigationStrings.swift

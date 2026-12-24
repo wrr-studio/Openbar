@@ -554,10 +554,10 @@ pub async fn jetbrains_bridge_change(id: String, install: bool) -> Result<(), St
     .map_err(|error| error.to_string())?
 }
 
-/// Opens Settings on the Sessions section, from a JetBrains session's reply field.
+/// Opens Settings on the JetBrains bridge, from a JetBrains session's reply field.
 #[tauri::command]
 pub fn sessions_open_bridge_settings<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
-    crate::settings::open_section(&app, "content", "sessions");
+    crate::settings::open_section(&app, "sessions", "jetbrains");
 }
 
 #[cfg(test)]

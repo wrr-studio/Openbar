@@ -38,14 +38,17 @@ struct SettingsRow<Accessory: View>: View {
     let title: String
     let badge: String?
     let caption: String?
+    /// Colors the caption where it warns, as an agent that always proceeds.
+    let captionTint: Color?
     let accessory: Accessory
 
-    init(symbol: String?, title: String, badge: String? = nil, caption: String? = nil,
+    init(symbol: String?, title: String, badge: String? = nil, caption: String? = nil, captionTint: Color? = nil,
          @ViewBuilder accessory: () -> Accessory) {
         self.symbol = symbol
         self.title = title
         self.badge = badge
         self.caption = caption
+        self.captionTint = captionTint
         self.accessory = accessory()
     }
 
@@ -68,7 +71,7 @@ struct SettingsRow<Accessory: View>: View {
                 if let caption {
                     Text(caption)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(captionTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

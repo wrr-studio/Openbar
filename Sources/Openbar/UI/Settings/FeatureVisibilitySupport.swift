@@ -9,6 +9,8 @@ import Foundation
 enum SettingsPage: Hashable {
     case general, features, energy, monitor
     case mouse, switcher, dock, keyDebounce, superKey, cutPaste, autoQuit, quitProtection, cleaner, uninstaller, urlCleaner, homebrew, appUpdates, media, clipboard, windowLayout, shelf, quickTools, textSnippets, screenshot, radialMenu, commandBar, killProcess, portManager, notch, notchMascot, festive
+    // The Agents group; Hooks is its fourth page (#615).
+    case sessions, approvals, phone
     case shortcuts, hooks, advanced, about, releaseNotes, support
 }
 
@@ -73,6 +75,8 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case notchAgents
     case notchAgentsTeam
     case notchSessions
+    // The next seven moved off the Dynamic Island page with their options
+    // (#615) and keep the names they had there.
     case notchSessionHooks
     case notchSessionBridge
     case notchSessionBuddies
@@ -80,17 +84,48 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
     case notchSessionLimitResume
     case notchSessionDiagnostics
     case notchAwayNotifications
+    // The groups of the Sessions, Approvals and Phone pages, which open when
+    // asked for (#615).
+    case sessionsPlacement
+    case sessionsList
+    case sessionsSounds
+    case sessionsReminders
+    case sessionsFolders
+    case sessionsQuietHours
+    case sessionsKeepGoing
+    case sessionsVoice
+    case sessionsAccounts
+    case sessionsCodex
+    case sessionsDesktop
+    case sessionsAgents
+    case sessionsJetBrains
+    case sessionsRemote
+    case sessionsContainers
+    case sessionsCommandLine
+    case approvalsRules
+    case approvalsAutoMode
+    case approvalsAlwaysProceed
+    case approvalsBatch
+    case phoneWhen
+    case phoneTelegram
+    case phoneDiscord
+    case phoneWebhook
     // The Cleaner page's WhatsApp downloads, a tool of its own there (#488).
     case whatsAppDownloads
 
-    /// Sections only a Settings search result asks for: no feature and no
-    /// sidebar row leads to them.
+    /// Sections only a Settings search result or a link from the island asks
+    /// for: no feature and no sidebar row leads to them.
     static let searchSections: Set<SettingsSectionAnchor> = [
         .notchIslandStyle, .notchShape, .notchCameraFit, .notchFeedback, .notchLockScreen,
         .notchDestinations, .notchKeepAwakeActivity, .notchMusic, .notchCamera, .notchClipboard,
         .notchCalendar, .notchTimer, .notchAgents, .notchAgentsTeam, .notchSessions, .notchSessionHooks,
         .notchSessionBridge, .notchSessionBuddies, .notchSessionAgentWork, .notchSessionLimitResume,
         .notchSessionDiagnostics, .notchAwayNotifications, .whatsAppDownloads,
+        .sessionsPlacement, .sessionsList, .sessionsSounds, .sessionsReminders, .sessionsFolders,
+        .sessionsQuietHours, .sessionsKeepGoing, .sessionsVoice, .sessionsAccounts, .sessionsCodex,
+        .sessionsDesktop, .sessionsAgents, .sessionsJetBrains, .sessionsRemote, .sessionsContainers,
+        .sessionsCommandLine, .approvalsRules, .approvalsAutoMode, .approvalsAlwaysProceed, .approvalsBatch,
+        .phoneWhen, .phoneTelegram, .phoneDiscord, .phoneWebhook,
     ]
 
     var page: SettingsPage {
@@ -115,10 +150,18 @@ enum SettingsSectionAnchor: String, CaseIterable, Hashable {
         case .windowMaximizer: return .windowLayout
         case .notchIslandStyle, .notchShape, .notchCameraFit, .notchFeedback, .notchLockScreen,
              .notchDestinations, .notchKeepAwakeActivity, .notchMusic, .notchCamera, .notchClipboard,
-             .notchCalendar, .notchTimer, .notchAgents, .notchAgentsTeam, .notchSessions, .notchSessionHooks,
-             .notchSessionBridge, .notchSessionBuddies, .notchSessionAgentWork, .notchSessionLimitResume,
-             .notchSessionDiagnostics, .notchAwayNotifications:
+             .notchCalendar, .notchTimer, .notchAgents, .notchAgentsTeam, .notchSessions:
             return .notch
+        case .notchSessionHooks, .notchSessionBridge, .notchSessionBuddies, .notchSessionAgentWork,
+             .notchSessionLimitResume, .sessionsPlacement, .sessionsList, .sessionsSounds, .sessionsReminders,
+             .sessionsFolders, .sessionsQuietHours, .sessionsKeepGoing, .sessionsVoice, .sessionsAccounts,
+             .sessionsCodex, .sessionsDesktop, .sessionsAgents, .sessionsJetBrains, .sessionsRemote,
+             .sessionsContainers, .sessionsCommandLine:
+            return .sessions
+        case .approvalsRules, .approvalsAutoMode, .approvalsAlwaysProceed, .approvalsBatch: return .approvals
+        case .notchAwayNotifications, .phoneWhen, .phoneTelegram, .phoneDiscord, .phoneWebhook: return .phone
+        // Exporting diagnostics is on About, once.
+        case .notchSessionDiagnostics: return .about
         case .whatsAppDownloads: return .cleaner
         }
     }
@@ -469,6 +512,8 @@ enum FeatureVisibilitySupport {
         case .notch: return [.notch, .notchCalendar, .notchNotifications, .notchGestures, .notchTimer, .notchAccessories, .notchLyrics, .notchQueue, .notchLiveEqualizer, .notchDownloads, .notchAgents, .notchWatch, .notchMascot]
         case .notchMascot: return [.notchMascot]
         case .festive: return [.notch]
+        // Everything about coding agents comes with the AI feature.
+        case .sessions, .approvals, .phone: return [.notchAgents]
         case .radialMenu: return [.radialMenu]
         case .commandBar: return [.commandBar]
         case .general, .features, .shortcuts, .hooks, .advanced, .about, .releaseNotes, .support:

@@ -2523,6 +2523,13 @@ final class NotchService: ObservableObject {
         openSettings()
     }
 
+    /// Opens Settings on one group of a page, such as Rules on Approvals (#615).
+    func openSettings(at anchor: SettingsSectionAnchor) {
+        collapse()
+        SettingsRouter.shared.request(FeatureSettingsDestination(anchor.page, sectionAnchor: anchor))
+        (NSApp.delegate as? AppDelegate)?.openSettingsWindow()
+    }
+
     func perform(_ action: @escaping () -> Void) {
         collapse()
         if let windowHost { windowHost.whenSettled(action) }

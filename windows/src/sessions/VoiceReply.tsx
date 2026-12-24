@@ -84,7 +84,7 @@ export function fix(issue: VoiceIssue): (() => void) | null {
     return () => void bridge.voice.openWindowsSettings("sound");
   if (issue === "microphoneDenied") return () => void bridge.voice.openWindowsSettings("microphone");
   if (issue === "noMicrophone") return () => void bridge.voice.openWindowsSettings("sound");
-  if (issue === "modelMissing") return () => void bridge.openSettings();
+  if (issue === "modelMissing") return () => void bridge.openSettings("sessions", "voice");
   if (typeof issue === "object" && issue.sendFailed === "noBridge")
     return () => void bridge.sessions.openBridgeSettings();
   return null;

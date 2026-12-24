@@ -3,8 +3,8 @@
 Rules that hold for every agent: **Allow**, **Ask** or **Deny** a request
 before a card shows. They live in Openbar and change no agent's config file.
 
-On the Mac: Settings → Dynamic Island → Content → Sessions → **Rules**. On
-Windows and Linux: Settings → Content → Sessions → **Rules**. Each rule has:
+They are in Settings → Approvals → **Rules**, on the Mac, Windows and Linux.
+Each rule has:
 
 - **Action**: Allow, Ask or Deny.
 - **What it matches**: a **command** by its first words (`npm test`,

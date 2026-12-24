@@ -12,7 +12,7 @@ This document says what the Mac app does. Proposed Windows behavior is in §6 an
 | `NotchClaudeSessionsSupport.swift`, `NotchService.swift`, `NotchSupport.swift`, `NotchAgentSupport.swift` | `Sources/Openbar/Services/Notch/` |
 | `NotchClaudeSession*View.swift`, `NotchClaudeSessionStrip.swift`, `NotchClaudeRichText.swift`, `NotchClawd*.swift`, `NotchAgentComponents.swift`, `NotchNoticeView.swift`, `NotchCapsuleViews.swift` | `Sources/Openbar/UI/Notch/` |
 | `NotchClaudeSessionStrings.swift`, `Defaults.swift` | `Sources/Openbar/Core/` |
-| `NotchClaudeSessionsSettingsControls.swift` | `Sources/Openbar/UI/Settings/` |
+| `SessionsSettings.swift` | `Sources/Openbar/UI/Settings/` |
 | `AgentUsageStore.swift`, `AgentLogParser.swift`, `Harness/ClaudeReader.swift` | `Sources/Openbar/Services/AgentUsage/` |
 | Antigravity companion extension | `Tools/AntigravityBridge/extension/extension.js`, `package.json`, `extension.vsixmanifest` |
 | Tests that pin behavior | `Tests/ClaudeHookTests.swift`, `ClaudeSessionEngineTests.swift`, `ClaudeSessionReaderTests.swift`, `ClawdCostumeTests.swift`, `NotchClawdSpriteTests.swift`, `ClaudeAgentColorTests.swift` |
@@ -886,7 +886,7 @@ Goals: the same UX for (a) Windows Terminal, (b) VS Code / Cursor / Antigravity 
 | `notchSessionsClaudeDesktop` (Windows `sessions.claudeDesktop`) | true | Claude Desktop's Code tab sessions listed, with a Desktop label (#246); off lets their hooks go unanswered | `ClaudeDesktop.swift`, `sessions/claude_desktop.rs` |
 | `notchSessionsClaudeCowork` (Windows `sessions.claudeCowork`) | **false** | read Cowork's `local_<id>.json` and `audit.jsonl`, never written, to list its sessions (#246) | same |
 
-Settings UI (`NotchClaudeSessionsSettingsControls.swift`): the description text; four switches (live activity, auto-expand + hint, previews + hint, buddies + hint with 3 sample Clawds, dimmed when off); a divider; "Claude Code hooks" (Installed / Not installed + Install Hooks / Remove Hooks, hint text, error line); "Antigravity extension" (Install / Update, hint, error). Opening the settings re-checks the hooks and the extension.
+Settings UI (`SessionsSettings.swift`, a page of its own since #615): the description text; four switches (live activity, auto-expand + hint, previews + hint, buddies + hint with 3 sample Clawds, dimmed when off); a divider; "Claude Code hooks" (Installed / Not installed + Install Hooks / Remove Hooks, hint text, error line); "Antigravity extension" (Install / Update, hint, error). Opening the settings re-checks the hooks and the extension.
 
 Privacy rules (enforce them in Rust, not in the UI):
 - With previews **off** (the default), nothing a session says is decoded or kept: no prompts, replies, titles, tool summaries, subagent descriptions, current task text, or background labels. The Stop hook's `last_assistant_message` is ignored. Only times, tool **names**, ids, branch, model, token usage and cost are kept (`ClaudeTranscriptReader.swift:6-9`, `ClaudeSessionEngine.swift:172-189, 259-295`).

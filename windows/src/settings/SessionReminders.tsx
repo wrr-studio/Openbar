@@ -4,12 +4,14 @@
 // Reminders of a session nobody reacted to (#231): what to remind of, then
 // when, once any of it is on. The same as the Mac's Sessions settings.
 
+import { BellRing } from "lucide-react";
 import { useLocale } from "../i18n";
 import type { SessionPrefs } from "../shared/prefs";
 import { REMIND_AFTER, REMIND_EVERY } from "../sessions/reminders";
 import { Select } from "./Select";
 import { T } from "./strings";
-import { SubRow, Toggle } from "./ui";
+import { Expander, SubRow, Toggle } from "./ui";
+import { remindersSummary } from "./agentPages";
 
 export function SessionReminders({
   prefs,
@@ -27,9 +29,8 @@ export function SessionReminders({
     ["remindFinished", S.remindFinished],
   ] as const;
   return (
-    <section className="st-session-sounds" aria-label={S.reminders}>
-      <h3 className="st-group-title">{S.reminders}</h3>
-      <p className="st-card-caption">{S.remindersCaption}</p>
+    <Expander icon={BellRing} title={S.reminders} state={remindersSummary(prefs)} section="reminders">
+      <p className="st-note">{S.remindersCaption}</p>
       {kinds.map(([key, title]) => (
         <SubRow key={key} title={title}>
           <Toggle label={title} checked={prefs[key]} onChange={(value) => set(key, value)} />
@@ -65,6 +66,6 @@ export function SessionReminders({
           </SubRow>
         </>
       ) : null}
-    </section>
+    </Expander>
   );
 }

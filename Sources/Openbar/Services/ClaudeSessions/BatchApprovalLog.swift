@@ -70,7 +70,7 @@ struct BatchApproval: Codable, Equatable {
 }
 
 /// What Allow all let through, newest first, kept in the app's container so
-/// it can be looked at afterwards in Settings › Sessions (#281). Only asks
+/// it can be looked at afterwards in Settings › Approvals (#281). Only asks
 /// the agent took are kept, and only from Allow all: an ask allowed on its
 /// own row was read on its row.
 final class BatchApprovalLog: ObservableObject {

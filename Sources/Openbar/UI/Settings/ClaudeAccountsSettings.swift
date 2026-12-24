@@ -8,28 +8,28 @@ import SwiftUI
 /// its name and a way to hide it. A folder Openbar did not find can be added
 /// by hand. Whether each holds the hooks is on the Hooks page (#236).
 struct ClaudeAccountsSettings: View {
+    @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var service = ClaudeSessionService.shared
     @State private var notAdded = false
 
     private var home: String { FileManager.default.homeDirectoryForCurrentUser.path }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SettingsRow(symbol: "person.2", title: ClaudeAccountStrings.title) {
+        SettingsFoldingCard(symbol: "person.2", title: ClaudeAccountStrings.title,
+                            state: AgentPagesSummary.names(service.accounts.filter { !$0.hidden }.map(\.name),
+                                                           language: l10n.language),
+                            anchor: .sessionsAccounts) {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsSubCaption(ClaudeAccountStrings.hint)
+                ForEach(service.accounts) { account in
+                    ClaudeAccountSettingsRow(account: account, home: home)
+                        .transition(.opacity)
+                }
                 Button(ClaudeAccountStrings.add) { addFolder() }
                     .controlSize(.small)
                     .fixedSize()
             }
-            Text(ClaudeAccountStrings.hint)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, settingsRowTextInset)
-            ForEach(service.accounts) { account in
-                ClaudeAccountSettingsRow(account: account, home: home)
-                    .padding(.leading, settingsRowTextInset)
-                    .transition(.opacity)
-            }
+            .padding(.leading, settingsRowTextInset)
         }
         .animation(.easeOut(duration: 0.2), value: service.accounts)
         // A folder made while the page shows, as by a first session with a

@@ -281,7 +281,7 @@ struct NotchClaudeSessionStrings {
     func queueTitle(_ n: Int) -> String { String(format: queueTitleFormat, n) }
     var allowAll = "Allow all"
     var allowAllHelp = "Allows the asks that look safe. The others stay here for you."
-    // #281: what Allow all let through, in Settings › Sessions.
+    // #281: what Allow all let through, in Settings › Approvals.
     var batchApprovals = "Recent batch approvals"
     var batchApprovalsHint = "Every ask Allow all let through in the queue, newest first, with its whole command or file paths. Asks you allowed one by one aren’t listed. The last 500 stay on this Mac."
     var batchApprovalsEmpty = "Nothing has gone through Allow all yet."
