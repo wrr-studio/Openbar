@@ -139,8 +139,8 @@ const OPENED: readonly (readonly string[])[] = [
   ["R...R", "KKKKK", "PKKKP", "PPRPP"],
 ];
 
-/** The picture's letters, row after row, for `count` turns finished today and `presents` beside him. */
-export function snowmanCells(count: number, pose: SnowmanPose, presents = presentsFor(count)): Grid {
+/** The picture's letters, row after row: `count` turns finished today and `presents` beside him, `raised` by snow. */
+export function snowmanCells(count: number, pose: SnowmanPose, presents = presentsFor(count), raised = 0): Grid {
   const grid: Grid = new Array(SNOWMAN.columns * SNOWMAN.rows).fill(undefined);
   const ground = SNOWMAN.rows;
   const left = SNOWMAN_BODY.column;
@@ -203,7 +203,7 @@ export function snowmanCells(count: number, pose: SnowmanPose, presents = presen
   }
 
   for (let i = 0; i < presents; i++) {
-    const { x, y } = presentAt(i);
+    const { x, y } = presentAt(i, raised);
     stamp(grid, x, y, (pose.opened & (1 << i) ? OPENED : PRESENTS)[i]!);
   }
   return grid;
@@ -212,11 +212,12 @@ export function snowmanCells(count: number, pose: SnowmanPose, presents = presen
 /** The presents that many turns bring. */
 export const presentsFor = (count: number) => Math.min(MOST_PRESENTS, Math.max(0, count - DRESSED.present + 1));
 
-/** Where present `i` stands in the picture and its size, in cells. The third stands on the first two. */
-export function presentAt(i: number) {
+/** Where present `i` stands, `raised` by the snow, and its size, in cells. The third stands on the first two. */
+export function presentAt(i: number, raised = 0) {
   const rows = PRESENTS[i]!;
   const x = SNOWMAN_BODY.column + [17, 22, 19][i]!;
-  return { x, y: SNOWMAN.rows - rows.length - (i === 2 ? 4 : 0), width: rows[1]!.length, height: rows.length };
+  const y = SNOWMAN.rows - rows.length - (i === 2 ? 4 : 0) - raised;
+  return { x, y, width: rows[1]!.length, height: rows.length };
 }
 
 /** Knocks in a row that bring him down, and how long until he starts over. */

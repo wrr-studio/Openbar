@@ -456,7 +456,10 @@ describe("the snowman", () => {
       expect(box.y + box.height).toBeLessThanOrEqual(SNOWMAN.rows);
       const open = snowmanCells(0, { ...STILL_POSE, opened: 1 << i }, MOST_PRESENTS).join(",");
       expect(open).not.toBe(snowmanCells(0, STILL_POSE, MOST_PRESENTS).join(","));
+      expect(presentAt(i, 2)).toEqual({ ...box, y: box.y - 2 });
     }
+    const lowest = (raised: number) => snowmanCells(0, STILL_POSE, 1, raised).lastIndexOf("Y");
+    expect(lowest(0) - lowest(2)).toBe(2 * SNOWMAN.columns);
   });
 
   it("loses his hat, falls apart after enough snowballs and stands up again", () => {

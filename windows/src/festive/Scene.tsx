@@ -15,7 +15,7 @@ import { boxOnScreen, zoomOf } from "../shared/cssZoom";
 import { LIVELY, SLOW, untilBeat } from "./beat";
 import { contourOf } from "./lights";
 import { Fireworks, nextPass, passLength, sleighAt } from "./sky";
-import { CELL, type Ground, SnowField } from "./snow";
+import { CELL, columnAt, type Ground, SnowField } from "./snow";
 import {
   paintBall,
   paintClumps,
@@ -181,7 +181,7 @@ export class SceneEngine {
   private clear: { left: number; right: number } | null = null;
   private readonly ids = new WeakMap<Element, number>();
   private nextId = 1;
-  private stand: { x: number; y: number; count: number; presents: number } | null = null;
+  private stand: { x: number; y: number; count: number; presents: number; raised: number } | null = null;
   private pointer: { x: number; y: number } | null = null;
   private moves: { x: number; y: number; at: number }[] = [];
   private pressed: number | null = null;
@@ -385,7 +385,17 @@ export class SceneEngine {
       room < columns + boxes + 8 ? 0 : presentDays(new Date()) ? MOST_PRESENTS : presentsFor(this.finished);
     const end = presents ? SNOWMAN.columns : column + columns;
     const count = room < end + 8 ? Math.min(this.finished, DRESSED.tree - 1) : this.finished;
-    return { x: Math.round(right - (end + 3) * CELL), y: Math.round(ground), count, presents };
+    return { x: Math.round(right - (end + 3) * CELL), y: Math.round(ground), count, presents, raised: 0 };
+  }
+
+  /** Cells the snow lifts the presents by: they sink one cell in. */
+  private raised(stand: { x: number }): number {
+    const snow = this.field.piles.get("shelf");
+    if (!snow) return 0;
+    const [first, last] = [presentAt(0), presentAt(1)];
+    const from = columnAt(snow, stand.x + first.x * CELL);
+    const under = snow.heights.subarray(Math.max(0, from), from + last.x + last.width - first.x);
+    return under.length ? Math.max(0, Math.round(Math.min(...under)) - 1) : 0;
   }
 
   // MARK: Drawing
@@ -432,6 +442,7 @@ export class SceneEngine {
     const lying = (this.lying ??= document.createElement("canvas"));
     let pose: SnowmanPose | null = null;
     if (stand) {
+      stand.raised = this.raised(stand);
       const middle = stand.x + (SNOWMAN_BODY.column + SNOWMAN_BODY.columns / 2) * CELL;
       if (time - unwrapped.at > NEW_PRESENTS_AFTER) unwrapped = { boxes: 0, at: time };
       const still = reducedMotion();
@@ -521,7 +532,7 @@ export class SceneEngine {
     const top = stand.y - SNOWMAN.rows * CELL;
     // The one on top first.
     for (let i = stand.presents - 1; i >= 0; i--) {
-      const box = presentAt(i);
+      const box = presentAt(i, stand.raised);
       const [left, over] = [stand.x + box.x * CELL, top + box.y * CELL];
       const inside =
         at.x >= left - 2 && at.x <= left + box.width * CELL + 2 && at.y >= over && at.y <= over + box.height * CELL;
@@ -532,8 +543,8 @@ export class SceneEngine {
 
   private unwrap(i: number) {
     unwrapped = { boxes: unwrapped.boxes | (1 << i), at: now() };
-    const box = presentAt(i);
-    const { x, y } = this.stand!;
+    const { x, y, raised } = this.stand!;
+    const box = presentAt(i, raised);
     if (!this.calm()) this.fireworks.pop(x + (box.x + box.width / 2) * CELL, y - (SNOWMAN.rows - box.y) * CELL + CELL);
   }
 

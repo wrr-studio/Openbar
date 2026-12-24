@@ -153,10 +153,10 @@ export function paintSnowman(
   context: Context,
   x: number,
   y: number,
-  { count, presents }: { count: number; presents: number },
+  { count, presents, raised }: { count: number; presents: number; raised: number },
   pose: SnowmanPose,
 ) {
-  const cells = snowmanCells(count, pose, presents);
+  const cells = snowmanCells(count, pose, presents, raised);
   const top = Math.round(y) - SNOWMAN.rows * CELL;
   for (let row = 0; row < SNOWMAN.rows; row++) {
     let from = 0;
