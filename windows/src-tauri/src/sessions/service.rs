@@ -2146,6 +2146,7 @@ impl Service {
                                     | HostKind::Kitty
                                     | HostKind::Alacritty
                                     | HostKind::Warp
+                                    | HostKind::LinuxTab
                                     | HostKind::Orca
                             )
                         }
@@ -4656,8 +4657,8 @@ impl Service {
         let Some(located) = located else {
             return Some("unreachable");
         };
-        // Alacritty is typed into by raising its window, so the keyboard goes
-        // back to the window the island took it from (#326).
+        // Some terminals are typed into by raising their window, so the
+        // keyboard goes back to the one the island took it from (#326).
         #[cfg(target_os = "linux")]
         crate::linux::alacritty::remember_previous(crate::island::previous_foreground(&self.app));
         // A dialog can open while the words go in: looked at again right
@@ -4685,8 +4686,8 @@ impl Service {
             )
         };
         let delivered = hosts::deliver_checked(pid as u32, &located, text, images, &before_return);
-        // Only Alacritty and Warp give that window the keyboard back; for any
-        // other terminal it is forgotten here, so it never outlives the reply.
+        // Only those give that window the keyboard back; for any other
+        // terminal it is forgotten here, so it never outlives the reply.
         #[cfg(target_os = "linux")]
         crate::linux::alacritty::forget_previous();
         match delivered {
@@ -5495,6 +5496,7 @@ fn host_kind(host: &hosts::Host) -> HostKind {
         hosts::Host::Kitty { .. } => HostKind::Kitty,
         hosts::Host::Alacritty { .. } => HostKind::Alacritty,
         hosts::Host::Warp { .. } => HostKind::Warp,
+        hosts::Host::LinuxTab { .. } => HostKind::LinuxTab,
         hosts::Host::Orca { .. } => HostKind::Orca,
         hosts::Host::App { .. } => HostKind::App,
         hosts::Host::Unknown => HostKind::Unknown,

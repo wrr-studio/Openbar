@@ -18,7 +18,7 @@ it.each<[ReplyFailure | null, string]>([
   ["notReturned", ""],
   ["waiting", "run the tests"],
   ["unreachable", "run the tests"],
-  ["warpTaken", "run the tests"],
+  ["tabTaken", "run the tests"],
 ])("a reply that comes back %s leaves the field as %j", async (failure, left) => {
   const session = demoSnapshot().sessions[2]!;
   useSessions.setState({ drafts: { [session.id]: "run the tests" } });

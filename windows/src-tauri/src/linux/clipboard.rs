@@ -20,8 +20,8 @@
 //! `wm.rs`).
 
 use std::ffi::CString;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use gtk::gdk::{self, Atom};
@@ -63,6 +63,28 @@ pub struct Update {
 /// are not recorded again, the others are recorded with no app.
 static OWN_WRITES: AtomicU32 = AtomicU32::new(0);
 static HISTORY_WRITES: AtomicU32 = AtomicU32::new(0);
+/// Set while a terminal may copy the reply it is given.
+static UNRECORDED: AtomicBool = AtomicBool::new(false);
+
+/// Keeps every copy out of the history while it lives: Xfce Terminal copies a
+/// reply itself before it pastes it (#540).
+pub struct Unrecorded(());
+
+pub fn unrecorded() -> Unrecorded {
+    UNRECORDED.store(true, Ordering::SeqCst);
+    Unrecorded(())
+}
+
+impl Drop for Unrecorded {
+    fn drop(&mut self) {
+        UNRECORDED.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Whether the history leaves out the change just heard.
+fn left_out() -> bool {
+    take_one(&HISTORY_WRITES) || UNRECORDED.load(Ordering::SeqCst)
+}
 
 fn take_one(counter: &AtomicU32) -> bool {
     counter
@@ -394,36 +416,87 @@ pub fn write(payload: &Payload, from_history: bool) -> bool {
     done
 }
 
-/// Empties the clipboard Openbar holds (X11): a paste that went through it
-/// leaves nothing behind when there was nothing before (#326).
+/// A text copied for one paste, which counts the times it is read.
+pub struct Offer(Option<Arc<AtomicU32>>);
+
+impl Offer {
+    /// How many times a program read it. None on Wayland, where that isn't known.
+    pub fn reads(&self) -> Option<u32> {
+        self.0.as_ref().map(|reads| reads.load(Ordering::SeqCst))
+    }
+}
+
+/// Copies `text` for a paste. The history leaves it out.
+pub fn offer(text: &str) -> Option<Offer> {
+    let text = text.to_owned();
+    if wl::available() {
+        return write(&Payload::Text(text), true).then_some(Offer(None));
+    }
+    HISTORY_WRITES.fetch_add(1, Ordering::SeqCst);
+    let reads = Arc::new(AtomicU32::new(0));
+    let count = reads.clone();
+    let done = on_main(move || {
+        let targets = [
+            "UTF8_STRING",
+            "text/plain;charset=utf-8",
+            "text/plain",
+            "STRING",
+            "TEXT",
+            "COMPOUND_TEXT",
+        ]
+        .map(|name| gtk::TargetEntry::new(name, gtk::TargetFlags::empty(), 0));
+        clipboard().set_with_data(&targets, move |_, selection, _| {
+            selection.set_text(&text);
+            count.fetch_add(1, Ordering::SeqCst);
+        })
+    })
+    .unwrap_or(false);
+    if !done {
+        take_one(&HISTORY_WRITES);
+    }
+    done.then_some(Offer(Some(reads)))
+}
+
+/// Empties the clipboard, whoever holds it (X11): a paste that went through
+/// it leaves nothing behind when there was nothing before (#326).
 pub fn clear() -> bool {
     if wl::available() {
         return false;
     }
-    on_main(|| {
-        clipboard().clear();
-        true
-    })
-    .unwrap_or(false)
+    let emptied = || {
+        let (connection, selection) = selection()?;
+        connection
+            .set_selection_owner(x11rb::NONE, selection, x11rb::CURRENT_TIME)
+            .ok()?
+            .check()
+            .ok()
+    };
+    emptied().is_some()
 }
 
 /// Whether nothing at all is on the clipboard (X11): no window owns it.
 /// None when X can't be asked.
 pub fn empty() -> Option<bool> {
-    let (connection, _) = RustConnection::connect(None).ok()?;
-    let selection = connection
-        .intern_atom(false, b"CLIPBOARD")
-        .ok()?
-        .reply()
-        .ok()?
-        .atom;
+    let (connection, selection) = selection()?;
     let owner = connection
         .get_selection_owner(selection)
         .ok()?
         .reply()
         .ok()?
         .owner;
-    Some(owner == 0)
+    Some(owner == x11rb::NONE)
+}
+
+/// The clipboard as X knows it.
+fn selection() -> Option<(RustConnection, xproto::Atom)> {
+    let (connection, _) = RustConnection::connect(None).ok()?;
+    let atom = connection
+        .intern_atom(false, b"CLIPBOARD")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    Some((connection, atom))
 }
 
 // MARK: Listening, and who copied
@@ -480,7 +553,7 @@ pub fn listen(on_update: impl Fn(Update) + Send + Sync + 'static) {
     if wl::available() {
         // No owner to ask on Wayland: the copy came from the app in front.
         wl::watch(move || {
-            if take_one(&HISTORY_WRITES) {
+            if left_out() {
                 return;
             }
             let own = take_one(&OWN_WRITES);
@@ -500,7 +573,7 @@ pub fn listen(on_update: impl Fn(Update) + Send + Sync + 'static) {
     }
     on_main(move || {
         let _ = clipboard().connect_local("owner-change", false, move |_| {
-            if take_one(&HISTORY_WRITES) {
+            if left_out() {
                 return None;
             }
             let own = take_one(&OWN_WRITES);
@@ -696,6 +769,17 @@ mod tests {
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_reply_a_terminal_copies_itself_stays_out_of_the_history() {
+        assert!(!left_out());
+        // Openbar's own write is counted, the terminal's two copies aren't.
+        HISTORY_WRITES.fetch_add(1, Ordering::SeqCst);
+        let quiet = unrecorded();
+        assert!(left_out() && left_out() && left_out());
+        drop(quiet);
+        assert!(!left_out());
     }
 
     #[test]

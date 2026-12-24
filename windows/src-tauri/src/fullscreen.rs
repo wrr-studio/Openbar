@@ -316,6 +316,8 @@ pub fn stop<R: Runtime>(_app: &AppHandle<R>) {}
 #[cfg(target_os = "linux")]
 #[path = "linux/fullscreen.rs"]
 mod imp;
+#[cfg(target_os = "linux")]
+pub use imp::{last_app, set_last_app};
 
 #[cfg(test)]
 mod tests {

@@ -15,12 +15,16 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{ConnectionExt as _, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, Window};
+use x11rb::protocol::xproto::{
+    ConnectionExt as _, GrabMode, GrabStatus, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, Window,
+};
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
 
+use super::mark::Still;
 use super::x11;
 use crate::clipboard::native::{self, Payload};
+use crate::fullscreen;
 use crate::hosts::wezterm::{self, Step};
 
 /// The variable Alacritty puts in its shell's environment: the X window id.
@@ -28,7 +32,9 @@ pub const WINDOW: &str = "ALACRITTY_WINDOW_ID";
 
 /// Between the keys of a shortcut: a burst makes a busy terminal lose the paste.
 const KEY_GAP: Duration = Duration::from_millis(10);
-/// How long Alacritty gets to read the clipboard after a paste, before it is put back.
+/// How long a terminal gets to ask for a paste. Without that it took none.
+const PASTE_ASKED: Duration = Duration::from_secs(2);
+/// How long it gets to put the words in, once it asked for them.
 const PASTE_READ: Duration = Duration::from_millis(250);
 
 /// The window that had the keyboard before the island took it, which gets it
@@ -36,8 +42,8 @@ const PASTE_READ: Duration = Duration::from_millis(250);
 static PREVIOUS: AtomicIsize = AtomicIsize::new(0);
 
 /// One reply or key at a time: two at once would take the keyboard from each
-/// other, and a paste could land in the other's window. Warp takes the same
-/// turn (#325).
+/// other, and a paste could land in the other's window. Warp and the other
+/// terminals with tabs take the same turn (#325, #540).
 static TYPING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The typing turn, held while a reply or a key is typed anywhere.
@@ -55,36 +61,105 @@ pub(super) fn try_turn() -> Option<std::sync::MutexGuard<'static, ()>> {
     }
 }
 
-/// Remembers the window in front as the one to give the keyboard back to,
-/// unless the island already named one: Warp comes forward before its window
-/// is known (#325).
-pub(super) fn remember_front(connection: &RustConnection, root: Window) {
-    if let Some(window) = front(connection, root).and_then(|w| isize::try_from(w).ok()) {
-        let _ = PREVIOUS.compare_exchange(0, window, Ordering::SeqCst, Ordering::SeqCst);
-    }
-}
-
 /// Forgets the remembered window: after any reply, so a later key in
 /// Alacritty or Warp never gives the keyboard to a window from back then.
 pub fn forget_previous() {
     PREVIOUS.store(0, Ordering::SeqCst);
 }
 
-/// Gives the keyboard back to the remembered window, after a reply that
-/// typed nothing.
-pub(super) fn give_back(connection: &RustConnection, root: Window) {
-    let window = PREVIOUS.swap(0, Ordering::SeqCst);
-    if let Ok(window) = Window::try_from(window)
-        && window != 0
-        && owner_of(connection, window).is_some()
-    {
-        let _ = bring_forward(connection, root, window);
+/// Where the keyboard was before a terminal is typed into.
+pub(super) struct Back {
+    /// The window in front: Openbar's own for a reply from the island or the
+    /// tray panel.
+    front: Option<Window>,
+    /// The app's window the person was in.
+    person: Option<Window>,
+}
+
+/// Where the keyboard is now. The island names the window it took it from;
+/// the tray panel names none, so that is the last app's window in front.
+pub(super) fn back(connection: &RustConnection, root: Window) -> Back {
+    let named = Window::try_from(PREVIOUS.swap(0, Ordering::SeqCst)).ok();
+    let front = front(connection, root);
+    let last = if front.is_some_and(|w| ours(connection, w)) {
+        fullscreen::last_app().filter(|w| x11::is_shown(connection, *w))
+    } else {
+        front
+    };
+    Back {
+        front,
+        person: named.filter(|w| *w != 0).or(last),
     }
 }
 
-/// What else must hold before every step, besides the window having the
-/// keyboard: Warp's window still bearing the session's mark (#325).
-pub(super) type Also<'a> = Option<&'a dyn Fn(&RustConnection, Window) -> bool>;
+fn ours(connection: &RustConnection, window: Window) -> bool {
+    owner_of(connection, window) == Some(std::process::id())
+}
+
+/// Gives the keyboard back once the terminal `app` is done with: to the
+/// person's window, or after a refusal to Openbar's own, whose field still
+/// has the words. A window the person went to meanwhile keeps it.
+pub(super) fn give_back(
+    connection: &RustConnection,
+    root: Window,
+    app: Option<u32>,
+    back: Back,
+    typed: bool,
+) {
+    if front(connection, root).is_some_and(|w| owner_of(connection, w) != app) {
+        return;
+    }
+    let first = if typed {
+        [back.person, back.front]
+    } else {
+        [back.front, back.person]
+    };
+    // The closed island and the hidden tray panel take none.
+    let able = |w: &Window| {
+        owner_of(connection, *w).is_some()
+            && (!ours(connection, *w) || x11::takes_keyboard(connection, *w))
+    };
+    let _ = first
+        .into_iter()
+        .flatten()
+        .filter(able)
+        .any(|w| bring_forward(connection, root, w));
+    // A second try after a refusal gives it back to the same window.
+    if let Some(person) = back.person {
+        fullscreen::set_last_app(person);
+    }
+}
+
+/// What a terminal adds to typing into its window.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Also<'a> {
+    /// Must hold before every step too, besides the window having the
+    /// keyboard: it still shows the session's tab (#325).
+    pub still: Option<Still<'a>>,
+    pub paste: Paste,
+}
+
+/// How a terminal takes a paste.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Paste {
+    /// It reads the clipboard at the shortcut.
+    #[default]
+    Reads,
+    /// It asks before it pastes a line break: Xfce Terminal (#540).
+    Asks,
+    /// It hears of a new copy a moment later, and gives the shortcut to the
+    /// session until then: Ghostty (#540).
+    Hears,
+}
+
+impl<'a> Also<'a> {
+    pub fn tab(still: Still<'a>) -> Self {
+        Self {
+            still: Some(still),
+            paste: Paste::Reads,
+        }
+    }
+}
 
 pub fn remember_previous(window: isize) {
     PREVIOUS.store(window, Ordering::SeqCst);
@@ -159,6 +234,40 @@ fn has_keyboard(connection: &RustConnection, root: Window, window: Window) -> bo
     false
 }
 
+/// Whether another program holds the whole keyboard: a locked screen or an
+/// open menu gets every key then, whatever window has the focus.
+fn keyboard_held(connection: &RustConnection, root: Window) -> bool {
+    let taken = connection
+        .grab_keyboard(
+            false,
+            root,
+            x11rb::CURRENT_TIME,
+            GrabMode::ASYNC,
+            GrabMode::ASYNC,
+        )
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .is_some_and(|reply| reply.status == GrabStatus::SUCCESS);
+    if taken {
+        let _ = connection
+            .ungrab_keyboard(x11rb::CURRENT_TIME)
+            .map(|cookie| cookie.check());
+    }
+    !taken
+}
+
+/// What `look` finds, asked again and again for at most `timeout`.
+fn within<T>(timeout: Duration, look: impl Fn() -> Option<T>) -> Option<T> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let found = look();
+        if found.is_some() || Instant::now() > deadline {
+            return found;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 pub(super) fn front(connection: &RustConnection, root: Window) -> Option<Window> {
     x11::active_window(
         connection,
@@ -186,14 +295,7 @@ pub(super) fn bring_forward(connection: &RustConnection, root: Window, window: W
     if !ready() && !x11::activate(connection, root, active, window) {
         return false;
     }
-    let deadline = Instant::now() + Duration::from_millis(800);
-    while !ready() {
-        if Instant::now() > deadline {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    true
+    within(Duration::from_millis(800), || ready().then_some(())).is_some()
 }
 
 /// Raises the window; true once it is in front.
@@ -242,12 +344,16 @@ const CONTROL: u32 = 0xffe3;
 const SHIFT: u32 = 0xffe1;
 const KEY_V: u32 = 0x76;
 const RETURN: u32 = 0xff0d;
+const TAB: u32 = 0xff09;
+const ESCAPE: u32 = 0xff1b;
 
 /// What a reply needs of the keyboard, the clock and the window.
 trait Typist {
     fn paste(&mut self, text: &str) -> bool;
     fn enter(&mut self) -> bool;
     fn wait(&mut self, millis: u64);
+    /// Whether the terminal has taken what was sent to it.
+    fn caught_up(&mut self) -> bool;
     /// Whether the session's window still has the keyboard.
     fn in_front(&mut self) -> bool;
 }
@@ -256,18 +362,18 @@ trait Typist {
 /// window no longer in front: what is not sure is not typed. The Return
 /// waits for `may_return` too (#497), asked before the window is: the look
 /// at the session takes a moment, and the window may lose the keyboard
-/// meanwhile, so its check sits right before the key.
+/// meanwhile, so its check sits right before the key. A wait checks nothing:
+/// a window lost once the words went in is noticed after `may_return`, which
+/// tells the caller they did.
 fn play(steps: &[Step], typist: &mut impl Typist, may_return: &dyn Fn() -> bool) -> Result<(), ()> {
     for step in steps {
-        if matches!(step, Step::Enter) && !may_return() {
-            return Err(());
-        }
-        if !typist.in_front() {
-            return Err(());
-        }
         let done = match step {
-            Step::Paste(content) => typist.paste(content),
-            Step::Enter => typist.enter(),
+            Step::Paste(content) => typist.in_front() && typist.paste(content),
+            Step::Enter => {
+                // Ghostty, stuck after it read the words, takes the key first.
+                let taken = typist.caught_up();
+                may_return() && taken && typist.in_front() && typist.enter()
+            }
             Step::Wait(millis) => {
                 typist.wait(*millis);
                 true
@@ -287,34 +393,121 @@ struct Keyboard<'a> {
     also: Also<'a>,
 }
 
+impl Keyboard<'_> {
+    fn press(&self, keysyms: &[u32]) -> bool {
+        chord(self.connection, self.root, keysyms)
+    }
+
+    /// The dialogs open over the window.
+    fn dialogs(&self) -> Vec<Window> {
+        let Some(app) = owner_of(self.connection, self.window) else {
+            return Vec::new();
+        };
+        x11::windows_of(self.connection, self.root, app)
+            .into_iter()
+            .map(|(window, _)| window)
+            .filter(|w| x11::transient_for(self.connection, *w) == Some(self.window))
+            .collect()
+    }
+
+    /// Pastes a line break into Xfce Terminal, which asks first in a dialog
+    /// over the window (#540). Its "Paste" has the keyboard, so Return says
+    /// yes; in 1.1.4 "Cancel" has it, with "Paste" the next button. After a
+    /// yes the terminal copies the text itself: without that the paste is
+    /// tried once more the other way.
+    fn paste_asked(&self, copy: &native::Offer) -> bool {
+        if !x11::hear_copies(self.connection, self.root) {
+            return false;
+        }
+        for answer in [&[RETURN][..], &[TAB, RETURN]] {
+            let open = self.dialogs();
+            let question = || self.dialogs().into_iter().find(|w| !open.contains(w));
+            let before = copy.reads();
+            if !self.press(&[CONTROL, SHIFT, KEY_V]) {
+                return false;
+            }
+            // It reads the text to look for the line break, and once more to
+            // paste it when the question is turned off.
+            let pasted = || before.is_some_and(|n| copy.reads() >= Some(n + 2));
+            let asked = within(PASTE_ASKED, || {
+                question().map(Some).or_else(|| pasted().then_some(None))
+            });
+            let Some(Some(dialog)) = asked else {
+                return asked.is_some() || before.is_none();
+            };
+            let answered = bring_forward(self.connection, self.root, dialog)
+                && answer.iter().all(|key| self.press(&[*key]))
+                && within(Duration::from_secs(1), || {
+                    question().is_none().then_some(())
+                })
+                .is_some();
+            if !answered {
+                // Left open, the question would hold up the terminal.
+                if front(self.connection, self.root) == Some(dialog) {
+                    let _ = self.press(&[ESCAPE]);
+                }
+                return false;
+            }
+            if !bring_forward(self.connection, self.root, self.window) {
+                return false;
+            }
+            if x11::copied_by(self.connection, self.window) {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 impl Typist for Keyboard<'_> {
     fn paste(&mut self, text: &str) -> bool {
-        // The history ignores this write, as it ignores a paste from itself.
-        native::write(&Payload::Text(text.to_owned()), true)
-            && {
-                std::thread::sleep(Duration::from_millis(40));
-                chord(self.connection, self.root, &[CONTROL, SHIFT, KEY_V])
-            }
-            && {
-                std::thread::sleep(PASTE_READ);
-                true
-            }
+        let Some(copy) = native::offer(text) else {
+            return false;
+        };
+        // GNOME Terminal pastes nothing until it has looked at a new copy, and
+        // one that is stuck would paste what the clipboard holds later.
+        if !self.caught_up() {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(match self.also.paste {
+            Paste::Hears => 200,
+            _ => 40,
+        }));
+        if !self.caught_up() || !self.in_front() {
+            return false;
+        }
+        let asks = self.also.paste == Paste::Asks && text.contains(['\n', '\r']);
+        // The terminal's own copy of the reply stays out of the history too.
+        let _unrecorded = asks.then(native::unrecorded);
+        let pasted = if asks {
+            self.paste_asked(&copy)
+        } else {
+            let before = copy.reads();
+            let read = || (before.is_none() || copy.reads() > before).then_some(());
+            self.press(&[CONTROL, SHIFT, KEY_V]) && within(PASTE_ASKED, read).is_some()
+        };
+        if pasted {
+            std::thread::sleep(PASTE_READ);
+        }
+        pasted
     }
 
     fn enter(&mut self) -> bool {
-        chord(self.connection, self.root, &[RETURN])
+        self.press(&[RETURN])
     }
 
     fn wait(&mut self, millis: u64) {
         std::thread::sleep(Duration::from_millis(millis));
     }
 
+    fn caught_up(&mut self) -> bool {
+        x11::caught_up(self.window, PASTE_ASKED) != Some(false)
+    }
+
     fn in_front(&mut self) -> bool {
         front(self.connection, self.root) == Some(self.window)
             && has_keyboard(self.connection, self.root, self.window)
-            && self
-                .also
-                .is_none_or(|also| also(self.connection, self.window))
+            && self.also.still.is_none_or(|still| still(self.window))
     }
 }
 
@@ -329,9 +522,8 @@ fn payload_of(content: crate::clipboard::history::Content) -> Payload {
 }
 
 /// Does `work` with the window in front and its keyboard, then gives the
-/// keyboard back to the window the person was in: the one the island took it
-/// from if it had it, else the one in front before. The caller holds the
-/// typing turn.
+/// keyboard back (`give_back`). For a tab `mark::in_tab` does that. The
+/// caller holds the typing turn.
 fn in_window_now<T>(
     window: u32,
     ancestors: &[u32],
@@ -339,13 +531,15 @@ fn in_window_now<T>(
     work: impl FnOnce(&mut Keyboard<'_>) -> Result<T, ()>,
 ) -> Result<T, ()> {
     let (connection, root) = connect().ok_or(())?;
-    if !belongs(owner_of(&connection, window), ancestors) {
+    let app = owner_of(&connection, window);
+    if !belongs(app, ancestors) {
         return Err(());
     }
-    let previous = front(&connection, root)
-        .map(isize::try_from)
-        .and_then(Result::ok);
-    let result = if bring_forward(&connection, root, window) {
+    let back = also.still.is_none().then(|| back(&connection, root));
+    let free = || (!keyboard_held(&connection, root)).then_some(());
+    let result = if bring_forward(&connection, root, window)
+        && within(Duration::from_millis(300), free).is_some()
+    {
         work(&mut Keyboard {
             connection: &connection,
             root,
@@ -355,12 +549,8 @@ fn in_window_now<T>(
     } else {
         Err(())
     };
-    let back = [PREVIOUS.swap(0, Ordering::SeqCst), previous.unwrap_or(0)]
-        .into_iter()
-        .filter_map(|w| Window::try_from(w).ok())
-        .find(|w| *w != 0 && *w != window && owner_of(&connection, *w).is_some());
     if let Some(back) = back {
-        let _ = bring_forward(&connection, root, back);
+        give_back(&connection, root, app, back, result.is_ok());
     }
     result
 }
@@ -376,11 +566,11 @@ pub fn send(
     may_return: &dyn Fn() -> bool,
 ) -> Result<(), ()> {
     let _one_at_a_time = turn();
-    send_now(window, ancestors, None, text, images, may_return)
+    send_now(window, ancestors, Also::default(), text, images, may_return)
 }
 
-/// `send` for one who already holds the typing turn, with `also` asked
-/// before every step too (Warp, #325).
+/// `send` for one who already holds the typing turn, with what a terminal
+/// with tabs adds (#325, #540).
 pub(super) fn send_now(
     window: u32,
     ancestors: &[u32],
@@ -414,8 +604,8 @@ pub fn keysyms(key: crate::hosts::Key) -> Vec<u32> {
         Key::Interrupt => vec![CONTROL, 0x63],
         Key::Down => vec![0xff54],
         Key::Space => vec![0x20],
-        Key::Escape => vec![0xff1b],
-        Key::Tab => vec![0xff09],
+        Key::Escape => vec![ESCAPE],
+        Key::Tab => vec![TAB],
         Key::Digit(n) => vec![0x30 + u32::from(n.min(9))],
         Key::Letter(c) if c.is_ascii_uppercase() => vec![SHIFT, u32::from(c.to_ascii_lowercase())],
         Key::Letter(c) => vec![u32::from(c)],
@@ -428,10 +618,10 @@ pub fn keysyms(key: crate::hosts::Key) -> Vec<u32> {
 /// Presses one key in the window, the way a reply is typed (#243, #244).
 pub fn press(window: u32, ancestors: &[u32], key: crate::hosts::Key, times: u32) -> Result<(), ()> {
     let _one_at_a_time = turn();
-    press_now(window, ancestors, None, key, times)
+    press_now(window, ancestors, Also::default(), key, times)
 }
 
-/// `press` for one who already holds the typing turn, with `also` asked too.
+/// `press` for one who already holds the typing turn, as `send_now`.
 pub(super) fn press_now(
     window: u32,
     ancestors: &[u32],
@@ -441,9 +631,7 @@ pub(super) fn press_now(
 ) -> Result<(), ()> {
     // All of them while the window is in front once, each only while it still is.
     in_window_now(window, ancestors, also, |keyboard| {
-        if (0..times.max(1)).all(|_| {
-            keyboard.in_front() && chord(keyboard.connection, keyboard.root, &keysyms(key))
-        }) {
+        if (0..times.max(1)).all(|_| keyboard.in_front() && keyboard.press(&keysyms(key))) {
             Ok(())
         } else {
             Err(())
@@ -466,6 +654,7 @@ mod tests {
 
     #[derive(Default)]
     struct Fake {
+        stuck: bool,
         log: Vec<String>,
         /// The step after which the window loses the keyboard.
         lose_after: Option<usize>,
@@ -484,6 +673,9 @@ mod tests {
         }
         fn wait(&mut self, millis: u64) {
             self.log.push(format!("wait {millis}"));
+        }
+        fn caught_up(&mut self) -> bool {
+            !self.stuck
         }
         fn in_front(&mut self) -> bool {
             !self.gone.get() && self.lose_after.is_none_or(|n| self.log.len() < n)
@@ -567,16 +759,39 @@ mod tests {
 
     #[test]
     fn nothing_more_is_typed_once_the_window_loses_the_keyboard() {
-        let mut fake = Fake {
+        let asked = std::cell::Cell::new(false);
+        let look = || {
+            asked.set(true);
+            true
+        };
+        let gone_after_one = || Fake {
             lose_after: Some(1),
             ..Fake::default()
         };
-        assert!(play(&wezterm::steps("run the tests", &[]), &mut fake, &|| true).is_err());
+        // An image went in, the words didn't: the caller isn't told they did.
+        let mut fake = gone_after_one();
+        let steps = wezterm::steps("look", &["/tmp/a.png".to_owned()]);
+        assert!(play(&steps, &mut fake, &look).is_err());
+        assert_eq!(fake.log, ["paste /tmp/a.png", "wait 60", "wait 1500"]);
+        assert!(!asked.get());
+
+        let mut fake = gone_after_one();
+        assert!(play(&wezterm::steps("run the tests", &[]), &mut fake, &look).is_err());
         assert_eq!(
             fake.log,
-            ["paste run the tests"],
+            ["paste run the tests", "wait 80"],
             "the Return never goes to another window"
         );
+        assert!(asked.get(), "the caller knows the words went in");
+
+        asked.set(false);
+        let mut fake = Fake {
+            stuck: true,
+            ..Fake::default()
+        };
+        assert!(play(&wezterm::steps("run the tests", &[]), &mut fake, &look).is_err());
+        assert_eq!(fake.log, ["paste run the tests", "wait 80"]);
+        assert!(asked.get(), "a stuck terminal gets no Return either");
     }
 
     #[test]

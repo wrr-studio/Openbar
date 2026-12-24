@@ -61,7 +61,7 @@ soup3 = "0.5"
 # Wayland (#252): hears clipboard changes through the data-control protocol (pure Rust, no libwayland).
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
-x11rb = { version = "0.13", features = ["composite", "dpms", "randr", "screensaver", "shape", "xtest"] }
+x11rb = { version = "0.13", features = ["composite", "dpms", "randr", "screensaver", "shape", "xfixes", "xtest"] }
 zbus = "5"
 # Discord's Gateway (#497) over TLS without OpenSSL: rustls with ring and
 # the system's own certificates.
