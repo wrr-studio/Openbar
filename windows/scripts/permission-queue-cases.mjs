@@ -142,6 +142,7 @@ export async function checkPermissionQueue({ send, evaluate, base }) {
   await checkNarrow({ evaluate, shoot, wait });
   await checkMenu({ send, evaluate, wait });
   await checkClosing({ evaluate, wait, state, once });
+  await checkDoubleClick({ send, evaluate, wait });
   console.log("Permission queue: 5 asks listed, Allow all took 2, rows and pages answered by their own ids.");
 }
 
@@ -217,4 +218,29 @@ async function checkClosing({ evaluate, wait, state, once }) {
   await evaluate(`document.querySelector('.s-row .is-allow').click()`);
   await wait(50);
   assert.deepEqual((await evaluate(`decided`)).at(-1), ["web", "w1", "allow"], "and it does once settled");
+}
+
+/** An answered row keeps its place as it fades, so the second click of a double-click can't answer the row below. */
+async function checkDoubleClick({ send, evaluate, wait }) {
+  await evaluate(`(()=>{const record=bridge.sessions.decide;
+    bridge.sessions.decide=async(id,request,decision)=>{const l=sessions.getState().snapshot.sessions.filter(s=>s.permission?.requestId!==request);
+      setTimeout(()=>receive(l),40);return record(id,request,decision)};
+    receive(make().map(s=>({...s,laterAsks:[]})))})()`);
+  await wait(1200);
+  const before = await evaluate(`decided.length`);
+  const at = await evaluate(`(()=>{const b=document.querySelector('.s-queue-row .is-allow').getBoundingClientRect();
+    return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+  const click = async () => {
+    for (const type of ["mousePressed", "mouseReleased"])
+      await send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+  };
+  await click();
+  await wait(250);
+  await click();
+  await wait(100);
+  assert.equal(
+    await evaluate(`decided.length`),
+    before + 1,
+    "a double-click answers one row, not the one below it too",
+  );
 }

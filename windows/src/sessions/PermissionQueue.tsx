@@ -65,7 +65,9 @@ export const PermissionQueue = forwardRef<HTMLElement, { queue: Queue; now: numb
         ) : null}
       </header>
       <div className="s-queue-rows">
-        <AnimatePresence initial={false} mode="popLayout">
+        {/* No popLayout: an answered row keeps its place as it fades, so a
+            double-click on it can't answer the row below. */}
+        <AnimatePresence initial={false}>
           {queue.rows.map((row) => (
             <motion.div
               key={row.id}
