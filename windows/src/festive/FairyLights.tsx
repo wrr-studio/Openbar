@@ -22,6 +22,7 @@ import {
   BULB,
   type Bulb,
   DEPTH,
+  FRONT,
   GLOW,
   type LightString,
   lightsRate,
@@ -40,9 +41,13 @@ const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: re
 /** How far from the pointer a bulb brightens. */
 const NEAR = 42;
 const MARGIN = Math.ceil(DEPTH + GLOW);
-/** Where the window is cut to the string (X11), it lights up from its middle by this many points a second, this long after the island is as deep as it gets. */
-const LIGHTS_UP = 1500;
-const LIGHTS_AFTER = 0.1;
+/**
+ * Where the window is cut to the string (X11), it hangs once the island has been as deep as it gets
+ * for this long, all of it and dark: what a cut newly opens is black for a frame. Then it lights up
+ * from its middle by this many points a second.
+ */
+const HANGS_AFTER = 0.1;
+const LIGHTS_UP = 1000;
 /** At rest one bulb blinks after this long, in milliseconds. */
 const BLINKS_AFTER = [2600, 6400] as const;
 
@@ -58,26 +63,30 @@ export function useMood(): LightsMood {
   });
 }
 
-/** What a window cut to the drawing (X11) must leave open up to `reach` from the middle: bulbs, and the cord in short pieces. */
-export function lightRects(string: LightString, left: number, top: number, reach: number): HitRect[] {
+/** A swinging bulb keeps this much room to each side, so the cut seldom has to follow it. */
+const ROOM = 1.2;
+
+function bulbBox(bulb: Bulb, room = 0) {
+  const upright = Math.abs(bulb.dy) >= Math.abs(bulb.dx);
+  const [across, along] = [BULB.width + 0.6 + 2 * room, BULB.length + 1.4 + room];
+  const [width, height] = upright ? [across, along] : [along, across];
+  const [x, y] = [bulb.x + bulb.dx * 0.6 - width / 2, bulb.y + bulb.dy * 0.6 - height / 2];
+  return { x, y, right: x + width, bottom: y + height };
+}
+
+/** What a window cut to the drawing (X11) must leave open: bulbs, those that swing around where they are `still`, and the cord in short pieces. */
+export function lightRects(string: LightString, left: number, top: number, still = string): HitRect[] {
   const rects: HitRect[] = [];
-  for (const bulb of string.bulbs) {
-    if (bulb.scale < 0.35 || Math.abs(bulb.along) >= reach) continue;
-    const upright = Math.abs(bulb.dy) >= Math.abs(bulb.dx);
-    const width = upright ? BULB.width + 0.6 : BULB.length + 1.4;
-    const height = upright ? BULB.length + 1.4 : BULB.width + 0.6;
-    rects.push({
-      x: left + bulb.x + bulb.dx * 0.6 - width / 2,
-      y: top + bulb.y + bulb.dy * 0.6 - height / 2,
-      width,
-      height,
-      topRadius: Math.min(width, height) / 2,
-      bottomRadius: Math.min(width, height) / 2,
-    });
-  }
-  const steps = string.cord.length - 1;
+  string.bulbs.forEach((bulb, i) => {
+    if (bulb.scale < 0.35) return;
+    const own = bulbBox(bulb);
+    const kept = string === still ? own : bulbBox(still.bulbs[i]!, ROOM);
+    const [x, y] = [Math.min(own.x, kept.x), Math.min(own.y, kept.y)];
+    const [width, height] = [Math.max(own.right, kept.right) - x, Math.max(own.bottom, kept.bottom) - y];
+    const radius = Math.min(width, height) / 2;
+    rects.push({ x: left + x, y: top + y, width, height, topRadius: radius, bottomRadius: radius });
+  });
   for (let i = 0; i + 2 < string.cord.length; i += 2) {
-    if (Math.abs((2 * (i + 1)) / steps - 1) * string.half >= reach) continue;
     const [a, b] = [string.cord[i]!, string.cord[i + 2]!];
     rects.push({
       x: left + Math.min(a.x, b.x) - 0.5,
@@ -107,11 +116,12 @@ class LightsEngine {
   };
   private width = 0;
   private string: LightString | null = null;
-  /** The outline `string` hangs from, while none of its bulbs swings. */
+  /** The string while no bulb swings, and the outline it hangs from. */
+  private still: LightString | null = null;
   private hungFor: { geometry: Geometry; edge: Edge; width: number; height: number } | null = null;
-  /** Where the string was, and how much of it showed, when the window was last cut around it. */
-  private cutAt: { string: LightString; x: number; y: number; reach: number } | null = null;
-  /** How much of it shows there, from its middle; it lights up to its ends once the island is as deep as it gets. */
+  /** Where the string was when the window was last cut, and whether it hung there. */
+  private cutAt: { string: LightString; x: number; y: number; hangs: boolean } | null = null;
+  /** How far from its middle it is lit there. */
   private reach = 0;
   private free = { at: Number.NaN, since: 0 };
   mood: LightsMood = "rest";
@@ -221,6 +231,8 @@ class LightsEngine {
     canvas.style.transform = `translate(${offset.x + area.left}px, ${offset.y + area.top}px)`;
     const context = canvas.getContext("2d");
     if (!context) return;
+    const box = this.cut ? canvas.parentElement?.getBoundingClientRect() : undefined;
+    if (box) this.cutOut(string, box.left + offset.x, box.top + offset.y, edge, time, calm ? 1 : passed);
     const { pointer } = this;
     paintLights(
       context,
@@ -233,40 +245,42 @@ class LightsEngine {
         sweep: calm ? null : this.sweep,
         near: (bulb: Bulb) =>
           pointer.strength * Math.max(0, 1 - Math.hypot(bulb.x - pointer.x, bulb.y - pointer.y) / NEAR),
+        ...(box ? { reach: this.reach } : {}),
       },
       area,
       ratio,
     );
-    const box = this.cut ? canvas.parentElement?.getBoundingClientRect() : undefined;
-    if (box) {
-      const [x, y] = [box.left + offset.x, box.top + offset.y];
-      const { cutAt } = this;
-      const [from, to] = string.ends;
-      const flat = edge === "top" || edge === "bottom";
-      const free = flat ? y + from.y : x + from.x;
-      // While lit it may swell a little; dark, it waits until the island stands still.
-      const steady = Math.abs(free - this.free.at) <= (this.reach > 0 ? SWELL / 2 : 0.5);
-      if (!steady) this.free = { at: free, since: time };
-      const lit = calm ? string.half : Math.min(string.half, this.reach + passed * LIGHTS_UP);
-      const reach = time - this.free.since < LIGHTS_AFTER ? 0 : lit;
-      if (cutAt?.string !== string || cutAt.x !== x || cutAt.y !== y || cutAt.reach !== reach) {
-        const run = flat ? { from: x + from.x, to: x + to.x, free } : { from: y + from.y, to: y + to.y, free };
-        setDecor(lightRects(string, x, y, reach), { edge, ...run });
-      }
-      this.reach = reach;
-      this.cutAt = { string, x, y, reach };
-    }
     this.plan(calm, time);
   }
 
-  /** The string of this outline: the one drawn last when nothing has moved it since. */
+  /** Cuts the window around the string at `x`, `y` once the island stands still, and lights it `passed` seconds further. */
+  private cutOut(string: LightString, x: number, y: number, edge: Edge, time: number, passed: number) {
+    const { cutAt } = this;
+    const [from, to] = string.ends;
+    const flat = edge === "top" || edge === "bottom";
+    const free = flat ? y + from.y : x + from.x;
+    // While lit it may swell a little; dark, it waits until the island stands still.
+    const steady = Math.abs(free - this.free.at) <= (this.reach > 0 ? SWELL / 2 : 0.5);
+    if (!steady) this.free = { at: free, since: time };
+    const hangs = time - this.free.since >= HANGS_AFTER;
+    if (cutAt?.string !== string || cutAt.x !== x || cutAt.y !== y || cutAt.hangs !== hangs) {
+      const run = flat ? { from: x + from.x, to: x + to.x, free } : { from: y + from.y, to: y + to.y, free };
+      setDecor(hangs ? lightRects(string, x, y, this.still ?? string) : [], { edge, ...run });
+    }
+    this.reach = hangs ? Math.min(string.half + FRONT, this.reach + passed * LIGHTS_UP) : 0;
+    this.cutAt = { string, x, y, hangs };
+  }
+
+  /** The string of this outline as it hangs now. */
   private hang(geometry: Geometry, size: Size, edge: Edge): LightString {
-    const { hungFor, string } = this;
+    const { hungFor } = this;
     const { width, height } = size;
     const same = hungFor?.geometry === geometry && hungFor.edge === edge;
-    if (string && same && hungFor.width === width && hungFor.height === height && !this.swing.moving) return string;
-    this.hungFor = this.swing.moving ? null : { geometry, edge, width, height };
-    return (this.string = lightString(geometry, size, edge, this.swing.lean));
+    if (!this.still || !same || hungFor.width !== width || hungFor.height !== height) {
+      this.still = lightString(geometry, size, edge);
+      this.hungFor = { geometry, edge, width, height };
+    }
+    return (this.string = this.swing.moving ? lightString(geometry, size, edge, this.swing.lean) : this.still);
   }
 
   /** The part of the island the lights reach: a band along its free side. */
@@ -284,7 +298,7 @@ class LightsEngine {
   /** When the next frame is worth drawing: at once while something moves, else at the next blink. */
   private plan(calm: boolean, time: number) {
     if (this.raf || this.timer !== undefined || document.visibilityState === "hidden") return;
-    const lightsUp = this.cut && this.reach < (this.string?.half ?? 0);
+    const lightsUp = this.cut && this.reach < (this.string?.half ?? 0) + FRONT;
     if (calm && !lightsUp) return;
     const settling = this.pointer.strength > 0 && this.pointer.strength < 1;
     if (this.swing.moving || settling || lightsUp) {

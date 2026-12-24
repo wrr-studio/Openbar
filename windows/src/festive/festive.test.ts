@@ -14,7 +14,7 @@ import { untilBeat } from "./beat";
 import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
 import { lightRects } from "./FairyLights";
 import { floorOf } from "./Scene";
-import { AMBER, BULB_COLORS, DEPTH, FINISHED, lightString, lit, shownColor, Swing } from "./lights";
+import { AMBER, BULB_COLORS, DEPTH, FINISHED, FRONT, lightString, lit, shownColor, Swing } from "./lights";
 import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
 import { dressTray, followNewYear } from "./service";
 import { Fireworks, passLength, sleighAt } from "./sky";
@@ -232,15 +232,34 @@ describe("the lights", () => {
       }
   });
 
-  it("can be cut out of a window up to a distance from the middle", () => {
+  it("can be cut out of a window", () => {
     const string = lightString(notch, size, "top");
-    const rects = lightRects(string, 100, 0, 60);
-    expect(Math.max(...rects.map((r) => Math.abs(r.x + r.width / 2 - 250)))).toBeLessThan(63);
-    expect(rects.length).toBeLessThan(lightRects(string, 100, 0, string.half).length / 2);
-    expect(lightRects(string, 100, 0, 0)).toHaveLength(0);
+    const rects = lightRects(string, 100, 0);
+    expect(rects.length).toBeGreaterThan(string.bulbs.length);
+    expect(Math.max(...rects.map((r) => Math.abs(r.x + r.width / 2 - 250)))).toBeLessThan(size.width / 2 + 12);
     const [from, to] = string.ends;
     expect([from.y, to.y]).toEqual([size.height, size.height]);
     expect(from.x + to.x).toBeCloseTo(size.width);
+    // A little swinging does not change the cut; much of it widens the cut to the bulb.
+    const swung = (lean: number) =>
+      lightRects(
+        lightString(notch, size, "top", () => lean),
+        100,
+        0,
+        string,
+      );
+    expect(swung(0.05)).toEqual(swung(0));
+    expect(swung(0.5)).not.toEqual(swung(0));
+  });
+
+  it("come on from the middle", () => {
+    const { bulbs, half } = lightString(notch, size, "top");
+    const levels = (reach: number) => bulbs.map((bulb) => lit(bulb, half, { mood: "rest", time: 0, reach }).level);
+    expect(Math.max(...levels(0))).toBe(0);
+    const some = levels(70);
+    expect(bulbs.some((_, i) => some[i]! > 0.5)).toBe(true);
+    bulbs.forEach((bulb, i) => Math.abs(bulb.along) > 70 && expect(some[i]).toBe(0));
+    expect(Math.min(...levels(half + FRONT))).toBeGreaterThan(0.5);
   });
 
   it("swing when pushed and hang still again", () => {

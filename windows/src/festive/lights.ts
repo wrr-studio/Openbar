@@ -247,7 +247,12 @@ export interface LightsMoment {
   sweep?: number | null;
   /** 0…1 for each bulb the pointer is near. */
   near?: (bulb: Bulb) => number;
+  /** How far from its middle a string that is coming on is lit; all of it without this. */
+  reach?: number;
 }
+
+/** A string comes on bulb by bulb, over this many points of it at a time. */
+export const FRONT = 60;
 
 const smooth = (value: number) => {
   const t = Math.min(1, Math.max(0, value));
@@ -321,6 +326,7 @@ export function lit(bulb: Bulb, half: number, moment: LightsMoment): BulbLook {
   }
   const near = moment.near?.(bulb) ?? 0;
   if (near > 0) level += (1 - level) * near;
+  if (moment.reach !== undefined) level *= smooth((moment.reach - Math.abs(bulb.along)) / FRONT);
   return { own, over, share, level: Math.min(1, Math.max(0, level)) };
 }
 
