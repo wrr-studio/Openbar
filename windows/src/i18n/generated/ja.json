@@ -597,6 +597,7 @@
     "settingsTitle": "診断",
     "statsCaption": "1日に1回、匿名のID、アプリとシステムのバージョン、使ったセッション・ターミナル・セクションの数を送信します。プロンプト、ファイル、名前は送信しません。",
     "statsDetails": "送信される内容",
+    "statsDoNotTrack": "DO_NOT_TRACKが設定されているため、Openbarは使用統計を送信しません。",
     "statsTitle": "匿名の使用統計を共有",
     "systemCaption": "Openbarのバージョン、アップデートチャンネル、システムのバージョン、CPUの種類、ディスプレイ",
     "systemTitle": "アプリとシステム",

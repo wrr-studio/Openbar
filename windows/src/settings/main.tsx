@@ -36,6 +36,7 @@ import { SettingsSearch } from "./SettingsSearch";
 import type { SettingsPageId, SettingsResult } from "./search";
 import { startSettings, useSettings } from "./state";
 import { inTauri } from "../shared/bridge";
+import { loadDoNotTrack } from "../shared/doNotTrack";
 import { T } from "./strings";
 import "./settings.css";
 import "../shared/controls.css";
@@ -231,7 +232,7 @@ if (!inTauri && new URLSearchParams(location.search).has("rss")) {
 
 startSettings();
 
-void initializeLocalization().then(() => {
+void Promise.all([initializeLocalization(), loadDoNotTrack()]).then(() => {
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
       <App />

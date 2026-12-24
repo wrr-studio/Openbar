@@ -551,6 +551,7 @@ export type CatalogKey =
   | "diagnostics.settingsTitle"
   | "diagnostics.statsCaption"
   | "diagnostics.statsDetails"
+  | "diagnostics.statsDoNotTrack"
   | "diagnostics.statsTitle"
   | "diagnostics.systemCaption"
   | "diagnostics.systemTitle"

@@ -163,15 +163,19 @@ struct GeneralSettings: View {
                     .controlSize(.small)
             }
             // The daily anonymous ping (#333); off deletes its id and counts.
-            SettingsRow(symbol: "chart.bar.xaxis", title: diagnostics.statsTitle, caption: diagnostics.statsCaption) {
+            // DO_NOT_TRACK keeps it off and leaves the saved choice alone (#542).
+            let blocked = UsageStatsSupport.doNotTrack(ProcessInfo.processInfo.environment)
+            SettingsRow(symbol: "chart.bar.xaxis", title: diagnostics.statsTitle,
+                        caption: blocked ? diagnostics.statsDoNotTrack : diagnostics.statsCaption) {
                 HStack(spacing: 10) {
                     Link(diagnostics.statsDetails, destination: UsageStatsSupport.detailsURL)
                         .buttonStyle(.link)
                         .font(.caption)
-                    Toggle(diagnostics.statsTitle, isOn: $shareUsageStats)
+                    Toggle(diagnostics.statsTitle, isOn: blocked ? .constant(false) : $shareUsageStats)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
+                        .disabled(blocked)
                         .onChange(of: shareUsageStats) { _, on in UsageStatsService.shared.settingChanged(on) }
                 }
             }

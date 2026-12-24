@@ -597,6 +597,7 @@
     "settingsTitle": "Tanılama",
     "statsCaption": "Günde bir kez anonim bir kimlik, uygulama ve sistem sürümleri ile kullandığınız oturum, terminal ve bölüm sayılarını gönderir. İstemler, dosyalar ve adlar asla gönderilmez.",
     "statsDetails": "Neler gönderilir",
+    "statsDoNotTrack": "DO_NOT_TRACK ayarlı olduğu için Openbar kullanım istatistiği göndermez.",
     "statsTitle": "Anonim kullanım istatistiklerini paylaş",
     "systemCaption": "Openbar sürümü, güncelleme kanalı, sistem sürümü, işlemci türü ve ekranlar",
     "systemTitle": "Uygulama ve sistem",

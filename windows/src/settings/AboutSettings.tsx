@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { t, useLocale } from "../i18n";
 import { baseName, issueUrl, REPOSITORY } from "../diagnostics/diagnostics";
 import { inTauri } from "../shared/bridge";
+import { doNotTrack } from "../shared/doNotTrack";
 import { onLinux } from "../shared/platform";
 import { useDiagnosticsExport } from "./DiagnosticsDialog";
 import { useSettings } from "./state";
@@ -34,6 +35,7 @@ export function AboutSettings() {
   useLocale();
   const attach = useSettings((s) => s.prefs.island.feedbackAttachDiagnostics);
   const share = useSettings((s) => s.prefs.island.shareUsageStats);
+  const blocked = doNotTrack();
   const set = useSettings((s) => s.island);
   const [version, setVersion] = useState("0.4.0");
   const [system, setSystem] = useState("");
@@ -83,11 +85,20 @@ export function AboutSettings() {
           />
         </Row>
         {/* The daily anonymous ping (#333); off deletes its id and counts. */}
-        <Row icon={ChartColumn} title={t("diagnostics.statsTitle")} caption={t("diagnostics.statsCaption")}>
+        <Row
+          icon={ChartColumn}
+          title={t("diagnostics.statsTitle")}
+          caption={blocked ? t("diagnostics.statsDoNotTrack") : t("diagnostics.statsCaption")}
+        >
           <button type="button" className="st-text-link" onClick={() => open(USAGE_STATS_DETAILS)}>
             {t("diagnostics.statsDetails")}
           </button>
-          <Toggle label={t("diagnostics.statsTitle")} checked={share} onChange={(on) => set("shareUsageStats", on)} />
+          <Toggle
+            label={t("diagnostics.statsTitle")}
+            checked={share && !blocked}
+            disabled={blocked}
+            onChange={(on) => set("shareUsageStats", on)}
+          />
         </Row>
         <Row icon={Lightbulb} title={t("feedback.commandFeature")}>
           <Button onClick={() => open(issueUrl("feature", details()))}>{t("feedback.commandFeature")}</Button>

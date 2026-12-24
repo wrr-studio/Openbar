@@ -636,6 +636,7 @@ pub fn run() {
             watch::watch_pin_line,
             watch::watch_page_visible,
             usage_stats::stats_section_opened,
+            usage_stats::stats_do_not_track,
             watch::watch_notify,
         ])
         .setup(|app| {

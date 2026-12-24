@@ -764,6 +764,12 @@ fn dnt() -> bool {
         || (cfg!(target_os = "linux") && is_lima_guest(Path::new("/")))
 }
 
+/// Whether `DO_NOT_TRACK` is set, for the switch in Settings and onboarding's line (#542).
+#[tauri::command]
+pub fn stats_do_not_track() -> bool {
+    do_not_track(std::env::var("DO_NOT_TRACK").ok().as_deref())
+}
+
 /// At launch, before the preferences are applied: opens the counts and
 /// starts the daily timer. A debug build never starts it.
 pub fn start<R: Runtime>(app: &AppHandle<R>) {

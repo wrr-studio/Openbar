@@ -597,6 +597,7 @@
     "settingsTitle": "Diagnostika",
     "statsCaption": "Raz denne odošle anonymné ID, verziu aplikácie a systému a počty použitých relácií, terminálov a sekcií. Prompty, súbory ani názvy sa nikdy neodosielajú.",
     "statsDetails": "Čo sa odosiela",
+    "statsDoNotTrack": "Je nastavené DO_NOT_TRACK, takže Openbar neodosiela štatistiky používania.",
     "statsTitle": "Zdieľať anonymné štatistiky používania",
     "systemCaption": "Verzia Openbaru, kanál aktualizácií, verzia systému, typ procesora a displeje",
     "systemTitle": "Aplikácia a systém",

@@ -597,6 +597,7 @@
     "settingsTitle": "診斷",
     "statsCaption": "每天一次，傳送一個匿名 ID、App 與系統版本，以及你使用的工作階段、終端機和區塊數量。絕不傳送提示、檔案或名稱。",
     "statsDetails": "傳送的內容",
+    "statsDoNotTrack": "已設定 DO_NOT_TRACK，因此 Openbar 不會傳送使用統計。",
     "statsTitle": "分享匿名使用統計",
     "systemCaption": "Openbar 版本、更新頻道、系統版本、CPU 類型與顯示器",
     "systemTitle": "App 與系統",
