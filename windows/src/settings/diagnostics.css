@@ -168,6 +168,7 @@
 }
 
 .st-about-mark {
+  position: relative;
   width: 64px;
   height: 38px;
   flex: none;

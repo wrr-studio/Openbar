@@ -87,6 +87,16 @@ const HEAD = [
   "...S..SWS..S...",
   ".......S.......",
 ];
+/** Santa's hat over the top of its mask, no higher than its tip and no wider than its headphones. */
+const SANTA_HAT = [
+  ".....RRRRR.....",
+  "...RRRRRRRRRR..",
+  "..RRRRRRRRRRRR.",
+  ".WWWWWWWWWWWWRR",
+  "WWWWWWWWWWWWVPP",
+  ".............PP",
+];
+const SANTA_COLORS: Record<string, string> = { R: "#D8393B", W: "#F6F7FA", V: "#CBD5E4", P: "#F6F7FA" };
 const TORSO = ["CBBTXTBBD", "CBBBXBBBD", "CBBBXBBBD", "CBBBBBBBD", "DDDDDDDDD"];
 const HEAD_X = 4;
 const HEAD_Y = 1;
@@ -261,8 +271,8 @@ function legs(cells: Cells, lifted: -1 | 1 | undefined) {
   for (let x = 7; x <= 15; x++) put(cells, x, legTop + 3, SHADOW);
 }
 
-/** The cells of the figure in `pose`, without its eyes. */
-export function figureCells(pose: PixelPose): Cell[] {
+/** The cells of the figure in `pose`, without its eyes; `santa` puts the holiday hat on it. */
+export function figureCells(pose: PixelPose, santa = false): Cell[] {
   const cells: Cells = new Map();
   TORSO.forEach((row, r) => [...row].forEach((ch, c) => put(cells, TORSO_X + c, TORSO_Y + r, COLORS[ch]!)));
   legs(cells, LIFTED[pose]);
@@ -291,6 +301,7 @@ export function figureCells(pose: PixelPose): Cell[] {
     }
     for (let r = 5; r <= 8; r++) for (const x of [-2, -1, 15, 16]) put(cells, HEAD_X + x, HEAD_Y + r, cup);
   }
+  if (santa) stampAt(cells, { rows: SANTA_HAT, color: "", palette: SANTA_COLORS }, HEAD_X, HEAD_Y);
   const held = HELD[pose];
   if (held) stampAt(cells, held.stamp, held.x, held.y);
   return [...cells.values()];
@@ -369,8 +380,8 @@ export function paintCells(canvas: HTMLCanvasElement, width: number, height: num
 }
 
 /** Paints the figure in `pose` into `canvas`, a pixel a cell of its grid. */
-export const paintFigure = (canvas: HTMLCanvasElement, pose: PixelPose) =>
-  paintCells(canvas, GRID, GRID, figureCells(pose));
+export const paintFigure = (canvas: HTMLCanvasElement, pose: PixelPose, santa = false) =>
+  paintCells(canvas, GRID, GRID, figureCells(pose, santa));
 
 // MARK: Eyes
 

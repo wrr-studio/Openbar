@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bridge, type HitRect } from "../../shared/bridge";
 import { makeGeometry } from "../geometry";
-import { circleDrawn, clearAreas, LAG_MS, setCircles, setCircleScale, setSurface, surfaceArea, Trailing } from "./hits";
+import {
+  circleDrawn,
+  clearAreas,
+  LAG_MS,
+  setCircles,
+  setCircleScale,
+  setDecor,
+  setSurface,
+  surfaceArea,
+  Trailing,
+} from "./hits";
 
 const screen = { width: 1920, height: 1080 };
 const notch = makeGeometry({ screen, devicePixelRatio: 1, silhouette: "notch", layout: "spacious" });
@@ -177,6 +187,20 @@ describe("what goes out to Rust", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].rects).toEqual([area.reach, disc(10, 10)]);
     expect(sent[0].drawn).toEqual([area.drawn, circleDrawn(disc(10, 10), 0.5)]);
+  });
+
+  it("draws lights beside the island without making them clickable", async () => {
+    const area = surfaceArea(notch, open, closed, closed, 100);
+    setSurface(area);
+    setDecor([disc(10, 40), disc(60, 40)]);
+    await settle();
+    expect(sent.at(-1)?.rects).toEqual([area.reach]);
+    expect(sent.at(-1)?.drawn).toEqual([area.drawn, disc(10, 40), disc(60, 40)]);
+    // Nothing hangs in the air once the island is gone.
+    clearAreas();
+    await settle();
+    await settle();
+    expect(sent.at(-1)?.drawn).toEqual([]);
   });
 
   it("sends the painted capsule beside its square-corner pointer reach", async () => {

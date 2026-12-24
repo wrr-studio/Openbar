@@ -18,6 +18,7 @@ import {
   Settings2,
   SlidersHorizontal,
   Smile,
+  Snowflake,
   Wand2,
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
@@ -27,6 +28,7 @@ import { AboutSettings } from "./AboutSettings";
 import { ActivitySettings } from "./ActivitySettings";
 import { BehaviorSettings } from "./BehaviorSettings";
 import { ContentSettings } from "./ContentSettings";
+import { FestiveSettings } from "./FestiveSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { HooksSettings } from "./HooksSettings";
 import { LayoutSettings } from "./LayoutSettings";
@@ -35,6 +37,9 @@ import { OPEN_PAGE_EVENT, revealSearchResult } from "./navigation";
 import { SettingsSearch } from "./SettingsSearch";
 import type { SettingsPageId, SettingsResult } from "./search";
 import { startSettings, useSettings } from "./state";
+import { SantaHat } from "../festive/SantaHat";
+import { followFestivePrefs } from "../festive/store";
+import { festiveStrings } from "../festive/strings";
 import { inTauri } from "../shared/bridge";
 import { loadDoNotTrack } from "../shared/doNotTrack";
 import { T } from "./strings";
@@ -113,6 +118,15 @@ const PAGES: { id: PageId; icon: LucideIcon; label: string; Page: () => React.JS
     Page: MascotSettings,
     island: true,
   },
+  {
+    id: "festive",
+    icon: Snowflake,
+    get label() {
+      return festiveStrings.title;
+    },
+    Page: FestiveSettings,
+    island: true,
+  },
 ];
 
 const PAGE_KEY = "openbar.settings.page";
@@ -134,6 +148,8 @@ function App() {
   const [page, setPage] = useState<PageId>(initialPage);
   const [searchResult, setSearchResult] = useState<SettingsResult | null>(null);
   const error = useSettings((s) => s.error);
+  const island = useSettings((s) => s.prefs.island);
+  useEffect(() => followFestivePrefs(island), [island]);
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     try {
@@ -175,7 +191,9 @@ function App() {
     <div className="st-app">
       <nav className="st-nav" aria-label={t("s.panelSettings")}>
         <div className="st-brand">
-          <span className="st-brand-mark" aria-hidden />
+          <span className="st-brand-mark" aria-hidden>
+            <SantaHat cell={1.5} className="on-mark" />
+          </span>
           <span className="st-brand-text">
             <div className="st-brand-name">{t("s.keepAwakeActiveIconOpenbar")}</div>
             <div className="st-brand-sub">{T.brand}</div>

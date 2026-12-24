@@ -55,13 +55,15 @@ export interface MascotLook {
   texture: MascotTexture;
   palette: MascotPalette;
   item: MascotItem;
+  /** Santa's hat, while the holiday look is on. */
+  santa?: boolean;
 }
 
 /** Pearl felt in the helmet from the logo. */
 export const STANDARD_LOOK: MascotLook = { texture: "plush", palette: "pearl", item: "helmet" };
 
 export const sameLook = (a: MascotLook, b: MascotLook) =>
-  a.texture === b.texture && a.palette === b.palette && a.item === b.item;
+  a.texture === b.texture && a.palette === b.palette && a.item === b.item && !a.santa === !b.santa;
 
 /** The sprite of its body turned to `yaw`, an index into `ART.yaws`. */
 export const bodySprite = (look: MascotLook, yaw: number) => `body-${look.texture}-${look.palette}-${yaw}`;

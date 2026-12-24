@@ -37,6 +37,7 @@ import { offersSendWhenDone } from "./schedule";
 import { AutoAllowButton } from "./AutoAllowButton";
 import { SessionAvatar, SubagentAvatar } from "./SessionAvatar";
 import { Wardrobe } from "./clawd/Wardrobe";
+import { useWinterOutfits } from "./clawd/Clawd";
 import { resolvedCostume } from "./clawd/costume";
 import { motionForPhase } from "./clawd/sprite";
 import { ThinkingRow } from "./ThinkingRow";
@@ -102,6 +103,7 @@ function storedNumber(key: string, fallback: number) {
 
 export function SessionDetail({ session, enlarged = false }: { session: Session; enlarged?: boolean }) {
   useLocale();
+  useWinterOutfits();
   const reduceMotion = useReducedMotion();
   const [sidebarHidden, setSidebarHidden] = useState(() => storedNumber("sessions.sidebarHidden", 0) === 1);
   const [layoutHidden, setLayoutHidden] = useState(sidebarHidden);

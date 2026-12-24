@@ -423,7 +423,7 @@ export function Island() {
       content = state.capturePreview ? (
         <CapturePresentation id={state.capturePreview} geometry={geometry} size={inner(shown.size, along, side)} />
       ) : (
-        <Expanded geometry={geometry} size={inner(shown.size, along, side)} hasRow={shown.hasRow} />
+        <Expanded geometry={geometry} size={inner(shown.size, along, side)} hasRow={shown.hasRow} edge={edge} />
       );
       break;
     case "notice":

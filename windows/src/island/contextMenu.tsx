@@ -13,9 +13,13 @@ import {
   PinOff,
   RectangleHorizontal,
   Settings,
+  Snowflake,
 } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 
+import { inSeason } from "../festive/season";
+import { useFestive } from "../festive/store";
+import { festiveStrings } from "../festive/strings";
 import { bridge } from "../shared/bridge";
 import { setPrefs } from "../shared/prefs";
 import { useSessions } from "../sessions/store";
@@ -24,7 +28,25 @@ import { soundText, useSoundMute } from "../settings/SessionSounds";
 import { Menu, type MenuAnchor, type MenuEntry } from "../shared/ui/Menu";
 import { openPrompt } from "../updates/open";
 import { useUpdates } from "../updates/store";
+import type { IslandSettings } from "./settings";
 import { modulesOf, useIsland } from "./store";
+
+/** Hides the holiday look, or brings it back while the season lasts (NotchView.festiveMenuItem). */
+function festiveEntry(settings: IslandSettings): MenuEntry[] {
+  const { on } = useFestive.getState();
+  if (!on && !(settings.festive === "never" && inSeason(new Date()))) return [];
+  return [
+    {
+      label: on ? festiveStrings.hide : festiveStrings.show,
+      icon: Snowflake,
+      onSelect: () => {
+        void setPrefs({ island: { festive: on ? "never" : "season" } }).catch((error: unknown) =>
+          console.error("Could not change the holiday look", error),
+        );
+      },
+    },
+  ];
+}
 
 /** Matches NotchView.islandMenu: Sections opens the gallery, rather than a submenu.
  * The Mac's conditional Update action opens the release page here, as Openbar's builds are not signed to install themselves.
@@ -80,6 +102,7 @@ export function islandMenuEntries(): MenuEntry[] {
         void bridge.openSettings();
       },
     },
+    ...festiveEntry(state.settings),
     { kind: "separator" },
     ...(soundsMuted(prefs)
       ? [
@@ -121,6 +144,7 @@ export function useIslandContextMenu() {
   useIsland((s) => s.pinned);
   useIsland((s) => s.showingSections);
   useIsland((s) => s.settings);
+  useFestive((s) => s.on);
   useUpdates((s) => s.latest);
 
   const close = () => {

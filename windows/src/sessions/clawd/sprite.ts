@@ -470,6 +470,8 @@ export const EYEWEAR_STAMPS: Readonly<Record<Exclude<ClawdEyewear, "none">, Stam
   pixelShades: s(0, 1, ["KKKKKKKKKKKKK", ".KWKKKKKWKKK.", ".KKWKK.KKWKK.", "..KKK...KKK.."]),
   skiGoggles: s(0, 1, [".SSSSSSSSSSS.", "STWTTTSTWTTTS", "STTTTTSTTTTTS", ".SSSS...SSSS."]),
   eyePatch: s(0, 1, ["DKKKKKDDDDDDD", ".KKKKK.......", ".KKKKK.......", "..KKK........"]),
+  redNose: s(5, 3, ["RWR", "RRR", ".R."]),
+  whiteBeard: s(1, 4, ["WWWWW.WWWWW", "WWWwKKKwWWW", "WWWWWWWWWWW", ".WWWWWWWWW.", "..wWWWWWw.."]),
 };
 
 export function hatStamps(hat: ClawdHat, tick: number): Stamp[] {
@@ -632,6 +634,56 @@ export function hatStamps(hat: ClawdHat, tick: number): Stamp[] {
           "..WWW...WWW..",
         ]),
       ];
+    case "elfHat":
+      return [
+        s(-2, -6, [
+          "..YY.............",
+          "..YYQQ...........",
+          "....QQQQQ........",
+          ".....QQQQQQQ.....",
+          "....QQQQQQQQQ....",
+          "...RRRRRRRRRRR...",
+          "..RrRrRrRrRrRrR..",
+        ]),
+      ];
+    case "antlers":
+      return [
+        s(-1, -7, [
+          "N..N.......N..N",
+          "N.NN.N...N.NN.N",
+          "NNN..N...N..NNN",
+          ".NN.NN...NN.NN.",
+          "..NNN.....NNN..",
+          "...NNrrrrrNN...",
+          "..rRRRRRRRRRr..",
+        ]),
+      ];
+    case "earmuffs":
+      return [
+        s(-2, -3, [
+          "....RRRRRRRRR....",
+          "..RR.........RR..",
+          ".R.............R.",
+          "WWW...........WWW",
+          "WWWW.........WWWW",
+          "WWWW.........WWWW",
+          "wWW...........WWw",
+        ]),
+      ];
+    case "treeHat":
+      return [
+        s(1, -7, [
+          ".....Y.....",
+          "....YYY....",
+          "....QQQ....",
+          tick === 0 ? "...QQRQQ..." : "...QQYQQ...",
+          tick === 0 ? "..QYQQQQQ.." : "..QRQQQQQ..",
+          tick === 0 ? ".QQQQQBQQQ." : ".QQQQQYQQQ.",
+          "qqqqqqqqqqq",
+        ]),
+      ];
+    case "snowPile":
+      return [s(0, -3, [".....WWW.....", "..WWWWWWWWW..", "WWWWWWWWWWWWW", "wWW.wWWw.WWWw"])];
   }
 }
 
@@ -866,6 +918,26 @@ export function extraStamps(extra: ClawdExtra, arms: Arms, tick: number, charact
     case "pizza": {
       const [x, y] = rightHand(arms, character);
       return [s(x - 2, y - 3, ["NNNNN", "YRYYY", ".YYR.", "..Y.."])];
+    }
+    case "stringLights": {
+      // The bulbs take turns, a step at a time.
+      const [a, b, c] = tick === 0 ? ["Y", "R", "T"] : ["R", "T", "Y"];
+      return [s(0, 5, [`q${a}q......q${b}qq`, `...q${c}qqq${a}q...`, "....q...q...."])];
+    }
+    case "cocoa": {
+      const [x, y] = rightHand(arms, character);
+      const steam = tick === 0 ? ".w..." : "..w..";
+      return [s(x - 2, y - 3, [steam, "WwW..", "RRRrr", "RRR.r", "RRRrr"])];
+    }
+    case "snowball": {
+      const [x, y] = rightHand(arms, character);
+      return [s(x - 1, y - 2, [".WW.", "WWWW", "WWWw", ".ww."])];
+    }
+    case "sparkler": {
+      const [x, y] = rightHand(arms, character);
+      const sparks =
+        tick === 0 ? ["Y.W.Y", ".YYY.", "WYWYW", ".YYY.", "Y.W.Y"] : [".Y.Y.", "Y.W.Y", ".WYW.", "Y.W.Y", ".Y.Y."];
+      return [s(x - 2, y - 4, [...sparks, "..S.."])];
     }
   }
 }

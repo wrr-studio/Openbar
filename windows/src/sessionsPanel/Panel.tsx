@@ -8,6 +8,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
+import { SnowScene } from "../festive/Scene";
+import { followFestivePrefs, useFestive } from "../festive/store";
+import { watchTally } from "../festive/tally";
 import { useLocale } from "../i18n";
 import { closeTopLayer } from "../island/pageLayer";
 import { useIsland } from "../island/store";
@@ -27,8 +30,9 @@ export const PANEL_TOP = 12;
 export const PANEL_ROW = 36;
 export const PANEL_GAP = 12;
 export const PANEL_BOTTOM = 16;
-/** The surface's hairline edge, inside the window. */
+/** The surface's hairline edge, inside the window, and its corner. */
 export const PANEL_EDGE = 1;
+const PANEL_CORNER = 18;
 export const PANEL_CHROME = PANEL_TOP + PANEL_ROW + PANEL_GAP + PANEL_BOTTOM + PANEL_EDGE * 2;
 /** A row's outline reaches a little past the box it is measured by. */
 const LIST_SLACK = 6;
@@ -63,6 +67,7 @@ export function fittedHeight(list: number | null): number {
 
 /** The panel's view of the island: open on Sessions while it shows. */
 function applyPrefs(prefs: Prefs) {
+  followFestivePrefs(prefs.island);
   applyPlacement(prefs);
   const settings = islandSettings(prefs);
   useIsland.setState({
@@ -81,6 +86,7 @@ export function startPanel() {
   void onPrefs(applyPrefs);
   subscribeSessions(() => {});
   startSharedState("panel");
+  watchTally((finished) => useFestive.setState({ finished }));
   const showing = (visible: boolean) => {
     useIsland.setState({ expanded: visible, selected: "sessions", showingSections: false });
     if (!visible) {
@@ -195,6 +201,7 @@ export function Panel() {
         frame ? { inset: "auto", right: 0, width, height, ...(frame.bottom ? { bottom: 0 } : { top: 0 }) } : undefined
       }
     >
+      <SnowScene geometry={null} size={{ width, height }} edge="top" corner={PANEL_CORNER} />
       <div className="sp-row">
         <div className="n-row-leading">{Leading ? <Leading /> : null}</div>
         <div className="n-row-trailing">{Trailing ? <Trailing /> : null}</div>

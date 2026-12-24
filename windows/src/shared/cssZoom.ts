@@ -32,6 +32,13 @@ export function zoomOf(element: Element): number {
   return zoom;
 }
 
+/** The element's box in the same pixels as a pointer event's clientX and clientY. */
+export function boxOnScreen(element: Element, zoom = zoomOf(element)) {
+  const box = element.getBoundingClientRect();
+  const scale = measuresInOwnPixels() ? zoom : 1;
+  return { left: box.left * scale, top: box.top * scale, width: box.width * scale, height: box.height * scale };
+}
+
 /** The element's top left corner in the same pixels as a pointer event's clientX and clientY. */
 export function cornerOnScreen(element: Element, zoom = zoomOf(element)): { left: number; top: number } {
   const box = element.getBoundingClientRect();

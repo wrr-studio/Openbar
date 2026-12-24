@@ -1,0 +1,471 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Openbar
+
+// The holiday look's arithmetic. Tests/FestiveTests.swift checks the Mac's
+// copy against the same numbers.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeGeometry } from "../island/geometry";
+import { DEFAULT_SETTINGS } from "../island/settings";
+import { useIsland } from "../island/store";
+import type { Session } from "../sessions/types";
+import { untilBeat } from "./beat";
+import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
+import { AMBER, BULB_COLORS, DEPTH, FINISHED, lightString, lit, shownColor, Swing } from "./lights";
+import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
+import { followNewYear } from "./service";
+import { Fireworks, passLength, sleighAt } from "./sky";
+import { capPaths } from "./SnowCap";
+import { ballRadius, type Ground, SnowField } from "./snow";
+import {
+  DRESSED,
+  FALLS_AFTER,
+  MOST_PRESENTS,
+  presentAt,
+  presentsFor,
+  Snowman,
+  SNOWMAN,
+  SNOWMAN_COLORS,
+  snowmanCells,
+  STILL_POSE,
+} from "./snowman";
+import { festiveParts, followFestive, resetFestive, useFestive } from "./store";
+import { type Tally, tallied } from "./tally";
+
+/** The same numbers every run. */
+function dice(seed = 7) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+const screen = { width: 1920, height: 1080 };
+const notch = makeGeometry({ screen, devicePixelRatio: 1, silhouette: "notch", layout: "spacious" });
+const capsule = makeGeometry({ screen, devicePixelRatio: 1, silhouette: "capsule", layout: "spacious" });
+
+describe("the season", () => {
+  it("runs from 1 December through 7 January", () => {
+    expect(inSeason(new Date(2026, 10, 30, 23, 59))).toBe(false);
+    expect(inSeason(new Date(2026, 11, 1))).toBe(true);
+    expect(inSeason(new Date(2027, 0, 7, 23, 59))).toBe(true);
+    expect(inSeason(new Date(2027, 0, 8))).toBe(false);
+    expect(festiveOn("always", new Date(2026, 6, 1))).toBe(true);
+    expect(festiveOn("never", new Date(2026, 11, 24))).toBe(false);
+  });
+
+  it("knows the next midnight it starts or ends at", () => {
+    expect(new Date(nextSeasonChange(new Date(2026, 5, 1)))).toEqual(new Date(2026, 11, 1));
+    expect(new Date(nextSeasonChange(new Date(2026, 11, 24)))).toEqual(new Date(2027, 0, 8));
+    expect(new Date(nextSeasonChange(new Date(2027, 0, 3)))).toEqual(new Date(2027, 0, 8));
+    expect(new Date(nextNewYear(new Date(2026, 11, 31, 23, 59)))).toEqual(new Date(2027, 0, 1));
+  });
+
+  it("counts January to the winter that began the year before", () => {
+    expect(winterOf(new Date(2026, 11, 24))).toBe(2026);
+    expect(winterOf(new Date(2027, 0, 3))).toBe(2026);
+    expect(presentDays(new Date(2026, 11, 23))).toBe(false);
+    expect(presentDays(new Date(2026, 11, 24))).toBe(true);
+    expect(presentDays(new Date(2026, 11, 26))).toBe(true);
+    expect(dayKey(new Date(2027, 0, 3))).toBe("2027-01-03");
+  });
+});
+
+describe("what is on", () => {
+  const settings = {
+    festive: "season",
+    festiveSnow: true,
+    festiveLights: false,
+    festiveOutfits: true,
+    festiveVisits: true,
+  } as const;
+  afterEach(() => {
+    resetFestive();
+    vi.useRealTimers();
+  });
+
+  it("follows each switch in season and nothing out of it", () => {
+    expect(festiveParts(settings, new Date(2026, 11, 24))).toEqual({
+      on: true,
+      snow: true,
+      lights: false,
+      outfits: true,
+      visits: true,
+    });
+    expect(Object.values(festiveParts(settings, new Date(2026, 6, 1))).some(Boolean)).toBe(false);
+    expect(Object.values(festiveParts({ ...settings, festive: "never" }, new Date(2026, 11, 24))).some(Boolean)).toBe(
+      false,
+    );
+  });
+
+  it("comes and goes by itself at the season's midnights", () => {
+    vi.useFakeTimers({ now: new Date(2026, 10, 30, 23, 59, 50) });
+    followFestive(settings);
+    expect(useFestive.getState().on).toBe(false);
+    vi.advanceTimersByTime(15_000);
+    expect(useFestive.getState().snow).toBe(true);
+    vi.setSystemTime(new Date(2027, 0, 7, 23, 59, 50));
+    followFestive(settings);
+    vi.advanceTimersByTime(15_000);
+    expect(useFestive.getState().on).toBe(false);
+  });
+
+  it("is on by default, in season only", () => {
+    expect(DEFAULT_SETTINGS.festive).toBe("season");
+    expect(DEFAULT_SETTINGS.festiveSnow && DEFAULT_SETTINGS.festiveLights && DEFAULT_SETTINGS.festiveOutfits).toBe(
+      true,
+    );
+  });
+});
+
+describe("finished turns", () => {
+  const day = new Date(2026, 11, 24, 12);
+  const at = (hour: number, minute = 0) => new Date(2026, 11, 24, hour, minute).getTime() / 1000;
+  const session = (id: string, ended: number, more: Partial<Session> = {}) =>
+    ({ id, phase: "idle", turnCompleted: true, turnStarted: ended - 60, turnEndedAt: ended, ...more }) as Session;
+  const none: Tally = { day: "", count: 0, last: 0 };
+
+  it("counts each once, and only today's", () => {
+    const sessions = [session("a", at(9)), session("b", at(10)), session("old", at(9) - 86400)];
+    const first = tallied(none, sessions, day);
+    expect(first).toEqual({ day: "2026-12-24", count: 2, last: at(10) });
+    expect(tallied(first, sessions, day)).toBe(first);
+    expect(tallied(first, [...sessions, session("a", at(11))], day).count).toBe(3);
+  });
+
+  it("leaves out failed and running turns, and starts over the next day", () => {
+    const failed = session("f", at(9), { failedAt: at(9) });
+    const running = session("r", at(9), { phase: "generating" });
+    expect(tallied(none, [failed, running], day).count).toBe(0);
+    const kept: Tally = { day: "2026-12-23", count: 9, last: at(9) - 86400 };
+    expect(tallied(kept, [session("a", at(9))], day)).toEqual({ day: "2026-12-24", count: 1, last: at(9) });
+  });
+});
+
+describe("the lights", () => {
+  const size = { width: 300, height: 32 };
+
+  it("hang evenly from the middle and stay close to the outline", () => {
+    const { bulbs } = lightString(notch, size, "top");
+    expect(bulbs.length).toBeGreaterThan(12);
+    for (const bulb of bulbs) {
+      expect(bulb.y).toBeLessThanOrEqual(size.height + DEPTH);
+      const twin = bulbs.find((other) => Math.abs(other.along + bulb.along) < 1e-6);
+      expect(twin && Math.abs(twin.x + bulb.x - size.width)).toBeLessThan(1e-6);
+    }
+  });
+
+  it("keep their places while the island grows", () => {
+    const small = lightString(notch, size, "top").bulbs.find((bulb) => bulb.index === 2)!;
+    const large = lightString(notch, { width: 340, height: 32 }, "top").bulbs.find((bulb) => bulb.index === 2)!;
+    expect(large.x - 170).toBeCloseTo(small.x - 150);
+  });
+
+  it("hang from the free side on every edge", () => {
+    const tall = { width: 32, height: 260 };
+    const ends = (bulbs: { x: number; y: number }[]) => ({
+      right: Math.max(...bulbs.map((b) => b.x)),
+      left: Math.min(...bulbs.map((b) => b.x)),
+      top: Math.min(...bulbs.map((b) => b.y)),
+    });
+    expect(ends(lightString(notch, tall, "left").bulbs).right).toBeGreaterThan(32);
+    expect(ends(lightString(notch, tall, "right").bulbs).left).toBeLessThan(0);
+    expect(ends(lightString(capsule, size, "bottom").bulbs).top).toBeLessThan(0);
+  });
+
+  it("tell what the agents do by colour and brightness", () => {
+    const { bulbs, half } = lightString(notch, size, "top");
+    const bulb = bulbs.find((item) => item.index === 0)!;
+    const rest = lit(bulb, half, { mood: "rest", time: 3 });
+    expect(shownColor(rest)).toEqual(BULB_COLORS[0]);
+    const waits = lit(bulb, half, { mood: "wait", time: 1.2 });
+    shownColor(waits).forEach((part, i) => expect(part).toBeCloseTo(AMBER[i]!, 0));
+    expect(waits.level).toBeGreaterThan(0.9);
+    // Green passes the middle first.
+    const done = lit(bulb, half, { mood: "rest", time: 0.06, sweep: 0 });
+    shownColor(done).forEach((part, i) => expect(Math.abs(part - FINISHED[i]!)).toBeLessThan(30));
+    for (let time = 0; time < 5; time += 0.13)
+      for (const mood of ["rest", "work", "wait", "party"] as const) {
+        const { level } = lit(bulb, half, { mood, time, near: () => 1 });
+        expect(level >= 0 && level <= 1).toBe(true);
+      }
+  });
+
+  it("swing when pushed and hang still again", () => {
+    const swing = new Swing();
+    swing.push(3, 6);
+    swing.step(0.05);
+    expect(Math.abs(swing.lean(3))).toBeGreaterThan(0.05);
+    for (let i = 0; i < 80; i++) swing.step(0.05);
+    expect(swing.moving).toBe(false);
+  });
+
+  it("are drawn on one beat with the snow", () => {
+    expect(untilBeat(10, 1040)).toBeCloseTo(60);
+    // One about to fall is skipped, so a late timer does not fire twice.
+    expect(untilBeat(10, 1095)).toBeCloseTo(105);
+  });
+});
+
+describe("the closed island's snowfall", () => {
+  const size = { width: 240, height: 32 };
+
+  it("falls through the island and out of it, then is gone", () => {
+    const sky = flurrySky(notch, size, "top");
+    const flurry = new Flurry(dice());
+    for (let i = 0; i < 30; i++) flurry.step(0.1, sky, 5);
+    expect(flurry.flakes.length).toBeGreaterThan(6);
+    for (const flake of flurry.flakes) expect(flake.y).toBeLessThan(sky.bottom);
+    for (let i = 0; i < 120; i++) flurry.step(0.1, sky, 0);
+    expect(flurry.falling).toBe(false);
+  });
+
+  it("is dim behind what the island says and clear outside it", () => {
+    const sky = flurrySky(notch, size, "top");
+    const near = { x: 0, far: false };
+    const inside = flakeLook(sky, { ...near, y: 15 });
+    const outside = flakeLook(sky, { ...near, y: 34 });
+    expect(outside.alpha).toBeGreaterThan(inside.alpha * 1.8);
+    expect(flakeLook(sky, { ...near, y: 32 + REACH }).alpha).toBeLessThan(0.05);
+    // A window cut to the island has no snow outside it.
+    const cut = flurrySky(notch, size, "top", 0);
+    expect(cut.bottom).toBe(cut.inner.bottom);
+    expect(flakeLook(cut, { ...near, y: 34 }).alpha).toBe(0);
+  });
+
+  it("keeps to the island on each edge", () => {
+    const bottom = flurrySky(capsule, size, "bottom");
+    expect(bottom.top).toBeCloseTo(bottom.inner.top - REACH);
+    expect(bottom.origin.y).toBe(32);
+    const left = flurrySky(notch, { width: 32, height: 260 }, "left");
+    expect(left.right).toBeLessThanOrEqual(32);
+    expect(left.bottom).toBeCloseTo(left.inner.bottom + REACH);
+    expect(flurryRate(flurrySky(notch, { width: 700, height: 32 }, "top"))).toBeLessThanOrEqual(6);
+  });
+});
+
+describe("the snow", () => {
+  const floor: Ground = { key: "floor", kind: "floor", x: 0, y: 300, width: 400, height: 0, radius: 20, alpha: 1 };
+  const card: Ground = { key: 1, kind: "card", x: 40, y: 120, width: 200, height: 60, radius: 12, alpha: 1 };
+  let field: SnowField;
+  beforeEach(() => {
+    field = new SnowField(dice());
+    field.lay(400, 300, [floor, card]);
+  });
+  const run = (seconds: number) => {
+    for (let time = 0; time < seconds; time += 0.03) field.step(0.03);
+  };
+  const lying = (key: string | number) => field.piles.get(key)!.heights.reduce((sum, height) => sum + height, 0);
+
+  it("lies on every card and the floor, and never piles up without end", () => {
+    expect(lying(1)).toBeGreaterThan(20);
+    expect(lying("floor")).toBeGreaterThan(200);
+    field.fill();
+    run(60);
+    for (const pile of field.piles.values())
+      for (const height of pile.heights) expect(height).toBeLessThan(pile.most * 1.6);
+  });
+
+  it("gives way to the pointer and comes back", () => {
+    const pile = field.piles.get("floor")!;
+    const before = pile.heights[100]!;
+    for (let x = 180; x < 224; x += 6) field.brush(x, 296, 6, 0);
+    expect(pile.heights[100]!).toBeLessThan(before * 0.6);
+    expect(field.clumps.length).toBeGreaterThan(0);
+    field.fill();
+    run(100);
+    expect(pile.heights[100]!).toBeGreaterThan(before * 0.6);
+    expect(field.busy).toBe(false);
+  });
+
+  it("falls off a card that is pressed", () => {
+    const before = lying(1);
+    field.shake(1);
+    expect(lying(1)).toBeLessThan(before * 0.5);
+  });
+
+  it("keeps a card's drift while the card moves", () => {
+    field.shake(1);
+    const left = lying(1);
+    field.lay(400, 300, [floor, { ...card, y: 90 }]);
+    expect(lying(1)).toBeCloseTo(left);
+    expect(field.piles.get(1)!.y).toBe(90);
+    field.lay(400, 300, [floor]);
+    expect(field.piles.has(1)).toBe(false);
+  });
+
+  it("rolls into a ball that grows, flies and hits", () => {
+    const hits: [number, number][] = [];
+    field.onHit = (from, mass) => hits.push([from, mass]);
+    field.target = { x: 330, y: 230, width: 30, height: 40 };
+    field.grab(60, 290);
+    for (let x = 60; x < 200; x += 5) field.drag(x, 290);
+    expect(field.ball!.mass).toBeGreaterThan(20);
+    expect(ballRadius(field.ball!.mass)).toBeLessThanOrEqual(13);
+    field.release(700, -260);
+    run(1);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]![0]).toBe(-1);
+    expect(field.ball).toBeNull();
+  });
+
+  it("throws nothing with reduced motion", () => {
+    field.flying = false;
+    field.grab(60, 290);
+    field.shake(1);
+    expect(field.ball).toBeNull();
+    expect(field.clumps).toHaveLength(0);
+  });
+});
+
+describe("the snow on a round button", () => {
+  it("stays inside the button, in the middle of its top", () => {
+    for (const size of [32, 36, 44])
+      for (let seed = 0; seed < 9; seed++) {
+        const paths = capPaths(size, seed);
+        const cells = [...`${paths.top}${paths.middle}${paths.low}`.matchAll(/M(\d+) (\d+)/g)];
+        expect(cells.length).toBeGreaterThan(8);
+        for (const [, x, y] of cells) {
+          const away = Math.hypot(Number(x) + 1 - size / 2, Number(y) + 1 - size / 2);
+          expect(away).toBeLessThan(size / 2 + 1);
+          expect(Number(y)).toBeLessThan(size / 2);
+        }
+      }
+  });
+});
+
+describe("the snowman", () => {
+  const has = (count: number, letters: string, pose = STILL_POSE, presents?: number) =>
+    snowmanCells(count, pose, presents).some((letter) => letter !== undefined && letters.includes(letter));
+
+  it("gets something new for each finished turn", () => {
+    const drawings = Array.from({ length: DRESSED.present + MOST_PRESENTS + 1 }, (_, count) =>
+      snowmanCells(count, STILL_POSE).join(","),
+    );
+    const steps = DRESSED.present + MOST_PRESENTS;
+    expect(new Set(drawings.slice(0, steps)).size).toBe(steps);
+    expect(drawings[steps]).toBe(drawings[steps - 1]);
+    expect(has(DRESSED.scarf - 1, "R")).toBe(false);
+    expect(has(DRESSED.scarf, "R")).toBe(true);
+    expect(has(DRESSED.tree - 1, "G")).toBe(false);
+  });
+
+  it("is painted with known colours in every pose", () => {
+    for (const hat of ["on", "tipped", "off"] as const)
+      for (const heap of [false, true])
+        for (const tick of [0, 1] as const)
+          for (const letter of snowmanCells(12, {
+            ...STILL_POSE,
+            hat,
+            heap,
+            tick,
+            armsUp: tick === 1,
+            opened: tick * 7,
+          }))
+            if (letter !== undefined) expect(SNOWMAN_COLORS[letter]).toBeDefined();
+  });
+
+  it("has presents that stand in the picture and open one by one", () => {
+    expect(presentsFor(DRESSED.present - 1)).toBe(0);
+    expect(presentsFor(99)).toBe(MOST_PRESENTS);
+    for (let i = 0; i < MOST_PRESENTS; i++) {
+      const box = presentAt(i);
+      expect(box.x + box.width).toBeLessThanOrEqual(SNOWMAN.columns);
+      expect(box.y + box.height).toBeLessThanOrEqual(SNOWMAN.rows);
+      const open = snowmanCells(0, { ...STILL_POSE, opened: 1 << i }, MOST_PRESENTS).join(",");
+      expect(open).not.toBe(snowmanCells(0, STILL_POSE, MOST_PRESENTS).join(","));
+    }
+  });
+
+  it("loses his hat, falls apart after enough snowballs and stands up again", () => {
+    const man = new Snowman(dice());
+    expect(man.hit(10, -1, 5)).toBe(false);
+    expect(man.pose(10.1, null).hat).toBe("on");
+    man.hit(11, -1, 5);
+    expect(man.pose(11.1, null).hat).toBe("off");
+    let fell = false;
+    for (let i = 2; i < FALLS_AFTER; i++) fell = man.hit(11 + i, 1, 5);
+    expect(fell).toBe(true);
+    expect(man.pose(16, null).heap).toBe(true);
+    expect(man.hit(16, 1, 5)).toBe(false);
+    expect(man.pose(30, null)).toMatchObject({ heap: false, balls: 3, hat: "on" });
+  });
+
+  it("looks at the pointer and lifts his hat when pressed", () => {
+    const man = new Snowman(dice());
+    expect(man.pose(1, -80).look).toBe(-1);
+    expect(man.pose(1, 80).look).toBe(1);
+    man.poke(2);
+    expect(man.pose(2.1, null).hat).toBe("tipped");
+    expect(man.busy(2.1)).toBe(true);
+    expect(man.busy(9)).toBe(false);
+  });
+});
+
+describe("the sky", () => {
+  it("has a sleigh that crosses from right to left and is gone", () => {
+    expect(sleighAt(0, 500, 10)!.x).toBeGreaterThan(500);
+    expect(sleighAt(3, 500, 10)!.x).toBeLessThan(sleighAt(2, 500, 10)!.x);
+    expect(sleighAt(passLength(500) + 0.1, 500, 10)).toBeNull();
+  });
+
+  it("has fireworks that open at most twice a second and burn out", () => {
+    const fireworks = new Fireworks(dice());
+    let launched = 0;
+    for (let time = 0; time < 10; time += 0.03) {
+      const before = fireworks.rockets.length;
+      fireworks.step(0.03, 500, 300, true);
+      if (fireworks.rockets.length > before) launched++;
+    }
+    expect(launched).toBeGreaterThan(5);
+    expect(launched).toBeLessThanOrEqual(20);
+    for (let time = 0; time < 6; time += 0.03) fireworks.step(0.03, 500, 300, false);
+    expect(fireworks.busy).toBe(false);
+  });
+});
+
+describe("New Year", () => {
+  const shown: string[] = [];
+  const { showNotice } = useIsland.getState();
+  beforeEach(() => {
+    shown.length = 0;
+    useIsland.setState({
+      showNotice: (notice) => {
+        shown.push(notice.title);
+        return true;
+      },
+    });
+  });
+  afterEach(() => {
+    useIsland.setState({ showNotice });
+    resetFestive();
+    vi.useRealTimers();
+  });
+
+  it("is counted down from ten and greeted with fireworks", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 59, 30) });
+    useFestive.setState({ on: true, visits: true });
+    const stop = followNewYear();
+    vi.advanceTimersByTime(19_000);
+    expect(shown).toHaveLength(0);
+    vi.advanceTimersByTime(12_000);
+    expect(shown).toHaveLength(11);
+    expect(shown[0]).toContain("10");
+    expect(shown[9]).toContain("1");
+    expect(useFestive.getState().party).toBe(true);
+    expect(useFestive.getState().fireworksUntil).toBeGreaterThan(Date.now());
+    vi.advanceTimersByTime(60_000);
+    expect(shown).toHaveLength(11);
+    stop();
+  });
+
+  it("says nothing when it is switched off", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 59, 55) });
+    useFestive.setState({ on: false, visits: false });
+    const stop = followNewYear();
+    vi.advanceTimersByTime(20_000);
+    expect(shown).toHaveLength(0);
+    stop();
+  });
+});

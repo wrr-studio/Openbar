@@ -35,10 +35,17 @@ import { type MascotCue, MascotRig, mediaTime } from "./rig";
 import { OUTLINE_CLEAR } from "./fit";
 import { crispCell, FIGURE_ROWS, FRAME_CELLS, PIXEL_UNIT } from "./pixel";
 import { useMascotLowPower } from "./power";
+import { useFestive } from "../festive/store";
 
 const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 const devicePixelRatio = () => globalThis.devicePixelRatio || 1;
+
+/** Its look, with Santa's hat on while the winter outfits are. */
+function useHolidayLook(look: MascotLook): MascotLook {
+  const santa = useFestive((s) => s.outfits);
+  return santa && look.santa === undefined ? { ...look, santa } : look;
+}
 
 /**
  * Puts `rig`'s box with its corner at `left`, `top` in `stage`, nudged by less
@@ -114,7 +121,8 @@ export function MascotFace(props: {
   style?: CSSProperties;
 }) {
   useLocale();
-  const { look, mood = "idle", idles = false, reaction, cue, cueId = 0, room } = props;
+  const { mood = "idle", idles = false, reaction, cue, cueId = 0, room } = props;
+  const look = useHolidayLook(props.look);
   // Its cells on whole device pixels where they can be, a little smaller than asked if need be.
   const size = crispCell(props.size * PIXEL_UNIT, devicePixelRatio()) / PIXEL_UNIT;
   const offset = (props.size - size) / 2;
@@ -172,7 +180,8 @@ export function MascotTrackView(props: {
   awake?: boolean;
 }) {
   useLocale();
-  const { look, track, rests, visit, mood = "idle", reaction = null, awake = true } = props;
+  const { track, rests, visit, mood = "idle", reaction = null, awake = true } = props;
+  const look = useHolidayLook(props.look);
   const { host, rig, mounts } = useRig();
   const lowPower = useMascotLowPower();
   const state = useRef({

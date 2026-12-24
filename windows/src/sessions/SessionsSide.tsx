@@ -18,7 +18,7 @@ import type { Size } from "../island/motion";
 import { useIsland } from "../island/store";
 import { SIDE_LINE, type SideItem, SideStack, sideFrameOf, sideStackSize } from "../island/views/SideStack";
 import { useAgents } from "../agents/store";
-import { Clawd } from "./clawd/Clawd";
+import { Clawd, useWinterOutfits } from "./clawd/Clawd";
 import { type Character, type ClawdCostume, characterOf, resolvedCostume } from "./clawd/costume";
 import { motionForPhase, spriteExtent } from "./clawd/sprite";
 import { FINISHED_TINT, LIMITED_TINT, openCount, providerTint, SCHEDULED_TINT, WAITING_TINT } from "./format";
@@ -129,6 +129,7 @@ const limitLength = (frame: SideFrame) => limitRing(frame.text) + 2 + countLengt
 
 export function SessionsSide({ geometry, size }: { geometry: Geometry; size: Size }) {
   useLocale();
+  useWinterOutfits();
   const sessions = useSessions((s) => presentedSnapshot(s).sessions);
   const later = useSessions((s) => presentedSnapshot(s).counts.scheduled ?? 0);
   const costumes = useSessions((s) => s.costumes);

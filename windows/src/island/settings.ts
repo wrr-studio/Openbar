@@ -15,6 +15,7 @@ import type { AgentCard, AgentPeriod, AgentReadout, CodexProfile, LimitDisplay, 
 import type { WatchCondition } from "../watch/types";
 import type { RSSInterval } from "../rss/types";
 import type { MascotFrequency, MascotPalette, MascotSide, MascotTexture, MascotItem } from "../mascot/model";
+import type { FestiveMode } from "../festive/season";
 
 export type QuickSide = "left" | "right" | "bottom";
 export type QuickAction =
@@ -279,6 +280,16 @@ export interface IslandSettings {
   mascotVisitFrequency: MascotFrequency;
   /** Hops into the island after a quiet while. */
   mascotHidesWhenIdle: boolean;
+  // The holiday look (festive/; the Mac's notchFestive* keys).
+  /** From 1 December to 7 January, all year, or never. */
+  festive: FestiveMode;
+  festiveSnow: boolean;
+  festiveLights: boolean;
+  festiveOutfits: boolean;
+  /** Santa's sleigh, and fireworks at New Year. */
+  festiveVisits: boolean;
+  /** The winter, by its December, the greeting was last shown in. */
+  festiveGreeted: number;
 }
 
 export const CLIPBOARD_LIMITS = [20, 50, 100, 250, 500, 1000, 10000, 0];
@@ -452,6 +463,12 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   mascotSide: "left",
   mascotVisitFrequency: "normal",
   mascotHidesWhenIdle: true,
+  festive: "season",
+  festiveSnow: true,
+  festiveLights: true,
+  festiveOutfits: true,
+  festiveVisits: true,
+  festiveGreeted: 0,
 };
 
 /** Sections the Mac switches off by default; every other section starts on. */

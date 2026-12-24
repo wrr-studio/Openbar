@@ -11,9 +11,16 @@
 
 import { useLocale } from "../../i18n";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bridge } from "../../shared/bridge";
-import { costumeCode, seed as seedOf, type Character, type ClawdCostume } from "./costume";
+import {
+  costumeCode,
+  onWinterOutfits,
+  seed as seedOf,
+  winterOutfits,
+  type Character,
+  type ClawdCostume,
+} from "./costume";
 import {
   HEIGHT,
   layout,
@@ -98,6 +105,9 @@ void bridge.power
   .then(() => bridge.power.saver())
   .then((on) => on !== undefined && !heard && setClawdLowPower(on))
   .catch(() => {});
+
+/** Draws a view that dresses its own figures again when the winter outfits come or go. */
+export const useWinterOutfits = () => useSyncExternalStore(onWinterOutfits, winterOutfits, winterOutfits);
 
 // MARK: Images
 

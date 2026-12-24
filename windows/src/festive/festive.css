@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 Openbar */
+
+/* The snow scene behind the open page, one canvas pixel a point. */
+.fx-scene {
+  position: absolute;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.fx-rolling {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* The lights hang from the outline, over the desktop and under the content. */
+.fx-lights,
+.fx-flurry {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+/* Flakes shaken from the closed island. */
+.fx-flurry {
+  image-rendering: pixelated;
+}
+
+/* A hat on whatever stands still, tilted on its corner. */
+.fx-hat {
+  position: absolute;
+  pointer-events: none;
+}
+
+.fx-hat.on-mark {
+  left: -7px;
+  top: -8px;
+  transform: rotate(-14deg);
+}
+
+.fx-hat.on-big-mark {
+  left: -10px;
+  top: -10px;
+  transform: rotate(-14deg);
+}
+
+.fx-hat.on-glyph {
+  left: 50%;
+  top: 50%;
+  translate: -26px -29px;
+  transform: rotate(-16deg);
+}
+
+/* Snow on a round button: it slides off under the pointer and falls again later. */
+.fx-cap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  clip-path: circle(50%);
+  pointer-events: none;
+}
+
+.fx-cap > g {
+  transition:
+    transform 700ms cubic-bezier(0.22, 0.74, 0.28, 1),
+    opacity 500ms ease-out;
+}
+
+.fx-cap.is-bare > g {
+  opacity: 0;
+  transform: translate(9px, 26px) rotate(14deg);
+  transition:
+    transform 420ms cubic-bezier(0.5, 0, 0.9, 0.6),
+    opacity 200ms ease-in 220ms;
+}
+
+.fx-cap.is-bare.is-left > g {
+  transform: translate(-9px, 26px) rotate(-14deg);
+}
+
+.fx-snow-top {
+  fill: rgb(246 249 253);
+}
+
+.fx-snow-middle {
+  fill: rgb(219 229 241);
+}
+
+.fx-snow-low {
+  fill: rgb(176 192 216);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-cap > g,
+  .fx-cap.is-bare > g {
+    transform: none;
+    transition: opacity 200ms ease;
+  }
+}

@@ -9,7 +9,8 @@ import { useLocale, t } from "../../i18n";
 import { ChevronLeft, LayoutGrid, Pin, Search } from "lucide-react";
 import { type ComponentType, memo, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { type Geometry, headerMetrics, contentInsets, expandedWidth, fitContent } from "../geometry";
+import { type Edge, type Geometry, headerMetrics, contentInsets, expandedWidth, fitContent } from "../geometry";
+import { SnowScene } from "../../festive/Scene";
 import { type ModuleId, moduleInfo } from "../modules";
 import type { Size } from "../motion";
 import { galleryHeight, modulesOf, useIsland } from "../store";
@@ -34,11 +35,16 @@ export interface PageDefinition {
 /** Section pages register here as they are built. */
 export const pages: Partial<Record<ModuleId, PageDefinition>> = {};
 
+/** The taskbar panel's round corner, which the holiday snow lies along. */
+const TASKBAR_CORNER = 12;
+
 interface ExpandedProps {
   geometry: Geometry;
   size: Size;
   hasRow: boolean;
   contentHeightOverride?: number;
+  /** The display's edge the island hangs from; the holiday snow lies by it. */
+  edge?: Edge;
 }
 
 /**
@@ -54,6 +60,7 @@ export function sameExpandedProps(a: ExpandedProps, b: ExpandedProps) {
     a.geometry === b.geometry &&
     a.hasRow === b.hasRow &&
     a.contentHeightOverride === b.contentHeightOverride &&
+    a.edge === b.edge &&
     a.size.width === b.size.width &&
     a.size.height === b.size.height
   );
@@ -146,6 +153,12 @@ function ExpandedView(props: ExpandedProps) {
 
   return (
     <div className="n-expanded" style={{ width: size.width, height: size.height }}>
+      <SnowScene
+        geometry={geometry}
+        size={size}
+        edge={props.edge ?? "top"}
+        corner={taskbarMode ? TASKBAR_CORNER : undefined}
+      />
       <div
         className="n-expanded-layout"
         style={{

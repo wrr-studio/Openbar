@@ -19,6 +19,7 @@ import {
   type QuickButton,
 } from "../island/settings";
 import { inTauri } from "./bridge";
+import { FESTIVE_MODES } from "../festive/season";
 import type { ContainerTarget } from "../sessions/containers";
 import { approvalRules, SUGGESTED_RULES, type ApprovalRule } from "../sessions/approvalRules";
 import { constrainIslandPosition } from "../island/placement";
@@ -419,6 +420,7 @@ const CHOICES: Partial<Record<keyof IslandSettings | keyof SessionPrefs, readonl
   mascotPalette: MASCOT_PALETTES,
   mascotSide: MASCOT_SIDES,
   mascotVisitFrequency: MASCOT_FREQUENCIES,
+  festive: FESTIVE_MODES,
 };
 
 /** Lists of ids or names: strings only, each once. */

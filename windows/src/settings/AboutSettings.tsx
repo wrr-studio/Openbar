@@ -16,6 +16,7 @@ import { baseName, issueUrl, REPOSITORY } from "../diagnostics/diagnostics";
 import { inTauri } from "../shared/bridge";
 import { doNotTrack } from "../shared/doNotTrack";
 import { onLinux } from "../shared/platform";
+import { SantaHat } from "../festive/SantaHat";
 import { useDiagnosticsExport } from "./DiagnosticsDialog";
 import { useSettings } from "./state";
 import { Button, Group, Page, Row, Toggle } from "./ui";
@@ -62,7 +63,9 @@ export function AboutSettings() {
   return (
     <Page title={t("s.tabAbout")}>
       <div className="st-about-head">
-        <span className="st-about-mark" aria-hidden />
+        <span className="st-about-mark" aria-hidden>
+          <SantaHat cell={2} className="on-big-mark" />
+        </span>
         <div>
           <div className="st-about-name">{t("s.keepAwakeActiveIconOpenbar")}</div>
           <div className="st-about-version">

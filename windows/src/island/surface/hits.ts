@@ -132,6 +132,8 @@ interface Circle {
 let surface: Area | null = null;
 let transitionOrigin: HitRect | null = null;
 let circles: Circle[] = [];
+/** Drawn outside the outline without taking the pointer: the holiday lights (festive/). */
+let decor: HitRect[] = [];
 /** How much of its size each button is drawn at now; 0 while it is not on screen. */
 const scales = new Map<string, number>();
 let published = "";
@@ -148,7 +150,7 @@ function flush() {
     ...(surface ? [surface.reach, ...(transitionOrigin ? [transitionOrigin] : [])] : []),
     ...circles.map((c) => c.reach),
   ];
-  const drawn = [...(surface ? [surface.drawn] : []), ...shown];
+  const drawn = [...(surface ? [surface.drawn, ...decor] : []), ...shown];
   const key = JSON.stringify([rects, drawn]);
   if (key === published || sending) return;
   published = key;
@@ -185,11 +187,18 @@ export function setCircleScale(id: string, scale: number) {
   schedule();
 }
 
+/** What is painted outside the outline, where nothing is clicked. */
+export function setDecor(next: HitRect[]) {
+  decor = next;
+  schedule();
+}
+
 /** Nothing is drawn and nothing takes the pointer. */
 export function clearAreas() {
   surface = null;
   transitionOrigin = null;
   circles = [];
+  decor = [];
   scales.clear();
   published = "";
   flush();
