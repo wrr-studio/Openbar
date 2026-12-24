@@ -8,7 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CircleAlert, Hand, LogOut } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useLocale } from "../../i18n";
-import { Clawd } from "../clawd/Clawd";
+import { Clawd, useWinterOutfits } from "../clawd/Clawd";
 import { resolvedCostume, subagentKey } from "../clawd/costume";
 import { CLAWD_SIZES, type ClawdMotion } from "../clawd/sprite";
 import { useSessions } from "../store";
@@ -39,6 +39,7 @@ const MOTION: Record<TeammateState, ClawdMotion> = {
 
 /** The teammate's own Clawd, in the color Claude Code gave it. */
 export function TeammateAvatar(props: { session: Session; mate: Teammate; large?: boolean }) {
+  useWinterOutfits();
   const key = subagentKey(props.session.id, `team:${props.mate.name}`);
   const kept = useSessions((s) => s.costumes[key]);
   const size = props.large ? CLAWD_SIZES.subagentRowLarge : CLAWD_SIZES.subagentRow;

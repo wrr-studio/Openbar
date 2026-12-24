@@ -169,21 +169,24 @@ enum ClawdShell: String, CaseIterable, Identifiable {
 enum ClawdHat: String, CaseIterable, Identifiable {
     case none, beanie, cap, beret, topHat, crown, party, propeller, chef, doomHood, thorHelmet, lokiHorns, wonderTiara,
          mouseEars, bowEars, sorcererHat,
-         santaHat, pirateHat, cowboyHat, graduationCap, halo, bunnyEars
+         santaHat, pirateHat, cowboyHat, graduationCap, halo, bunnyEars,
+         elfHat, antlers, earmuffs, treeHat, snowPile
 
     var id: String { rawValue }
 }
 
 enum ClawdEyewear: String, CaseIterable, Identifiable {
     case none, glasses, shades, round, monocle, anaglyph, batmanMask, ironManMask, spiderManMask, doomMask, wolverineMask, flashMask, captainMask, deadpoolMask, venomMask, blackPantherMask, daredevilMask, starLordMask, greenLanternMask, robinMask,
-         heartGlasses, catEyeGlasses, pixelShades, skiGoggles, eyePatch
+         heartGlasses, catEyeGlasses, pixelShades, skiGoggles, eyePatch,
+         redNose, whiteBeard
 
     var id: String { rawValue }
 }
 
 enum ClawdExtra: String, CaseIterable, Identifiable {
     case none, bow, scarf, bowTie, flower, headphones, coffee, doomCape, strangeCape, thorCape, supermanCape, batmanCape, captainShield, mjolnir, aquamanTrident, lanternRing, wolverineClaws, batarang, hawkeyeBow, strangeSpell, webShooter, ironReactor, supermanEmblem, flashEmblem, lanternEmblem,
-         fairyWand, magicLamp, balloon, iceCream, candyCane, lollipop, giftBox, pizza
+         fairyWand, magicLamp, balloon, iceCream, candyCane, lollipop, giftBox, pizza,
+         stringLights, cocoa, snowball, sparkler
 
     var id: String { rawValue }
 }
@@ -283,6 +286,60 @@ struct ClawdCostume: Hashable {
     }
 }
 
+// The outfits sessions wear for the holidays (FestiveSeason.swift).
+extension ClawdCostume {
+    /// How many of a hundred sessions draw each hat, and each extra.
+    private static let winterHats: [(ClawdHat, Int)] = [
+        (.santaHat, 42), (.elfHat, 14), (.antlers, 13), (.earmuffs, 9), (.beanie, 8), (.snowPile, 8), (.treeHat, 6),
+    ]
+    private static let winterExtras: [(ClawdExtra, Int)] = [
+        (.none, 30), (.scarf, 24), (.candyCane, 12), (.giftBox, 9), (.cocoa, 9), (.stringLights, 8), (.snowball, 5),
+        (.sparkler, 3),
+    ]
+
+    private static func weighted<Part>(_ parts: [(Part, Int)], _ ticket: Int) -> Part {
+        var ticket = ticket
+        for (part, weight) in parts {
+            if ticket < weight { return part }
+            ticket -= weight
+        }
+        return parts[0].0
+    }
+
+    /// The face that goes with a winter hat, from a ticket out of a hundred.
+    private static func winterFace(_ hat: ClawdHat, _ ticket: Int) -> ClawdEyewear {
+        switch hat {
+        case .antlers: return ticket < 70 ? .redNose : .none
+        case .santaHat: return ticket < 22 ? .whiteBeard : .none
+        case .earmuffs, .beanie: return ticket < 35 ? .skiGoggles : .none
+        default: return .none
+        }
+    }
+
+    /// The winter outfit `key` draws: its own colour, dressed for the
+    /// holidays by the three numbers after its lot's.
+    static func winterSeeded(_ key: String, agentColor: String? = nil,
+                             character: ClawdCharacter = .clawd) -> ClawdCostume {
+        var generator = ClawdRandom(seed: seed(key))
+        let lot = drawn(using: &generator, character: character)
+        let tickets = (0..<3).map { _ in Int(generator.next() % 100) }
+        let hat = weighted(winterHats, tickets[0])
+        let eyewear = winterFace(hat, tickets[1])
+        let extra = weighted(winterExtras, tickets[2])
+        // A beard leaves no room for a scarf or lights: that one brings a present.
+        let hidden = eyewear == .whiteBeard && (extra == .scarf || extra == .stringLights)
+        return ClawdCostume(shell: agentColor.flatMap(ClawdShell.init(agentColor:)) ?? lot.shell,
+                            hat: hat, eyewear: eyewear, extra: hidden ? .giftBox : extra)
+    }
+
+    /// What `key` wears when nobody chose for it: its lot, or its winter
+    /// outfit for the holidays.
+    static func own(_ key: String, agentColor: String? = nil, character: ClawdCharacter = .clawd) -> ClawdCostume {
+        FestiveOutfits.on ? winterSeeded(key, agentColor: agentColor, character: character)
+            : seeded(key, agentColor: agentColor, character: character)
+    }
+}
+
 // The memberwise initializer stays because the one that reads a kept costume
 // lives out here.
 extension ClawdCostume {
@@ -309,8 +366,8 @@ extension ClawdCostume {
     /// drawn for the character it is.
     static func resolved(key: String, kept: String?, agentColor: String? = nil,
                          character: ClawdCharacter = .clawd) -> ClawdCostume {
-        let own = seeded(key, agentColor: agentColor, character: character)
-        return kept.flatMap { ClawdCostume(code: $0, fallback: own) } ?? own
+        let lot = own(key, agentColor: agentColor, character: character)
+        return kept.flatMap { ClawdCostume(code: $0, fallback: lot) } ?? lot
     }
 
     /// What to keep for a session dressed in `costume`: nothing when it is
@@ -318,7 +375,7 @@ extension ClawdCostume {
     /// The lot is the character's: a Codex robot dressed as Clawd's lot
     /// keeps that choice, and is never reset to it.
     static func kept(_ costume: ClawdCostume?, key: String, character: ClawdCharacter = .clawd) -> String? {
-        guard let costume, costume != seeded(key, character: character) else { return nil }
+        guard let costume, costume != own(key, character: character) else { return nil }
         return costume.code
     }
 }

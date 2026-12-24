@@ -286,10 +286,10 @@ export class MascotRig {
     const rendering = sharp ? "pixelated" : "auto";
     for (const layer of [this.body, this.poses, this.signLayer]) layer.style.imageRendering = rendering;
     // One figure, whichever way it looks: the pixel figure faces you.
-    for (const frame of this.bodyFrames) paintFigure(frame, "rest");
+    for (const frame of this.bodyFrames) paintFigure(frame, "rest", look.santa);
     for (const frame of this.itemFrames) frame.style.display = "none";
     for (const [pose, frame] of this.poseFrames) {
-      paintFigure(frame, pose);
+      paintFigure(frame, pose, look.santa);
       frame.style.opacity = "0";
     }
     const face = { leftEye: PIXEL_EYES.left, rightEye: PIXEL_EYES.right };

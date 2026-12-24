@@ -19,8 +19,11 @@ import { placeButtons, QUICK_LAYOUT, type PlacedQuickButton as Placed } from "..
 import type { IslandEdge } from "../placement";
 import { modulesOf, useIsland } from "../store";
 import { setCircles, setCircleScale, windowIsCut } from "../surface/hits";
+import { SnowCap } from "../../festive/SnowCap";
 
 const DIAMETER = QUICK_LAYOUT.diameter;
+/** Each button's holiday snow lies its own way. */
+const capSeed = (id: string) => [...id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 17;
 // Match the easing used when section tiles return to their resting size.
 const REVEAL: Transition = { type: "tween", duration: 0.32, ease: [0.22, 0.74, 0.28, 1] };
 
@@ -209,6 +212,7 @@ function Bubble({ placed, visible, delay }: { placed: Placed; visible: boolean; 
           onClick={run}
           tabIndex={visible ? 0 : -1}
         >
+          <SnowCap size={DIAMETER} seed={capSeed(id)} />
           <Icon size={19} strokeWidth={1.75} />
         </motion.button>
       </motion.div>

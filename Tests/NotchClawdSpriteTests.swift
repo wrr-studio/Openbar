@@ -40,7 +40,7 @@ enum NotchClawdSpriteTests {
     }
 
     static func drawing(_ suite: TestSuite) {
-        suite.expect(everyCostume.count == 11 * 22 * 25 * 33, "a Clawd can be dressed \(everyCostume.count) ways")
+        suite.expect(everyCostume.count == 11 * 27 * 27 * 37, "a Clawd can be dressed \(everyCostume.count) ways")
         // Each part is drawn on its own, so each part checked on its own
         // stands for every costume it is part of; the tallest hat with the
         // widest extra checks that they fit together too.
@@ -94,7 +94,7 @@ enum NotchClawdSpriteTests {
                 }
             }
         }
-        suite.expect(fingerprint == 0xbc01_e9d7, "every part is drawn as on Windows: \(String(fingerprint, radix: 16))")
+        suite.expect(fingerprint == 0x660c_5d07, "every part is drawn as on Windows: \(String(fingerprint, radix: 16))")
         for shell in ClawdShell.allCases {
             suite.expect(NotchClawdSprite.accent(for: shell) != shell, "a hat on \(shell) is told from the shell")
         }

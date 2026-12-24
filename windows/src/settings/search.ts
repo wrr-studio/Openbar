@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Openbar contributors
 
+import { festiveStrings as F } from "../festive/strings";
 import { t } from "../i18n";
 import { MODULES, type ModuleId } from "../island/modules";
 import { S as mixer } from "../mixer/strings";
@@ -18,7 +19,8 @@ export type SettingsPageId =
   | "content"
   | "activity"
   | "behavior"
-  | "mascot";
+  | "mascot"
+  | "festive";
 
 export interface SettingsResult {
   page: SettingsPageId;
@@ -254,6 +256,13 @@ function settingsByPage(claudeDesktop: boolean): Record<SettingsPageId, Setting[
       [behavior.hideFullscreen, behavior.hideFullscreenCaption],
       [behavior.makeRoom, behavior.makeRoomCaption],
       [behavior.captures, behavior.capturesCaption],
+    ],
+    festive: [
+      [F.look, `${F.lookCaption} ${F.intro} Christmas`],
+      [F.snow, F.snowCaption],
+      [F.lights, F.lightsCaption],
+      [F.outfits, `${F.outfitsCaption} ${t("notchClaudeSessions.hats.santaHat")}`],
+      [F.visits, F.visitsCaption],
     ],
     mascot: [
       [T.mascot.hidesWhenIdle, T.mascot.hidesWhenIdleHint],

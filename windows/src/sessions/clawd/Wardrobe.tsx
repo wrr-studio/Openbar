@@ -18,10 +18,10 @@ import {
   EYEWEAR,
   HATS,
   keptCode,
+  ownCostume,
   randomCostume,
   sameCostume,
   seed,
-  seeded,
   SHELL_RGB,
   SHELLS,
   type Character,
@@ -104,7 +104,7 @@ export function Wardrobe(props: WardrobeProps) {
   const band = props.band ?? true;
   // When the costume last changed here, which the Clawd hops for.
   const [changed, setChanged] = useState<number | null>(null);
-  const dressedByHand = props.dressedByHand ?? !sameCostume(costume, seeded(sessionId, null, character));
+  const dressedByHand = props.dressedByHand ?? !sameCostume(costume, ownCostume(sessionId, null, character));
 
   const stageWidth = Math.min(230, Math.max(150, (props.islandWidth ?? 0) * 0.3));
   const stageHeight = stageWidth * 0.92;
@@ -209,7 +209,7 @@ export function Wardrobe(props: WardrobeProps) {
               title={text.ownOutfit}
               aria-label={text.ownOutfit}
               disabled={!dressedByHand}
-              onClick={() => wear(seeded(sessionId, null, character), null)}
+              onClick={() => wear(ownCostume(sessionId, null, character), null)}
             >
               <Undo2 size={13} strokeWidth={2.25} />
             </button>

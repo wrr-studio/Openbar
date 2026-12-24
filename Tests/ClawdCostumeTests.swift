@@ -6,6 +6,7 @@ import Foundation
 enum ClawdCostumeTests {
     static func run(_ suite: TestSuite) {
         suite.run("clawd costume lot") { lot(suite) }
+        suite.run("clawd winter lot") { winterLot(suite) }
         suite.run("clawd costume keeping") { keeping(suite) }
         suite.run("codex robot costume lot") { robotLot(suite) }
         suite.run("clawd motions and pages") { motions(suite) }
@@ -119,6 +120,35 @@ enum ClawdCostumeTests {
                      "dressing the robot in its own lot keeps nothing, and in Clawd's lot keeps that choice")
         suite.expect((0..<30).allSatisfy { _ in ClawdCostume.random(excluding: own, character: .codex) != own },
                      "Surprise me changes the robot's costume too")
+    }
+
+    static func winterLot(_ suite: TestSuite) {
+        defer { FestiveOutfits.on = false }
+        let id = "99c35831-5f0b-4c3e-9d0a-0f3c2a7b8e11"
+        let codes = [id, "a", "c", "żółw", "\(id)/agent-1"].map { ClawdCostume.winterSeeded($0).code }
+        suite.expect(codes == ["v1:clay.elfHat.none.scarf", "v1:coral.santaHat.none.scarf", "v1:sky.antlers.none.giftBox",
+                               "v1:mint.santaHat.whiteBeard.giftBox", "v1:mint.earmuffs.skiGoggles.scarf"],
+                     "a session draws the same winter outfit on both platforms: \(codes)")
+        let drawn = (0..<2000).map { ClawdCostume.winterSeeded("s\($0)") }
+        suite.expect(drawn.enumerated().allSatisfy { $1.shell == ClawdCostume.seeded("s\($0)").shell }
+                     && ClawdCostume.winterSeeded(id, agentColor: "blue").shell == .sky,
+                     "in winter a session keeps its own colour, and a subagent its definition's")
+        let santas = Double(drawn.filter { $0.hat == .santaHat }.count) / Double(drawn.count)
+        suite.expect(drawn.allSatisfy { $0.hat != .none } && santas > 0.38 && santas < 0.46,
+                     "everyone wears a hat, mostly Santa's: \(santas)")
+        let bearded = drawn.filter { $0.eyewear == .whiteBeard }
+        suite.expect(bearded.count > 50 && !bearded.contains { $0.extra == .scarf || $0.extra == .stringLights },
+                     "no scarf goes over a beard")
+
+        let chosen = "v1:iris.sorcererHat.monocle.none"
+        FestiveOutfits.on = true
+        suite.expect(ClawdCostume.resolved(key: id, kept: nil).code == codes[0]
+                     && ClawdCostume.resolved(key: id, kept: chosen).code == chosen,
+                     "winter leaves what the person chose alone")
+        suite.expect(ClawdCostume.kept(ClawdCostume.winterSeeded(id), key: id) == nil,
+                     "a winter outfit is not kept, so it comes off when the holidays end")
+        FestiveOutfits.on = false
+        suite.expect(ClawdCostume.resolved(key: id, kept: nil) == ClawdCostume.seeded(id), "the lot comes back afterwards")
     }
 
     static func keeping(_ suite: TestSuite) {

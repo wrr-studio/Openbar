@@ -43,6 +43,11 @@ export const HATS = [
   "graduationCap",
   "halo",
   "bunnyEars",
+  "elfHat",
+  "antlers",
+  "earmuffs",
+  "treeHat",
+  "snowPile",
 ] as const;
 export const EYEWEAR = [
   "none",
@@ -70,6 +75,8 @@ export const EYEWEAR = [
   "pixelShades",
   "skiGoggles",
   "eyePatch",
+  "redNose",
+  "whiteBeard",
 ] as const;
 export const EXTRAS = [
   "none",
@@ -105,6 +112,10 @@ export const EXTRAS = [
   "lollipop",
   "giftBox",
   "pizza",
+  "stringLights",
+  "cocoa",
+  "snowball",
+  "sparkler",
 ] as const;
 
 export type ClawdShell = (typeof SHELLS)[number];
@@ -353,6 +364,79 @@ export function seeded(key: string, agentColor?: string | null, character: Chara
   return shell ? { ...costume, shell } : costume;
 }
 
+// MARK: The winter lot
+
+/** How many of a hundred sessions draw each hat, and each extra, for the holidays (festive/). */
+const WINTER_HATS: readonly (readonly [ClawdHat, number])[] = [
+  ["santaHat", 42],
+  ["elfHat", 14],
+  ["antlers", 13],
+  ["earmuffs", 9],
+  ["beanie", 8],
+  ["snowPile", 8],
+  ["treeHat", 6],
+];
+const WINTER_EXTRAS: readonly (readonly [ClawdExtra, number])[] = [
+  ["none", 30],
+  ["scarf", 24],
+  ["candyCane", 12],
+  ["giftBox", 9],
+  ["cocoa", 9],
+  ["stringLights", 8],
+  ["snowball", 5],
+  ["sparkler", 3],
+];
+
+function weighted<T>(parts: readonly (readonly [T, number])[], ticket: number): T {
+  for (const [part, weight] of parts) {
+    if (ticket < weight) return part;
+    ticket -= weight;
+  }
+  return parts[0]![0];
+}
+
+/** The face that goes with a winter hat, from a ticket out of a hundred. */
+function winterFace(hat: ClawdHat, ticket: number): ClawdEyewear {
+  if (hat === "antlers") return ticket < 70 ? "redNose" : "none";
+  if (hat === "santaHat") return ticket < 22 ? "whiteBeard" : "none";
+  if (hat === "earmuffs" || hat === "beanie") return ticket < 35 ? "skiGoggles" : "none";
+  return "none";
+}
+
+/** The winter outfit `key` draws: its own colour, dressed for the holidays by the three numbers after its lot's. */
+export function winterSeeded(key: string, agentColor?: string | null, character: Character = "clawd"): ClawdCostume {
+  const random = new ClawdRandom(seed(key));
+  const { shell } = drawn(random, character);
+  const ticket = () => Number(random.next() % 100n);
+  const hat = weighted(WINTER_HATS, ticket());
+  const eyewear = winterFace(hat, ticket());
+  const extra = weighted(WINTER_EXTRAS, ticket());
+  // A beard leaves no room for a scarf or lights: that one brings a present.
+  const hidden = eyewear === "whiteBeard" && (extra === "scarf" || extra === "stringLights");
+  return { shell: shellForAgentColor(agentColor) ?? shell, hat, eyewear, extra: hidden ? "giftBox" : extra };
+}
+
+let winter = false;
+const winterListeners = new Set<() => void>();
+
+/** Dresses every session nobody dressed by hand for winter, or puts its own lot back. */
+export function setWinterOutfits(on: boolean) {
+  if (winter === on) return;
+  winter = on;
+  winterListeners.forEach((listener) => listener());
+}
+
+export const winterOutfits = () => winter;
+
+export function onWinterOutfits(listener: () => void) {
+  winterListeners.add(listener);
+  return () => void winterListeners.delete(listener);
+}
+
+/** What `key` wears when nobody chose for it: its lot, or its winter outfit for the holidays. */
+export const ownCostume = (key: string, agentColor?: string | null, character: Character = "clawd"): ClawdCostume =>
+  winter ? winterSeeded(key, agentColor, character) : seeded(key, agentColor, character);
+
 /** The key a subagent's costume and rhythm come from. */
 export function subagentKey(sessionId: string, agentId: string): string {
   return `${sessionId}/${agentId}`;
@@ -409,7 +493,7 @@ export function resolvedCostume(
   agentColor?: string | null,
   character: Character = "clawd",
 ): ClawdCostume {
-  const own = seeded(key, agentColor, character);
+  const own = ownCostume(key, agentColor, character);
   return (kept != null ? parseCostume(kept, own) : null) ?? own;
 }
 
@@ -422,7 +506,7 @@ export function keptCode(
   key: string,
   character: Character = "clawd",
 ): string | null {
-  if (!costume || sameCostume(costume, seeded(key, null, character))) return null;
+  if (!costume || sameCostume(costume, ownCostume(key, null, character))) return null;
   return costumeCode(costume);
 }
 

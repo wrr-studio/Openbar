@@ -1239,6 +1239,14 @@ enum DefaultsKey {
     static let notchMascotSide = "notchMascotSide" // NotchMascotSide.rawValue, beside the camera
     static let notchMascotVisitFrequency = "notchMascotVisitFrequency" // NotchMascotVisitFrequency.rawValue
     static let notchMascotHidesWhenIdle = "notchMascotHidesWhenIdle" // hops into the island after a quiet while
+    // The holiday look: snow, lights and winter outfits.
+    static let notchFestive = "notchFestive" // FestiveMode.rawValue
+    static let notchFestiveSnow = "notchFestiveSnow"
+    static let notchFestiveLights = "notchFestiveLights"
+    static let notchFestiveOutfits = "notchFestiveOutfits"
+    static let notchFestiveVisits = "notchFestiveVisits" // the sleigh, presents and New Year
+    static let notchFestiveGreeted = "notchFestiveGreeted" // the winter the greeting last showed in
+    static let notchFestiveTally = "notchFestiveTally" // turns finished today
     static let notchCommandBar = "notchCommandBar" // the Command Bar comes out of the island
     static let notchCommandBarStyle = "notchCommandBarStyle" // NotchCommandBarStyle.rawValue
     // Legacy inverse preference; the explicit visibility switch supersedes it.
@@ -1945,6 +1953,11 @@ enum Defaults {
         DefaultsKey.notchMascotSide: NotchMascotSide.left.rawValue,
         DefaultsKey.notchMascotVisitFrequency: NotchMascotVisitFrequency.normal.rawValue,
         DefaultsKey.notchMascotHidesWhenIdle: true,
+        DefaultsKey.notchFestive: FestiveMode.season.rawValue,
+        DefaultsKey.notchFestiveSnow: true,
+        DefaultsKey.notchFestiveLights: true,
+        DefaultsKey.notchFestiveOutfits: true,
+        DefaultsKey.notchFestiveVisits: true,
         DefaultsKey.notchCommandBar: true,
         DefaultsKey.notchCommandBarStyle: NotchCommandBarStyle.droplet.rawValue,
         DefaultsKey.notchHideInCaptures: false,

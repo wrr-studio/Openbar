@@ -218,6 +218,7 @@ struct NotchEmptyView<Actions: View>: View {
             .foregroundStyle(.white.opacity(0.65))
             .frame(width: 56, height: 56)
             .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .festiveGlyphHat()
             .accessibilityHidden(true)
     }
 
@@ -535,13 +536,13 @@ struct NotchBandRow<Leading: View, Trailing: View>: View {
     var body: some View {
         HStack(spacing: 0) {
             side(covered == .leading) {
-                HStack(spacing: 6) { leading() }
+                HStack(spacing: 6) { leading() }.festiveRow(.leading)
             }
             .frame(width: band.besideCamera ? band.side : nil, alignment: .leading)
             .frame(maxWidth: band.besideCamera ? nil : .infinity, alignment: .leading)
             Spacer(minLength: band.besideCamera ? 0 : 12)
             side(covered == .trailing) {
-                HStack(spacing: 6) { trailing() }
+                HStack(spacing: 6) { trailing() }.festiveRow(.trailing)
             }
             .frame(width: band.besideCamera ? band.side : nil, alignment: .trailing)
             // Across the top the trailing controls take what they need first,
@@ -799,6 +800,7 @@ struct NotchCardFill: ViewModifier {
                 guard hovers else { return }
                 withAnimation(reduceMotion ? nil : NotchCardTone.hoverAnimation) { hovering = inside }
             }
+            .festiveCard(cornerRadius: cornerRadius)
     }
 }
 
@@ -854,6 +856,7 @@ struct NotchControlSurface: ViewModifier {
             guard hovers ?? interactive else { return }
             withAnimation(reduceMotion ? nil : NotchCardTone.hoverAnimation) { hovering = inside }
         }
+        .festiveCard(cornerRadius: cornerRadius)
     }
 }
 

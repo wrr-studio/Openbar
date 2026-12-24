@@ -31,6 +31,10 @@ const DISPLAY_SETTLE: Duration = Duration::from_millis(100);
 /// hovering the closed island feels immediate.
 const POINTER_POLL: Duration = Duration::from_millis(16);
 
+/// How close to the island the pointer brushes the lights that hang from it,
+/// in CSS pixels.
+const BRUSHES_WITHIN: f64 = 26.0;
+
 /// Room kept around what the page draws, in CSS pixels, where the window is
 /// cut down to a rectangle (Windows): the shadows drawn outside a shape.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -52,6 +56,14 @@ pub struct HitRect {
 }
 
 impl HitRect {
+    /// Within `reach` of the rectangle, or on it.
+    fn near(&self, px: f64, py: f64, reach: f64) -> bool {
+        px >= self.x - reach
+            && py >= self.y - reach
+            && px <= self.x + self.width + reach
+            && py <= self.y + self.height + reach
+    }
+
     pub fn contains(&self, px: f64, py: f64) -> bool {
         if px < self.x || py < self.y || px > self.x + self.width || py > self.y + self.height {
             return false;
@@ -316,6 +328,8 @@ pub struct IslandState {
     placed_on: Mutex<Option<(i32, i32)>>,
     /// Counts the window's moves, so the pointer watcher asks where it is again.
     moves: AtomicU32,
+    /// The page hears of a pointer that only passes close by.
+    brushed: AtomicBool,
     /// Changed only by the pointer watcher, and never held across a window call.
     mirrors: Mutex<Vec<Mirror>>,
     mirror_frame: Mutex<Option<MirrorFrame>>,
@@ -765,6 +779,7 @@ fn watch_pointer<R: Runtime>(app: AppHandle<R>) {
     thread::spawn(move || {
         let mut taking_input = false;
         let mut was_inside = false;
+        let mut brushing: Option<(f64, f64)> = None;
         let mut buttons_down = false;
         let mut ticks: u32 = 0;
         let mut settle = DisplaySettle::default();
@@ -807,6 +822,20 @@ fn watch_pointer<R: Runtime>(app: AppHandle<R>) {
             if inside != was_inside {
                 was_inside = inside;
                 let _ = window.emit_to(LABEL, "island://pointer", PointerEvent { inside, x, y });
+            }
+            let brushes = state.brushed.load(Ordering::Relaxed)
+                && !inside
+                && !selecting
+                && state
+                    .rects
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|r| r.near(x, y, BRUSHES_WITHIN));
+            let brush = brushes.then_some((x, y));
+            if brush != brushing {
+                brushing = brush;
+                let _ = window.emit_to(LABEL, "island://brushed", brush);
             }
             let down = look.map_or_else(platform::mouse_buttons_down, |look| look.down);
             if down && !buttons_down && !wants_input {
@@ -971,6 +1000,13 @@ pub fn island_set_capture<R: Runtime>(
     capture: bool,
 ) {
     platform::set_capture(&app, &state, capture)
+}
+
+/// Whether the page hears of a pointer that passes close by the island, for
+/// its holiday lights.
+#[tauri::command]
+pub fn island_set_brushed(state: tauri::State<'_, IslandState>, brushed: bool) {
+    state.brushed.store(brushed, Ordering::Relaxed);
 }
 
 /// Settings › Behavior › Keep windows below the island: the closed island's
@@ -1606,6 +1642,15 @@ mod tests {
             height,
             ..HitRect::default()
         }
+    }
+
+    #[test]
+    fn the_pointer_brushes_the_lights_under_the_island() {
+        let island = shape(900.0, 0.0, 200.0, 32.0);
+        assert!(island.near(1000.0, 40.0, 26.0) && !island.contains(1000.0, 40.0));
+        assert!(island.near(880.0, 50.0, 26.0));
+        assert!(!island.near(1000.0, 60.0, 26.0));
+        assert!(!island.near(870.0, 20.0, 26.0));
     }
 
     #[test]

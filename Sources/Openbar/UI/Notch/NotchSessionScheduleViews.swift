@@ -411,6 +411,7 @@ struct NotchScheduledRow: View {
         }
         .padding(10)
         .background(.white.opacity(asks ? 0.07 : 0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .festiveCard(cornerRadius: 12)
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(accent.opacity(asks ? 0.35 : 0), lineWidth: 1)
@@ -567,6 +568,7 @@ struct NotchUnsentRow: View {
         }
         .padding(10)
         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .festiveCard(cornerRadius: 12)
         .help(prompt.text)
     }
 

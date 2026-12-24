@@ -249,6 +249,8 @@ export const bridge = {
   /** `rects` take the pointer. `drawn` is what is on screen now when that is less (the window is cut to it on X11). */
   setHitRects: (rects: HitRect[], drawn?: HitRect[]) => call("island_set_hit_rects", { rects, drawn: drawn ?? null }),
   setCapture: (capture: boolean) => call("island_set_capture", { capture }),
+  /** Whether the page hears of a pointer that only passes close by the island (`onBrushed`). */
+  setBrushed: (brushed: boolean) => call("island_set_brushed", { brushed }),
   /** The strip maximized windows leave free for the closed island, in CSS pixels; null for none (Linux). */
   setRoom: (height: number | null) => call("island_set_room", { height }),
   /** What the other displays' mirrors draw; null draws nothing. */
@@ -714,6 +716,8 @@ export const bridge = {
   tray: {
     batteryWarning: (level: "none" | "early" | "low", percent: number | null) =>
       call<void>("tray_battery_warning", { level, percent }),
+    /** A Santa hat on the icon by the clock, in the holidays. */
+    hat: (on: boolean) => call<void>("tray_hat", { on }),
     /** The sessions' own icon (#331): shown or not, its tooltip and its menu. */
     sessions: (model: TraySessionsModel) => call<void>("tray_sessions_update", { model }),
     /** Its pictures, as PNG: the face with or without the dot, and the dot swollen for the pulse. */
@@ -954,5 +958,10 @@ export const bridge = {
   onPointer(handler: (event: PointerEvent) => void): Promise<UnlistenFn> {
     if (!inTauri) return Promise.resolve(() => {});
     return listen<PointerEvent>("island://pointer", (e) => handler(e.payload));
+  },
+  /** Where on the page the pointer passes close by the island; null once it is over the island or away. */
+  onBrushed(handler: (at: [x: number, y: number] | null) => void): Promise<UnlistenFn> {
+    if (!inTauri) return Promise.resolve(() => {});
+    return listen<[number, number] | null>("island://brushed", (e) => handler(e.payload));
   },
 };

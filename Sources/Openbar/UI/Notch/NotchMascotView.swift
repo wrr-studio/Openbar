@@ -212,9 +212,9 @@ final class NotchMascotRig: NSObject {
 
     /// Draws the companion with its square `size` points, 18 of its cells,
     /// on a display of `scale` pixels a point. Nothing moves. `look` is kept
-    /// for older preferences: the figure looks the same whatever it says.
+    /// for older preferences: only Santa's hat changes the figure.
     func configure(look: NotchMascotLook, size: CGFloat, contentsScale scale: CGFloat) {
-        guard !configured || size != self.size || scale != root.contentsScale else {
+        guard !configured || size != self.size || scale != root.contentsScale || look.santa != self.look.santa else {
             self.look = look
             return
         }
@@ -248,7 +248,7 @@ final class NotchMascotRig: NSObject {
             layer.minificationFilter = art.sharp ? .nearest : .trilinear
         }
         poses = Dictionary(uniqueKeysWithValues: NotchMascotPose.allCases.compactMap { pose in
-            art.image(NotchMascotPixel.figureCells(pose), columns: grid, rows: grid).map { (pose, $0) }
+            art.image(NotchMascotPixel.figureCells(pose, santa: look.santa), columns: grid, rows: grid).map { (pose, $0) }
         })
         signs = [:]
         figure.contents = poses[.rest]
@@ -803,7 +803,8 @@ final class NotchMascotRig: NSObject {
               squash amount: CGFloat = 0, sway: Int = 0, shadow: Bool = true) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let cells = NotchMascotPixel.figureCells(pose).filter { shadow || $0.color != NotchMascotPixel.shadow }
+        let cells = NotchMascotPixel.figureCells(pose, santa: look.santa)
+            .filter { shadow || $0.color != NotchMascotPixel.shadow }
         figure.contents = shadow ? poses[pose]
             : art.image(cells, columns: NotchMascotPixel.grid, rows: NotchMascotPixel.grid)
         let tint = shown.flatMap { NotchMascotPixel.look($0).tint } ?? NotchMascotPixel.eyeColor

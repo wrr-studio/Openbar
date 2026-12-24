@@ -689,6 +689,7 @@ input:focus-visible {
 }
 
 .n-empty-glyph {
+  position: relative;
   display: grid;
   place-items: center;
   width: 56px;

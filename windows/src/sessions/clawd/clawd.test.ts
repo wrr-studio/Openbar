@@ -23,10 +23,12 @@ import {
   sameCostume,
   seed,
   seeded,
+  setWinterOutfits,
   SHELL_RGB,
   shellForAgentColor,
   SHELLS,
   subagentKey,
+  winterSeeded,
   withKept,
   type ClawdCostume,
 } from "./costume";
@@ -153,6 +155,45 @@ describe("clawd costume lot", () => {
     expect(seeded("s/a1", null)).toEqual(seeded("s/a1"));
     expect(seeded("s/a1", "mauve")).toEqual(seeded("s/a1"));
     expect(subagentKey("s", "a1")).toBe("s/a1");
+  });
+});
+
+describe("clawd winter lot", () => {
+  afterEach(() => setWinterOutfits(false));
+  const id = "99c35831-5f0b-4c3e-9d0a-0f3c2a7b8e11";
+
+  it("draws the same outfits as the Mac, in the session's own colour", () => {
+    expect([id, "a", "c", "żółw", subagentKey(id, "agent-1")].map((k) => key(winterSeeded(k)))).toEqual([
+      "v1:clay.elfHat.none.scarf",
+      "v1:coral.santaHat.none.scarf",
+      "v1:sky.antlers.none.giftBox",
+      "v1:mint.santaHat.whiteBeard.giftBox",
+      "v1:mint.earmuffs.skiGoggles.scarf",
+    ]);
+    for (let i = 0; i < 200; i++) expect(winterSeeded(`s${i}`).shell).toBe(seeded(`s${i}`).shell);
+    expect(winterSeeded(id, "blue").shell).toBe("sky");
+  });
+
+  it("puts a hat on everyone, mostly Santa's, and never a scarf over a beard", () => {
+    const drawn = Array.from({ length: 2000 }, (_, i) => winterSeeded(`s${i}`));
+    expect(drawn.every((costume) => costume.hat !== "none")).toBe(true);
+    const santas = drawn.filter((costume) => costume.hat === "santaHat").length / drawn.length;
+    expect(santas).toBeGreaterThan(0.38);
+    expect(santas).toBeLessThan(0.46);
+    const bearded = drawn.filter((costume) => costume.eyewear === "whiteBeard");
+    expect(bearded.length).toBeGreaterThan(50);
+    expect(bearded.some((costume) => costume.extra === "scarf" || costume.extra === "stringLights")).toBe(false);
+  });
+
+  it("leaves what the person chose alone and gives the lot back afterwards", () => {
+    const chosen = "v1:iris.sorcererHat.monocle.none";
+    setWinterOutfits(true);
+    expect(key(resolvedCostume(id))).toBe("v1:clay.elfHat.none.scarf");
+    expect(key(resolvedCostume(id, chosen))).toBe(chosen);
+    // The winter outfit itself is not kept, so it comes off when the holidays end.
+    expect(keptCode(winterSeeded(id), id)).toBeNull();
+    setWinterOutfits(false);
+    expect(sameCostume(resolvedCostume(id), seeded(id))).toBe(true);
   });
 });
 
@@ -342,7 +383,7 @@ describe("clawd drawing", () => {
   });
 
   it("can be dressed with the expanded hero catalog", () => {
-    expect(SHELLS.length * HATS.length * EYEWEAR.length * EXTRAS.length).toBe(11 * 22 * 25 * 33);
+    expect(SHELLS.length * HATS.length * EYEWEAR.length * EXTRAS.length).toBe(11 * 27 * 27 * 37);
   });
 
   const at = (c: ClawdCostume, column: number, row: number) =>
@@ -383,7 +424,7 @@ describe("clawd drawing", () => {
         }
       }
     }
-    expect(fingerprint.toString(16)).toBe("bc01e9d7");
+    expect(fingerprint.toString(16)).toBe("660c5d07");
   });
 
   it("covers the eyes with opaque glasses and hero masks", () => {

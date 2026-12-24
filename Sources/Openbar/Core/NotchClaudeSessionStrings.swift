@@ -1230,14 +1230,16 @@ extension NotchClaudeSessionStrings {
                  .doomHood: "Doctor Doom hood", .thorHelmet: "Thor helmet", .lokiHorns: "Loki horns",
                  .wonderTiara: "Wonder Woman tiara", .mouseEars: "Mouse ears", .bowEars: "Mouse ears with bow",
                  .sorcererHat: "Sorcerer’s hat",
-                 .santaHat: "Santa hat", .pirateHat: "Pirate hat", .cowboyHat: "Cowboy hat", .graduationCap: "Graduation cap", .halo: "Halo", .bunnyEars: "Bunny ears"],
+                 .santaHat: "Santa hat", .pirateHat: "Pirate hat", .cowboyHat: "Cowboy hat", .graduationCap: "Graduation cap", .halo: "Halo", .bunnyEars: "Bunny ears",
+                 .elfHat: "Elf hat", .antlers: "Reindeer antlers", .earmuffs: "Earmuffs", .treeHat: "Christmas tree", .snowPile: "Pile of snow"],
         eyewears: [.glasses: "Glasses", .shades: "Sunglasses", .round: "Round glasses", .monocle: "Monocle",
                  .anaglyph: "3D glasses", .batmanMask: "Batman mask", .ironManMask: "Iron Man mask",
                  .spiderManMask: "Spider-Man mask", .doomMask: "Doctor Doom mask", .wolverineMask: "Wolverine mask",
                  .flashMask: "Flash mask", .captainMask: "Captain America mask", .deadpoolMask: "Deadpool mask",
                  .venomMask: "Venom mask", .blackPantherMask: "Black Panther mask", .daredevilMask: "Daredevil mask",
                  .starLordMask: "Star-Lord mask", .greenLanternMask: "Green Lantern mask", .robinMask: "Robin mask",
-                 .heartGlasses: "Heart glasses", .catEyeGlasses: "Cat-eye glasses", .pixelShades: "Pixel sunglasses", .skiGoggles: "Ski goggles", .eyePatch: "Eye patch"],
+                 .heartGlasses: "Heart glasses", .catEyeGlasses: "Cat-eye glasses", .pixelShades: "Pixel sunglasses", .skiGoggles: "Ski goggles", .eyePatch: "Eye patch",
+                 .redNose: "Red nose", .whiteBeard: "White beard"],
         extras: [.bow: "Bow", .scarf: "Scarf", .bowTie: "Bow tie", .flower: "Flower", .headphones: "Headphones",
                  .coffee: "Coffee", .doomCape: "Doctor Doom cape", .strangeCape: "Doctor Strange cloak",
                  .thorCape: "Thor cape", .supermanCape: "Superman cape", .batmanCape: "Batman cape",
@@ -1248,7 +1250,8 @@ extension NotchClaudeSessionStrings {
                  .ironReactor: "Iron Man arc reactor", .supermanEmblem: "Superman emblem",
                  .flashEmblem: "Flash lightning", .lanternEmblem: "Green Lantern emblem",
                  .fairyWand: "Fairy wand", .magicLamp: "Magic lamp",
-                 .balloon: "Balloon", .iceCream: "Ice cream", .candyCane: "Candy cane", .lollipop: "Lollipop", .giftBox: "Gift box", .pizza: "Pizza slice"])
+                 .balloon: "Balloon", .iceCream: "Ice cream", .candyCane: "Candy cane", .lollipop: "Lollipop", .giftBox: "Gift box", .pizza: "Pizza slice",
+                 .stringLights: "String lights", .cocoa: "Cocoa", .snowball: "Snowball", .sparkler: "Sparkler"])
 }
 
 extension NotchClaudeSessionStrings {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Openbar contributors
 
 import { describe, expect, it } from "vitest";
+import { festiveStrings } from "../festive/strings";
 import { t } from "../i18n";
 import { CLAUDE_DESKTOP } from "../sessions/types";
 import { searchSettings, type SettingsPageId } from "./search";
@@ -192,5 +193,16 @@ describe("settings search: what moved out of Content › Sessions (#615)", () =>
     for (const agent of ["Gemini", "Cursor", "Trae", "Qoder"]) {
       expect(find(agent, t("windows.settings.sessions.moreAgents"))?.page, agent).toBe("sessions");
     }
+  });
+});
+
+describe("settings search: the holiday look", () => {
+  it("finds its page by Christmas, snow, lights and Santa", () => {
+    const festive: { id: SettingsPageId; label: string }[] = [{ id: "festive", label: festiveStrings.title }];
+    const found = (query: string) => searchSettings(query, festive).map((result) => result.title);
+    expect(found("christmas")).toContain(festiveStrings.look);
+    expect(found("snow")).toContain(festiveStrings.snow);
+    expect(found("lights")).toContain(festiveStrings.lights);
+    expect(found("santa")).toContain(festiveStrings.outfits);
   });
 });

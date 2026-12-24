@@ -151,6 +151,16 @@ enum NotchMascotPixel {
         "...S..SWS..S...",
         ".......S.......",
     ]
+    /// Santa's hat over the top of its mask, no higher than its tip and no
+    /// wider than its headphones.
+    private static let santaHat = Stamp(rows: [
+        ".....RRRRR.....",
+        "...RRRRRRRRRR..",
+        "..RRRRRRRRRRRR.",
+        ".WWWWWWWWWWWWRR",
+        "WWWWWWWWWWWWVPP",
+        ".............PP",
+    ], color: "", palette: ["R": "#D8393B", "W": "#F6F7FA", "V": "#CBD5E4", "P": "#F6F7FA"])
     private static let torso = ["CBBTXTBBD", "CBBBXBBBD", "CBBBXBBBD", "CBBBBBBBD", "DDDDDDDDD"]
     private static let headX = 4
     private static let headY = 1
@@ -267,7 +277,7 @@ enum NotchMascotPixel {
         for x in 7...15 { canvas.put(x, legTop + 3, shadow) }
     }
 
-    private static func makeFigure(_ pose: NotchMascotPose) -> [NotchMascotCell] {
+    private static func makeFigure(_ pose: NotchMascotPose, santa: Bool) -> [NotchMascotCell] {
         var canvas = Canvas()
         for (r, row) in torso.enumerated() {
             for (c, character) in row.enumerated() { canvas.put(torsoX + c, torsoY + r, colors[character]!) }
@@ -291,15 +301,21 @@ enum NotchMascotPixel {
             }
             for r in 5...8 { for x in [-2, -1, 15, 16] { canvas.put(headX + x, headY + r, cup) } }
         }
+        if santa { canvas.stamp(santaHat, x: headX, y: headY) }
         if let held = held(pose) { canvas.stamp(held.stamp, x: held.x, y: held.y) }
         return canvas.sorted
     }
 
     private static let figures: [NotchMascotPose: [NotchMascotCell]] =
-        Dictionary(uniqueKeysWithValues: NotchMascotPose.allCases.map { ($0, makeFigure($0)) })
+        Dictionary(uniqueKeysWithValues: NotchMascotPose.allCases.map { ($0, makeFigure($0, santa: false)) })
+    private static let santas: [NotchMascotPose: [NotchMascotCell]] =
+        Dictionary(uniqueKeysWithValues: NotchMascotPose.allCases.map { ($0, makeFigure($0, santa: true)) })
 
-    /// The cells of the figure in `pose`, without its eyes, row by row.
-    static func figureCells(_ pose: NotchMascotPose) -> [NotchMascotCell] { figures[pose] ?? [] }
+    /// The cells of the figure in `pose`, without its eyes, row by row;
+    /// `santa` puts the holiday hat on it.
+    static func figureCells(_ pose: NotchMascotPose, santa: Bool = false) -> [NotchMascotCell] {
+        (santa ? santas : figures)[pose] ?? []
+    }
 
     // MARK: Eyes
 

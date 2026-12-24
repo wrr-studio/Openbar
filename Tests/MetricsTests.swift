@@ -121,6 +121,7 @@ struct MetricsTests {
                 NotchPresentationProbeArgumentTests.run(suite)
                 NotchButtonNameContract.run(suite)
             }),
+            ("festive", { FestiveTests.run(suite) }),
             ("switcher-model", { SwitcherModelFeatureTests.run(suite) }),
             ("agents", { NotchAgentTests.run(suite) }),
             ("diagnostics", { DiagnosticsTests.run(suite) }),

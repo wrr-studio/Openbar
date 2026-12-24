@@ -74,6 +74,8 @@ import "../rss/register";
 import "../weather/register";
 import "../screenshot-preview/register";
 import { startMascot } from "../mascot/register";
+import { startFestive } from "../festive/service";
+import { followFestivePrefs } from "../festive/store";
 import { subscribeVoiceShortcut, watchVoice } from "../sessions/voice";
 import { applyPlacement, islandSettings, sessionsFollowed, usePlacement } from "../sessions/placement";
 import { followTraySessions, openPanelByItself, panelShows, panelVisible, pulseTray } from "../sessions/traySessions";
@@ -101,6 +103,7 @@ function applyPrefs(p: Prefs) {
   // With the sessions in the tray alone, the island leaves out their section (#331).
   applyPlacement(p);
   useIsland.setState({ settings: islandSettings(p) });
+  followFestivePrefs(p.island);
   useSessions.setState({ prefs: p.sessions });
 }
 
@@ -109,6 +112,7 @@ const shown = (id: "music" | "sessions") => modulesOf(useIsland.getState()).incl
 void loadPrefs().then((prefs) => {
   applyPrefs(prefs);
   startMascot();
+  startFestive();
 });
 void onPrefs(applyPrefs);
 

@@ -10,7 +10,7 @@ import { useLocale } from "../i18n";
 
 import { PhaseBadge, phaseIcon } from "./Avatar";
 import { markOf } from "./glyphs";
-import { Clawd } from "./clawd/Clawd";
+import { Clawd, useWinterOutfits } from "./clawd/Clawd";
 import { resolvedCostume, subagentKey } from "./clawd/costume";
 import { CLAWD_SIZES, motionForNotice, motionForPhase, motionForSubagent } from "./clawd/sprite";
 import { dozing, phaseTint } from "./format";
@@ -37,6 +37,7 @@ export function SessionAvatar(props: {
   ring?: boolean;
 }) {
   useLocale();
+  useWinterOutfits();
   const { session } = props;
   const s = SIZES[props.size];
   const buddies = useSessions((st) => st.prefs.buddies);
@@ -81,6 +82,7 @@ export function AgentMarkBadge({ provider }: { provider: Provider }) {
 /** A subagent's own Clawd: its own lot, the shell from its definition's `color:`. */
 export function SubagentAvatar({ session, agent }: { session: Session; agent: Subagent }) {
   useLocale();
+  useWinterOutfits();
   const key = subagentKey(session.id, agent.id);
   const kept = useSessions((st) => st.costumes[key]);
   const running = agent.finished === undefined;
@@ -114,6 +116,7 @@ export function SessionNoticeMark(props: {
   height: number;
 }) {
   useLocale();
+  useWinterOutfits();
   const { id, event } = props.session;
   const buddies = useSessions((st) => st.prefs.buddies);
   const kept = useSessions((st) => st.costumes[id]);

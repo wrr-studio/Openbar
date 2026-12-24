@@ -334,6 +334,7 @@ struct NotchView: View {
             .padding(.top, geometry.headerTopInset)
             .padding(.bottom, NotchLayout.bottomInset)
             .frame(width: service.expandedSize.width, height: service.expandedSize.height, alignment: .top)
+            .modifier(FestiveScenery(.island(service)))
             .contentShape(Rectangle())
             .contextMenu { islandMenu }
             // Opening the island makes its panel key, so Keyboard navigation would ring
@@ -470,6 +471,9 @@ struct NotchView: View {
         }
         Button(action: service.openSettings) {
             Label(l10n.s.menuSettings, systemImage: "gearshape")
+        }
+        if let title = FestiveService.shared.menuTitle {
+            Button(action: FestiveService.shared.toggleFromMenu) { Label(title, systemImage: "snowflake") }
         }
         Divider()
         SessionSoundMuteMenu()

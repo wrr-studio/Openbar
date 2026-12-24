@@ -45,6 +45,10 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
     private var restoringFromMissionControl = false
     var missionControlDidRestore: (() -> Void)?
     private let overlaySpace = NotchOverlaySpace()
+    /// The holiday lights and snow around the island.
+    private(set) lazy var festive = FestiveDecor(
+        panel: panel, space: overlaySpace, opens: quickAccessContainer != nil,
+        putBehindContent: { [weak canvas = self.canvas] in canvas?.putBehindContent($0) })
     private var concealedForFrameChange = false
     private var restoresKeyAfterFrameChange = false
     private var settledActions: [() -> Void] = []
@@ -107,7 +111,21 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         canvas.layoutSubtreeIfNeeded()
         appliedFrame = panel.frame
         overlaySpace?.add(panel)
-        panel.visibilityDidChange = { [weak self] in self?.syncMissionControlMonitoring() }
+        panel.visibilityDidChange = { [weak self] in
+            self?.syncMissionControlMonitoring()
+            self?.festive.sync()
+        }
+        panel.lookDidChange = { [weak self] in self?.festive.syncLook() }
+        canvas.outlineMoved = { [weak self] in self?.followOutline($0, moves: $1) }
+        canvas.followOutline()
+    }
+
+    /// The island is drawn at `rect` of the canvas now, and `moves` on.
+    private func followOutline(_ rect: CGRect, moves: Bool) {
+        func onScreen(_ rect: CGRect) -> CGRect { panel.convertToScreen(canvas.convert(rect, to: nil)) }
+        festive.follow(FestiveIsland(frame: onScreen(rect), edge: currentGeometry.edge, shapeFit: currentGeometry.shapeFit,
+                                     floatingGap: currentGeometry.floatingGap),
+                       reserved: onScreen(canvas.bounds), screen: currentGeometry.screen, moves: moves)
     }
 
     /// Whether leaving content is fading out with the shape rather than hidden at once.
@@ -673,6 +691,7 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.14
             panel.animator().alphaValue = alpha
+            festive.window?.animator().alphaValue = alpha
         }, completionHandler: completion)
     }
 
@@ -802,6 +821,9 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         missionControlTimer?.invalidate()
         missionControlTimer = nil
         panel.visibilityDidChange = nil
+        panel.lookDidChange = nil
+        canvas.outlineMoved = nil
+        festive.close()
         animationGeneration += 1
         isAnimating = false
         concealedForFrameChange = false
@@ -945,6 +967,10 @@ final class NotchPanel: NSPanel {
     var acceptsKeyFocus = false
     var handleScroll: ((NSEvent) -> Bool)?
     var visibilityDidChange: (() -> Void)?
+    /// Hears a new level or capture policy, for the window that goes with it.
+    var lookDidChange: (() -> Void)?
+    override var level: NSWindow.Level { didSet { lookDidChange?() } }
+    override var sharingType: NSWindow.SharingType { didSet { lookDidChange?() } }
     override var canBecomeKey: Bool { acceptsKeyFocus }
     override var canBecomeMain: Bool { false }
     // On the first capture ReplayKit, loaded by ScreenCaptureKit, adds
@@ -1101,6 +1127,8 @@ private final class NotchBackdropTick: NSObject {
     /// the one being prepared, so the material aims one frame further.
     @objc func fire(_ sender: CADisplayLink) {
         canvas?.advanceBackdrop(to: sender.targetTimestamp + (sender.targetTimestamp - sender.timestamp))
+        // Layers changed now are in the frame being prepared.
+        canvas?.followOutline(at: sender.targetTimestamp)
     }
 }
 
@@ -1557,6 +1585,7 @@ private final class NotchCanvas: NSView {
             borderAnimation.delegate = nil
             edge.add(borderAnimation, forKey: Self.motionKey)
         }
+        followOutline()
     }
     func stopMotion() {
         motionTimeline = nil
@@ -1619,6 +1648,25 @@ private final class NotchCanvas: NSView {
         guard !box.isNull, box.width > 0 else { return nil }
         return box.midX - centre
     }
+
+    /// Hears where the island is drawn, upright in this canvas, and whether it moves on.
+    var outlineMoved: ((CGRect, Bool) -> Void)?
+
+    /// Tells where the island is in the frame shown at `time`.
+    func followOutline(at time: CFTimeInterval = CACurrentMediaTime()) {
+        guard let outlineMoved else { return }
+        var island: CGRect, shift = motionStart == nil ? 0 : motionStartOffset
+        if let timeline = motionTimeline {
+            let time = max(time, timeline.begin)
+            island = islandRect(timeline.size(at: time))
+            shift = timeline.offset(at: time)
+        } else { island = islandRect(motionStart ?? contentSize) }
+        if standsOn.isSide { island.origin.y += shift } else { island.origin.x += shift }
+        outlineMoved(island, motionTimeline != nil)
+    }
+
+    /// A view over the island's black, behind what it says.
+    func putBehindContent(_ view: NSView) { addSubview(view, positioned: .below, relativeTo: host) }
 
     fileprivate func synchronizeBackdrop() {
         // Immediately use the final model path after stopping the scheduler;
@@ -1983,6 +2031,7 @@ private final class NotchCanvas: NSView {
             hoverTrackingArea = area
             addTrackingArea(area)
         }
+        followOutline()
         CATransaction.commit()
     }
 
@@ -2023,6 +2072,7 @@ private final class NotchCanvas: NSView {
             hoverTrackingArea = area
             addTrackingArea(area)
         }
+        followOutline()
     }
 }
 

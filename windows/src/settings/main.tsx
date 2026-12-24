@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Smile,
+  Snowflake,
   SquareTerminal,
   Wand2,
 } from "lucide-react";
@@ -32,6 +33,7 @@ import { ActivitySettings } from "./ActivitySettings";
 import { ApprovalsSettings } from "./ApprovalsSettings";
 import { BehaviorSettings } from "./BehaviorSettings";
 import { ContentSettings } from "./ContentSettings";
+import { FestiveSettings } from "./FestiveSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { HooksSettings } from "./HooksSettings";
 import { LayoutSettings } from "./LayoutSettings";
@@ -42,6 +44,9 @@ import { SessionsSettings } from "./SessionsSettings";
 import { SettingsSearch } from "./SettingsSearch";
 import type { SettingsPageId, SettingsResult } from "./search";
 import { startSettings, useSettings } from "./state";
+import { SantaHat } from "../festive/SantaHat";
+import { followFestivePrefs } from "../festive/store";
+import { festiveStrings } from "../festive/strings";
 import { inTauri } from "../shared/bridge";
 import { loadDoNotTrack } from "../shared/doNotTrack";
 import { T } from "./strings";
@@ -160,6 +165,15 @@ const PAGES: {
     Page: MascotSettings,
     group: "island",
   },
+  {
+    id: "festive",
+    icon: Snowflake,
+    get label() {
+      return festiveStrings.title;
+    },
+    Page: FestiveSettings,
+    group: "island",
+  },
 ];
 
 const PAGE_KEY = "openbar.settings.page";
@@ -181,6 +195,8 @@ function App() {
   const [page, setPage] = useState<PageId>(initialPage);
   const [searchResult, setSearchResult] = useState<SettingsResult | null>(null);
   const error = useSettings((s) => s.error);
+  const island = useSettings((s) => s.prefs.island);
+  useEffect(() => followFestivePrefs(island), [island]);
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     try {
@@ -222,7 +238,9 @@ function App() {
     <div className="st-app">
       <nav className="st-nav" aria-label={t("s.panelSettings")}>
         <div className="st-brand">
-          <span className="st-brand-mark" aria-hidden />
+          <span className="st-brand-mark" aria-hidden>
+            <SantaHat cell={1.5} className="on-mark" />
+          </span>
           <span className="st-brand-text">
             <div className="st-brand-name">{t("s.keepAwakeActiveIconOpenbar")}</div>
             <div className="st-brand-sub">{T.brand}</div>

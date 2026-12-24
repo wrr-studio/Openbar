@@ -60,6 +60,6 @@ struct NotchScrollEdgeFade: ViewModifier {
 
 extension View {
     func notchScrollEdgeFade(_ axis: Axis = .vertical, length: CGFloat = 16) -> some View {
-        modifier(NotchScrollEdgeFade(axis: axis, length: length))
+        modifier(NotchScrollEdgeFade(axis: axis, length: length)).festiveClip()
     }
 }

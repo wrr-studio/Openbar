@@ -142,6 +142,21 @@ export const clawdStrings = {
     get bunnyEars() {
       return t("notchClaudeSessions.hats.bunnyEars");
     },
+    get elfHat() {
+      return t("notchClaudeSessions.hats.elfHat");
+    },
+    get antlers() {
+      return t("notchClaudeSessions.hats.antlers");
+    },
+    get earmuffs() {
+      return t("notchClaudeSessions.hats.earmuffs");
+    },
+    get treeHat() {
+      return t("notchClaudeSessions.hats.treeHat");
+    },
+    get snowPile() {
+      return t("notchClaudeSessions.hats.snowPile");
+    },
   } as Record<Exclude<ClawdHat, "none">, string>,
   eyewears: {
     get glasses() {
@@ -215,6 +230,12 @@ export const clawdStrings = {
     },
     get eyePatch() {
       return t("notchClaudeSessions.eyewears.eyePatch");
+    },
+    get redNose() {
+      return t("notchClaudeSessions.eyewears.redNose");
+    },
+    get whiteBeard() {
+      return t("notchClaudeSessions.eyewears.whiteBeard");
     },
   } as Record<Exclude<ClawdEyewear, "none">, string>,
   extras: {
@@ -313,6 +334,18 @@ export const clawdStrings = {
     },
     get pizza() {
       return t("notchClaudeSessions.extras.pizza");
+    },
+    get stringLights() {
+      return t("notchClaudeSessions.extras.stringLights");
+    },
+    get cocoa() {
+      return t("notchClaudeSessions.extras.cocoa");
+    },
+    get snowball() {
+      return t("notchClaudeSessions.extras.snowball");
+    },
+    get sparkler() {
+      return t("notchClaudeSessions.extras.sparkler");
     },
   } as Record<Exclude<ClawdExtra, "none">, string>,
 };

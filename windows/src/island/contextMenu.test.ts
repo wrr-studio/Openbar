@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Vorssaint
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { resetFestive, useFestive } from "../festive/store";
+import { festiveStrings } from "../festive/strings";
 import { bridge } from "../shared/bridge";
 import { islandMenuEntries } from "./contextMenu";
 import { useIsland } from "./store";
@@ -19,6 +21,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   useIsland.setState(initial, true);
+  resetFestive();
 });
 
 function select(label: string) {
@@ -96,4 +99,18 @@ it("offers an available update; outside the app it opens the release page", () =
   expect(open).toHaveBeenCalledWith("https://github.com/wrr-studio/OpenBar/releases/tag/windows-v0.4.0");
   useUpdates.setState({ status: "idle", latest: null });
   vi.unstubAllGlobals();
+});
+
+it("hides the holiday look, and offers it back only while the season lasts", () => {
+  const labels = () => islandMenuEntries().flatMap((item) => ("label" in item ? [item.label] : []));
+  vi.setSystemTime(new Date(2026, 11, 24));
+  useFestive.setState({ on: true });
+  expect(labels()).toContain(festiveStrings.hide);
+  useFestive.setState({ on: false });
+  useIsland.setState({ settings: { ...initial.settings, festive: "never" } });
+  expect(labels()).toContain(festiveStrings.show);
+  vi.setSystemTime(new Date(2026, 6, 1));
+  expect(labels()).not.toContain(festiveStrings.show);
+  useIsland.setState({ settings: { ...initial.settings, festive: "season" } });
+  expect(labels()).not.toContain(festiveStrings.hide);
 });

@@ -7,6 +7,7 @@ import { useLocale } from "../../i18n";
 
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { SantaHat } from "../../festive/SantaHat";
 
 /** 28 × 28, radius 9, glyph 12 medium at 55% (white on a 12% wash when selected). */
 export function IconButton(props: {
@@ -56,6 +57,7 @@ export function EmptyState(props: { icon: LucideIcon; title: string; detail?: st
     <div className="n-empty">
       <div className="n-empty-glyph">
         <Icon size={26} strokeWidth={1.5} />
+        <SantaHat cell={1.5} className="on-glyph" />
       </div>
       <div className="n-empty-title">{props.title}</div>
       {props.detail ? <div className="n-empty-detail">{props.detail}</div> : null}

@@ -736,6 +736,7 @@ struct NotchClaudeNewSessionView: View {
         .padding(7)
         .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
         .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .festiveCard(cornerRadius: 14)
     }
 
     private func toggle(_ isOn: Binding<Bool>, label: String) -> some View {
@@ -958,6 +959,7 @@ struct NotchClaudeNewSessionView: View {
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 58, alignment: .topLeading)
                 .background(.white.opacity(promptFocused ? 0.1 : 0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .festiveCard(cornerRadius: 14)
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(agent.tint.opacity(promptFocused ? 0.55 : 0), lineWidth: 1))
                 .animation(.easeOut(duration: 0.18), value: promptFocused)

@@ -17,6 +17,9 @@ import { DrawnOffset, DrawnSize } from "./DrawnSize";
 import { setSurface, surfaceArea, Trailing } from "./hits";
 import { surfaceOffset, type IslandEdge, type IslandPosition } from "../placement";
 import { setMoving } from "../../shared/stillness";
+import { FairyLights } from "../../festive/FairyLights";
+import { IslandFlurry } from "../../festive/IslandFlurry";
+import { useFestive } from "../../festive/store";
 
 const now = () => performance.now() / 1000;
 
@@ -55,6 +58,8 @@ export function IslandSurface(props: {
   const timerShown = useIsland(
     (s) => !s.expanded && !s.notice && !s.peeking && !s.dropHint && visibleActivity(s) === "timer",
   );
+  const expanded = useIsland((s) => s.expanded);
+  const lights = useFestive((s) => s.lights);
   const clipId = `island-clip-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const frameRef = useRef<HTMLDivElement>(null);
   const drawn = useRef<Size>(target);
@@ -202,6 +207,8 @@ export function IslandSurface(props: {
           />
         ) : null}
       </svg>
+      <IslandFlurry geometry={shape} size={contentSize} offset={offset} edge={edge} away={expanded} />
+      {lights ? <FairyLights geometry={shape} size={contentSize} offset={offset} edge={edge} /> : null}
       <div className="island-content" style={{ clipPath: `path("${d}")` }}>
         <DrawnOffset.Provider value={offsetOf}>
           <DrawnSize.Provider value={contentSize}>{children}</DrawnSize.Provider>

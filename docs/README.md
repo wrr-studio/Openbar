@@ -98,6 +98,8 @@ Openbar grew out of a full menu bar toolkit, and all of it is still here. Instal
 
 A volume mixer, a system monitor, clipboard history, window layouts, keep awake, Now Playing, a timer, a calendar, downloads and more are each one switch away in the Features hub.
 
+From 1 December to 7 January it also snows in the island. Push the drifts with the pointer, or press an empty spot and drag to roll a snowball for the snowman, who puts on more clothes with every turn your agents finish. **Settings › Holidays** turns it off, or keeps it on after the season.
+
 ## On Windows 11
 
 The same island, built with Tauri, hangs from the top of a Windows 11 screen. It has its own installer for x64 and arm64.

@@ -263,6 +263,7 @@ struct BrandMark: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .foregroundStyle(tint)
+                .festiveHat(width: 1.1, middle: UnitPoint(x: 0.38, y: 0), tilt: -14)
                 .frame(width: width, height: height ?? width / Self.slotAspect)
         } else {
             Image(systemName: "circle.fill")
