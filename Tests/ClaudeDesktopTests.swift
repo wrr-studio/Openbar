@@ -152,6 +152,30 @@ enum ClaudeDesktopTests {
         suite.expect(ClaudeCoworkSessions.phase(question, acknowledged: nil, now: now.addingTimeInterval(3)) == .waitingInput,
                      "AskUserQuestion waits for an answer")
 
+        // A request the app drops unanswered, or its own page answers, stops waiting.
+        for subtype in ["permission_withdrawn", "permission_auto_approved"] {
+            func asked(_ id: String) -> [String: Any] {
+                ["type": "system", "subtype": "permission_request", "uuid": id, "tool_name": "webfetch:example.com"]
+            }
+            func closed(_ subtype: String, _ id: String?) -> [String: Any] {
+                var json: [String: Any] = ["type": "system", "subtype": subtype, "tool_name": "webfetch:example.com"]
+                json["uuid"] = id
+                return json
+            }
+            var state = ClaudeCoworkLog.State()
+            for (json, at) in [(prompt, 1.0), (toolCall, 2.0), (asked("old"), 3.0),
+                               (closed(subtype, nil), 4.0), (closed(subtype, "other"), 4.0)] {
+                ClaudeCoworkLog.apply(line(json, at: at), to: &state, previews: true)
+            }
+            suite.expect(state.pending.map(\.id) == ["old"], "\(subtype) for another request, or none, closes nothing")
+            ClaudeCoworkLog.apply(line(closed(subtype, "old"), at: 5), to: &state, previews: true)
+            ClaudeCoworkLog.apply(line(asked("new"), at: 5), to: &state, previews: true)
+            suite.expect(state.pending.map(\.id) == ["new"], "\(subtype) closes its request, the one after it still waits")
+            ClaudeCoworkLog.apply(line(closed("permission_response", "new"), at: 7), to: &state, previews: true)
+            suite.expect(ClaudeCoworkSessions.phase(state, acknowledged: nil, now: now.addingTimeInterval(8)) == .runningTool,
+                         "and once that one is answered nothing waits after \(subtype)")
+        }
+
         // Previews off: nothing said is kept.
         var hidden = ClaudeCoworkLog.State()
         for (json, at) in [(prompt, 1.0), (toolCall, 2.0), (toolResult, 3.0), (reply, 4.0), (result, 5.0)] {

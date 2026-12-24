@@ -914,6 +914,23 @@ def main():
           + "static let shared = PreciseVolumeRollerService()\n"
           + declaration("Sources/Openbar/Services/Audio/PreciseVolumeRollerService.swift", "    func syncWithPreferences()")
           + "}\n}\n")
+    write("NotchHeldRequests.swift", "import AppKit\nextension NotchHeldRequestTests {\nfinal class Service: State {\n"
+          + "".join(declaration(notch, prefix).replace("    private ", "    ", 1) for prefix in [
+              "    private func showSessionEvent(", "    private func presentRequest(",
+              "    private func isOpenElsewhere(", "    private var sessionsMayPresent:",
+              "    private var sessionsMayTell:", "    private func tellHeldRequests(",
+              "    private func retryHeldRequests(", "    private func showAsks(",
+              "    private func showHeldRequests(",
+              "    private static func asks(", "    private func stillAsked(",
+              "    func showsSessionInView(", "    private func syncSessionPresenting(",
+              "    func presentSessionReminder(", "    private func syncPendingSessions(",
+              "    private func waitingEvent(", "    private func presentSessionEvent(",
+              "    private func sessionNotice(", "    func presentIslandNotice(",
+              "    private var questionsMayShow:", "    private func presentHeldQuestions("])
+          .replace("NotchSupport.routes(.sessions)", "routesSessions")
+          .replace("NotchSupport.hiddenShowsActivity()", "hiddenShowsActivity")
+          .replace("NotchClaudeSessionsSupport.autoExpands()", "autoExpands")
+          + "}\n}\n")
     write("NotchNotice.swift", "import AppKit\n" + declaration(notch, "struct NotchNotice:"))
     recorder = "Sources/Openbar/Services/Recorder/RecorderEditorController.swift"
     write("RecorderZoomAiming.swift", "import Foundation\nimport Combine\n"

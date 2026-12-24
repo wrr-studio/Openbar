@@ -162,6 +162,7 @@ struct MetricsTests {
                 NotchClawdViewTests.run(suite)
                 ClaudeAgentColorTests.run(suite)
                 NotchSessionAttentionTests.run(suite)
+                NotchHeldRequestTests.run(suite)
                 SessionSoundPackTests.run(suite)
                 NotchSessionReminderTests.run(suite)
                 NotchSessionAutoAllowTests.run(suite)

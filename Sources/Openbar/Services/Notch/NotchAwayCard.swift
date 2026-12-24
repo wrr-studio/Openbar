@@ -92,6 +92,9 @@ final class NotchAwayWatcher {
 
     private(set) var seen: NotchAway.Mark?
     private(set) var away: NotchAway.Mark?
+    /// The person is back and the card about to come: what it names needs no
+    /// notice before it (#594).
+    private(set) var returning = false
     /// The screen is locked: only the unlock ends this time away, never an
     /// input reading, which still holds the last key pressed before the lock.
     private var locked = false
@@ -146,7 +149,9 @@ final class NotchAwayWatcher {
         schedule(Self.poll)
         guard UserDefaults.standard.object(forKey: DefaultsKey.notchSessionsAwayCard) as? Bool ?? true else { return }
         // A moment after, so the island has heard of the unlock and may open.
+        returning = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            self.returning = false
             let lines = NotchAway.lines(since: since, sessions: ClaudeSessionService.shared.sessions)
             if !lines.isEmpty { NotchAwayCard.shared.present(lines, since: since.at) }
         }

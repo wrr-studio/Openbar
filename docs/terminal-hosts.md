@@ -201,7 +201,7 @@ found for Open or Reply.
 
 ## Which tab is in front (#210)
 
-The sound when a session waits stays quiet when the session's own tab or pane is in front and on screen. Each host is asked as below; anything else, a slow answer (over 1.5 s) or an error plays the sound.
+The sound when a session waits stays quiet when the session's own tab or pane is in front and on screen. Each host is asked as below; anything else, a slow answer (over 1.5 s) or an error plays the sound. The notice about a request that comes while another app is in front (#594) goes by the same answer.
 
 | Host | How it tells |
 |---|---|

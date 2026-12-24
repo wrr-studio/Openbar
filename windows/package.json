@@ -25,6 +25,7 @@
     "test:quick-access": "node scripts/check-island-layout.mjs --quick-access",
     "test:activity-picker": "node scripts/check-island-layout.mjs --activity-picker",
     "test:session-notice": "node scripts/check-island-layout.mjs --session-notice",
+    "test:held-requests": "node scripts/check-island-layout.mjs --held-requests",
     "test:side-notice": "node scripts/check-island-layout.mjs --side-notice",
     "test:side-fit": "node scripts/check-island-layout.mjs --side-fit",
     "test:side-picker": "node scripts/check-island-layout.mjs --side-picker",

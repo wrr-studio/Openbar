@@ -28,6 +28,8 @@ export const awayState = {
   /** The session is locked: only the unlock ends this time away, never an
    *  input reading, which still holds the last key pressed before the lock. */
   locked: false,
+  /** Back from the lock, with the card about to come: what it names needs no notice before it. */
+  returning: false,
 };
 
 const now = () => Date.now() / 1000;
@@ -46,7 +48,9 @@ export function cameBack(delay = 0) {
   awayState.seen = mark();
   if (!since || !useSessions.getState().prefs.awayCard) return;
   // After an unlock, a moment for the desktop to come back before the island opens.
+  awayState.returning = delay > 0;
   setTimeout(() => {
+    awayState.returning = false;
     const lines = awayLines(since, useSessions.getState().snapshot.sessions);
     if (lines.length > 0) presentAway(lines, since.at);
   }, delay);

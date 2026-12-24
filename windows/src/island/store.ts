@@ -35,6 +35,7 @@ import {
   sectionEnabled,
 } from "./settings";
 import type { Provider, SessionEvent } from "../sessions/types";
+import type { WaitingRequest } from "../sessions/waitingSound";
 import type { MascotReaction } from "../mascot/model";
 
 export interface Notice {
@@ -62,6 +63,8 @@ export interface Notice {
   tint?: string;
   /** The session a sessions notice is about: its Clawd stands in the symbol slot (NotchNotice.sessionID). */
   session?: { id: string; provider: Provider; event: SessionEvent["kind"] };
+  /** The sessions' requests this notice names, so none is named twice while it is up (NotchNotice.asks). */
+  asks?: WaitingRequest[];
   /** What a mirrored notification preview shows: the pointer holds the banner and opens it (NotchNotice.notification). */
   notification?: {
     id: number;
@@ -168,7 +171,7 @@ export interface IslandState {
   setSectionQuery(query: string): void;
   stepBack(): void;
   setPinned(pinned: boolean): void;
-  showNotice(notice: Notice): void;
+  showNotice(notice: Notice): boolean;
   dismissNotice(id?: string): void;
   /** A preview's control acted: its notice goes, and the pointer left there must not open the island. */
   settleNotice(id: string): void;
@@ -527,14 +530,15 @@ export const useIsland = create<IslandState>()((set, get) => ({
 
   showNotice(incoming) {
     const s = get();
-    if (s.notice && incoming.priority < s.notice.priority) return;
+    if (s.notice && incoming.priority < s.notice.priority) return false;
     if (s.noticeExpanded && s.notice && incoming.kind !== s.notice.kind && incoming.priority <= s.notice.priority)
-      return;
+      return false;
     // A new message under the pointer stays open; anything else closes the preview.
     set({ notice: incoming, noticeExpanded: s.noticeExpanded && s.inside && !!incoming.notification });
     // A banner arriving under the pointer is held at once.
     if (s.inside && !s.held && !s.pinned && holdsNotification(get())) holdNotification();
     else scheduleNoticeDismissal(incoming);
+    return true;
   },
 
   setActivity(id, spec) {
