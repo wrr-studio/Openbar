@@ -83,6 +83,8 @@ first:
 | Warp | window, tab and pane | yes | the pane's focus link (`WARP_FOCUS_URL`, `warp://session/<id>`) opened in the Warp the session runs in, then the window bearing a mark the island puts in its title for a moment through the session's terminal device (Accessibility), then a paste (⌘V sent to Warp's process) and Return ([below](#warp-325)) | Accessibility |
 | Warp from before May 2026 (no focus link) | app | no: "Replies reach Warp when the session runs inside tmux or zellij" | | |
 | Warp on Linux (X11) | window, tab and pane | yes | the focus link given to Warp's own program, then the window bearing the mark, then a paste (Ctrl+Shift+V through XTEST) and Return ([below](#warp-325)) | nothing |
+| GNOME Terminal, Konsole and Ghostty 1.4+ on Linux (X11) | window and tab | yes | the terminal is asked over D-Bus to select the session's tab, then the window showing it is found (by a mark in its title for a moment; Konsole says it itself), then a paste (Ctrl+Shift+V through XTEST) and Return ([below](#gnome-terminal-konsole-xfce-terminal-and-ghostty-on-linux-540)) | nothing |
+| Xfce Terminal, and Ghostty before 1.4, on Linux (X11) | window, and the tab when it is the selected one | yes, while the session's tab is the selected one of its window | the same way, without selecting the tab ([below](#gnome-terminal-konsole-xfce-terminal-and-ghostty-on-linux-540)) | nothing |
 | anything else | app | no, says so ("Replies aren't available in … yet") | | |
 
 The reply is always one bracketed paste per image path and one for the text,
@@ -199,7 +201,7 @@ found for Open or Reply.
 
 ## Which tab is in front (#210)
 
-The sound when a session waits stays quiet when the session's own tab or pane is in front and on screen. Each host is asked as below; anything else, a slow answer (over 1.5 s) or an error plays the sound.
+The sound when a session waits stays quiet when the session's own tab or pane is in front and on screen. Each host is asked as below; anything else, a slow answer (over 1.5 s) or an error plays the sound. The notice about a request that comes while another app is in front (#594) goes by the same answer.
 
 | Host | How it tells |
 |---|---|
@@ -219,7 +221,7 @@ The sound when a session waits stays quiet when the session's own tab or pane is
 | Alacritty (Linux, X11) | its window is the one the window manager calls active |
 | Warp (Mac, Linux on X11) | Warp is in front and its focused (active) window bears the session's title mark, written for a moment through the session's terminal device |
 | Warp (Windows) | Warp's window in front bears the session's console title, marked for a moment, and no other Warp window does; a look while Open marks the title can't tell |
-| Editors, JetBrains IDEs without the plugin, Warp on the Mac or Linux without a focus link or on Wayland, GNOME Terminal, Konsole, remote and background sessions | can't tell: the sound plays |
+| Editors, JetBrains IDEs without the plugin, Warp on the Mac or Linux without a focus link or on Wayland, GNOME Terminal, Konsole, Xfce Terminal, Ghostty on Linux, remote and background sessions | can't tell: the sound plays |
 
 ## Alacritty (#326)
 
@@ -510,7 +512,8 @@ Nothing is typed there, and the reply field says why, when:
   Warp tab"). This is checked before every step too.
 
 The island stays open while a reply brings Warp forward, so the reason shows
-where the reply was typed; the app that was in front comes back after.
+where the reply was typed; the app that was in front comes back after. On
+Windows and Linux it closes once the reply went in.
 
 ### Mac
 
@@ -618,6 +621,166 @@ start's "Skip" and "Skip for now"):
 - Native Wayland on Linux (above). Warp Control (`warpctrl`) isn't used: it
   needs Scripting turned on and can't tell which tab holds a session.
 
+## GNOME Terminal, Konsole, Xfce Terminal and Ghostty on Linux (#540)
+
+One process of these terminals owns several windows, a window shows several
+tabs, and none of the four types into a tab for another program. So it works
+as for Warp on Linux: select the tab, find the one window showing it, paste,
+press Return.
+
+- **Found** when the session's nearest terminal is one of the four, the
+  session runs on the terminal device of the tab's own shell (an xterm or an
+  editor started from a tab gives its sessions a device of their own), and
+  the terminal shows its windows on the X server. One running natively on
+  Wayland stays an app, raised, with no replies.
+- **Selecting the tab:**
+  - GNOME Terminal: the id in `GNOME_TERMINAL_SCREEN` goes to its search
+    provider (`org.gnome.Shell.SearchProvider2.ActivateResult`), the way a
+    click on a result of GNOME Shell's search shows a tab.
+  - Ghostty 1.4: the id in `GHOSTTY_SURFACE_ID` goes to its
+    `present-surface` action, the way a click on its notification does.
+  - Konsole: `setCurrentSession`, with `KONSOLE_DBUS_SERVICE`,
+    `KONSOLE_DBUS_WINDOW` and `KONSOLE_DBUS_SESSION`, once the bus name is
+    checked to be the terminal's own process.
+  - Xfce Terminal has nothing to ask, and Ghostty before 1.4 sets no id:
+    there the tab has to be the selected one.
+- **Which window shows it:** a one-off mark is written as the tab's title
+  through the session's terminal device, exactly one window has to bear it,
+  and it is checked again a moment later. Until the mark shows, it is
+  written again every 100 ms, since a session may title its tab itself
+  meanwhile (Claude Code does about every second while it works); Warp on
+  Linux does the same. GNOME Terminal and Xfce Terminal give the title back
+  from their title stack (`CSI 22 t`, `CSI 23 t`). Ghostty keeps no title
+  stack, so the title its window had is written back (for a tab that never
+  showed the mark, the name of the program in it). Konsole's titles are left
+  alone: it says which session has the keyboard (`currentSession`), and
+  `WINDOWID` names its window.
+- **Reply and keys:** before every step the window has to be the active one
+  with the X input focus and still show the tab, and the session has to be
+  what its tab runs in front. Before the first one, no other program may
+  hold the whole keyboard (a locked screen does, and would get the keys):
+  else nothing is typed and the reply says it couldn't be sent. The look at
+  the tab takes a moment, so who has the keyboard is asked last, with the X
+  server held until the key is in: no other window can get it.
+- **Keys the person holds** (Shift, Ctrl, Alt, Super: still down after the
+  shortcut that sent the reply, or already for Alt+Tab) would turn the paste
+  into another key and Return into a line break. Every step waits up to a
+  second for them to be let go, and nothing more is typed when they aren't.
+- **Control characters** other than line breaks and tabs are left out of a
+  paste. Copied along with a terminal's output, they make Konsole and Ghostty
+  ask before they paste, and the words would never arrive.
+- **A paste** goes in only while the terminal answers a ping
+  (`_NET_WM_PING`), asked once before and once after the short wait that
+  follows the copy. No answer within 2 seconds and nothing is typed: GNOME
+  Terminal pastes nothing until it has looked at a new copy, and a stuck
+  terminal would paste later what the clipboard holds by then. The window
+  and the tab are looked at again right before the shortcut. Alacritty and
+  Warp on Linux share this (Warp only if it takes pings; not run). Code:
+  `caught_up` in `linux/x11.rs`, `paste` in `linux/alacritty.rs`.
+- **Return** is pressed only after the terminal has read the reply from the
+  clipboard. When it doesn't within 2 seconds, nothing more is typed and the
+  reply fails. Ghostty hears of a new copy a moment later and until then
+  gives Ctrl+Shift+V to the program in the tab, so it gets 200 ms before the
+  shortcut. It also puts the words in a moment after it read them, and
+  takes a key first when it is stuck right then, so Return waits for the
+  answer to a ping too. When the window or the tab is lost after the terminal has read
+  the words, Return isn't pressed: they are in the session's prompt, and the
+  reply says they weren't sent (`notReturned`), for every agent and for a
+  teammate. Alacritty and Warp on Linux share this typing code, so the wait
+  for the read and the keyboard check apply to them too.
+- **Xfce Terminal's question.** Before it pastes a line break it asks in a
+  dialog over the window, and the island answers. "Paste" has the keyboard
+  there, so Return says yes. In 1.1.4 "Cancel" has it, and the paste is
+  tried once more with Tab and Return. The terminal's own copy after a yes
+  tells which happened, and stays out of Openbar's clipboard history. With
+  the question turned off in its preferences the paste goes straight in.
+- **After:** the clipboard and the title come back. The tab that was
+  selected before comes back only once the terminal answered another ping,
+  because its answer comes after every key it was sent: a terminal stuck for
+  a moment would otherwise get the last key after the switch, in the other
+  tab. With no answer within a second, the tab stays on the session's. The
+  keyboard goes back last, since Konsole says which session has it only
+  while its window does. After a reply or a key that went in, it goes to the
+  window the person was in: the one the island took it from, or for the tray
+  panel the last app's window in front. After a refusal it goes to the
+  island or the tray panel, so typing on goes into the field. A window the
+  person went to meanwhile keeps it. Ghostty can't say which tab was
+  selected, so it stays on the session's tab. Code: `in_tab` in
+  `linux/mark.rs`, `give_back` in `linux/alacritty.rs` (Alacritty and Warp
+  on Linux share it).
+
+When the island isn't sure before a paste, nothing is typed and the reply
+field says why, with the terminal's name: "Couldn't tell that this session's
+Xfce Terminal tab is in front, so nothing was typed", "More than one … tab
+looked like this session's", "Something else runs in front of this session
+in its … tab". The island stays open then, so the reason shows where the
+reply was typed, and the words stay in the field. Once a reply went in, it
+closes, as it does for any app that comes forward
+(`src/sessions/typing.ts`). The same rule covers Stop, Compact, ending a
+command left running and a reply to a teammate, in every terminal that has
+to come forward (Alacritty and Warp too). The sessions' tray panel (#331)
+follows it as well: it closes when another app takes the keyboard, but stays
+open while something is being typed into a terminal, closes once that went
+in, and stays open with the reason and the words when it didn't
+(`src/sessionsPanel/Panel.tsx`). Open still raises the window the tab was
+opened in (`WINDOWID`), else the terminal's window naming the folder.
+
+### What was checked
+
+On Arch Linux under Xvfb with xfwm4: GNOME Terminal 3.60.0, Konsole 26.12.0,
+Xfce Terminal 1.2.0 and 1.1.4, Ghostty 1.4.0 and 1.3.1, each as one process
+with two windows, one of them with two tabs, and a stand-in session in every
+tab that logs what it reads. The live test
+`linux::tabs::tests::live_tabs_take_their_own_replies` opened each session,
+then sent it a two-line reply and pressed ↓ with each of the other two
+sessions in front, six replies a run. Only that session read them, as one
+bracketed paste and `\r` (Ghostty keeps `\n` for the line break in a paste,
+the others make it `\r`), the hidden tab included where the terminal can be
+asked. The clipboard, the window in front and the tab before came back, and
+nothing of it reached Openbar's clipboard history. A hidden tab in Xfce
+Terminal and in Ghostty 1.3.1 got nothing and gave the reason. With another
+program holding the keyboard nothing was typed. Not checked: other window
+managers, KDE's and GNOME's own sessions, Flatpak and Snap builds.
+
+The same live test ran with sessions that change their own title every second,
+and with an empty clipboard, which is empty again after.
+
+It also passes in all six versions and in Alacritty while the terminal is
+frozen for 150 of every 200 ms. With keys still waiting in a frozen GNOME
+Terminal, the last one went to the other tab 10 times in 10 when the tab was
+switched back at once, and never (0 in 10) when the answer to the ping was
+waited for. With Ghostty 1.3.1 frozen right after it read the words, Return
+overtook them 15 times in 20, and never (0 in 20) when an answer was waited
+for.
+
+Through the island itself, with real Claude Code 2.1.357 sessions answered
+by a stand-in for its API, in GNOME Terminal 3.60.0, Konsole 26.12.0, Xfce
+Terminal 1.2.0 and Ghostty 1.4.0: a reply to a tab in the window behind (a
+hidden one except in Xfce Terminal) reached only that session, the window in
+front came back, and Open showed the tab. In Xfce Terminal this also held
+while Claude Code was working: the reply was queued in its session. A
+session suspended with Ctrl+Z got nothing and gave the reason. With Xfce
+Terminal's paste question turned off, replies went in too. A reply refused
+in the island (a hidden tab in Xfce Terminal) left it open with the reason
+and the words, typing went on in the field, and a click on the terminal
+closed it. Stop on a working session, in Xfce Terminal's selected tab and in
+a hidden GNOME Terminal tab, stopped it, and the window in front came back.
+From the tray panel, a reply to a hidden GNOME Terminal tab went in, the
+panel closed and the window in front came back; one refused in Xfce Terminal
+left the panel open with the reason.
+
+### What they still lack
+
+- A hidden tab in Xfce Terminal and in Ghostty before 1.4 takes no reply
+  (Open raises its window).
+- A tab with a fixed title keeps it, so the mark doesn't show and nothing is
+  typed.
+- A Konsole tab dragged to another window takes no reply, as `WINDOWID` and
+  `KONSOLE_DBUS_WINDOW` still name the old one.
+- Which tab is in front (#210) isn't told, so the waiting sound plays as
+  before.
+- Wayland (above).
+
 ## Orca (#570)
 
 [Orca](https://github.com/stablyai/orca) is a free, open source desktop app
@@ -710,8 +873,9 @@ compacted without finding its terminal.
   screen reader's press (VoiceOver, Narrator) stops at once, since it can't be
   held and is never a stray one. It is shown only where the island can press
   Escape on its own: tmux, zellij, Herdr, cmux, WezTerm, kitty (with remote
-  control on the Mac), Alacritty, iTerm2 on the Mac, Windows Terminal and the console,
-  and a JetBrains terminal with the plugin. Only for a session that is working,
+  control on the Mac), Alacritty, GNOME Terminal, Konsole, Xfce Terminal and
+  Ghostty on Linux, iTerm2 on the Mac, Windows Terminal and the console, and a
+  JetBrains terminal with the plugin. Only for a session that is working,
   and never while a permission dialog or a question waits: there Escape would
   answer it, which is Deny's job. Where it can't be shown, a working Claude
   Code session says "Stop it in its terminal". The row then says "Stopped by

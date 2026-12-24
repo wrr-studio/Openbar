@@ -138,11 +138,8 @@ final class SessionAlerts {
         soundPending.removeAll()
         let ids = Set(batch.map(\.session))
         guard !ids.isEmpty else { soundChecking = false; scheduleSound(); return }
-        let sessions = ClaudeSessionService.shared.sessions.filter { ids.contains($0.id) }
-        var decided = false
-        let decide = { [weak self] (visible: Set<String>) in
-            guard let self, !decided else { return }
-            decided = true
+        unseen(ClaudeSessionService.shared.sessions.filter { ids.contains($0.id) }) { [weak self] visible in
+            guard let self else { return }
             let choice = batch.filter { visible.contains($0.session) && self.audible($0) }
                 .sorted { lhs, rhs in lhs.kind.priority == rhs.kind.priority ? lhs.at > rhs.at : lhs.kind.priority > rhs.kind.priority }
                 .first
@@ -154,8 +151,21 @@ final class SessionAlerts {
             self.soundChecking = false
             self.scheduleSound()
         }
+    }
+
+    /// Which of the sessions the person isn't looking at in their own
+    /// terminal tab (#210), for a sound or a notice about them. The terminals
+    /// are asked off the main thread, and all count as unseen when they take
+    /// too long. Answers once, on the main thread.
+    func unseen(_ sessions: [ClaudeSession], then answer: @escaping (Set<String>) -> Void) {
+        var decided = false
+        let decide = { (visible: Set<String>) in
+            guard !decided else { return }
+            decided = true
+            answer(visible)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + NotchSessionWaitingSound.terminalCheckLimit) {
-            decide(ids)
+            decide(Set(sessions.map(\.id)))
         }
         checks.async {
             let visible = Set(sessions.filter { ClaudeTerminalFocus.state(of: $0) != .shown }.map(\.id))

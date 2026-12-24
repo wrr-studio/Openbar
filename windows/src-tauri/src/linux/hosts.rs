@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use super::{alacritty, kitty, process, tmux, warp};
+use super::{alacritty, kitty, mark, process, tabs, tmux, warp};
 use crate::hosts::process::Entry;
 use crate::hosts::{DeliveryError, Host, Located, wezterm, wezterm_host};
 
@@ -168,9 +168,14 @@ fn locate_with(pid: u32, tmux_program: &str, kitten_program: &str) -> Option<Loc
     // windows on X11 (#325).
     if let Some(host) = crate::hosts::warp_host(&located, &chain, pid)
         && let Host::Warp { app_pid, .. } = &host
-        && warp::in_pane_terminal(&chain, &process::terminal_of)
-        && warp::on_x11(*app_pid)
+        && mark::on_tab_device(&chain, &crate::hosts::warp::is_warp, &process::terminal_of)
+        && mark::on_x11(*app_pid)
     {
+        located.host = host;
+    }
+    // GNOME Terminal, Konsole, Xfce Terminal and Ghostty are reached by the
+    // session's tab, while they show their windows on X11 (#540).
+    if let Some(host) = tabs::host(&located, &chain) {
         located.host = host;
     }
     // Orca is reached by the terminal its handle names (#570).
@@ -301,6 +306,14 @@ pub fn deliver(
             images,
             may_return,
         ),
+        Host::LinuxTab { name, app_pid } => tabs::send(
+            pid,
+            (name, *app_pid),
+            &located.ancestors,
+            text,
+            images,
+            may_return,
+        ),
         _ => Err(DeliveryError::Unreachable),
     }
 }
@@ -323,6 +336,13 @@ pub fn interrupt(pid: u32, located: &Located) -> Result<(), DeliveryError> {
             pid,
             *app_pid,
             focus,
+            &located.ancestors,
+            crate::hosts::Key::Interrupt,
+            1,
+        ),
+        Host::LinuxTab { name, app_pid } => tabs::press(
+            pid,
+            (name, *app_pid),
             &located.ancestors,
             crate::hosts::Key::Interrupt,
             1,
@@ -357,6 +377,9 @@ pub fn keys(
         Host::Warp { focus, app_pid } => {
             warp::press(pid, *app_pid, focus, &located.ancestors, key, times)
         }
+        Host::LinuxTab { name, app_pid } => {
+            tabs::press(pid, (name, *app_pid), &located.ancestors, key, times)
+        }
         _ => Err(DeliveryError::Unreachable),
     }
 }
@@ -375,6 +398,7 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
                             | Host::Zellij { .. }
                             | Host::Herdr { .. }
                             | Host::Warp { .. }
+                            | Host::LinuxTab { .. }
                     )
                 {
                     return crate::hosts::focus(client, &outer, cwd);
@@ -403,6 +427,10 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
             warp::focus(pid, *app_pid, focus, &located.ancestors)
                 || super::x11::raise(&located.ancestors, cwd)
         }
+        // The window showing the session's tab, not the first of the program (#540).
+        Host::LinuxTab { name, app_pid } => {
+            tabs::focus(pid, name, *app_pid) || super::x11::raise(&located.ancestors, cwd)
+        }
         _ => false,
     }
 }
@@ -410,7 +438,7 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
 /// Whether the session's tmux pane or kitty window is in front (#210). A
 /// pane of tmux is when tmux shows it and the terminal of its client shows
 /// that client, in kitty or WezTerm, which can say so. Any other terminal
-/// (GNOME Terminal, Konsole …) hides its tabs from outside: None.
+/// (GNOME Terminal, Konsole …) isn't asked: None.
 pub fn shown(pid: u32, located: &Located) -> Option<bool> {
     match &located.host {
         Host::Kitty { window, listen } => kitty::focused(listen, *window, pid),

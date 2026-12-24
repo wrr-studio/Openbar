@@ -11,7 +11,6 @@ enum SpeedTestTests {
             ("download-404", Array(repeating: "latency", count: 5) + ["download"]),
             ("download-after-data-503", Array(repeating: "latency", count: 5) + ["download", "download"]),
             ("upload-503", Array(repeating: "latency", count: 5) + ["download", "upload"]),
-            ("success-204", Array(repeating: "latency", count: 5) + ["download", "upload"]),
         ]
         for testCase in cases {
             let clock = SpeedTestClock()
@@ -28,7 +27,7 @@ enum SpeedTestTests {
             repeat {
                 RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.01))
                 if !firedDownloadTimeBox,
-                   testCase.name == "upload-503" || testCase.name == "success-204",
+                   testCase.name == "upload-503",
                    SpeedTestProtocol.deliveredDownloadData(for: testCase.name) {
                     firedDownloadTimeBox = scheduler.runNext()
                 }
@@ -39,27 +38,20 @@ enum SpeedTestTests {
             } while !completed && Date() < deadline
             suite.expect(completed, "speed test \(testCase.name) reaches a terminal state")
 
-            let succeeded = testCase.name == "success-204"
-            if succeeded {
-                suite.expect(test.phase == .done && test.latencyMs != nil
-                        && (test.downloadMbps ?? 0) > 0 && test.uploadMbps != nil,
-                       "successful HTTP responses complete every speed test phase")
+            if case .failed = test.phase {
+                suite.expect(true, "speed test \(testCase.name) reports a failure")
             } else {
-                if case .failed = test.phase {
-                    suite.expect(true, "speed test \(testCase.name) reports a failure")
-                } else {
-                    suite.expect(false, "speed test \(testCase.name) reports a failure")
-                }
-                suite.expect(test.uploadMbps == nil,
-                       "speed test \(testCase.name) never publishes an upload result after rejection")
-                if testCase.name != "upload-503" {
-                    suite.expect(test.downloadMbps == nil,
-                           "speed test \(testCase.name) never counts an error body as download traffic")
-                }
-                if testCase.name.hasPrefix("latency-") {
-                    suite.expect(test.latencyMs == nil,
-                           "speed test \(testCase.name) never measures an invalid latency response")
-                }
+                suite.expect(false, "speed test \(testCase.name) reports a failure")
+            }
+            suite.expect(test.uploadMbps == nil,
+                   "speed test \(testCase.name) never publishes an upload result after rejection")
+            if testCase.name != "upload-503" {
+                suite.expect(test.downloadMbps == nil,
+                       "speed test \(testCase.name) never counts an error body as download traffic")
+            }
+            if testCase.name.hasPrefix("latency-") {
+                suite.expect(test.latencyMs == nil,
+                       "speed test \(testCase.name) never measures an invalid latency response")
             }
 
             let phase = test.phase

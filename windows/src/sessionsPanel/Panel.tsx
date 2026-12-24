@@ -16,6 +16,7 @@ import { islandSettings, applyPlacement } from "../sessions/placement";
 import { startSharedState } from "../sessions/sharedState";
 import { subscribeSessions, useSessions } from "../sessions/store";
 import { S } from "../sessions/strings";
+import { onTyping } from "../sessions/typing";
 import { useVoice } from "../sessions/voice";
 import { bridge, inTauri, type SessionsPanelFrame } from "../shared/bridge";
 import { loadPrefs, onPrefs, type Prefs } from "../shared/prefs";
@@ -41,7 +42,10 @@ const SHORTEST_LIST = 96;
  * (scrolled or not).
  */
 export function naturalListHeight(list: HTMLElement): number {
-  const children = [...list.children].filter((child) => (child as HTMLElement).offsetParent !== null);
+  // A row on its way out is lifted out of the flow and takes no room (#616).
+  const children = [...list.children].filter(
+    (child) => (child as HTMLElement).offsetParent !== null && getComputedStyle(child).position !== "absolute",
+  );
   const last = children[children.length - 1];
   const style = getComputedStyle(list);
   const paddingTop = parseFloat(style.paddingTop) || 0;
@@ -116,6 +120,12 @@ export function startPanel() {
     if (state.pinned !== previous.pinned) void bridge.sessionsPanel.setPinned(state.pinned);
     if (state.sessionsEnlarged !== previous.sessionsEnlarged)
       void bridge.sessionsPanel.setEnlarged(state.sessionsEnlarged);
+  });
+  // So does a terminal that has to come forward for a reply. The panel closes
+  // once the words went in, when it no longer has the keyboard.
+  onTyping((typing, through) => {
+    void bridge.sessionsPanel.setPinned(typing || useIsland.getState().pinned);
+    if (!typing && through && !document.hasFocus()) void bridge.sessionsPanel.hide();
   });
   window.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.isComposing || event.key !== "Escape") return;

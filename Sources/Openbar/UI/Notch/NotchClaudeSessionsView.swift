@@ -32,6 +32,16 @@ struct NotchClaudeSessionsView: View {
 
     private var queue: NotchPermissionQueue { NotchPermissionQueue(service.listedSessions) }
 
+    /// The sessions listed on their own: the queue's show there and not again
+    /// below it (#616). Settings' preview has no queue and lists them all.
+    private var listed: [ClaudeSession] { preview ? service.listedSessions : queue.outside(service.listedSessions) }
+
+    /// Rows join and leave the list as the queue opens and closes; with
+    /// reduced motion they only fade.
+    private var rowTransition: AnyTransition {
+        reduceMotion ? .opacity.animation(.easeOut(duration: 0.15)) : .opacity
+    }
+
     /// The session whose Clawd is being dressed, over its own page.
     private var dressing: ClaudeSession? {
         guard buddies, let focused, service.dressingID == focused.id else { return nil }
@@ -132,11 +142,12 @@ struct NotchClaudeSessionsView: View {
 
     /// The notices and questions on top, and those filed in a project's
     /// group while the list is grouped by project (#410). A folded group
-    /// files none: its rows go on top, where a question can't go unseen.
+    /// files none: its rows go on top, where a question can't go unseen. Nor
+    /// does a group whose sessions are all in the queue, which isn't drawn (#616).
     private var placedNotices: (top: [IslandNotice], grouped: [String: [IslandNotice]]) {
         let folded = Set(NotchSessionGroupStore.keys(collapsedRaw))
         let groups: Set<String>? = grouping == .project
-            ? Set(NotchSessionGroups.groups(service.listedSessions, by: grouping).map(\.key)).subtracting(folded) : nil
+            ? Set(NotchSessionGroups.groups(listed, by: grouping).map(\.key)).subtracting(folded) : nil
         return IslandNoticeBoard.placement(notices.items, groups: groups)
     }
 
@@ -158,6 +169,7 @@ struct NotchClaudeSessionsView: View {
 
     private var list: some View {
         let queue = queue
+        let listed = listed
         return TimelineView(.periodic(from: .now, by: 1)) { context in
             ScrollView {
                 VStack {
@@ -169,9 +181,9 @@ struct NotchClaudeSessionsView: View {
                     }
                     // More than one ask waiting: all of them first, in one queue (#269).
                     if queue.shows, !preview {
-                        NotchPermissionQueueView(queue: queue, text: text)
+                        NotchPermissionQueueView(queue: queue, now: context.date, text: text)
                             .padding(.bottom, 4)
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                            .transition(reduceMotion ? rowTransition : .opacity.combined(with: .move(edge: .top)))
                     }
                     // Sessions to start later, and prompts kept unsent (#512).
                     if !preview, hasLater {
@@ -180,13 +192,13 @@ struct NotchClaudeSessionsView: View {
                     }
                     if grouping == .none {
                         LazyVStack(spacing: 6) {
-                            ForEach(service.listedSessions) { session in row(session, now: context.date) }
+                            ForEach(listed) { session in row(session, now: context.date).transition(rowTransition) }
                         }
                         .padding(.bottom, 4)
                         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85),
-                                   value: service.listedSessions.map(\.id))
+                                   value: listed.map(\.id))
                     } else {
-                        grouped(now: context.date)
+                        grouped(listed, now: context.date)
                     }
                     // "3 hidden" and Show (#310).
                     if !preview { NotchHiddenSessionsFooter(text: text).padding(.bottom, 4) }
@@ -209,9 +221,7 @@ struct NotchClaudeSessionsView: View {
     private func row(_ session: ClaudeSession, now: Date, inProject: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             NotchClaudeSessionRow(session: session, name: service.displayName(session), now: now, text: text,
-                                  account: service.accountLabels[session.id], inProject: inProject,
-                                  // The queue above answers it; the row only says it waits.
-                                  quickDecisions: preview || !queue.shows) {
+                                  account: service.accountLabels[session.id], inProject: inProject) {
                 guard !preview else { return }
                 service.focus(session.id)
             }
@@ -227,8 +237,8 @@ struct NotchClaudeSessionsView: View {
 
     /// The list in groups (#233): groups with someone waiting on top, each
     /// folding its rows away.
-    private func grouped(now: Date) -> some View {
-        let groups = NotchSessionGroups.groups(service.listedSessions, by: grouping)
+    private func grouped(_ listed: [ClaudeSession], now: Date) -> some View {
+        let groups = NotchSessionGroups.groups(listed, by: grouping)
         let collapsed = Set(NotchSessionGroupStore.keys(collapsedRaw))
         let spring: Animation? = reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85)
         return LazyVStack(alignment: .leading, spacing: 10) {
@@ -246,18 +256,21 @@ struct NotchClaudeSessionsView: View {
                             if !preview, let filed = placedNotices.grouped[group.key], !filed.isEmpty {
                                 NotchIslandNoticeStack(notices: filed, now: now, text: text, inProject: true)
                             }
-                            ForEach(group.sessions) { session in row(session, now: now, inProject: group.kind == .project) }
+                            ForEach(group.sessions) { session in
+                                row(session, now: now, inProject: group.kind == .project).transition(rowTransition)
+                            }
                         }
                         .transition(reduceMotion ? .opacity
                                     : .asymmetric(insertion: .opacity.combined(with: .move(edge: .top)), removal: .opacity))
                     }
                 }
                 .clipped()
+                .transition(rowTransition)
             }
         }
         .padding(.bottom, 4)
         .animation(spring, value: groups.map(\.key))
-        .animation(spring, value: service.listedSessions.map(\.id))
+        .animation(spring, value: listed.map(\.id))
     }
 
     /// Starts a session from here, where any agent is there to start one.
@@ -293,8 +306,6 @@ struct NotchClaudeSessionRow: View {
     var account: String? = nil
     /// In a project's group, whose header names the project (#233).
     var inProject = false
-    /// Allow and Deny beside a short ask; off while the queue shows it (#269).
-    var quickDecisions = true
     let open: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -302,6 +313,9 @@ struct NotchClaudeSessionRow: View {
     @AppStorage(DefaultsKey.notchSessionsProgressStyle) private var progressRaw = NotchSessionProgressStyle.ring.rawValue
     @State private var hovered = false
     @FocusState private var focused: Bool
+    /// Allow and Deny wait a moment after they show: as the queue closes,
+    /// this row can take the place of the button being clicked (#616).
+    @State private var settling = true
 
     private var progressStyle: NotchSessionProgressStyle { NotchSessionProgressStyle(rawValue: progressRaw) ?? .ring }
     /// The session's task list, when it keeps one (#215).
@@ -362,7 +376,13 @@ struct NotchClaudeSessionRow: View {
                         ClaudeSessionService.shared.decide(session.id, request: permission.requestID, .allow)
                     }
                 }
+                .disabled(settling)
                 .padding(.trailing, 9)
+                .task(id: permission.requestID) {
+                    settling = true
+                    try? await Task.sleep(for: .seconds(NotchClaudeSessionsSupport.settleDelay))
+                    if !Task.isCancelled { settling = false }
+                }
             }
         }
         .modifier(NotchControlSurface(cornerRadius: 14))
@@ -379,7 +399,7 @@ struct NotchClaudeSessionRow: View {
         .onHover { hovered = $0 }
     }
 
-    private var quickDecision: Bool { quickDecisions && session.permission?.fitsOnALine == true }
+    private var quickDecision: Bool { session.permission?.fitsOnALine == true }
 
     /// The second line, with what the last turn left open in amber (#404).
     private var activityLine: Text {
@@ -449,6 +469,8 @@ struct NotchClaudeSessionRow: View {
 struct NotchClaudeProjectTag: View {
     let project: String
     var size: CGFloat = 10.5
+    /// Cut to the room it gets, down to a few letters, rather than kept whole (#616).
+    var shrinks = false
 
     /// Hues clear of the phases' orange, amber and green.
     static let palette: [Color] = [
@@ -460,18 +482,29 @@ struct NotchClaudeProjectTag: View {
 
     static func color(_ project: String) -> Color { palette[NotchClaudeSessionsSupport.projectColor(project) % palette.count] }
 
+    /// Room for a few letters, and no more than a short name takes.
+    static func leastWidth(_ project: String, size: CGFloat) -> CGFloat {
+        min(44, 12 + CGFloat(project.count) * size * 0.45)
+    }
+
     var body: some View {
+        if shrinks {
+            label.frame(minWidth: Self.leastWidth(project, size: size), alignment: .leading)
+        } else {
+            label.frame(maxWidth: 160, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    private var label: some View {
         let color = Self.color(project)
-        Text(project)
+        return Text(project)
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(color)
             .lineLimit(1)
-            .truncationMode(.middle)
+            .truncationMode(shrinks ? .tail : .middle)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
             .background(color.opacity(0.16), in: Capsule())
-            .frame(maxWidth: 160, alignment: .leading)
-            .fixedSize(horizontal: true, vertical: false)
             .accessibilityLabel(project)
     }
 }

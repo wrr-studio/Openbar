@@ -7,7 +7,7 @@
 //! never puts it in front of someone who knows the app.
 
 use serde_json::json;
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::prefs::Prefs;
 use crate::sessions::hook_agents::installer;
@@ -120,6 +120,16 @@ pub fn onboarding_left_alone_agents<R: Runtime>(app: AppHandle<R>) -> Vec<&'stat
 pub fn onboarding_connect_agents<R: Runtime>(app: AppHandle<R>) {
     let prefs = app.state::<Prefs>().get();
     crate::sessions::service::sync_agent_hooks(&crate::prefs::hidden_agents(&prefs));
+}
+
+/// Where the desktop keeps the bar with the tray, which the last step draws on Linux (#541).
+#[tauri::command]
+pub fn onboarding_panel_edge<R: Runtime>(window: WebviewWindow<R>) -> &'static str {
+    if crate::sessions_panel::bar_at_bottom(&window) {
+        "bottom"
+    } else {
+        "top"
+    }
 }
 
 fn hookless(present: impl Fn(Provider) -> bool) -> Vec<AgentPresence> {

@@ -108,6 +108,31 @@ enum NotchPermissionQueueTests {
             suite.expect(after.rows.last?.ask.requestID == "b2", "and the new ask is last")
         }
 
+        suite.run("permission queue: its sessions leave the list below it (#616)") {
+            func outside(_ sessions: [ClaudeSession]) -> [String] { NotchPermissionQueue(sessions).outside(sessions).map(\.id) }
+            let calm = session("c", []), a = session("a", [ask("a1", 1)]), b = session("b", [ask("b1", 2)])
+            var own = session("own", [])
+            own.phase = .waitingPermission
+            suite.expect(outside([a, calm]) == ["a", "c"], "one ask has no queue, and the list stays whole")
+            suite.expect(outside([a, b, calm]) == ["c"], "each queued session shows once, in the queue")
+            suite.expect(outside([a, own, b, calm]) == ["own", "c"], "a wait the island can't answer stays in the list")
+            suite.expect(outside([a, b]).isEmpty, "with everyone waiting only the queue shows")
+
+            let two = [session("a", [ask("a1", 1), ask("a2", 5)]), calm]
+            let queue = NotchPermissionQueue(two)
+            suite.expect(queue.count == 2 && outside(two) == ["c"], "several asks of one session: several rows, none in the list")
+            suite.expect(queue.rows.map(queue.leads) == [true, false], "its team hangs under its first row only")
+            suite.expect(outside([session("a", [ask("a2", 5)]), calm]) == ["a", "c"], "down to one ask, the session is back")
+        }
+
+        suite.run("permission queue: each ask says how long it waits (#616)") {
+            let rows = NotchPermissionQueue([session("a", [ask("a1", 0), ask("a2", 100)])]).rows
+            let now = start.addingTimeInterval(143)
+            suite.expect(rows[0].waitedMinutes(now: now) == 2, "from its own start, in whole minutes")
+            suite.expect(rows[1].waitedMinutes(now: now) == nil && rows[1].waited(now: now) == 43, "a newer one in seconds")
+            suite.expect(rows[1].waited(now: start) == 0, "never less than nothing")
+        }
+
         suite.run("permission queue: a page opened on an ask behind another") {
             let s = session("a", [ask("a1", 1), ask("a2", 2), ask("a3", 3)])
             let shown = s.showing("a3")

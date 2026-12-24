@@ -9,7 +9,7 @@
 //! the pane; nothing in Warp types into a tab. On Windows each pane runs under
 //! its own ConPTY, so replies go into the session's console as for Windows
 //! Terminal; on Linux (X11) the pane is checked to be the one in front by a
-//! mark in its window's title before a paste (`linux/warp.rs`).
+//! mark in its window's title before a paste (`linux/mark.rs`).
 
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
@@ -98,37 +98,6 @@ pub fn mark() -> String {
     )
 }
 
-/// Where the mark is among Warp's windows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub enum Match {
-    /// No window bears it: the pane isn't the one in front of any.
-    None,
-    /// The window in front bears it, and no other does.
-    Front,
-    /// Another window bears it, not the one in front.
-    Elsewhere,
-    /// More than one window bears it, so which one shows the session is a guess.
-    Several,
-}
-
-/// Where `mark` is among the windows' titles, `front` the index of the one in front.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub fn locate_mark(mark: &str, titles: &[String], front: Option<usize>) -> Match {
-    let bearing: Vec<usize> = titles
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| t.as_str() == mark)
-        .map(|(i, _)| i)
-        .collect();
-    match bearing.as_slice() {
-        [] => Match::None,
-        [only] if Some(*only) == front => Match::Front,
-        [_] => Match::Elsewhere,
-        _ => Match::Several,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,35 +138,15 @@ mod tests {
     }
 
     #[test]
-    fn warp_is_told_by_its_program() {
-        assert!(is_warp("warp") && is_warp("warp-terminal"));
-        assert!(!is_warp("warpd") && !is_warp("wezterm-gui"));
+    fn a_mark_is_plain_text_of_the_islands_own() {
+        let mark = mark();
+        assert!(mark.starts_with("openbar-"));
+        assert!(mark.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
     }
 
     #[test]
-    fn the_window_in_front_alone_bearing_the_mark_counts() {
-        let mark = mark();
-        assert!(mark.starts_with("openbar-"));
-        let titles = |list: &[&str]| list.iter().map(|t| (*t).to_owned()).collect::<Vec<_>>();
-        assert_eq!(
-            locate_mark(&mark, &titles(&["~", &mark]), Some(1)),
-            Match::Front
-        );
-        assert_eq!(
-            locate_mark(&mark, &titles(&["~", &mark]), Some(0)),
-            Match::Elsewhere
-        );
-        assert_eq!(
-            locate_mark(&mark, &titles(&["~", "zsh"]), Some(0)),
-            Match::None
-        );
-        assert_eq!(
-            locate_mark(&mark, &titles(&[&mark, &mark]), Some(0)),
-            Match::Several
-        );
-        assert_eq!(
-            locate_mark(&mark, &titles(&[&mark]), None),
-            Match::Elsewhere
-        );
+    fn warp_is_told_by_its_program() {
+        assert!(is_warp("warp") && is_warp("warp-terminal"));
+        assert!(!is_warp("warpd") && !is_warp("wezterm-gui"));
     }
 }

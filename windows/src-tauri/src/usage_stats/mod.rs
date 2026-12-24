@@ -408,7 +408,7 @@ pub fn terminal_id(host: HostKind, name: Option<&str>) -> Option<&'static str> {
             Some("VSCodium") => "vscodium",
             _ => "vscode",
         },
-        HostKind::App => match name {
+        HostKind::App | HostKind::LinuxTab => match name {
             Some("WezTerm") => "wezterm",
             Some("Git Bash") => "git-bash",
             Some("Alacritty") => "alacritty",

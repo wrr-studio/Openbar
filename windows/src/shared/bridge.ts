@@ -43,6 +43,7 @@ import type { DragPhase, FilesSnapshot, OpenWithApp, ZipStatus } from "../files/
 import type { AgentEvent, AgentSnapshot, CodexProfile, GrokTeamFailure, RedeemOutcome } from "../agents/types";
 import type { WatchCondition, WatchFinished, WatchSnapshot } from "../watch/types";
 import type { RSSAddProblem, RSSSnapshot } from "../rss/types";
+import { typed } from "../sessions/typing";
 
 export interface MirrorFrame {
   html: string;
@@ -365,14 +366,14 @@ export const bridge = {
     setAutoContinue: (sessionId: string, on: boolean) => call<boolean>("sessions_set_auto_continue", { sessionId, on }),
     /** null when delivered. */
     reply: (sessionId: string, text: string, images: string[]) =>
-      call<ReplyFailure | null>("sessions_reply", { sessionId, text, images }),
+      typed(call<ReplyFailure | null>("sessions_reply", { sessionId, text, images })),
     /** null when Escape was sent: why not otherwise (#309). */
-    stop: (sessionId: string) => call<"waiting" | "unreachable" | "idle" | null>("sessions_stop", { sessionId }),
+    stop: (sessionId: string) => typed(call<"waiting" | "unreachable" | "idle" | null>("sessions_stop", { sessionId })),
     /** Ends a command the session left running (#440); null when done, else why not. */
     stopRunning: (sessionId: string, taskId: string) =>
-      call<"missing" | "unreachable" | null>("sessions_stop_running", { sessionId, taskId }),
+      typed(call<"missing" | "unreachable" | null>("sessions_stop_running", { sessionId, taskId })),
     compact: (sessionId: string, instructions: string) =>
-      call<ReplyFailure | "working" | null>("sessions_compact", { sessionId, instructions }),
+      typed(call<ReplyFailure | "working" | null>("sessions_compact", { sessionId, instructions })),
     attachImage: (dataUrl: string) => call<ReplyAttachment>("sessions_attach_image", { dataUrl }),
     clipboardImages: () => call<ReplyAttachment[]>("sessions_clipboard_images"),
     /** Settings › Sessions, where the JetBrains bridge plugin goes in (#329). */
@@ -384,7 +385,7 @@ export const bridge = {
       call<"opened" | "missing" | "detached">("sessions_teammate_open", { sessionId, name }),
     /** Types into a teammate's own pane (#311); null when sent, else why not. */
     teammateReply: (sessionId: string, name: string, text: string) =>
-      call<string | null>("sessions_teammate_reply", { sessionId, name, text }),
+      typed(call<string | null>("sessions_teammate_reply", { sessionId, name, text })),
     /** Attaches that tmux, zellij or Herdr in a new terminal window. */
     attach: (sessionId: string) => call<boolean>("sessions_attach", { sessionId }),
     /** Mutes or hides one session, or with null lets it be heard again (#310). */

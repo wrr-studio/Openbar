@@ -342,7 +342,11 @@ impl LogState {
                         });
                     }
                 }
-                Some("permission_response") => {
+                // The app logs a request it drops unanswered as withdrawn, and
+                // one its own page answers as approved by itself.
+                Some(
+                    "permission_response" | "permission_withdrawn" | "permission_auto_approved",
+                ) => {
                     if let Some(id) = text(json.get("uuid")) {
                         self.pending.retain(|a| a.id != id);
                     }
@@ -1147,6 +1151,47 @@ mod tests {
         assert!(signed_in.iter().all(|f| !f.ends_with("Claude-3p")));
         assert!(signed_in.iter().all(|f| all.contains(f)));
         assert!(data_folders(None, None).is_empty() && signed_in_folders(None, None).is_empty());
+    }
+
+    #[test]
+    fn requests_closed_without_an_answer_stop_waiting() {
+        let asked = |id: &str| json!({"type": "system", "subtype": "permission_request", "uuid": id, "tool_name": "webfetch:example.com"});
+        let closed = |subtype: &str, id: Option<&str>| {
+            let mut value = json!({"type": "system", "subtype": subtype, "session_id": "c1", "tool_name": "webfetch:example.com"});
+            if let Some(id) = id {
+                value["uuid"] = json!(id);
+            }
+            value
+        };
+        for subtype in ["permission_withdrawn", "permission_auto_approved"] {
+            let mut state = LogState::default();
+            state.apply(&line(prompt(), T0 + 1.0), true, T0);
+            state.apply(&line(tool_call(), T0 + 2.0), true, T0);
+            state.apply(&line(asked("old"), T0 + 3.0), true, T0);
+            // One approved before it was ever asked has no id: nothing to close.
+            state.apply(&line(closed(subtype, None), T0 + 4.0), true, T0);
+            state.apply(&line(closed(subtype, Some("other")), T0 + 4.0), true, T0);
+            assert_eq!(state.pending.len(), 1, "{subtype}");
+            // The same request again takes the old one's place.
+            state.apply(&line(closed(subtype, Some("old")), T0 + 5.0), true, T0);
+            state.apply(&line(asked("new"), T0 + 5.0), true, T0);
+            let ids: Vec<&str> = state.pending.iter().map(|a| a.id.as_str()).collect();
+            assert_eq!(ids, ["new"], "{subtype}");
+            assert_eq!(
+                phase(&state, None, T0 + 6.0),
+                SessionPhase::WaitingPermission
+            );
+            state.apply(
+                &line(closed("permission_response", Some("new")), T0 + 7.0),
+                true,
+                T0,
+            );
+            assert_eq!(
+                phase(&state, None, T0 + 8.0),
+                SessionPhase::RunningTool,
+                "{subtype}"
+            );
+        }
     }
 
     #[test]

@@ -375,6 +375,7 @@ pub fn run() {
             onboarding::onboarding_hookless_agents,
             onboarding::onboarding_left_alone_agents,
             onboarding::onboarding_connect_agents,
+            onboarding::onboarding_panel_edge,
             hosts::bridge_installer::ide_bridge_status,
             hosts::bridge_installer::ide_bridge_install,
             hosts::bridge_installer::ide_bridge_remove,

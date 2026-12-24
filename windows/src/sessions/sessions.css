@@ -5,6 +5,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  /* A row on its way out is lifted out of the flow and placed against the list. */
+  position: relative;
   height: 100%;
   overflow-y: auto;
   scrollbar-width: none;
@@ -3049,6 +3051,7 @@
 }
 
 .s-group-rows {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3305,6 +3308,7 @@
 /* The permission queue (#269): every waiting ask, on top of the list. */
 
 .s-queue {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3368,6 +3372,7 @@
 }
 
 .s-queue-rows {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -3385,6 +3390,13 @@
 
 .s-queue-row:hover {
   background-color: var(--n-card-hover);
+}
+
+.s-queue-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
 }
 
 .s-queue-open {
@@ -3405,6 +3417,7 @@
 
 .s-queue-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
@@ -3417,7 +3430,11 @@
   min-width: 0;
 }
 
+/* In a narrow island the tool gives way first, then the project, then the
+   name (#616): each shrinks a thousand times sooner than the next. The risk
+   and the clock keep their width. */
 .s-queue-name {
+  min-width: 0;
   overflow: hidden;
   color: rgba(255, 255, 255, 0.95);
   font-size: 11.5px;
@@ -3426,8 +3443,70 @@
   text-overflow: ellipsis;
 }
 
-.s-queue-tool {
+.s-queue-line1 .s-tag {
+  flex: 0 1000 auto;
+  /* Enough letters left to tell the project by, and no more than a short name has. */
+  min-width: min(32px, calc(var(--s-tag-length, 0) * 0.75ch));
+  font-size: 10px;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.s-queue-line1 .s-clock {
   flex: none;
+  margin-left: auto;
+  color: var(--s-waiting, #ffc747);
+  transition: opacity 0.12s;
+}
+
+/* "waiting 12 min" is 12:07 where the line is short of room. */
+.s-queue-line1 .s-clock.is-short {
+  display: none;
+}
+
+.s-queue-line1.is-tight .s-clock {
+  display: none;
+}
+
+.s-queue-line1.is-tight .s-clock.is-short {
+  display: block;
+}
+
+.s-queue-line1.no-tool .s-queue-tool {
+  display: none;
+}
+
+.s-queue-main > .s-more-slot {
+  top: 12px;
+  right: 0;
+}
+
+.s-queue-row:hover .s-clock,
+.s-queue-row:focus-within .s-clock,
+.s-queue-row:has(.s-more[aria-expanded="true"]) .s-clock {
+  opacity: 0;
+}
+
+.s-queue-row:hover .s-more,
+.s-queue-row:focus-within .s-more {
+  opacity: 1;
+}
+
+/* A team's rail runs down from the queue's smaller Clawd. */
+.s-queue .tm-tree {
+  padding-left: 18.5px;
+}
+
+.s-queue .tm-rail {
+  left: 18px;
+}
+
+.s-queue-tool {
+  flex: 0 1000000 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: rgba(255, 255, 255, 0.55);
   font-size: 10.5px;
   font-weight: 500;

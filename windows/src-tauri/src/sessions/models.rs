@@ -178,6 +178,9 @@ pub enum HostKind {
     /// A Warp pane, reached through its focus link and its console or
     /// window (#325).
     Warp,
+    /// A tab of GNOME Terminal, Konsole, Xfce Terminal or Ghostty on Linux,
+    /// reached through the window showing it (#540).
+    LinuxTab,
     /// A terminal of Orca, reached through Orca's socket API (#570).
     Orca,
     App,
