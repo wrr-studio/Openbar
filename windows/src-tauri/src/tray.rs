@@ -288,7 +288,7 @@ fn sessions_menu<R: Runtime>(app: &AppHandle<R>, model: &TraySessions) -> tauri:
 
 fn sessions_menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if id == SETTINGS_ID {
-        settings::open_section(app, "content", "sessions");
+        settings::open_section(app, "sessions", "placement");
         return;
     }
     match sessions_action(id) {

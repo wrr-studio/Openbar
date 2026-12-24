@@ -4,9 +4,21 @@
 import { t } from "../i18n";
 import { MODULES, type ModuleId } from "../island/modules";
 import { S as mixer } from "../mixer/strings";
+import { CLAUDE_DESKTOP, HOOK_AGENTS, PROVIDER_NAMES } from "../sessions/types";
 import { T } from "./strings";
 
-export type SettingsPageId = "general" | "hooks" | "layout" | "content" | "activity" | "behavior" | "mascot" | "about";
+export type SettingsPageId =
+  | "general"
+  | "about"
+  | "sessions"
+  | "approvals"
+  | "phone"
+  | "hooks"
+  | "layout"
+  | "content"
+  | "activity"
+  | "behavior"
+  | "mascot";
 
 export interface SettingsResult {
   page: SettingsPageId;
@@ -19,8 +31,15 @@ export interface SettingsResult {
 type Setting = [title: string, keywords?: string, expander?: string];
 const moduleTitle = (id: ModuleId) => t(`module.${id}`);
 
-function settingsByPage(): Record<SettingsPageId, Setting[]> {
+function settingsByPage(claudeDesktop: boolean): Record<SettingsPageId, Setting[]> {
   const { general, layout, content, activity, behavior, calendar, system, clipboard, controls, sessions } = T;
+  const pages = {
+    where: t("windows.settings.agentPages.whereTitle"),
+    list: t("windows.settings.agentPages.listTitle"),
+    keepGoing: t("windows.settings.agentPages.keepGoing"),
+    whatLeaves: t("windows.settings.agentPages.whatLeaves"),
+  };
+  const sounds = t("windows.settings.sessions.sounds.title");
   const layoutSettings: Setting[] = [
     [layout.restorePosition, layout.positionHint],
     [layout.screenEdge, `${layout.edgeTop} ${layout.edgeBottom} ${layout.edgeLeft} ${layout.edgeRight}`],
@@ -56,6 +75,111 @@ function settingsByPage(): Record<SettingsPageId, Setting[]> {
       [t("s.updatesSection")],
       [t("s.autoCheckToggle")],
       [t("s.includeBetaUpdatesToggle"), t("s.includeBetaUpdatesCaption")],
+    ],
+    // What was under Content › Sessions (#615): each option by its old words, in its group.
+    sessions: [
+      [pages.where, `${t("windows.settings.sessions.placement")} ${t("windows.settings.sessions.placementCaption")}`],
+      [t("windows.settings.sessions.placement"), undefined, pages.where],
+      [t("windows.settings.sessions.trayOpensPanel"), undefined, pages.where],
+      [sessions.live, sessions.liveCaption, pages.where],
+      [sessions.autoExpand, sessions.autoExpandCaption, pages.where],
+      [pages.list],
+      [sessions.grouping, sessions.groupingCaption, pages.list],
+      [sessions.recent, sessions.recentCaption, pages.list],
+      [sessions.progressStyle, sessions.progressStyleCaption, pages.list],
+      [sessions.contextUse, sessions.contextUseCaption, pages.list],
+      [sessions.limits, sessions.limitsCaption, pages.list],
+      [sessions.buddies, sessions.buddiesCaption, pages.list],
+      [sessions.previews, sessions.previewsCaption, pages.list],
+      [sessions.awayCard, sessions.awayCardCaption, pages.list],
+      [sounds, t("windows.settings.sessions.sounds.caption")],
+      // Session sounds and their packs (#409): found by "sound", "pack", "ZIP" or "WAV".
+      [
+        t("windows.settings.sessions.sounds.packs"),
+        `${sounds} sound ZIP WAV ${t("windows.settings.sessions.sounds.caption")}`,
+        sounds,
+      ],
+      [t("windows.settings.sessions.sounds.volume"), undefined, sounds],
+      [t("windows.settings.sessions.sounds.restoreDefaults"), undefined, sounds],
+      [sessions.reminders, sessions.remindersCaption],
+      [sessions.quietFolders, sessions.quietFoldersCaption],
+      [sessions.quietHours, sessions.quietHoursCaption],
+      // Keep the computer awake while an agent works (#443): found by "sleep" too.
+      [t("keepAwakeAutomation.agentWorkToggle"), `sleep ${t("keepAwakeAutomation.agentWorkCaption")}`, pages.keepGoing],
+      // Continue after the limit resets (#511): found by "limit", "continue" and "resume" too.
+      [
+        t("windows.settings.sessions.continueAfterLimit"),
+        `limit continue resume ${t("windows.settings.sessions.continueAfterLimitCaption")}`,
+        pages.keepGoing,
+      ],
+      [t("windows.settings.sessions.voice"), t("windows.settings.sessions.voiceCaption")],
+      [
+        t("windows.settings.sessions.voiceModel"),
+        t("windows.settings.sessions.voiceModelCaption"),
+        t("windows.settings.sessions.voice"),
+      ],
+      [
+        t("windows.settings.sessions.voiceShortcut"),
+        t("windows.settings.sessions.voiceShortcutCaption"),
+        t("windows.settings.sessions.voice"),
+      ],
+      [t("windows.claudeAccounts.title"), t("windows.claudeAccounts.hint")],
+      [t("windows.settings.codex"), sessions.codexCaption],
+      // Its group shows only where Claude Desktop is installed.
+      ...(claudeDesktop
+        ? [
+            [
+              CLAUDE_DESKTOP,
+              `${t("windows.settings.sessions.claudeDesktopCodeTab")} ${t("windows.settings.sessions.claudeDesktopCowork")}`,
+            ] satisfies Setting,
+          ]
+        : []),
+      // Each agent by its name, as its switch is one of thirty in the group.
+      [
+        t("windows.settings.sessions.moreAgents"),
+        `${HOOK_AGENTS.map((agent) => PROVIDER_NAMES[agent]).join(" ")} ${t("windows.settings.sessions.moreAgentsCaption")}`,
+      ],
+      [sessions.bridge, sessions.bridgeCaption],
+      [sessions.jetbrains, sessions.jetbrainsCaption],
+      [t("windows.settings.sessions.remoteTitle"), `SSH ${t("windows.settings.sessions.remoteCaption")}`],
+      [t("windows.settings.sessions.containersTitle"), t("windows.settings.sessions.containersCaption")],
+    ],
+    approvals: [
+      [
+        sessions.rules,
+        `${sessions.ruleNew} ${sessions.ruleAction("allow")} ${sessions.ruleAction("ask")} ${sessions.ruleAction("deny")} ${sessions.rulesCaption}`,
+      ],
+      [sessions.ruleNew, sessions.rulesCaption, sessions.rules],
+      [sessions.autoMode, sessions.autoModeCaption],
+      [sessions.alwaysProceed, sessions.alwaysProceedCaption],
+      [sessions.batchApprovals, sessions.batchApprovalsCaption],
+    ],
+    phone: [
+      // Notifications away from the computer (#214): the page as it was called before (#615), found by
+      // the channels' and the bot maker's names too, and by its threads (BotFather's Threaded Mode).
+      [
+        t("windows.settings.sessions.phoneTitle"),
+        `Telegram BotFather bot phone Discord webhook thread Threaded Mode voice note /diff /mode /usage ${t("windows.settings.sessions.phoneCaption")}`,
+      ],
+      [pages.whatLeaves, t("windows.settings.sessions.phonePrivacy")],
+      [t("windows.settings.sessions.phoneWhenTitle"), t("windows.settings.sessions.phoneAwayHint")],
+      [t("windows.settings.sessions.phoneSendAlways"), undefined, t("windows.settings.sessions.phoneWhenTitle")],
+      [
+        t("windows.settings.sessions.phoneTelegramTitle"),
+        `Telegram BotFather bot token ${t("windows.settings.sessions.phoneTelegramHint")}`,
+      ],
+      // Discord's bot (#497): found by the names its setup uses too, the Developer Portal and
+      // Message Content Intent among them.
+      [
+        t("windows.settings.sessions.phoneDiscordTitle"),
+        `Discord bot token Developer Portal Message Content Intent server channel thread ${t("windows.settings.sessions.phoneDiscordHint")}`,
+      ],
+      // /screen from the phone (#214): found by "screenshot" and "Telegram" too.
+      [
+        t("windows.settings.sessions.phoneScreenshots"),
+        `Telegram screenshot ${t("windows.settings.sessions.phoneScreenshotsHint")}`,
+        t("windows.settings.sessions.phoneTelegramTitle"),
+      ],
     ],
     hooks: [[t("windows.hooks.repairTitle"), t("windows.hooks.repairHint")]],
     layout: layoutSettings,
@@ -105,49 +229,6 @@ function settingsByPage(): Record<SettingsPageId, Setting[]> {
         `Grok xAI management key prepaid balance billing ${t("grokAccount.teamExplanation")}`,
         moduleTitle("agents"),
       ],
-      [sessions.bridge, sessions.bridgeCaption, moduleTitle("sessions")],
-      [t("windows.settings.sessions.voice"), t("windows.settings.sessions.voiceCaption"), moduleTitle("sessions")],
-      [sessions.previews, sessions.previewsCaption, moduleTitle("sessions")],
-      [sessions.limits, sessions.limitsCaption, moduleTitle("sessions")],
-      // Keep the computer awake while an agent works (#443): found by "sleep" too.
-      [
-        t("keepAwakeAutomation.agentWorkToggle"),
-        `sleep ${t("keepAwakeAutomation.agentWorkCaption")}`,
-        moduleTitle("sessions"),
-      ],
-      // Continue after the limit resets (#511): found by "limit", "continue" and "resume" too.
-      [
-        t("windows.settings.sessions.continueAfterLimit"),
-        `limit continue resume ${t("windows.settings.sessions.continueAfterLimitCaption")}`,
-        moduleTitle("sessions"),
-      ],
-      // Notifications away from the computer (#214): found by the channels' and the bot maker's
-      // names too, and by its threads (BotFather's Threaded Mode).
-      [
-        t("windows.settings.sessions.phoneTitle"),
-        `Telegram BotFather bot phone Discord webhook thread Threaded Mode voice note /diff /mode /usage ${t("windows.settings.sessions.phoneCaption")}`,
-        moduleTitle("sessions"),
-      ],
-      // Discord's bot (#497): found by the names its setup uses too, the Developer Portal and
-      // Message Content Intent among them. It lands on its own part of the section.
-      [
-        t("windows.settings.sessions.phoneDiscordTitle"),
-        `Discord bot token Developer Portal Message Content Intent server channel thread ${t("windows.settings.sessions.phoneDiscordHint")}`,
-        moduleTitle("sessions"),
-      ],
-      // /screen from the phone (#214): found by "screenshot" and "Telegram" too.
-      [
-        t("windows.settings.sessions.phoneScreenshots"),
-        `Telegram screenshot ${t("windows.settings.sessions.phoneScreenshotsHint")}`,
-        moduleTitle("sessions"),
-      ],
-      // Session sounds and their packs (#409): found by "sound", "pack", "ZIP" or "WAV".
-      [
-        t("windows.settings.sessions.sounds.packs"),
-        `${t("windows.settings.sessions.sounds.title")} sound ZIP WAV ${t("windows.settings.sessions.sounds.caption")}`,
-        moduleTitle("sessions"),
-      ],
-      [t("windows.settings.sessions.sounds.volume"), undefined, moduleTitle("sessions")],
       [content.watchSound, content.watchSoundCaption, moduleTitle("watch")],
       ["Place", "city location", moduleTitle("weather")],
       ["Temperature", "Celsius Fahrenheit", moduleTitle("weather")],
@@ -198,11 +279,12 @@ function normalize(text: string): string {
 export function searchSettings(
   query: string,
   pages: readonly { id: SettingsPageId; label: string }[],
+  claudeDesktop = false,
 ): SettingsResult[] {
   const phrase = normalize(query);
   if (!phrase) return [];
   const words = phrase.split(/\s+/);
-  const catalog = settingsByPage();
+  const catalog = settingsByPage(claudeDesktop);
   const results: { result: SettingsResult; rank: number }[] = [];
 
   for (const { id, label } of pages) {

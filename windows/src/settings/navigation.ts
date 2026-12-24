@@ -8,7 +8,9 @@ import type { SettingsResult } from "./search";
 
 export const OPEN_PAGE_EVENT = "openbar:settings-page";
 
-export function openSettingsPage(id: string): void {
+/** Another page, and with `section` one group of it, open and in view. */
+export function openSettingsPage(id: string, section?: string): void {
+  window.__openbarSection = section;
   window.dispatchEvent(new CustomEvent<string>(OPEN_PAGE_EVENT, { detail: id }));
 }
 
@@ -46,7 +48,7 @@ export function revealSearchResult(main: HTMLElement, result: SettingsResult): (
   const find = (title: string) =>
     [
       ...main.querySelectorAll<HTMLElement>(
-        ".st-card-title, .st-group-title, .st-phone-subtitle, .st-download-folders label, .st-island-position-footer button",
+        ".st-card-title, .st-group-title, .st-subheading, .st-download-folders label, .st-island-position-footer button",
       ),
     ].find((element) => element.textContent?.trim() === title);
   const header = result.expander ? find(result.expander) : undefined;

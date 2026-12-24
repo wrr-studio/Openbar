@@ -8,6 +8,7 @@
 // address lives in the system's credential store through phone/ in Rust,
 // never in the prefs.
 
+import { Webhook } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { t, tf, useLocale } from "../i18n";
@@ -15,7 +16,8 @@ import { inTauri } from "../shared/bridge";
 import { AWAY_KINDS, type AwayChannel, type AwayKind } from "../shared/prefs";
 import { AwayEventPicker, GUIDE, open } from "./awayShared";
 import { useSettings } from "./state";
-import { Button, SubRow, Toggle } from "./ui";
+import { Button, Expander, Status, SubRow, Toggle } from "./ui";
+import { channelStateText } from "./agentPages";
 
 export interface AwayChannelStatus {
   kind: AwayKind;
@@ -113,9 +115,14 @@ export function AwayChannels() {
   };
   const test = (kind: AwayKind) => void (inTauri ? invoke<AwayStatus>("away_test", { kind }).then(setStatus) : null);
 
+  const on = channels.some((c) => c.enabled);
   return (
-    <div className="st-away" role="group" aria-label={t("windows.settings.sessions.awayChannelsTitle")}>
-      <h4 className="st-phone-subtitle">{t("windows.settings.sessions.awayChannelsTitle")}</h4>
+    <Expander
+      icon={Webhook}
+      title={t("windows.settings.sessions.awayChannelsTitle")}
+      section="webhook"
+      control={<Status tone={on ? "ok" : "off"}>{channelStateText(on ? "connected" : "off")}</Status>}
+    >
       {channels.map((channel) => (
         <WebhookChannel
           key={channel.kind}
@@ -126,7 +133,7 @@ export function AwayChannels() {
           onTest={() => test(channel.kind)}
         />
       ))}
-    </div>
+    </Expander>
   );
 }
 
@@ -144,13 +151,13 @@ export function WebhookChannel(props: {
   const [removing, setRemoving] = useState(false);
   const title = KIND_TITLES[channel.kind];
   return (
-    <div className="st-away-channel">
+    <div className="st-session-sounds">
       <SubRow title={title} caption={hintText(channel.kind)}>
         <Toggle label={title} checked={channel.enabled} onChange={(on) => props.onChange({ enabled: on })} />
       </SubRow>
       {live?.held ? (
         // Nothing comes twice: the bot speaks instead.
-        <p className="st-card-caption st-away-held">{t("windows.settings.sessions.awayWebhookReplaced")}</p>
+        <p className="st-card-caption">{t("windows.settings.sessions.awayWebhookReplaced")}</p>
       ) : null}
       {live && !live.hasSecret && inTauri ? (
         // Added, but its address isn't in the store (another computer's settings, a keyring that said no).
@@ -192,7 +199,7 @@ export function WebhookChannel(props: {
           </div>
         </div>
       ) : (
-        <div className="st-phone-actions">
+        <div className="st-row-actions">
           <Button busy={live?.busy} disabled={!channel.enabled || (inTauri && !live?.hasSecret)} onClick={props.onTest}>
             {t("windows.settings.sessions.phoneSendTest")}
           </Button>

@@ -278,7 +278,7 @@ function ToolRequest({ session }: { session: Session }) {
           {plan ? S.keepPlanning : S.deny}
         </button>
         <span className="s-spacer" />
-        {/* Make a rule… (#513): the rules page opens with this request filled in. */}
+        {/* Make a rule… (#513): Approvals opens at its rules with this request filled in. */}
         {plan ? null : (
           <button
             type="button"
@@ -287,7 +287,7 @@ function ToolRequest({ session }: { session: Session }) {
             aria-label={S.makeRule}
             onClick={() => {
               saveDraft(ruleFrom(session, p));
-              void bridge.openSettings("content", "sessions");
+              void bridge.openSettings("approvals", "rules");
             }}
           >
             <ListPlus size={11} strokeWidth={2.75} />

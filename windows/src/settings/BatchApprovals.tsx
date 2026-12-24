@@ -3,9 +3,9 @@
 
 // What the queue's Allow all let through (#281): every ask it answered, with
 // its session, agent, tool and whole command, newest first and grouped by
-// click. Asks allowed one by one aren't listed. The same as the Mac's
-// Sessions settings.
+// click. Asks allowed one by one aren't listed. The same as on the Mac.
 
+import { History } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { dateTimeFormat, useLocale } from "../i18n";
 import { ProviderMark } from "../sessions/glyphs";
@@ -13,7 +13,7 @@ import { PROVIDER_NAMES, type BatchApproval, type Provider } from "../sessions/t
 import { bridge, inTauri } from "../shared/bridge";
 import { DEMO } from "./batchApprovalsDemo";
 import { T } from "./strings";
-import { Button } from "./ui";
+import { Button, Expander } from "./ui";
 
 /** The asks of one click, in the order they were kept. */
 interface Batch {
@@ -99,46 +99,49 @@ export function BatchApprovals() {
   };
 
   const batches = groupBatches(entries ?? []);
+  const summary =
+    batches.length === 0
+      ? S.batchApprovalsEmpty
+      : `${when(batches[0].at)} · ${S.batchApprovalsCount(batches[0].entries.length)}`;
   return (
-    <section className="st-batch-log" aria-label={S.batchApprovals}>
-      <div className="st-batch-log-head">
-        <div className="st-card-text">
-          <h3 className="st-group-title">{S.batchApprovals}</h3>
+    <Expander icon={History} title={S.batchApprovals} state={entries ? summary : undefined} section="batch">
+      <section className="st-batch-log" aria-label={S.batchApprovals}>
+        <div className="st-batch-log-head">
           <p className="st-card-caption">{S.batchApprovalsCaption}</p>
+          {batches.length > 0 ? <Button onClick={() => void clear()}>{S.batchApprovalsClear}</Button> : null}
         </div>
-        {batches.length > 0 ? <Button onClick={() => void clear()}>{S.batchApprovalsClear}</Button> : null}
-      </div>
-      {entries === null ? null : batches.length === 0 ? (
-        <p className="st-batch-log-empty">{S.batchApprovalsEmpty}</p>
-      ) : (
-        <div className="st-batch-log-list" role="list" tabIndex={0} aria-label={S.batchApprovals}>
-          {batches.map((batch) => (
-            <div className="st-batch" role="listitem" key={`${batch.id}-${batch.at}`}>
-              <div className="st-batch-when">
-                <span>{when(batch.at)}</span>
-                <span className="st-batch-count">{S.batchApprovalsCount(batch.entries.length)}</span>
-              </div>
-              {batch.entries.map((e, i) => (
-                <div className="st-batch-entry" key={`${e.sessionId}-${i}`}>
-                  <span className="st-batch-mark" aria-hidden>
-                    <ProviderMark provider={(e.agent || "custom") as Provider} size={16} />
-                  </span>
-                  <div className="st-batch-text">
-                    <div className="st-batch-who">
-                      <span className="st-batch-agent">{agentName(e.agent)}</span>
-                      {e.session ? <span>{e.session}</span> : null}
-                      {e.project && e.project !== e.session ? <span>{e.project}</span> : null}
-                    </div>
-                    <div className="st-batch-tool">{e.tool}</div>
-                    {shownDetail(e) !== null ? <pre className="st-batch-detail">{shownDetail(e)}</pre> : null}
-                    {e.paths?.length ? <pre className="st-batch-detail">{e.paths.join("\n")}</pre> : null}
-                  </div>
+        {entries === null ? null : batches.length === 0 ? (
+          <p className="st-batch-log-empty">{S.batchApprovalsEmpty}</p>
+        ) : (
+          <div className="st-batch-log-list" role="list" tabIndex={0} aria-label={S.batchApprovals}>
+            {batches.map((batch) => (
+              <div className="st-batch" role="listitem" key={`${batch.id}-${batch.at}`}>
+                <div className="st-batch-when">
+                  <span>{when(batch.at)}</span>
+                  <span className="st-batch-count">{S.batchApprovalsCount(batch.entries.length)}</span>
                 </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
+                {batch.entries.map((e, i) => (
+                  <div className="st-batch-entry" key={`${e.sessionId}-${i}`}>
+                    <span className="st-batch-mark" aria-hidden>
+                      <ProviderMark provider={(e.agent || "custom") as Provider} size={16} />
+                    </span>
+                    <div className="st-batch-text">
+                      <div className="st-batch-who">
+                        <span className="st-batch-agent">{agentName(e.agent)}</span>
+                        {e.session ? <span>{e.session}</span> : null}
+                        {e.project && e.project !== e.session ? <span>{e.project}</span> : null}
+                      </div>
+                      <div className="st-batch-tool">{e.tool}</div>
+                      {shownDetail(e) !== null ? <pre className="st-batch-detail">{shownDetail(e)}</pre> : null}
+                      {e.paths?.length ? <pre className="st-batch-detail">{e.paths.join("\n")}</pre> : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </Expander>
   );
 }

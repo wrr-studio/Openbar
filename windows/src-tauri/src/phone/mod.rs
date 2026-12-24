@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 MF DEV, Adrian and the Openbar contributors
 
-//! Notifications away from the computer (#214): Settings › Sessions.
+//! Notifications away from the computer (#214): Settings › Phone.
 //! Telegram's bot and Discord's (#497), each a bridge of its own, and
 //! Discord's webhook, on Windows and Linux; elsewhere the section says it
 //! is not available and nothing here runs.

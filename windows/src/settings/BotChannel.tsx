@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 MF DEV, Adrian and the Openbar contributors
 
-// One bot's part of Settings › Sessions › Notifications away from the
-// computer: Telegram's (#214) or Discord's (#497). How to set the bot up, its
-// token, the code that links a chat, and once linked its switch, what it
-// tells of, its feed, screenshots and Don't send code. The same as the Mac's
-// PhoneChannelSection in PhoneApprovalsSettings.swift; the bridges are
-// phone/ in the Rust side, one per channel.
+// One bot's card in Settings › Phone, opened: Telegram's (#214) or Discord's
+// (#497). How to set the bot up, its token, the code that links a chat, and
+// once linked its switch, what it tells of, its feed, screenshots and Don't
+// send code. The same as the Mac's PhoneChannelSection in
+// PhoneApprovalsSettings.swift; the bridges are phone/ in the Rust side, one
+// per channel.
 
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { t, tf, useLocale } from "../i18n";
 import { inTauri } from "../shared/bridge";
 import type { SessionPrefs } from "../shared/prefs";
@@ -39,7 +39,7 @@ export const DEVELOPER_PORTAL = "https://discord.com/developers/applications";
 const BOT_FATHER = "https://t.me/BotFather";
 
 /** Each bot's own choices under `sessions`; when anything goes out is shared. */
-const PREFS = {
+export const BOT_PREFS = {
   telegram: {
     enabled: "phoneEnabled",
     hideCode: "phoneHideCode",
@@ -171,6 +171,15 @@ export function problemText(problem: string, channel: BotKind = "telegram"): str
   }
 }
 
+/** "Linked to Ada through @openbar_bot." */
+export function linkedText(status: Pick<PhoneStatus, "linked" | "bot">, channel: BotKind): string {
+  return tf(
+    channel === "discord" ? "windows.settings.sessions.phoneDiscordLinked" : "windows.settings.sessions.phoneLinked",
+    status.linked ?? "",
+    status.bot ?? "bot",
+  );
+}
+
 /** The words that differ between the bots. */
 function words(discord: boolean) {
   return discord
@@ -200,12 +209,11 @@ export function BotChannel(props: { channel: BotKind; status: PhoneStatus; onSta
   useLocale();
   const { channel, status, onStatus: setStatus } = props;
   const discord = channel === "discord";
-  const keys = PREFS[channel];
+  const keys = BOT_PREFS[channel];
   const prefs = useSettings((s) => s.prefs.sessions);
   const set = useSettings((s) => s.sessions);
   const [draft, setDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const titleId = useId();
   const w = words(discord);
   const enabled = prefs[keys.enabled];
   const invite = discord ? status.invite : undefined;
@@ -244,14 +252,7 @@ export function BotChannel(props: { channel: BotKind; status: PhoneStatus; onSta
   if (status.linked) {
     body = (
       <>
-        <SubRow
-          title={w.enable}
-          caption={
-            discord
-              ? tf("windows.settings.sessions.phoneDiscordLinked", status.linked, status.bot ?? "bot")
-              : tf("windows.settings.sessions.phoneLinked", status.linked, status.bot ?? "bot")
-          }
-        >
+        <SubRow title={w.enable} caption={linkedText(status, channel)}>
           <Toggle label={w.enable} checked={enabled} onChange={(on) => set(keys.enabled, on)} />
         </SubRow>
         {discord ? (
@@ -328,7 +329,7 @@ export function BotChannel(props: { channel: BotKind; status: PhoneStatus; onSta
             </div>
           </div>
         ) : (
-          <div className="st-phone-actions">
+          <div className="st-row-actions">
             <Button onClick={() => void (inTauri ? invoke("phone_test", { channel }) : null)}>
               {t("windows.settings.sessions.phoneSendTest")}
             </Button>
@@ -440,11 +441,8 @@ export function BotChannel(props: { channel: BotKind; status: PhoneStatus; onSta
   }
 
   return (
-    <div className={`st-bot st-bot-${channel}`} role="group" aria-labelledby={titleId}>
-      <h4 className="st-phone-subtitle" id={titleId}>
-        {w.title}
-      </h4>
-      <p className="st-card-caption">{w.hint}</p>
+    <div className={`st-session-sounds st-bot st-bot-${channel}`} role="group" aria-label={w.title}>
+      <p className="st-note">{w.hint}</p>
       {body}
     </div>
   );

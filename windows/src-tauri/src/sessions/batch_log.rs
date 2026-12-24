@@ -3,7 +3,7 @@
 
 //! The asks Allow all answered (#281). The queue allows every ask that looks
 //! safe with one click, so nobody read each row; this keeps what went through,
-//! newest first, so it can be looked at afterwards in Settings › Sessions.
+//! newest first, so it can be looked at afterwards in Settings › Approvals.
 //! Only asks the agent actually took are kept, and only from Allow all: an
 //! ask allowed on its own row was read on its row.
 
