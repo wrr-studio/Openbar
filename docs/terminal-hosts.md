@@ -659,7 +659,16 @@ press Return.
   with the X input focus and still show the tab, and the session has to be
   what its tab runs in front. Before the first one, no other program may
   hold the whole keyboard (a locked screen does, and would get the keys):
-  else nothing is typed and the reply says it couldn't be sent.
+  else nothing is typed and the reply says it couldn't be sent. The look at
+  the tab takes a moment, so who has the keyboard is asked last, with the X
+  server held until the key is in: no other window can get it.
+- **Keys the person holds** (Shift, Ctrl, Alt, Super: still down after the
+  shortcut that sent the reply, or already for Alt+Tab) would turn the paste
+  into another key and Return into a line break. Every step waits up to a
+  second for them to be let go, and nothing more is typed when they aren't.
+- **Control characters** other than line breaks and tabs are left out of a
+  paste. Copied along with a terminal's output, they make Konsole and Ghostty
+  ask before they paste, and the words would never arrive.
 - **A paste** goes in only while the terminal answers a ping
   (`_NET_WM_PING`), asked once before and once after the short wait that
   follows the copy. No answer within 2 seconds and nothing is typed: GNOME
