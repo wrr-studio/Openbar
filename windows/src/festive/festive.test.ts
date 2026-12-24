@@ -5,14 +5,14 @@
 // copy against the same numbers.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type Edge, makeGeometry } from "../island/geometry";
+import { type Edge, hoverPulse, makeGeometry } from "../island/geometry";
 import { DEFAULT_SETTINGS } from "../island/settings";
 import { useIsland } from "../island/store";
 import type { Session } from "../sessions/types";
-import { bridge } from "../shared/bridge";
+import { bridge, type HitRect } from "../shared/bridge";
 import { untilBeat } from "./beat";
 import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
-import { lightRects } from "./FairyLights";
+import { Hanging, lightRects } from "./hanging";
 import { floorOf } from "./Scene";
 import { AMBER, BULB_COLORS, DEPTH, FINISHED, FRONT, lightString, lit, shownColor, Swing } from "./lights";
 import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
@@ -246,10 +246,15 @@ describe("the lights", () => {
         lightString(notch, size, "top", () => lean),
         100,
         0,
-        string,
+        { still: string },
       );
     expect(swung(0.05)).toEqual(swung(0));
     expect(swung(0.5)).not.toEqual(swung(0));
+    // On an island that gets longer the part that hung there keeps its place in the cut.
+    const kept = lightRects(string, 100, 0, { kept: 60 });
+    expect(kept.length).toBeGreaterThan(8);
+    expect(rects).toEqual(expect.arrayContaining(kept));
+    for (const r of kept) expect(Math.abs(r.x + r.width / 2 - 250)).toBeLessThan(66);
   });
 
   it("come on from the middle", () => {
@@ -260,6 +265,85 @@ describe("the lights", () => {
     expect(bulbs.some((_, i) => some[i]! > 0.5)).toBe(true);
     bulbs.forEach((bulb, i) => Math.abs(bulb.along) > 70 && expect(some[i]).toBe(0));
     expect(Math.min(...levels(half + FRONT))).toBeGreaterThan(0.5);
+    // What was lit before the string got longer stays lit.
+    for (const bulb of bulbs) {
+      const longer = lit(bulb, half, { mood: "rest", time: 0, reach: 70, kept: 70 }).level;
+      expect(longer > 0.5).toBe(Math.abs(bulb.along) <= 70);
+    }
+  });
+
+  describe("where the window is cut to them", () => {
+    /** An island `width` by `height` on the middle of a display, and its string's cut a frame later. */
+    const island = () => {
+      const hanging = new Hanging();
+      let time = 0;
+      const frame = (width: number, height = 32, left = 500 - width / 2) => {
+        const string = lightString(notch, { width, height }, "top");
+        time += 0.016;
+        return { string, rects: hanging.step(string, string, left, 0, "top", time, 0.016) };
+      };
+      const stand = (width: number, height = 32) => {
+        for (let i = 0; i < 60; i++) frame(width, height);
+        return frame(width, height);
+      };
+      return { hanging, frame, stand };
+    };
+    const key = (rects: HitRect[]) => rects.map((r) => JSON.stringify(r));
+
+    it("hang dark once the island stands still, then come on from the middle", () => {
+      const { hanging, frame, stand } = island();
+      let frames = 0;
+      while (!frame(240).rects.length) frames++;
+      expect(frames).toBeGreaterThan(4);
+      expect(hanging.reach).toBeLessThan(20);
+      const { string, rects } = stand(240);
+      expect(rects).toEqual(lightRects(string, 380, 0));
+      expect(hanging.reach).toBe(string.half + FRONT);
+      expect(hanging.busy).toBe(false);
+      // Nothing changes, so nothing is worked out again.
+      expect(hanging.step(string, string, 380, 0, "top", 99, 0.016)).toBe(
+        hanging.step(string, string, 380, 0, "top", 99.1, 0.016),
+      );
+    });
+
+    it("stay in place and lit while the island gets longer, and the rest hang when it stands", () => {
+      const { hanging, frame, stand } = island();
+      const before = stand(240);
+      for (let width = 246; width <= 700; width += 24) {
+        expect(key(frame(width).rects)).toEqual(key(before.rects));
+        expect(hanging.reach).toBe(hanging.kept);
+        expect(hanging.kept).toBeCloseTo(width < 250 ? before.string.half : before.string.flat);
+      }
+      const after = stand(700);
+      expect(after.rects.length).toBeGreaterThan(before.rects.length * 2);
+      expect(hanging.reach).toBe(after.string.half + FRONT);
+    });
+
+    it("go as soon as the island is no longer there", () => {
+      const { frame, stand } = island();
+      stand(700);
+      let shortest = 700;
+      for (const width of [600, 400, 300, 420]) {
+        const { rects } = frame(width);
+        shortest = Math.min(shortest, width);
+        expect(rects.length).toBeGreaterThan(5);
+        for (const r of rects) expect(Math.abs(r.x + r.width / 2 - 500)).toBeLessThan(shortest / 2);
+      }
+      stand(240);
+      expect(frame(300, 90).rects).toEqual([]);
+      stand(240);
+      expect(frame(240, 32, 200).rects).toEqual([]);
+    });
+
+    it("follow an island that swells under the pointer", () => {
+      const { frame, stand } = island();
+      const { rects } = stand(240);
+      const swelled = hoverPulse(notch, { width: 240, height: 32 });
+      const moved = frame(swelled.width, swelled.height).rects;
+      expect(moved.length).toBe(rects.length);
+      const down = swelled.height - 32;
+      moved.forEach((r, i) => expect(r.y - rects[i]!.y).toBeCloseTo(down, 5));
+    });
   });
 
   it("swing when pushed and hang still again", () => {

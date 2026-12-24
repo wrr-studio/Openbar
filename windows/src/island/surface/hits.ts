@@ -132,55 +132,13 @@ interface Circle {
 let surface: Area | null = null;
 let transitionOrigin: HitRect | null = null;
 let circles: Circle[] = [];
-/** The free side of an outline: where it runs along the edge, and how far from the edge it is. */
-interface Run {
-  edge: IslandEdge;
-  from: number;
-  to: number;
-  free: number;
-}
-
-/** Drawn outside the outline without taking the pointer, along `at`: the holiday lights (festive/). */
-let decor: { rects: HitRect[]; at: Run } | null = null;
-/** They hang no further from the outline than this. */
-const HANGS = 12;
-/** The closed island swells by less than this under the pointer, and its lights stay on (`hoverPulse`). */
-export const SWELL = 14;
+/** Drawn outside the outline without taking the pointer: the holiday lights (festive/). */
+let decor: HitRect[] = [];
 /** How much of its size each button is drawn at now; 0 while it is not on screen. */
 const scales = new Map<string, number>();
 let published = "";
 let queued = false;
 let sending = false;
-
-const isFlat = (edge: IslandEdge) => edge === "top" || edge === "bottom";
-
-function runOf({ x, y, width, height }: HitRect, edge: IslandEdge): Run {
-  const free = { top: y + height, bottom: y, left: x + width, right: x }[edge];
-  return isFlat(edge) ? { edge, from: x, to: x + width, free } : { edge, from: y, to: y + height, free };
-}
-
-const apart = (a: Run, b: Run) => Math.max(Math.abs(a.from - b.from), Math.abs(a.to - b.to), Math.abs(a.free - b.free));
-
-/**
- * The part of the decor that belongs to the outline the window is cut to now.
- * It is drawn a moment after the outline, so while the two differ only what
- * hangs from the flat side of both stays: the rest would show an empty window.
- */
-function decorAround({ drawn, reach }: Area): HitRect[] {
-  if (!decor) return [];
-  const { rects, at } = decor;
-  const now = runOf(drawn, at.edge);
-  const swells = transitionOrigin && apart(runOf(transitionOrigin, at.edge), runOf(reach, at.edge)) < SWELL;
-  if (swells || apart(now, at) < 0.6) return rects;
-  const { topRadius, bottomRadius, corners } = drawn;
-  const round =
-    { top: bottomRadius, bottom: topRadius, left: corners?.topRight, right: corners?.topLeft }[at.edge] ?? 0;
-  return rects.filter((rect) => {
-    const [cx, cy] = [rect.x + rect.width / 2, rect.y + rect.height / 2];
-    const [along, away] = isFlat(at.edge) ? [cx, cy - now.free] : [cy, cx - now.free];
-    return along > now.from + round + HANGS && along < now.to - round - HANGS && Math.abs(away) < HANGS;
-  });
-}
 
 function flush() {
   queued = false;
@@ -192,7 +150,7 @@ function flush() {
     ...(surface ? [surface.reach, ...(transitionOrigin ? [transitionOrigin] : [])] : []),
     ...circles.map((c) => c.reach),
   ];
-  const drawn = [...(surface ? [surface.drawn, ...decorAround(surface)] : []), ...shown];
+  const drawn = [...(surface ? [surface.drawn, ...decor] : []), ...shown];
   const key = JSON.stringify([rects, drawn]);
   if (key === published || sending) return;
   published = key;
@@ -229,9 +187,10 @@ export function setCircleScale(id: string, scale: number) {
   schedule();
 }
 
-/** What is painted outside the outline, where nothing is clicked, and the free side it hangs from. */
-export function setDecor(rects: HitRect[], at?: Run) {
-  decor = at ? { rects, at } : null;
+/** What is painted outside the outline, where nothing is clicked. */
+export function setDecor(rects: HitRect[]) {
+  if (rects === decor) return;
+  decor = rects;
   schedule();
 }
 
@@ -240,7 +199,7 @@ export function clearAreas() {
   surface = null;
   transitionOrigin = null;
   circles = [];
-  decor = null;
+  decor = [];
   scales.clear();
   published = "";
   flush();

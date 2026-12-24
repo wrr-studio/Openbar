@@ -81,8 +81,9 @@ export interface LightString {
   bulbs: Bulb[];
   /** The cord as points to draw through. */
   cord: { x: number; y: number }[];
-  /** From the middle to either end. */
+  /** From the middle to either end, and to where the corners begin. */
   half: number;
+  flat: number;
   /** The ends of the outline's free side, corners included. */
   ends: readonly [{ x: number; y: number }, { x: number; y: number }];
 }
@@ -222,7 +223,7 @@ export function lightString(
     const [x, y] = turn(contour.middle + side * (contour.flat + contour.radius), contour.depth);
     return { x, y };
   };
-  return { bulbs, cord, half, ends: [end(-1), end(1)] };
+  return { bulbs, cord, half, flat: contour.flat, ends: [end(-1), end(1)] };
 }
 
 /** A calm string's brightness, with a little difference from bulb to bulb. */
@@ -249,6 +250,8 @@ export interface LightsMoment {
   near?: (bulb: Bulb) => number;
   /** How far from its middle a string that is coming on is lit; all of it without this. */
   reach?: number;
+  /** The part around the middle that was lit before. */
+  kept?: number;
 }
 
 /** A string comes on bulb by bulb, over this many points of it at a time. */
@@ -326,7 +329,8 @@ export function lit(bulb: Bulb, half: number, moment: LightsMoment): BulbLook {
   }
   const near = moment.near?.(bulb) ?? 0;
   if (near > 0) level += (1 - level) * near;
-  if (moment.reach !== undefined) level *= smooth((moment.reach - Math.abs(bulb.along)) / FRONT);
+  const away = Math.abs(bulb.along);
+  if (moment.reach !== undefined && away > (moment.kept ?? 0)) level *= smooth((moment.reach - away) / FRONT);
   return { own, over, share, level: Math.min(1, Math.max(0, level)) };
 }
 
