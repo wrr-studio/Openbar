@@ -341,8 +341,11 @@ fn keycode(connection: &RustConnection, keysym: u32) -> Option<u8> {
         .map(|i| min + i as u8)
 }
 
-/// Presses the keys in order and releases them in reverse, through XTEST.
-fn chord(connection: &RustConnection, root: Window, keysyms: &[u32]) -> bool {
+/// Presses the keys in order and releases them in reverse, through XTEST. The
+/// last one is pressed only while `window` has the keyboard, with the X server
+/// held from the look to the key: a window that comes forward meanwhile would
+/// get it.
+fn chord(connection: &RustConnection, root: Window, window: Window, keysyms: &[u32]) -> bool {
     let Some(codes) = keysyms
         .iter()
         .map(|sym| keycode(connection, *sym))
@@ -350,17 +353,35 @@ fn chord(connection: &RustConnection, root: Window, keysyms: &[u32]) -> bool {
     else {
         return false;
     };
-    let mut events: Vec<(u8, u8)> = codes.iter().map(|c| (KEY_PRESS_EVENT, *c)).collect();
-    events.extend(codes.iter().rev().map(|c| (KEY_RELEASE_EVENT, *c)));
-    events.iter().enumerate().all(|(i, (kind, code))| {
-        if i > 0 {
-            std::thread::sleep(KEY_GAP);
-        }
-        // `check` waits for the server, so no key is queued when the connection closes.
+    let Some((last, modifiers)) = codes.split_last() else {
+        return false;
+    };
+    // `check` waits for the server, so no key is queued when the connection closes.
+    let send = |kind: u8, code: u8| {
         connection
-            .xtest_fake_input(*kind, *code, 0, root, 0, 0, 0)
+            .xtest_fake_input(kind, code, 0, root, 0, 0, 0)
             .is_ok_and(|cookie| cookie.check().is_ok())
-    })
+    };
+    let gap = || std::thread::sleep(KEY_GAP);
+    let mut pressed = modifiers.iter().all(|code| {
+        let sent = send(KEY_PRESS_EVENT, *code);
+        gap();
+        sent
+    });
+    if pressed {
+        let _ = connection.grab_server().map(|cookie| cookie.check());
+        pressed = has_keyboard(connection, root, window) && send(KEY_PRESS_EVENT, *last);
+        let _ = connection.ungrab_server().map(|cookie| cookie.check());
+    }
+    if pressed {
+        gap();
+        pressed = send(KEY_RELEASE_EVENT, *last);
+    }
+    for code in modifiers.iter().rev() {
+        gap();
+        pressed &= send(KEY_RELEASE_EVENT, *code);
+    }
+    pressed
 }
 
 const CONTROL: u32 = 0xffe3;
@@ -418,7 +439,11 @@ struct Keyboard<'a> {
 
 impl Keyboard<'_> {
     fn press(&self, keysyms: &[u32]) -> bool {
-        chord(self.connection, self.root, keysyms)
+        self.press_in(self.window, keysyms)
+    }
+
+    fn press_in(&self, window: Window, keysyms: &[u32]) -> bool {
+        chord(self.connection, self.root, window, keysyms)
     }
 
     /// The dialogs open over the window.
@@ -459,7 +484,7 @@ impl Keyboard<'_> {
                 return asked.is_some() || before.is_none();
             };
             let answered = bring_forward(self.connection, self.root, dialog)
-                && answer.iter().all(|key| self.press(&[*key]))
+                && answer.iter().all(|key| self.press_in(dialog, &[*key]))
                 && within(Duration::from_secs(1), || {
                     question().is_none().then_some(())
                 })
@@ -467,7 +492,7 @@ impl Keyboard<'_> {
             if !answered {
                 // Left open, the question would hold up the terminal.
                 if front(self.connection, self.root) == Some(dialog) {
-                    let _ = self.press(&[ESCAPE]);
+                    let _ = self.press_in(dialog, &[ESCAPE]);
                 }
                 return false;
             }
