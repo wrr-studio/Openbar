@@ -108,7 +108,7 @@ On X11 without NVIDIA, WebKitGTK 2.50 (the one the AppImage brings) leaves the i
 
 ## Without 3D acceleration
 
-WebKit gets its GPU buffers for a window through DRI3. On an X server that has none (Xvfb, a VM without 3D) the island stays invisible, so the app sets `WEBKIT_DISABLE_COMPOSITING_MODE=1` when the server lacks DRI3. Set `WEBKIT_DISABLE_COMPOSITING_MODE` yourself, `0` to keep the default, and the app leaves it alone.
+WebKit gets its GPU buffers for a window through DRI3. On an X server that has none (Xvfb, a VM without 3D) WebKitGTK older than 2.54, the AppImage's 2.50 and Ubuntu 24.04's 2.52 among them, leaves the island blank, so there the app sets `WEBKIT_DISABLE_COMPOSITING_MODE=1`. WebKitGTK 2.54 draws the island as it is and stops drawing with that setting (#539), so there the app changes nothing. Set `WEBKIT_DISABLE_COMPOSITING_MODE` yourself, `0` to keep the default, and the app leaves it alone.
 
 ## Not done yet
 
