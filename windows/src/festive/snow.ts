@@ -85,7 +85,7 @@ const MOST: Record<GroundKind, number> = { card: 2, shelf: 4, floor: 8 };
 const SLOPE: Record<GroundKind, number> = { card: 0.5, shelf: 0.6, floor: 0.75 };
 const GRAVITY = 620;
 const MOST_CLUMPS = 260;
-const FLAKE_MASS = 0.8;
+const FLAKE_MASS = 0.34;
 /** How a landing piece spreads over its column and the two on either side. */
 const SPREAD = [0.1, 0.2, 0.4, 0.2, 0.1];
 /** How fast a cleared place snows over, and an overfull one sinks, a second. */
@@ -236,8 +236,8 @@ export class SnowField {
   /** Flakes for this much sky, already spread over it. */
   fill() {
     const area = this.width * this.height;
-    const near = Math.min(34, Math.round(area / 9000));
-    const far = Math.min(64, Math.round(area / 4400));
+    const near = Math.min(80, Math.round(area / 3800));
+    const far = Math.min(140, Math.round(area / 2000));
     while (this.flakes.length < near + far) this.flakes.push(this.flake(this.flakes.length >= near, true));
     this.flakes.length = near + far;
   }
