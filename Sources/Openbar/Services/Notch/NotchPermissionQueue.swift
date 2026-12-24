@@ -26,6 +26,15 @@ struct NotchPermissionQueue: Equatable {
         /// Allow all takes it: answered here, and nothing about it looks risky.
         var joinsAllowAll: Bool { answersHere && ask.risk.isSafe }
 
+        /// How long the ask has waited, in seconds.
+        func waited(now: Date) -> TimeInterval { max(0, now.timeIntervalSince(ask.since)) }
+
+        /// Whole minutes from one on; under that the row counts seconds.
+        func waitedMinutes(now: Date) -> Int? {
+            let minutes = Int(waited(now: now) / 60)
+            return minutes >= 1 ? minutes : nil
+        }
+
         /// What the row shows of the ask on one line: the command or path.
         var line: String {
             let first = ask.detail.split(whereSeparator: \.isNewline).first.map(String.init)
@@ -52,6 +61,19 @@ struct NotchPermissionQueue: Equatable {
     var allowAll: [Row] { rows.filter(\.joinsAllowAll) }
     /// Asks Allow all leaves for the person, one by one.
     var heldBack: Int { rows.count - allowAll.count }
+
+    /// The sessions the list keeps below the queue: all of them until it
+    /// shows, then only those with no ask in it (#616). Goes by the rows, not
+    /// the phase: a session can wait on something the island can't answer.
+    func outside(_ sessions: [ClaudeSession]) -> [ClaudeSession] {
+        guard shows else { return sessions }
+        let queued = Set(rows.map(\.session.id))
+        return sessions.filter { !queued.contains($0.id) }
+    }
+
+    /// Whether this is its session's first row, where its team hangs: a new
+    /// ask joins at the foot and never moves it.
+    func leads(_ row: Row) -> Bool { rows.first { $0.session.id == row.session.id }?.id == row.id }
 
     /// The ask a key answers when no page is open: the oldest one a key may
     /// answer (a question is answered on its card).

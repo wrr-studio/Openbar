@@ -8,6 +8,7 @@ import SwiftUI
 /// row with its own buttons. A new ask joins at the foot.
 struct NotchPermissionQueueView: View {
     let queue: NotchPermissionQueue
+    let now: Date
     let text: NotchClaudeSessionStrings
     @ObservedObject private var service = ClaudeSessionService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,10 +56,16 @@ struct NotchPermissionQueueView: View {
             .foregroundStyle(Self.tint)
             VStack(spacing: 4) {
                 ForEach(queue.rows) { row in
-                    NotchPermissionQueueRow(row: row, name: service.displayName(row.session), text: text)
-                        .transition(reduceMotion ? .opacity
-                                    : .asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)),
-                                                  removal: .opacity.combined(with: .scale(scale: 0.97))))
+                    VStack(alignment: .leading, spacing: 0) {
+                        NotchPermissionQueueRow(row: row, name: service.displayName(row.session), now: now, text: text)
+                        // Its agent team stays in sight, under its first ask (#616).
+                        if queue.leads(row) {
+                            NotchTeamRows(session: row.session, text: text, railX: 18.5) { service.focus(row.session.id) }
+                        }
+                    }
+                    .transition(reduceMotion ? .opacity
+                                : .asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)),
+                                              removal: .opacity.combined(with: .scale(scale: 0.97))))
                 }
             }
             if queue.heldBack > 0, !allowAll.isEmpty {
@@ -86,9 +93,12 @@ struct NotchPermissionQueueView: View {
 struct NotchPermissionQueueRow: View {
     let row: NotchPermissionQueue.Row
     let name: String
+    let now: Date
     let text: NotchClaudeSessionStrings
     @ObservedObject private var service = ClaudeSessionService.shared
     @State private var settling = true
+    @State private var hovered = false
+    @FocusState private var menuFocused: Bool
 
     private var session: ClaudeSession { row.session }
     private var ask: ClaudePermission { row.ask }
@@ -102,18 +112,15 @@ struct NotchPermissionQueueRow: View {
                     NotchClaudeSessionAvatar(session: session, size: CGSize(width: 24, height: 22), badge: 20, agentMark: true)
                         .frame(width: 26)
                     VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 5) {
-                            Text(name)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.95))
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            Text(title)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.55))
-                                .lineLimit(1)
-                                .layoutPriority(1)
-                            if let risk { NotchPermissionRiskTag(title: risk) }
+                        // The wait in words where all of the line fits, else as a clock.
+                        // Then the tool goes, then the project and the risk take a
+                        // line of their own, so the row never grows wider than the
+                        // island and still says whose it is.
+                        ViewThatFits(in: .horizontal) {
+                            headline(waited)
+                            headline(clock, toolFrom: 28)
+                            headline(clock, tool: false, nameFrom: 60)
+                            stacked
                         }
                         if !row.line.isEmpty {
                             Text(verbatim: row.line)
@@ -130,17 +137,117 @@ struct NotchPermissionQueueRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(NotchButtonStyle(cornerRadius: 10, lifts: false))
-            .help(text.queueOpenHelp)
-            .accessibilityLabel([name, title, risk, row.line].compactMap { $0 }.joined(separator: ", "))
+            .help([branch, text.queueOpenHelp].compactMap { $0 }.joined(separator: "\n"))
+            .accessibilityLabel([name, session.project, branch, title, risk, row.line, waited]
+                .compactMap { $0 }.joined(separator: ", "))
+            // The ⋯ takes the clock's place under the pointer or the keyboard.
+            .overlay(alignment: .topTrailing) {
+                NotchSessionQuietMenuButton(session: session, text: text, compact: true)
+                    .focused($menuFocused)
+                    .opacity(showsMenu ? 1 : 0)
+                    .padding(.top, 3)
+            }
             buttons.disabled(settling)
         }
         .padding(.trailing, 6)
         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        // Mute or hide it or its folder, as on a row of the list (#616).
+        .contextMenu { NotchSessionQuietMenuItems(session: session, text: text) }
         .task(id: row.id) {
             settling = true
             try? await Task.sleep(for: .seconds(NotchClaudeSessionsSupport.settleDelay))
             settling = false
         }
+    }
+
+    private var showsMenu: Bool { hovered || menuFocused }
+    private var branch: String? { NotchSessionGroups.branchLabel(session)?.full }
+
+    /// How long this ask has waited, worded as the list's clock.
+    private var waited: String {
+        row.waitedMinutes(now: now).map { text.waitingFor(minutes: $0) } ?? AgentFormat.clock(row.waited(now: now))
+    }
+
+    private var clock: String { AgentFormat.clock(row.waited(now: now)) }
+
+    /// Whose ask it is, of which project, the tool, the risk and the wait. In
+    /// a narrow island the tool gives way first, then the project, then the
+    /// name; the risk and the clock are never cut. `toolFrom` and `nameFrom`
+    /// are the least room this form of the line still takes for them, cut.
+    private func headline(_ clock: String, tool: Bool = true,
+                          toolFrom: CGFloat = .infinity, nameFrom: CGFloat = .infinity) -> some View {
+        HStack(spacing: 5) {
+            NotchFitsFrom(width: nameFrom) { nameLabel }
+                .layoutPriority(2)
+            if let quiet = session.quiet { NotchSessionQuietMark(quiet: quiet, text: text) }
+            projectTag(from: tool ? .infinity : leastTag)
+                .layoutPriority(1)
+            if tool {
+                NotchFitsFrom(width: toolFrom) {
+                    Text(title)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+            }
+            if let risk { NotchPermissionRiskTag(title: risk) }
+            Spacer(minLength: 0)
+            clockLabel(clock)
+        }
+    }
+
+    /// The narrowest islands: the name and the wait, then the project and the
+    /// risk. The risk stays whole, on two lines if need be; the project goes
+    /// if both don't fit.
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 5) {
+                nameLabel
+                if let quiet = session.quiet { NotchSessionQuietMark(quiet: quiet, text: text) }
+                Spacer(minLength: 0)
+                clockLabel(clock)
+            }
+            if let risk {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        projectTag(from: leastTag)
+                        NotchPermissionRiskTag(title: risk)
+                    }
+                    NotchPermissionRiskTag(title: risk)
+                    NotchPermissionRiskTag(title: risk, wraps: true)
+                }
+            } else {
+                projectTag(from: leastTag)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var leastTag: CGFloat { NotchClaudeProjectTag.leastWidth(session.project, size: 10) }
+
+    private func projectTag(from width: CGFloat) -> some View {
+        NotchFitsFrom(width: width) {
+            NotchClaudeProjectTag(project: session.project, size: 10, shrinks: true)
+        }
+    }
+
+    private var nameLabel: some View {
+        Text(name)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.95))
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    private func clockLabel(_ clock: String) -> some View {
+        Text(clock)
+            .font(.system(size: 11, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(session.tint)
+            .fixedSize()
+            .opacity(showsMenu ? 0 : 1)
     }
 
     /// A question does nothing until it is answered.
@@ -152,14 +259,23 @@ struct NotchPermissionQueueRow: View {
         return ask.tool
     }
 
+    /// An answered row leaves and the next one moves up at once, so the second
+    /// click of a double click would answer whichever ask took its place.
+    private var secondClick: Bool {
+        guard let event = NSApp.currentEvent, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return false }
+        return event.clickCount > 1
+    }
+
     @ViewBuilder private var buttons: some View {
         HStack(spacing: 5) {
             if row.answersHere {
                 NotchClaudeDecisionButton(title: text.deny, symbol: "xmark", role: .deny, compact: true) {
+                    guard !secondClick else { return }
                     service.decide(session.id, request: ask.requestID, .deny)
                 }
                 if row.offersAlways {
                     NotchClaudeDecisionButton(title: text.alwaysAllow, symbol: "checkmark.seal", role: .secondary, compact: true) {
+                        guard !secondClick else { return }
                         // Codex's Always lasts its turn, as on its card.
                         if session.codexServer {
                             service.decide(session.id, request: ask.requestID, .allow, autoAllowTurn: true)
@@ -169,6 +285,7 @@ struct NotchPermissionQueueRow: View {
                     }
                 }
                 NotchClaudeDecisionButton(title: text.allow, symbol: "checkmark", role: .allow, compact: true) {
+                    guard !secondClick else { return }
                     service.decide(session.id, request: ask.requestID, .allow)
                 }
             } else {
@@ -181,18 +298,37 @@ struct NotchPermissionQueueRow: View {
     }
 }
 
+/// Tells `ViewThatFits` its view fits from this width on, where the view would
+/// be cut, rather than only at its full width.
+private struct NotchFitsFrom: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        let size = view.sizeThatFits(proposal)
+        return proposal.width == nil ? CGSize(width: min(width, size.width), height: size.height) : size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 /// Why Allow all leaves an ask out, in a word or three.
 struct NotchPermissionRiskTag: View {
     let title: String
+    /// Onto more lines where one is too short for it, rather than wider.
+    var wraps = false
 
     var body: some View {
         Text(title)
             .font(.system(size: 9.5, weight: .semibold))
             .foregroundStyle(Color.orange)
-            .lineLimit(1)
+            .lineLimit(wraps ? nil : 1)
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
-            .background(Color.orange.opacity(0.16), in: Capsule())
-            .fixedSize()
+            .background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .fixedSize(horizontal: !wraps, vertical: true)
     }
 }

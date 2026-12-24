@@ -42,7 +42,10 @@ const SHORTEST_LIST = 96;
  * (scrolled or not).
  */
 export function naturalListHeight(list: HTMLElement): number {
-  const children = [...list.children].filter((child) => (child as HTMLElement).offsetParent !== null);
+  // A row on its way out is lifted out of the flow and takes no room (#616).
+  const children = [...list.children].filter(
+    (child) => (child as HTMLElement).offsetParent !== null && getComputedStyle(child).position !== "absolute",
+  );
   const last = children[children.length - 1];
   const style = getComputedStyle(list);
   const paddingTop = parseFloat(style.paddingTop) || 0;

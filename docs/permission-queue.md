@@ -10,6 +10,22 @@ and Linux.
   command or file on one line. A session that asks several things at once
   (Claude Code's subagents, a Codex thread and its subagents) gets a row for
   each.
+- A session in the queue is not listed again below it (#616). It goes back to
+  its place in the list once none of its asks are left in the queue, so the
+  sessions at work stay in sight. A session that waits on something the island
+  can't answer has no row in the queue and stays in the list. Grouped by
+  project or agent, a group whose sessions are all in the queue isn't drawn,
+  and a script's notice filed in it moves to the top.
+- A row also says the project and how long that ask has waited, in the list's
+  style. The branch is in its tooltip and its screen reader label. A right-click
+  or the ⋯ in the clock's place (Tab reaches it) opens the menu that mutes and
+  hides the session. An agent team's teammates hang under their lead's first
+  row.
+- Where a row is short of room the wait turns from words into a clock, then the
+  tool gives way and goes when only a letter or two would fit, then the
+  project, then the name. On the Mac's narrowest islands the project and the
+  reason get a line of their own instead. The reason Allow all leaves the ask
+  out is never cut.
 - Each row has its own Deny, Always and Allow. Always does what it does on the
   card: Claude Code's "don't ask again" rules, OpenCode's and Vibe's
   session-wide allow, and Codex's Always for the rest of the turn.
@@ -78,6 +94,12 @@ host.
   not only the first, so rows can be answered in any order. Each ask waits the
   usual 0.8 s settle delay on its own, and inspection grants are kept for every
   held ask.
+- The list below leaves out the sessions of the queue's rows
+  (`NotchPermissionQueue.outside`, `outsideQueue` in `queue.ts`), not those in
+  the waiting phase.
+- As the queue closes, the last ask's session comes back to the list with its
+  own Allow and Deny. They wait the settle delay from the moment they show, so
+  a click meant for the queue can't answer that row.
 - Allow all sends one ordinary `decide(…, allow)` per safe, settled row, so
   each one passes the same checks as a click.
 
@@ -88,4 +110,6 @@ host.
 - Windows/Linux: `cargo test --lib sessions::`, `bun run test`,
   `npm run test:held-requests` (asks over another app, #594) and
   `npm run test:permission-queue` (the island page in headless Chromium:
-  five asks, Allow all, an ask behind another, a new ask while a card is open).
+  five asks, Allow all, an ask behind another, a new ask while a card is open,
+  no session shown twice, the narrowest island, the row's menu, and the queue
+  closing on its last ask).

@@ -8,7 +8,16 @@ import { t, tf } from "../i18n";
 
 import { S } from "./strings";
 import { waitedMinutes } from "./reminders";
-import { isWaiting, isWorking, type Phase, type Provider, type Session, type Tokens, isActive } from "./types";
+import {
+  isWaiting,
+  isWorking,
+  type Permission,
+  type Phase,
+  type Provider,
+  type Session,
+  type Tokens,
+  isActive,
+} from "./types";
 
 export const CLAUDE_TINT = "#D97857";
 /** Codex's periwinkle, the same as the Mac's agent tint. */
@@ -227,6 +236,13 @@ export function phaseClock(session: Session, now: number): string | null {
   }
   if (isWaiting(session.phase) || session.phase === "background") return clock(now - session.phaseSince);
   return null;
+}
+
+/** How long one ask has waited, worded as the row's clock: seconds first, whole minutes from one on (#616). */
+export function askClock(ask: Permission, now: number): string {
+  const waited = Math.max(0, now - ask.since);
+  const minutes = Math.floor(waited / 60);
+  return minutes >= 1 ? S.waitingFor(minutes) : clock(waited);
 }
 
 /** "Done after 4m 12s". */

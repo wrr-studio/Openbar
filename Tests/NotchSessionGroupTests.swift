@@ -45,6 +45,31 @@ enum NotchSessionGroupTests {
         suite.expect(agents == ["Claude Code:3", "Codex:1", "Gemini CLI:1"], "agents by their own names: \(agents)")
         suite.expect(byAgent.first?.sessions.first?.id == list.first?.id, "groups and the list agree on who comes first")
         suite.expect(NotchSessionGroups.groups(list, by: .none).isEmpty, "None keeps one list")
+        queued(suite)
+    }
+
+    /// The groups below the permission queue hold the sessions it doesn't (#616).
+    static func queued(_ suite: TestSuite) {
+        func asking(_ id: String, _ project: String, _ provider: ClaudeSessionProvider = .claude) -> ClaudeSession {
+            var waiting = session(id, project, provider, .waitingPermission)
+            waiting.permission = NotchPermissionQueueTests.ask(id, 1)
+            return waiting
+        }
+        let list = [asking("1", "api"), asking("2", "web", .codex), session("3", "web", .claude, .waitingPermission),
+                    session("4", "web", .claude, .generating)]
+        let below = NotchPermissionQueue(list).outside(list)
+        let byProject = NotchSessionGroups.groups(below, by: .project)
+        suite.expect(byProject.map(\.title) == ["web"], "a group whose sessions are all in the queue isn't drawn")
+        suite.expect(byProject.first?.sessions.map(\.id) == ["3", "4"] && byProject.first?.waiting == 1,
+                     "a group counts the rows under it, and those of them that wait")
+        suite.expect(NotchSessionGroups.groups(below, by: .agent).map(\.title) == ["Claude Code"], "by agent too")
+
+        func notice(_ id: String, _ project: String) -> IslandNotice {
+            IslandNotice(id: id, kind: .notice(.info), source: "CI", title: nil, text: id, project: "/x/\(project)", date: at)
+        }
+        let placed = IslandNoticeBoard.placement([notice("a", "api"), notice("w", "web")], groups: Set(byProject.map(\.key)))
+        suite.expect(placed.top.map(\.id) == ["a"] && placed.grouped.values.flatMap { $0 }.map(\.id) == ["w"],
+                     "a notice of a group that isn't drawn goes on top")
     }
 
     static func folds(_ suite: TestSuite) {

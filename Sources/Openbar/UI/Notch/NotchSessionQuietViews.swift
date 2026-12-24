@@ -62,6 +62,8 @@ struct NotchSessionQuietMenuItems: View {
 struct NotchSessionQuietMenuButton: View {
     let session: ClaudeSession
     let text: NotchClaudeSessionStrings
+    /// The size of a queue row's clock, whose place it takes (#616).
+    var compact = false
     var onHidden: (() -> Void)? = nil
 
     var body: some View {
@@ -71,8 +73,8 @@ struct NotchSessionQuietMenuButton: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.9))
-                .frame(width: 28, height: 28)
-                .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .frame(width: compact ? 20 : 28, height: compact ? 18 : 28)
+                .contentShape(RoundedRectangle(cornerRadius: compact ? 6 : 9, style: .continuous))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)

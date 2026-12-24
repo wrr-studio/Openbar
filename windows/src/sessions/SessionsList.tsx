@@ -12,7 +12,7 @@ import { useLocale } from "../i18n";
 
 import { Check, ChevronRight, X } from "lucide-react";
 import { AgentFace } from "../shared/ui/AgentFace";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { CSSProperties, ReactNode } from "react";
 import { Collapse } from "../shared/ui/motionKit";
 import { BranchChip, GroupHeader } from "./SessionGroups";
@@ -45,14 +45,15 @@ import { RunningMark } from "./Running";
 import { useMenu } from "../shared/ui/Menu";
 import { isQuiet } from "./quiet";
 import { S } from "./strings";
-import { settled, useSessions } from "./store";
+import { useSessions } from "./store";
 import { isWaiting, PROVIDER_NAMES, type Session } from "./types";
 import { presentedSnapshot } from "./presentation";
 import { useAgents } from "../agents/store";
 import { limitReset, resetText } from "./limits";
 import { ContinueMark } from "./LimitResume";
 import { PermissionQueue } from "./PermissionQueue";
-import { permissionQueue } from "./queue";
+import { outsideQueue, permissionQueue } from "./queue";
+import { useSettled } from "./useSettled";
 import { TeamRows } from "./team/TeamRows";
 import { teamActivity } from "./team/team";
 import { placeExternal, useExternal } from "./external";
@@ -92,6 +93,7 @@ const REORDER = { type: "spring", stiffness: 322.3, damping: 30.5 } as const;
 
 export function SessionsList() {
   useLocale();
+  const reduce = useReducedMotion();
   const sessions = useSessions((s) => presentedSnapshot(s).sessions);
   const grouping = useSessions((s) => s.prefs.grouping);
   const hiddenCount = useSessions((s) => s.snapshot.sessions.filter((x) => x.quiet?.mode === "hide").length);
@@ -118,11 +120,17 @@ export function SessionsList() {
   }
   // More than one ask waiting: all of them first, in one queue (#269).
   const queue = permissionQueue(sessions);
-  const top = queue.shows ? <PermissionQueue queue={queue} now={now} /> : null;
+  // Its sessions show there and not again below (#616).
+  const listed = outsideQueue(sessions, queue);
+  const top = (
+    <AnimatePresence initial={false} mode="popLayout">
+      {queue.shows ? <PermissionQueue key="queue" queue={queue} now={now} /> : null}
+    </AnimatePresence>
+  );
   if (grouping !== "none")
     return (
       <GroupedList
-        sessions={sessions}
+        sessions={listed}
         by={grouping}
         now={now}
         top={
@@ -131,7 +139,6 @@ export function SessionsList() {
             <LaterSection />
           </>
         }
-        quick={!queue.shows}
         footer={<HiddenFooter />}
       />
     );
@@ -140,17 +147,17 @@ export function SessionsList() {
       <ExternalRows items={placeExternal(external, grouping, []).top} now={now} />
       {top}
       <LaterSection />
-      <AnimatePresence initial={false}>
-        {orderSessions(sessions).map((session) => (
+      <AnimatePresence initial={false} mode="popLayout">
+        {orderSessions(listed).map((session) => (
           <motion.div
             key={session.id}
-            layout
+            layout={!reduce}
             transition={REORDER}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            <Row session={session} now={now} quickDecisions={!queue.shows} />
+            <Row session={session} now={now} />
             <TeamRows session={session} />
           </motion.div>
         ))}
@@ -166,20 +173,20 @@ function GroupedList({
   by,
   now,
   top,
-  quick,
   footer,
 }: {
   sessions: Session[];
   by: "project" | "agent";
   now: number;
   top: ReactNode;
-  quick: boolean;
   footer: ReactNode;
 }) {
+  const reduce = useReducedMotion();
   const collapsed = useSessions((s) => s.prefs.collapsedGroups);
   const groups = groupSessions(orderSessions(sessions), by);
   // A notice or question goes in its project's group, else on top (#410).
-  // A folded group files none, so a question never waits out of sight.
+  // A folded group files none, so a question never waits out of sight; nor
+  // does a group whose sessions are all in the queue, which isn't drawn (#616).
   const external = placeExternal(
     useExternal((s) => s.items),
     by,
@@ -189,7 +196,7 @@ function GroupedList({
     <div className="s-list is-grouped">
       <ExternalRows items={external.top} now={now} />
       {top}
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} mode="popLayout">
         {groups.map((group) => {
           const folded = collapsed.includes(group.key);
           const tint =
@@ -197,7 +204,7 @@ function GroupedList({
           return (
             <motion.section
               key={group.key}
-              layout="position"
+              layout={reduce ? false : "position"}
               transition={REORDER}
               className={`s-group${folded ? " is-collapsed" : ""}`}
               style={{ "--s-group-tint": tint } as CSSProperties}
@@ -209,17 +216,17 @@ function GroupedList({
               <Collapse open={!folded}>
                 <div className="s-group-rows">
                   <ExternalRows items={external.inGroup.get(group.key) ?? []} now={now} inProject={by === "project"} />
-                  <AnimatePresence initial={false}>
+                  <AnimatePresence initial={false} mode="popLayout">
                     {group.sessions.map((session) => (
                       <motion.div
                         key={session.id}
-                        layout="position"
+                        layout={reduce ? false : "position"}
                         transition={REORDER}
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                       >
-                        <Row session={session} now={now} inProject={by === "project"} quickDecisions={quick} />
+                        <Row session={session} now={now} inProject={by === "project"} />
                         <TeamRows session={session} />
                       </motion.div>
                     ))}
@@ -235,18 +242,7 @@ function GroupedList({
   );
 }
 
-function Row({
-  session,
-  now,
-  inProject = false,
-  quickDecisions = true,
-}: {
-  session: Session;
-  now: number;
-  inProject?: boolean;
-  /** Allow and Deny beside a short ask; off while the queue shows it (#269). */
-  quickDecisions?: boolean;
-}) {
+function Row({ session, now, inProject = false }: { session: Session; now: number; inProject?: boolean }) {
   useLocale();
   const custom = useSessions((s) => s.names[session.id]);
   const lookedAt = useSessions((s) => s.lookedAt[session.id]);
@@ -262,7 +258,7 @@ function Row({
     teamActivity(session, sessionPhaseLabel(session)) ??
     activityText(session, name, resumes ? resetText(resumes, now, locale) : null);
   const limited = session.phase === "limited";
-  const quick = quickDecisions && session.permission?.fitsOnALine && session.permission.questions.length === 0;
+  const quick = session.permission?.fitsOnALine && session.permission.questions.length === 0;
   const color = projectColor(session.project);
   const waiting = isWaiting(session.phase);
   // A session whose Clawd sleeps fades back a little; sessions.css brings it
@@ -354,7 +350,9 @@ function Row({
 
 function QuickDecision({ session }: { session: Session }) {
   useLocale();
-  const ready = useSessions((s) => settled(s, session));
+  // Counted from when the buttons show, not the ask: as the queue closes, this
+  // row can take the place of the button being clicked (#616).
+  const ready = useSettled(session.permission?.requestId);
   const decide = useSessions((s) => s.decide);
   return (
     <div className="s-quick" onClick={(e) => e.stopPropagation()}>
