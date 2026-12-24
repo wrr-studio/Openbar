@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{
-    ConnectionExt as _, GrabMode, GrabStatus, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, Window,
+    ConnectionExt as _, GrabMode, GrabStatus, KEY_PRESS_EVENT, KEY_RELEASE_EVENT, KeyButMask,
+    Window,
 };
 use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
@@ -36,6 +37,9 @@ const KEY_GAP: Duration = Duration::from_millis(10);
 const PASTE_ASKED: Duration = Duration::from_secs(2);
 /// How long it gets to put the words in, once it asked for them.
 const PASTE_READ: Duration = Duration::from_millis(250);
+
+/// How long a step waits for the person to let go of Shift, Ctrl, Alt or Super.
+const LET_GO: Duration = Duration::from_secs(1);
 
 /// The window that had the keyboard before the island took it, which gets it
 /// back after a reply (0 for none).
@@ -256,6 +260,25 @@ fn keyboard_held(connection: &RustConnection, root: Window) -> bool {
     !taken
 }
 
+/// Whether Shift, Ctrl, Alt or Super is down: still held after the shortcut
+/// that sent the reply, or for the next one (Alt+Tab). With one of them the
+/// paste is some other key to the session, and Return may break the line.
+fn modifier_down(connection: &RustConnection, root: Window) -> bool {
+    let modifiers = KeyButMask::SHIFT | KeyButMask::CONTROL | KeyButMask::MOD1 | KeyButMask::MOD4;
+    connection
+        .query_pointer(root)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .is_some_and(|pointer| pointer.mask.intersects(modifiers))
+}
+
+/// `text` without control characters, line breaks and tabs aside: copied from
+/// a terminal's output, they make Ghostty and Konsole ask before they paste.
+fn plain(text: &str) -> String {
+    let kept = |c: &char| !c.is_control() || matches!(c, '\n' | '\r' | '\t');
+    text.chars().filter(kept).collect()
+}
+
 /// What `look` finds, asked again and again for at most `timeout`.
 fn within<T>(timeout: Duration, look: impl Fn() -> Option<T>) -> Option<T> {
     let deadline = Instant::now() + timeout;
@@ -461,7 +484,8 @@ impl Keyboard<'_> {
 
 impl Typist for Keyboard<'_> {
     fn paste(&mut self, text: &str) -> bool {
-        let Some(copy) = native::offer(text) else {
+        let text = plain(text);
+        let Some(copy) = native::offer(&text) else {
             return false;
         };
         // GNOME Terminal pastes nothing until it has looked at a new copy, and
@@ -505,9 +529,13 @@ impl Typist for Keyboard<'_> {
     }
 
     fn in_front(&mut self) -> bool {
-        front(self.connection, self.root) == Some(self.window)
-            && has_keyboard(self.connection, self.root, self.window)
+        let free = || (!modifier_down(self.connection, self.root)).then_some(());
+        // The look at the tab takes a moment, and the keyboard may go to
+        // another window meanwhile, so it is asked about last.
+        within(LET_GO, free).is_some()
             && self.also.still.is_none_or(|still| still(self.window))
+            && front(self.connection, self.root) == Some(self.window)
+            && has_keyboard(self.connection, self.root, self.window)
     }
 }
 
@@ -792,6 +820,12 @@ mod tests {
         assert!(play(&wezterm::steps("run the tests", &[]), &mut fake, &look).is_err());
         assert_eq!(fake.log, ["paste run the tests", "wait 80"]);
         assert!(asked.get(), "a stuck terminal gets no Return either");
+    }
+
+    #[test]
+    fn control_characters_stay_out_of_a_paste() {
+        assert_eq!(plain("a\u{1b}[201~b\u{3}c\u{9b}d"), "a[201~bcd");
+        assert_eq!(plain("żółw\r\n\tdwa 🙂"), "żółw\r\n\tdwa 🙂");
     }
 
     #[test]
