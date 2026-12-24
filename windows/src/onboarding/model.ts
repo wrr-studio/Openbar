@@ -118,3 +118,34 @@ export function shouldConnectClaude(present: boolean | null, hooks: ClaudeHooks 
 
 export type Step = "welcome" | "agents" | "tryIt" | "done";
 export const STEPS: readonly Step[] = ["welcome", "agents", "tryIt", "done"];
+
+export interface DemoRound {
+  provider: Provider;
+  project: string;
+  command: string;
+}
+
+/** The requests the drawn island plays, each round another agent; the last one's command is this system's own. */
+export function demoRounds(linux: boolean): DemoRound[] {
+  return [
+    { provider: "claude", project: "checkout-api", command: "npm test" },
+    { provider: "codex", project: "mobile-app", command: "dotnet build" },
+    { provider: "gemini", project: "landing-page", command: "git push" },
+    { provider: "opencode", project: "infra", command: "terraform plan" },
+    { provider: "copilot", project: "docs-site", command: "bun run build" },
+    linux
+      ? { provider: "cursor", project: "design-system", command: "rm -rf dist" }
+      : { provider: "cursor", project: "design-system", command: "rd /s dist" },
+  ];
+}
+
+/** The folder the demo's agent reads, as this system writes a path. */
+export const demoFolder = (project: string, linux: boolean) => `${project}${linux ? "/" : "\\"}src`;
+
+/** Where the last step draws the desktop's bar: Windows' taskbar is at the bottom, a Linux panel where the desktop keeps it. */
+export type PanelEdge = "top" | "bottom";
+
+export function panelEdge(linux: boolean, answer: unknown): PanelEdge {
+  if (!linux) return "bottom";
+  return answer === "bottom" ? "bottom" : "top";
+}

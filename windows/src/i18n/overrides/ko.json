@@ -926,6 +926,8 @@
   "windows.onboarding.welcomeToolkit": "Dynamic Island에는 음악, 믹서, 캘린더 등도 있습니다.",
   "windows.onboarding.doneBody": "세션은 화면 위쪽에 나타납니다. 알림 영역의 헬멧으로 설정을 엽니다.",
   "windows.onboarding.doneTray": "알림 영역",
+  "windows.onboarding.doneBodyLinux": "세션은 화면 위쪽에 나타납니다. 시스템 트레이의 헬멧으로 설정을 엽니다.",
+  "windows.onboarding.doneTrayLinux": "시스템 트레이",
   "windows.onboarding.doneIsland": "Dynamic Island",
   "windows.claudeAccounts.title": "Claude 계정",
   "windows.claudeAccounts.hint": "Claude Code가 로그인 정보를 보관하는 폴더마다 하나의 계정입니다: %USERPROFILE%\\.claude, 그리고 CLAUDE_CONFIG_DIR로 시작하는 다른 폴더. 이름을 붙이면 세션과 한도가 어느 계정 것인지 알 수 있습니다.",

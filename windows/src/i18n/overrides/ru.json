@@ -926,6 +926,8 @@
   "windows.onboarding.welcomeToolkit": "В Dynamic Island есть ещё музыка, микшер, календарь и многое другое.",
   "windows.onboarding.doneBody": "Сессии появляются вверху экрана. Шлем в области уведомлений открывает настройки.",
   "windows.onboarding.doneTray": "Область уведомлений",
+  "windows.onboarding.doneBodyLinux": "Сессии появляются вверху экрана. Шлем в системном трее открывает настройки.",
+  "windows.onboarding.doneTrayLinux": "Системный трей",
   "windows.onboarding.doneIsland": "Dynamic Island",
   "windows.claudeAccounts.title": "Аккаунты Claude",
   "windows.claudeAccounts.hint": "Каждая папка, где Claude Code хранит вход, — это аккаунт: %USERPROFILE%\\.claude и любая другая, с которой вы запускаете его через CLAUDE_CONFIG_DIR. Дайте им имена, чтобы сеансы и лимиты показывали, где какой.",

@@ -926,6 +926,8 @@
   "windows.onboarding.welcomeToolkit": "Dynamic Island’da müzik, mikser, takvim ve daha fazlası da var.",
   "windows.onboarding.doneBody": "Oturumlar ekranın üstünde görünür. Bildirim alanındaki kask ayarları açar.",
   "windows.onboarding.doneTray": "Bildirim alanı",
+  "windows.onboarding.doneBodyLinux": "Oturumlar ekranın üstünde görünür. Sistem tepsisindeki kask ayarları açar.",
+  "windows.onboarding.doneTrayLinux": "Sistem tepsisi",
   "windows.onboarding.doneIsland": "Dynamic Island",
   "windows.claudeAccounts.title": "Claude hesapları",
   "windows.claudeAccounts.hint": "Claude Code'un oturumunu sakladığı her klasör bir hesaptır: %USERPROFILE%\\.claude ve CLAUDE_CONFIG_DIR ile başlattığın diğerleri. Oturumlar ve limitler hangisinin hangisi olduğunu söylesin diye onlara ad ver.",

@@ -198,6 +198,37 @@ fn default_edge() -> Edge {
     Edge::Bottom
 }
 
+/// A monitor and what its bars leave of it, in physical pixels.
+fn areas(monitor: &tauri::Monitor) -> (Area, Area) {
+    let rect = monitor.work_area();
+    (
+        Area {
+            x: f64::from(monitor.position().x),
+            y: f64::from(monitor.position().y),
+            width: f64::from(monitor.size().width),
+            height: f64::from(monitor.size().height),
+        },
+        Area {
+            x: f64::from(rect.position.x),
+            y: f64::from(rect.position.y),
+            width: f64::from(rect.size.width),
+            height: f64::from(rect.size.height),
+        },
+    )
+}
+
+/// Whether the bar with the tray is at the bottom of the window's monitor.
+pub fn bar_at_bottom<R: Runtime>(window: &WebviewWindow<R>) -> bool {
+    let edge = match window.current_monitor() {
+        Ok(Some(monitor)) => {
+            let (area, work) = areas(&monitor);
+            bar_edge(area, work, default_edge())
+        }
+        _ => default_edge(),
+    };
+    edge == Edge::Bottom
+}
+
 /// Places the window by its icon, or by the bar of the monitor the pointer is on.
 fn position<R: Runtime>(window: &WebviewWindow<R>) {
     let app = window.app_handle();
@@ -216,19 +247,7 @@ fn position<R: Runtime>(window: &WebviewWindow<R>) {
         .or_else(|| app.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return };
     let scale = monitor.scale_factor();
-    let area = Area {
-        x: f64::from(monitor.position().x),
-        y: f64::from(monitor.position().y),
-        width: f64::from(monitor.size().width),
-        height: f64::from(monitor.size().height),
-    };
-    let rect = monitor.work_area();
-    let work = Area {
-        x: f64::from(rect.position.x),
-        y: f64::from(rect.position.y),
-        width: f64::from(rect.size.width),
-        height: f64::from(rect.size.height),
-    };
+    let (area, work) = areas(&monitor);
     let (w, h) = size();
     let physical = (w * scale, h * scale);
     let edge = bar_edge(area, work, default_edge());

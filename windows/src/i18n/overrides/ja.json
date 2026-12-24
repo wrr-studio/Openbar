@@ -926,6 +926,8 @@
   "windows.onboarding.welcomeToolkit": "Dynamic Island には音楽、ミキサー、カレンダーなどもあります。",
   "windows.onboarding.doneBody": "セッションは画面の上に表示されます。通知領域のヘルメットから設定を開けます。",
   "windows.onboarding.doneTray": "通知領域",
+  "windows.onboarding.doneBodyLinux": "セッションは画面の上に表示されます。システムトレイのヘルメットから設定を開けます。",
+  "windows.onboarding.doneTrayLinux": "システムトレイ",
   "windows.onboarding.doneIsland": "Dynamic Island",
   "windows.claudeAccounts.title": "Claude アカウント",
   "windows.claudeAccounts.hint": "Claude Code がサインイン情報を保存するフォルダーはそれぞれ 1 つのアカウントです：%USERPROFILE%\\.claude と、CLAUDE_CONFIG_DIR で起動するほかのフォルダー。名前を付けると、セッションと上限がどれのものか分かります。",
