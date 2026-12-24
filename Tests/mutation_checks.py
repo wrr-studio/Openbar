@@ -1536,6 +1536,15 @@ S = "Sources/Openbar/Services/ClaudeSessions/"
 # Each one is a mistake that would let an agent do what the person refused,
 # lose the person's own settings, or let someone else answer for them.
 SESSION_MUTATIONS = [
+    ("a request over another app is only counted (#594)", "sessions",
+     "Sources/Openbar/Services/Notch/NotchSessionAttention.swift",
+     "            fresh[id] = request\n", "",
+     "a request over another app shows one notice, on its session"),
+    ("a request whose notice could not show is not tried again (#594)", "sessions",
+     "Sources/Openbar/Services/Notch/NotchService.swift",
+     "              sessionAttention.hasUntold || !heldQuestions.isEmpty\n",
+     "              !heldQuestions.isEmpty\n",
+     "a notice a louder one kept out comes by itself, once"),
     ("Deny from the island tells Claude Code to go ahead", "sessions",
      S + "ClaudeHookMessage.swift",
      '            body = ["behavior": "deny",\n', '            body = ["behavior": "allow",\n',
