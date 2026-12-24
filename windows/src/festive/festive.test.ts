@@ -9,12 +9,13 @@ import { makeGeometry } from "../island/geometry";
 import { DEFAULT_SETTINGS } from "../island/settings";
 import { useIsland } from "../island/store";
 import type { Session } from "../sessions/types";
+import { bridge } from "../shared/bridge";
 import { untilBeat } from "./beat";
 import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
 import { lightRects } from "./FairyLights";
 import { AMBER, BULB_COLORS, DEPTH, FINISHED, lightString, lit, shownColor, Swing } from "./lights";
 import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
-import { followNewYear } from "./service";
+import { dressTray, followNewYear } from "./service";
 import { Fireworks, passLength, sleighAt } from "./sky";
 import { capPaths } from "./SnowCap";
 import { ballRadius, type Ground, hangAt, makePile, SnowField } from "./snow";
@@ -445,6 +446,24 @@ describe("the sky", () => {
     expect(launched).toBeLessThanOrEqual(20);
     for (let time = 0; time < 6; time += 0.03) fireworks.step(0.03, 500, 300, false);
     expect(fireworks.busy).toBe(false);
+  });
+});
+
+describe("the tray icon", () => {
+  afterEach(resetFestive);
+
+  it("wears a hat with the winter outfits, and is told only of a change", () => {
+    const told = vi.spyOn(bridge.tray, "hat").mockResolvedValue(undefined);
+    const stop = dressTray();
+    expect(told).not.toHaveBeenCalled();
+    useFestive.setState({ on: true, outfits: true });
+    useFestive.setState({ finished: 3 });
+    expect(told.mock.calls).toEqual([[true]]);
+    useFestive.setState({ outfits: false });
+    expect(told).toHaveBeenLastCalledWith(false);
+    stop();
+    useFestive.setState({ outfits: true });
+    expect(told).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -342,6 +342,7 @@ pub fn run() {
             locale::locale_settings,
             desktop_look::desktop_look,
             tray::tray_battery_warning,
+            tray::tray_hat,
             tray::tray_sessions_update,
             tray::tray_sessions_icon,
             tray::tray_sessions_pulse,

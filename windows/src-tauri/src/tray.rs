@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Vorssaint
 
 //! The tray icon by the clock: settings and quit. A low battery marks it with
-//! a dot in the warning's colour, where the Mac tints its menu bar reading.
+//! a dot in the warning's colour, where the Mac tints its menu bar reading,
+//! and in the holidays it wears a Santa hat.
 //!
 //! The sessions have an icon of their own beside it when they show in the
 //! tray (#331): the agent's face, a dot and the count while sessions wait,
@@ -97,6 +98,96 @@ fn with_dot(rgba: &[u8], width: u32, height: u32, color: [u8; 3]) -> Vec<u8> {
     out
 }
 
+/// A pixel Santa hat, a cell a character (src/festive/SantaHat.tsx).
+const HAT: [&[u8; 14]; 9] = [
+    b"......RRRR....",
+    b"....RRRRRRRr..",
+    b"...RRRRRRRRrr.",
+    b"..RRRRRRRRrrr.",
+    b"..RRRRRRRr.rr.",
+    b".RRRRRRRRr.WW.",
+    b"WWWWWWWWWWVWWV",
+    b"WWWWWWWWWWV.V.",
+    b".VVVVVVVVV....",
+];
+/// Where it sits on the helmet, in an icon 32 cells wide.
+const HAT_AT: (f32, f32) = (5.0, 1.0);
+
+fn hat_color(column: f32, row: f32) -> Option<[u8; 3]> {
+    if column < 0.0 || row < 0.0 {
+        return None;
+    }
+    match HAT.get(row as usize)?.get(column as usize)? {
+        b'R' => Some([0xd8, 0x39, 0x3b]),
+        b'r' => Some([0xa6, 0x2b, 0x34]),
+        b'W' => Some([0xf6, 0xf7, 0xfa]),
+        b'V' => Some([0xcb, 0xd5, 0xe4]),
+        _ => None,
+    }
+}
+
+/// Puts the hat on the helmet, whatever the icon's size.
+fn with_hat(rgba: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let mut out = rgba.to_vec();
+    let cell = width as f32 / 32.0;
+    for y in 0..height {
+        for x in 0..width {
+            let column = (x as f32 + 0.5) / cell - HAT_AT.0;
+            let row = (y as f32 + 0.5) / cell - HAT_AT.1;
+            let i = ((y * width + x) * 4) as usize;
+            if let (Some([r, g, b]), Some(pixel)) = (hat_color(column, row), out.get_mut(i..i + 4))
+            {
+                pixel.copy_from_slice(&[r, g, b, 255]);
+            }
+        }
+    }
+    out
+}
+
+/// What the icon wears now.
+#[derive(Clone, Copy, Default)]
+struct Worn {
+    dot: Option<[u8; 3]>,
+    hat: bool,
+}
+
+fn dressed(rgba: &[u8], width: u32, height: u32, worn: Worn) -> Vec<u8> {
+    let out = if worn.hat {
+        with_hat(rgba, width, height)
+    } else {
+        rgba.to_vec()
+    };
+    match worn.dot {
+        Some(color) => with_dot(&out, width, height, color),
+        None => out,
+    }
+}
+
+/// Changes what the icon wears and draws it anew.
+fn dress<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Worn)) -> Result<(), String> {
+    static WORN: Mutex<Worn> = Mutex::new(Worn {
+        dot: None,
+        hat: false,
+    });
+    let worn = {
+        let mut worn = WORN.lock().map_err(|e| e.to_string())?;
+        change(&mut worn);
+        *worn
+    };
+    let (Some(tray), Some(icon)) = (app.tray_by_id("openbar"), app.default_window_icon()) else {
+        return Ok(());
+    };
+    let (width, height) = (icon.width(), icon.height());
+    let image = Image::new_owned(dressed(icon.rgba(), width, height, worn), width, height);
+    tray.set_icon(Some(image)).map_err(|e| e.to_string())
+}
+
+/// A Santa hat while the holiday look dresses things up (src/festive/service.ts).
+#[tauri::command]
+pub fn tray_hat<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<(), String> {
+    dress(&app, |worn| worn.hat = on)
+}
+
 fn warning_color(level: &str) -> Option<[u8; 3]> {
     match level {
         "early" => Some([0xff, 0x9f, 0x0a]),
@@ -118,19 +209,11 @@ pub fn tray_battery_warning<R: Runtime>(
     level: String,
     percent: Option<i64>,
 ) -> Result<(), String> {
-    let (Some(tray), Some(icon)) = (app.tray_by_id("openbar"), app.default_window_icon()) else {
+    let color = warning_color(&level);
+    dress(&app, |worn| worn.dot = color)?;
+    let Some(tray) = app.tray_by_id("openbar") else {
         return Ok(());
     };
-    let color = warning_color(&level);
-    let image = match color {
-        Some(color) => Image::new_owned(
-            with_dot(icon.rgba(), icon.width(), icon.height(), color),
-            icon.width(),
-            icon.height(),
-        ),
-        None => icon.clone().to_owned(),
-    };
-    tray.set_icon(Some(image)).map_err(|e| e.to_string())?;
     tray.set_tooltip(Some(tooltip(percent, color.is_some())))
         .map_err(|e| e.to_string())
 }
@@ -457,6 +540,39 @@ mod tests {
         assert_eq!(at(0, 0), [9, 9, 9, 9], "the far corner stays the icon");
         assert_eq!(at(13, 13), [1, 2, 3, 255], "the dot is drawn opaque");
         assert_eq!(out.len(), icon.len());
+    }
+
+    #[test]
+    fn the_hat_sits_on_the_helmet_at_every_icon_size() {
+        for size in [16u32, 32, 48, 256] {
+            let icon = vec![9u8; (size * size * 4) as usize];
+            let out = with_hat(&icon, size, size);
+            let at = |x: f32, y: f32| {
+                let (x, y) = (
+                    (x / 32.0 * size as f32) as u32,
+                    (y / 32.0 * size as f32) as u32,
+                );
+                let i = ((y * size + x) * 4) as usize;
+                &out[i..i + 4]
+            };
+            assert_eq!(at(10.6, 4.6), [0xd8, 0x39, 0x3b, 255], "red at {size}");
+            assert_eq!(at(8.6, 7.6), [0xf6, 0xf7, 0xfa, 255], "its brim at {size}");
+            assert_eq!(at(30.6, 30.6), [9, 9, 9, 9], "the rest stays at {size}");
+            assert_eq!(out.len(), icon.len());
+        }
+    }
+
+    #[test]
+    fn a_warning_and_the_hat_go_together() {
+        let icon = vec![9u8; 32 * 32 * 4];
+        let worn = Worn {
+            dot: Some([1, 2, 3]),
+            hat: true,
+        };
+        let both = dressed(&icon, 32, 32, worn);
+        assert_ne!(both, with_hat(&icon, 32, 32));
+        assert_ne!(both, with_dot(&icon, 32, 32, [1, 2, 3]));
+        assert_eq!(dressed(&icon, 32, 32, Worn::default()), icon);
     }
 
     #[test]

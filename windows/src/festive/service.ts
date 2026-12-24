@@ -3,11 +3,12 @@
 
 // What the island's own window does for the holidays: counts the turns that
 // finish, which sweep the lights green and build the snowman, greets once a
-// winter, and counts down to New Year.
+// winter, counts down to New Year, and puts a hat on the tray icon.
 
 import { PartyPopper, Snowflake } from "lucide-react";
 import { useIsland } from "../island/store";
 import { useSessions } from "../sessions/store";
+import { bridge } from "../shared/bridge";
 import { setPrefs } from "../shared/prefs";
 import { nextNewYear, winterOf } from "./season";
 import { useFestive } from "./store";
@@ -148,12 +149,27 @@ export function followNewYear(midnightAfter: (date: Date) => number = nextNewYea
   return () => clearTimeout(timer);
 }
 
+// MARK: The tray icon
+
+/** Its hat goes with the winter outfits. */
+export function dressTray(): () => void {
+  let worn = false;
+  const dress = () => {
+    const { outfits } = useFestive.getState();
+    if (outfits === worn) return;
+    worn = outfits;
+    bridge.tray.hat(worn).catch(() => {});
+  };
+  dress();
+  return useFestive.subscribe(dress);
+}
+
 let stop: (() => void) | null = null;
 
 /** Starts everything above; the parts that are off cost nothing. */
 export function startFestive() {
   stop?.();
-  const parts = [followSessions(), greetOnce(), followNewYear()];
+  const parts = [followSessions(), greetOnce(), followNewYear(), dressTray()];
   stop = () => {
     parts.forEach((part) => part());
     clearTimeout(partyTimer);

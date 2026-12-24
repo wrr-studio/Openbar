@@ -714,6 +714,8 @@ export const bridge = {
   tray: {
     batteryWarning: (level: "none" | "early" | "low", percent: number | null) =>
       call<void>("tray_battery_warning", { level, percent }),
+    /** A Santa hat on the icon by the clock, in the holidays. */
+    hat: (on: boolean) => call<void>("tray_hat", { on }),
     /** The sessions' own icon (#331): shown or not, its tooltip and its menu. */
     sessions: (model: TraySessionsModel) => call<void>("tray_sessions_update", { model }),
     /** Its pictures, as PNG: the face with or without the dot, and the dot swollen for the pulse. */
