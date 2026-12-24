@@ -10,8 +10,7 @@ same agent script over `docker exec`: see [containers.md](containers.md).
 
 ## Setting it up
 
-1. Settings → Dynamic Island → Content → Sessions → **Show sessions on remote
-   hosts** (on Windows: Settings → Sessions → **Remote hosts**). It is off by
+1. Settings → Sessions → **Remote hosts**: turn on its switch. It is off by
    default.
 2. Add a host by its alias from `~/.ssh/config`. Openbar runs the system `ssh`
    (on Windows the OpenSSH client that ships with Windows) with your config,

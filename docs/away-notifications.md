@@ -13,13 +13,15 @@ step-by-step guide with pictures is at [openbar.run/phone](https://openbar.run/p
 
 ## Where it lives
 
-Settings › Sessions › **Notifications away from the computer**. The section
-has three parts:
+Settings › **Phone**, one page on the Mac, Windows and Linux. It opens with
+what leaves the computer, then has:
 
 - **When to send**, shared by every channel: after a few minutes without
   keyboard or mouse input (five by default), or as soon as the screen locks.
   **Send even while I'm at the computer** skips the wait.
-- **Telegram** and **Discord**, each set up with a bot you make yourself.
+- **Telegram** and **Discord**, each set up with a bot you make yourself. Each
+  says how it stands: Off, Waiting for the code or Connected. The steps are in
+  the one you open.
 - **Discord webhook**, shown only where a webhook was set up before the
   Discord bot existed (see [Discord's old webhook](#discords-old-webhook)).
 
@@ -407,7 +409,7 @@ webhook speaks again. A new webhook can't be added.
 
 | | Mac | Windows and Linux |
 | --- | --- | --- |
-| Settings | `UI/Settings/PhoneApprovalsSettings.swift`, `AwayChannelsSettings.swift` | `windows/src/settings/PhoneApprovals.tsx`, `BotChannel.tsx`, `AwayChannels.tsx` |
+| Settings | `UI/Settings/PhoneApprovalsSettings.swift`, `AwayChannelsSettings.swift` | `windows/src/settings/PhoneSettings.tsx`, `BotChannel.tsx`, `AwayChannels.tsx` |
 | Events, gate, Telegram messages, cards | `Services/PhoneApprovals/PhoneApprovalsSupport.swift` | `windows/src-tauri/src/phone/messages.rs` |
 | Telegram bridge, commands, cards | `Services/PhoneApprovals/TelegramBridge.swift` | `windows/src-tauri/src/phone/bridge.rs` |
 | A thread's steps on the way: their lines and messages | `PhoneSteps` (in `PhoneApprovalsSupport.swift`) | `windows/src-tauri/src/phone/steps.rs` |

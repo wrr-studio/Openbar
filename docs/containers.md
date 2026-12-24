@@ -9,9 +9,8 @@ on the Mac, Windows and Linux.
 
 ## Setting it up
 
-1. Settings → Dynamic Island → Content → Sessions → **Show sessions in
-   containers** (on Windows and Linux: Settings → Sessions → **Containers**).
-   It is off by default.
+1. Settings → Sessions → **Containers**: turn on its switch. It is off by
+   default.
 2. Under **Running containers**, press **Add** next to a container. A
    devcontainer is listed by its project and goes by its folder on this
    machine, so it stays picked when it is rebuilt with a new name and ID. Any
