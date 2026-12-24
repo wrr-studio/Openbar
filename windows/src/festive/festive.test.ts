@@ -5,7 +5,7 @@
 // copy against the same numbers.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeGeometry } from "../island/geometry";
+import { type Edge, makeGeometry } from "../island/geometry";
 import { DEFAULT_SETTINGS } from "../island/settings";
 import { useIsland } from "../island/store";
 import type { Session } from "../sessions/types";
@@ -13,6 +13,7 @@ import { bridge } from "../shared/bridge";
 import { untilBeat } from "./beat";
 import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
 import { lightRects } from "./FairyLights";
+import { floorOf } from "./Scene";
 import { AMBER, BULB_COLORS, DEPTH, FINISHED, lightString, lit, shownColor, Swing } from "./lights";
 import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
 import { dressTray, followNewYear } from "./service";
@@ -145,6 +146,32 @@ describe("finished turns", () => {
   });
 });
 
+describe("the floor", () => {
+  const size = { width: 620, height: 300 };
+  const on = (edge: Edge, geometry = notch) => {
+    const { x, y, width, radius } = floorOf({ geometry, size, edge });
+    return { left: x, right: x + width, y, radius };
+  };
+
+  it("lies between the corners at the top and at the bottom of the display", () => {
+    const top = on("top");
+    expect(top.left).toBeGreaterThan(0);
+    expect(top.left + top.right).toBeCloseTo(size.width);
+    expect(top.y).toBe(300);
+    expect(on("bottom")).toMatchObject({ left: 0, right: 620, y: 300 });
+    // A capsule floats, so its snow keeps off the display's edge.
+    expect(on("bottom", capsule).y).toBe(300 - capsule.floatingGap!);
+  });
+
+  it("runs on past the display's edge under a notch on a side, and stays inside a capsule", () => {
+    const [left, right, floating] = [on("left"), on("right"), on("left", capsule)];
+    expect(left).toMatchObject({ left: -left.radius, right: 620, y: 300 });
+    expect(right).toMatchObject({ left: 0, right: 620 + right.radius, y: 300 });
+    expect(left.radius).toBeGreaterThan(8);
+    expect(floating).toMatchObject({ left: capsule.floatingGap, right: 620 - capsule.floatingGap!, y: 300 });
+  });
+});
+
 describe("the lights", () => {
   const size = { width: 300, height: 32 };
 
@@ -162,6 +189,17 @@ describe("the lights", () => {
     const small = lightString(notch, size, "top").bulbs.find((bulb) => bulb.index === 2)!;
     const large = lightString(notch, { width: 340, height: 32 }, "top").bulbs.find((bulb) => bulb.index === 2)!;
     expect(large.x - 170).toBeCloseTo(small.x - 150);
+  });
+
+  it("are pinned to the outline at both ends, without a speck of a bulb", () => {
+    for (let width = 180; width < 260; width += 1.5) {
+      const { cord, ends, bulbs, half } = lightString(capsule, { width, height: 32 }, "top");
+      expect(cord[0]!.x).toBeCloseTo(ends[0].x - 0.6);
+      expect(cord.at(-1)!.x).toBeCloseTo(ends[1].x + 0.6);
+      for (const { along, scale } of bulbs) expect(scale > 0 && half - Math.abs(along) > 3).toBe(true);
+      // Only the last of each side may still be growing.
+      expect(bulbs.filter((bulb) => bulb.scale < 1).length).toBeLessThanOrEqual(2);
+    }
   });
 
   it("hang from the free side on every edge", () => {

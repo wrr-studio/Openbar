@@ -8,7 +8,7 @@
 // Battery Saver and reduced motion leave the drifts and the snowman standing.
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { Edge, Geometry } from "../island/geometry";
+import { type Edge, edgeLocal, type Geometry } from "../island/geometry";
 import type { Size } from "../island/motion";
 import { mascotLowPower as saverOn, onMascotLowPower as onSaver } from "../mascot/power";
 import { boxOnScreen, zoomOf } from "../shared/cssZoom";
@@ -129,6 +129,22 @@ export interface SceneFrame {
   size: Size;
   edge: Edge;
   corner?: number;
+}
+
+/** What the floor's snow lies on: the lower side of what is drawn, rising in its round corners. */
+export function floorOf({ geometry, size, edge, corner }: SceneFrame): Ground {
+  const base = { key: "floor", kind: "floor" as const, height: 0, alpha: 1 };
+  if (!geometry || corner !== undefined)
+    return { ...base, x: 0, y: size.height, width: size.width, radius: corner ?? 0 };
+  const gap = geometry.floatingGap;
+  // On the display's own edge a notch is flat, from ear to ear.
+  if (edge === "bottom" && gap === null) return { ...base, x: 0, y: size.height, width: size.width, radius: 6 };
+  const { flat, radius, middle, depth } = contourOf(geometry, edgeLocal(size, edge));
+  if (edge === "top" || edge === "bottom")
+    return { ...base, x: middle - flat - radius, y: depth, width: 2 * (flat + radius), radius };
+  // On a side edge the page lies between the outline's ends, and a notch's snow runs on past the display's edge.
+  if (gap !== null) return { ...base, x: gap, y: size.height, width: size.width - 2 * gap, radius };
+  return { ...base, x: edge === "left" ? -radius : 0, y: size.height, width: size.width + radius, radius };
 }
 
 interface SceneProps extends SceneFrame {
@@ -303,7 +319,7 @@ export class SceneEngine {
     const page = root.querySelector(".n-page");
     const x = (left: number) => (left - box.left) / scale;
     const y = (top: number) => (top - box.top) / scale;
-    const grounds: Ground[] = [this.floor(frame)];
+    const grounds: Ground[] = [floorOf(frame)];
     if (page) {
       if (time - this.cardsAt > MEASURED_EVERY) {
         this.cardsAt = time;
@@ -349,18 +365,6 @@ export class SceneEngine {
       };
     } else this.field.target = null;
     this.field.lay(frame.size.width, frame.size.height, grounds);
-  }
-
-  private floor({ geometry, size, edge, corner }: SceneFrame): Ground {
-    const base = { key: "floor", kind: "floor" as const, height: 0, alpha: 1 };
-    if (!geometry || corner !== undefined)
-      return { ...base, x: 0, y: size.height, width: size.width, radius: corner ?? 0 };
-    if (edge !== "top") {
-      const capsule = geometry.floatingGap ?? 0;
-      return { ...base, x: 0, y: size.height - capsule, width: size.width, radius: edge === "bottom" ? 6 : 20 };
-    }
-    const { flat, radius, middle, depth } = contourOf(geometry, size);
-    return { ...base, x: middle - flat - radius, y: depth, width: 2 * (flat + radius), radius };
   }
 
   /** The snowman at the right end of the row's free stretch, with as much of what he earned as fits. */

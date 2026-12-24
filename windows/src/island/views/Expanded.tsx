@@ -9,7 +9,15 @@ import { useLocale, t } from "../../i18n";
 import { ChevronLeft, LayoutGrid, Pin, Search } from "lucide-react";
 import { type ComponentType, memo, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { type Edge, type Geometry, headerMetrics, contentInsets, expandedWidth, fitContent } from "../geometry";
+import {
+  type Edge,
+  type Geometry,
+  headerMetrics,
+  contentInsets,
+  expandedWidth,
+  fitContent,
+  outlineGeometry,
+} from "../geometry";
 import { SnowScene } from "../../festive/Scene";
 import { type ModuleId, moduleInfo } from "../modules";
 import type { Size } from "../motion";
@@ -68,13 +76,14 @@ export function sameExpandedProps(a: ExpandedProps, b: ExpandedProps) {
 
 function ExpandedView(props: ExpandedProps) {
   useLocale();
-  const { geometry, size, hasRow } = props;
+  const { geometry, size, hasRow, edge = "top" } = props;
   // Each layer keeps the page it opened with: its content key names that
   // page, and while it fades out it must not draw a second copy of the
   // page replacing it (whose effects would then run twice).
   const [showingSections] = useState(() => useIsland.getState().showingSections);
   const [selected] = useState(() => useIsland.getState().selected);
   const pinned = useIsland((s) => s.pinned);
+  const silhouette = useIsland((s) => s.settings.silhouette);
   const taskbarMode = useIsland((s) => s.settings.shellMode === "taskbar");
   const hasExploreBubble = useIsland(
     (s) => s.settings.shellMode !== "taskbar" && s.settings.quickAccess.some((b) => b.action.kind === "explore"),
@@ -154,9 +163,10 @@ function ExpandedView(props: ExpandedProps) {
   return (
     <div className="n-expanded" style={{ width: size.width, height: size.height }}>
       <SnowScene
-        geometry={geometry}
+        // Away from the top a page is laid out as a capsule's, whatever the outline.
+        geometry={edge === "top" ? geometry : outlineGeometry(geometry, silhouette)}
         size={size}
-        edge={props.edge ?? "top"}
+        edge={edge}
         corner={taskbarMode ? TASKBAR_CORNER : undefined}
       />
       <div
