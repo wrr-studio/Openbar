@@ -470,6 +470,12 @@ describe("the snow", () => {
     expect(field.busy).toBe(false);
   });
 
+  it("keeps nothing on the way of a quick hand", () => {
+    const before = lying(1);
+    for (let x = 10; x <= 280; x += 30) field.brush(x, 120, 30, 0);
+    expect(lying(1)).toBeLessThan(before * 0.15);
+  });
+
   it("falls off a card that is pressed", () => {
     const before = lying(1);
     field.shake(1);
@@ -510,6 +516,17 @@ describe("the snow", () => {
     expect(hits).toHaveLength(1);
     expect(hits[0]![0]).toBe(-1);
     expect(field.ball).toBeNull();
+  });
+
+  it("rolls into the same ball under a quick hand", () => {
+    const rolled = (step: number) => {
+      const other = new SnowField(dice());
+      other.lay(400, 300, [floor]);
+      other.grab(60, 290);
+      for (let x = 60 + step; x <= 340; x += step) other.drag(x, 290);
+      return other.ball!.mass;
+    };
+    expect(rolled(40) / rolled(8)).toBeCloseTo(1, 1);
   });
 
   it("throws nothing with reduced motion", () => {

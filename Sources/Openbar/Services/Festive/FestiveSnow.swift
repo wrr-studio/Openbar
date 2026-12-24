@@ -215,6 +215,8 @@ final class FestiveSnow {
     /// How fast a cleared place snows over, and an overfull one sinks, a second.
     private static let regrow: CGFloat = 0.045
     private static let sink: CGFloat = 0.02
+    /// Points the pointer goes at most between two looks at the snow under it.
+    private static let longestStep: CGFloat = 8
 
     private(set) var size = CGSize.zero
     private(set) var piles: [Pile] = []
@@ -378,12 +380,25 @@ final class FestiveSnow {
 
     // MARK: Playing
 
-    /// The pointer goes through the snow at `x`, `y`, having moved by `dx`,
+    /// The pointer goes through the snow to `x`, `y`, having moved by `dx`,
     /// `dy`: it pushes a heap ahead of itself and some of it flies.
     func brush(x: CGFloat, y: CGFloat, dx: CGFloat, dy: CGFloat) {
         let speed = hypot(dx, dy)
         guard speed >= 0.5 else { return }
         blow(x: x, y: y, dx: dx, dy: dy)
+        for back in Self.way(dx, dy) { sweep(x: x - back.dx, y: y - back.dy, dx: dx, dy: dy, speed: speed) }
+    }
+
+    /// Places on the way of a move, as what is left to its end: a quick hand is seen only now and then.
+    private static func way(_ dx: CGFloat, _ dy: CGFloat) -> [CGVector] {
+        let steps = Int((hypot(dx, dy) / longestStep).rounded(.up))
+        return (0..<steps).reversed().map { left in
+            let share = CGFloat(left) / CGFloat(steps)
+            return CGVector(dx: dx * share, dy: dy * share)
+        }
+    }
+
+    private func sweep(x: CGFloat, y: CGFloat, dx: CGFloat, dy: CGFloat, speed: CGFloat) {
         let ahead = dx == 0 ? 0 : dx < 0 ? -1 : 1, reach = 5
         for pile in piles where pile.place.alpha >= 0.5 {
             let middle = pile.column(at: x)
@@ -459,12 +474,18 @@ final class FestiveSnow {
     /// The hand moves: the ball follows and takes up the snow it rolls through.
     func drag(x: CGFloat, y: CGFloat) {
         guard var ball, ball.held else { return }
-        let dx = x - ball.x, dy = y - ball.y, radius = ball.radius
+        let dx = x - ball.x, dy = y - ball.y
         ball.x = x
         ball.y = y
-        ball.angle += dx / max(4, radius)
-        defer { self.ball = ball }
-        guard hypot(dx, dy) >= 0.5 else { return }
+        ball.angle += dx / max(4, ball.radius)
+        if hypot(dx, dy) >= 0.5 {
+            for back in Self.way(dx, dy) { gather(&ball, x: x - back.dx, y: y - back.dy) }
+        }
+        self.ball = ball
+    }
+
+    private func gather(_ ball: inout Ball, x: CGFloat, y: CGFloat) {
+        let radius = ball.radius
         let reach = Int((radius / Self.cell).rounded(.up)) + 1
         for pile in piles where pile.place.alpha >= 0.5 {
             let middle = pile.column(at: x)

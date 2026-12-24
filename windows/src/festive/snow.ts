@@ -91,6 +91,8 @@ const SPREAD = [0.1, 0.2, 0.4, 0.2, 0.1];
 /** How fast a cleared place snows over, and an overfull one sinks, a second. */
 const REGROW = 0.045;
 const SINK = 0.02;
+/** Points the pointer goes at most between two looks at the snow under it. */
+const STRIDE = 8;
 
 export const ballRadius = (mass: number) => Math.min(13, 3 + Math.sqrt(Math.max(0, mass)) * 0.72);
 
@@ -180,6 +182,12 @@ export const surfaceAt = (pile: Pile, column: number): number =>
   pile.y + (pile.ground[column] || 0) - pile.heights[column]! * CELL;
 
 export const columnAt = (pile: Pile, x: number): number => Math.floor((x - pile.x) / CELL);
+
+/** Places on the way of a move, as what is left to its end: a quick hand is seen only now and then. */
+function* wayTo(dx: number, dy: number): Generator<[number, number]> {
+  const steps = Math.ceil(Math.hypot(dx, dy) / STRIDE);
+  for (let left = steps - 1; left >= 0; left--) yield [(dx * left) / steps, (dy * left) / steps];
+}
 
 const holds = (pile: Pile, column: number) =>
   column >= 0 && column < pile.heights.length && !Number.isNaN(pile.ground[column]!);
@@ -361,13 +369,17 @@ export class SnowField {
   // MARK: Playing
 
   /**
-   * The pointer goes through the snow at `x`, `y`, having moved by `dx`,
+   * The pointer goes through the snow to `x`, `y`, having moved by `dx`,
    * `dy`: it pushes a heap ahead of itself and some of it flies.
    */
   brush(x: number, y: number, dx: number, dy: number) {
     const speed = Math.hypot(dx, dy);
     if (speed < 0.5) return;
     this.blow(x, y, dx, dy);
+    for (const [backX, backY] of wayTo(dx, dy)) this.sweep(x - backX, y - backY, dx, dy, speed);
+  }
+
+  private sweep(x: number, y: number, dx: number, dy: number, speed: number) {
     const ahead = dx === 0 ? 0 : Math.sign(dx);
     for (const pile of this.piles.values()) {
       if (pile.alpha < 0.5) continue;
@@ -464,10 +476,14 @@ export class SnowField {
     const [dx, dy] = [x - ball.x, y - ball.y];
     ball.x = x;
     ball.y = y;
-    const radius = ballRadius(ball.mass);
-    ball.angle += dx / Math.max(4, radius);
-    const reach = Math.ceil(radius / CELL) + 1;
+    ball.angle += dx / Math.max(4, ballRadius(ball.mass));
     if (Math.hypot(dx, dy) < 0.5) return;
+    for (const [backX, backY] of wayTo(dx, dy)) this.gather(ball, x - backX, y - backY);
+  }
+
+  private gather(ball: Ball, x: number, y: number) {
+    const radius = ballRadius(ball.mass);
+    const reach = Math.ceil(radius / CELL) + 1;
     for (const pile of this.piles.values()) {
       if (pile.alpha < 0.5) continue;
       const middle = columnAt(pile, x);

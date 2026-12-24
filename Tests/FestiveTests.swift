@@ -197,6 +197,10 @@ enum FestiveTests {
         run(ploughed, 100)
         suite.expect(pile.heights[100] > before * 0.6 && !ploughed.busy, "and comes back")
 
+        let swept = field(), lay = lying(swept, 1)
+        for x in stride(from: CGFloat(10), through: 280, by: 30) { swept.brush(x: x, y: 120, dx: 30, dy: 0) }
+        suite.expect(lying(swept, 1) < lay * 0.15, "it keeps nothing on the way of a quick hand")
+
         let shaken = field(), full = lying(shaken, 1)
         shaken.shake(1)
         let left = lying(shaken, 1)
@@ -218,6 +222,15 @@ enum FestiveTests {
         thrown.release(vx: 700, vy: -260)
         run(thrown, 1)
         suite.expect(hits == [-1] && thrown.ball == nil, "and hits what it is thrown at")
+
+        func rolled(_ step: CGFloat) -> CGFloat {
+            let field = FestiveSnow(random: dice())
+            field.lay([floor], in: CGSize(width: 400, height: 300))
+            field.grab(x: 60, y: 290)
+            for x in stride(from: 60 + step, through: 340, by: step) { field.drag(x: x, y: 290) }
+            return field.ball?.mass ?? 0
+        }
+        suite.expect(abs(rolled(40) / rolled(8) - 1) < 0.05, "a quick hand rolls the same ball")
 
         let calm = field()
         calm.flies = false
