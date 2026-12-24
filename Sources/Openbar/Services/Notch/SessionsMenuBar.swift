@@ -299,7 +299,7 @@ final class SessionsMenuBar: ObservableObject {
         }
         menu.addItem(.separator())
         menu.addItem(menuItem(text.menuBarOpenSessions) { [weak self] in self?.openPanel(makeKey: true) })
-        menu.addItem(menuItem(text.menuBarSettings) { NotchService.shared.openSettings(showing: .sessions) })
+        menu.addItem(menuItem(text.menuBarSettings) { NotchService.shared.openSettings(at: .sessionsPlacement) })
         item?.popUp(menu)
     }
 

@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// Settings › Sessions › Notifications away from the computer, #214.
+/// Settings › Phone, notifications away from the computer, #214.
 enum PhoneApprovalStrings {
     static let title = "Notifications away from the computer"
     static let hint = "When you step away, sessions that need you reach your phone in Telegram or Discord. From there you can also answer: allow, deny, reply or start a session. Everything here is off until you set it up."

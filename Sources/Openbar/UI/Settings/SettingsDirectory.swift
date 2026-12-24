@@ -126,6 +126,8 @@ enum SettingsDirectory {
         let featured = [
             SettingsSidebarSection(id: 0, title: categories.essentials,
                                    items: Array(core.prefix(3)) + island + Array(core.dropFirst(3))),
+            // Coding agents, right under the island they show in (#615).
+            SettingsSidebarSection(id: 9, title: FeatureStrings.agentPages(language).agents, items: rows(6)),
             SettingsSidebarSection(id: 4, title: categories.utilities, items: byGroup.utilities),
             SettingsSidebarSection(id: 6, title: hub.groupSound, items: sound + byGroup.sound),
             SettingsSidebarSection(id: 7, title: hub.groupEnergyDisplay, items: energy),
@@ -133,7 +135,7 @@ enum SettingsDirectory {
             SettingsSidebarSection(id: 8, title: hub.groupMouseKeyboard, items: byGroup.mouseKeyboard),
             SettingsSidebarSection(id: 2, title: categories.files, items: rows(2) + byGroup.files),
         ]
-        let remaining = grouped.filter { ![0, 1, 2, 4].contains($0.id) }
+        let remaining = grouped.filter { ![0, 1, 2, 4, 6].contains($0.id) }
         return [featured[0]] + featured.dropFirst().filter { !$0.items.isEmpty } + remaining
     }
 
@@ -400,29 +402,8 @@ enum SettingsDirectory {
                                         // An xAI API team's credit, found by what its key and the money are called too (#602).
                                         (.notchAgentsTeam, [FeatureStrings.grokAccount(language).teamCredit, "Grok API", "xAI",
                                                             "management key", "prepaid", "balance", "billing"]),
-                                        (.notchSessions, [FeatureStrings.notchClaudeSessions(language).title, "Claude Code",
-                                                          "permission", "Terminal", "iTerm2", "Ghostty", "tmux", "zellij",
-                                                          "Herdr", "cmux", "Warp", "Orca", "WezTerm", "kitty"]),
-                                        (.notchSessionHooks, [FeatureStrings.notchClaudeSessions(language).hooksTitle, "hooks"]),
-                                        // Replies typed into an editor's terminal go through its extension.
-                                        (.notchSessionBridge, [FeatureStrings.notchClaudeSessions(language).bridgeTitle,
-                                                               "Antigravity", "VS Code", "Cursor", "Windsurf"]),
-                                        (.notchSessionDiagnostics, [FeatureStrings.diagnostics(language).windowTitle]),
-                                        (.notchSessionBuddies, [FeatureStrings.notchClaudeSessions(language).buddies,
-                                                                "Clawd", "outfit", "costume"]),
-                                        // Keep the Mac awake while an agent works (#443).
-                                        (.notchSessionAgentWork, [FeatureStrings.keepAwakeAutomation(language).agentWorkToggle]),
-                                        // Continue after the limit resets (#511).
-                                        (.notchSessionLimitResume,
-                                         [FeatureStrings.notchClaudeSessions(language).continueAfterLimitSetting,
-                                          "limit", "continue", "resume"]),
-                                        // Notifications away from the computer (#214). The Discord here
-                                        // is the bot (#497) and the webhook, apart from the mute above.
-                                        (.notchAwayNotifications, [PhoneApprovalStrings.title, "Telegram", "BotFather", "phone",
-                                                                   "Discord bot", "Discord webhook", "Developer Portal",
-                                                                   "Message Content Intent", PhoneApprovalStrings.screenshots,
-                                                                   "screenshot", "/screen", "thread", "Threaded Mode",
-                                                                   "voice note", "/diff", "/mode", "/usage"]),
+                                        // Its place in the island and its switch; its options are pages (#615).
+                                        (.notchSessions, [FeatureStrings.notchClaudeSessions(language).title]),
                                         (.notchLockScreen, [FeatureStrings.notchLockScreen(language).title,
                                                             FeatureStrings.notchLockScreen(language).sounds]),
                                         (.notchIslandStyle, [FeatureStrings.notchIslandStyle(language).sectionTileStyle,
@@ -499,22 +480,97 @@ enum SettingsDirectory {
             (categories.app, [
                 SettingsDirectoryItem(page: .shortcuts, title: s.shortcutsPageTitle, icon: "command",
                                       keywords: [s.hotkeyToggle]),
-                SettingsDirectoryItem(page: .hooks, title: HooksPageStrings.title, icon: "point.3.connected.trianglepath.dotted",
-                                      keywords: ["hooks", "Claude Code", "Codex", "Gemini", "Copilot", "OpenCode", "Cursor",
-                                                 "settings.json", HooksPageStrings.repairTitle, HooksPageStrings.otherTools,
-                                                 HooksPageStrings.removeEverything]),
                 SettingsDirectoryItem(page: .advanced, title: s.tabAdvanced, icon: "wrench.and.screwdriver"),
                 SettingsDirectoryItem(page: .about, title: s.tabAbout, icon: "info.circle",
-                                      keywords: [s.reviewIntro, s.reviewHighlights,
-                                                 FeatureStrings.diagnostics(language).windowTitle,
-                                                 FeatureStrings.diagnostics(language).settingsTitle,
-                                                 "diagnostics", "logs", "bug report"]),
+                                      keywords: [s.reviewIntro, s.reviewHighlights],
+                                      anchoredKeywords: [
+                                        (.notchSessionDiagnostics, [FeatureStrings.diagnostics(language).windowTitle,
+                                                                    FeatureStrings.diagnostics(language).settingsTitle,
+                                                                    "diagnostics", "logs", "bug report"]),
+                                      ]),
                 SettingsDirectoryItem(page: .releaseNotes, title: s.tabReleaseNotes, icon: "sparkles"),
                 SettingsDirectoryItem(page: .support, title: s.tabSupport, icon: "heart.fill",
                                       keywords: [s.donateButton, s.supportIntroStarButton,
                                                  s.discordIntroJoinButton,
                                                  s.communityIntroFollowButton]),
             ]),
+            (FeatureStrings.agentPages(language).agents, agentItems(language)),
+        ]
+    }
+
+    /// The Agents group (#615): what was under Sessions on the Dynamic Island
+    /// page, each option by its old words and in the group it is in now, and
+    /// the Hooks page. The same words as search.ts on Windows and Linux.
+    /// Claude Desktop's card is on the page only where the app is, a webhook's
+    /// only once one was set up: the Discord bot took its place.
+    private static func agentItems(_ language: AppLanguage,
+                                   claudeDesktop: Bool = ClaudeDesktop.isInstalled(),
+                                   webhook: Bool = !AwayChannelSettings.load().isEmpty) -> [SettingsDirectoryItem] {
+        let pages = FeatureStrings.agentPages(language)
+        let text = FeatureStrings.notchClaudeSessions(language)
+        let sounds = SessionSoundStrings.forLanguage(language)
+        let voice = NotchVoiceReplyStrings.forLanguage(language)
+        let sessions: [(anchor: SettingsSectionAnchor, titles: [String])] = [
+            (.sessionsPlacement, [pages.whereTitle, text.placementSetting, text.menuBarOpens, text.liveActivity, text.autoExpand]),
+            (.sessionsList, [pages.listTitle, text.groupingSetting, text.recentSetting, text.progressStyle, text.contextUse,
+                             text.limitsSetting, text.contentPreview, text.awayCard]),
+            (.notchSessionBuddies, [text.buddies, "Clawd", "outfit", "costume"]),
+            // Session sounds and their packs (#409): found by "ZIP" and "WAV" too.
+            (.sessionsSounds, [sounds.title, sounds.packs, sounds.volume, sounds.restoreDefaults, "ZIP", "WAV"]),
+            (.sessionsReminders, [text.remindersSetting]),
+            (.sessionsFolders, [text.quietFolders]),
+            (.sessionsQuietHours, [text.quietHours]),
+            (.sessionsKeepGoing, [pages.keepGoing]),
+            // Keep the Mac awake while an agent works (#443).
+            (.notchSessionAgentWork, [FeatureStrings.keepAwakeAutomation(language).agentWorkToggle]),
+            // Continue after the limit resets (#511).
+            (.notchSessionLimitResume, [text.continueAfterLimitSetting, "limit", "continue", "resume"]),
+            (.sessionsVoice, [voice.settingTitle, voice.shortcut, voice.sendOnStop]),
+            (.notchSessionHooks, [text.hooksTitle, "hooks"]),
+            (.sessionsAccounts, [ClaudeAccountStrings.title]),
+            (.sessionsCodex, ["Codex"]),
+            // Replies typed into an editor's terminal go through its extension.
+            (.notchSessionBridge, [text.bridgeTitle, "Antigravity", "VS Code", "Cursor", "Windsurf"]),
+            // Each agent by its name, as its switch is one of thirty in the group.
+            (.sessionsAgents, [text.agentsTitle] + ClaudeSessionProvider.hookAgents.map(\.displayName)),
+            (.sessionsJetBrains, [text.jetbrainsTitle]),
+            (.sessionsRemote, [RemoteHostStrings.title, "SSH"]),
+            (.sessionsContainers, [ContainerStrings.title, "Docker"]),
+            (.sessionsCommandLine, [text.cliTitle]),
+        ]
+        let desktop: [(anchor: SettingsSectionAnchor, titles: [String])] = claudeDesktop
+            ? [(.sessionsDesktop, [text.claudeDesktopTitle, text.claudeDesktopCodeTab, text.claudeDesktopCowork])] : []
+        let approvals: [(anchor: SettingsSectionAnchor, titles: [String])] = [
+            (.approvalsRules, [text.rulesTitle, text.ruleNew, "permission"]),
+            (.approvalsAutoMode, [text.autoModeSetting]),
+            (.approvalsAlwaysProceed, [text.alwaysProceedSetting]),
+            (.approvalsBatch, [text.batchApprovals]),
+        ]
+        // Notifications away from the computer (#214), by the channels' and
+        // the bot makers' names too. The Discord here is the bot (#497), apart
+        // from the island's own mark for Discord's mute.
+        let phone: [(anchor: SettingsSectionAnchor, titles: [String])] = [
+            (.notchAwayNotifications, [PhoneApprovalStrings.title, pages.whatLeaves]),
+            (.phoneWhen, [PhoneApprovalStrings.whenTitle, PhoneApprovalStrings.sendAlways]),
+            (.phoneTelegram, [PhoneApprovalStrings.telegramTitle, "BotFather", PhoneApprovalStrings.screenshots, "screenshot",
+                              "/screen", "thread", "Threaded Mode", "voice note", "/diff", "/mode", "/usage"]),
+            (.phoneDiscord, [PhoneApprovalStrings.discordTitle, "Discord bot", "Developer Portal", "Message Content Intent"]),
+        ]
+        let webhookCard: SettingsSectionAnchor = webhook ? .phoneWebhook : .phoneDiscord
+        return [
+            SettingsDirectoryItem(page: .sessions, title: text.title, icon: "terminal",
+                                  keywords: ["Claude Code", "Terminal", "iTerm2", "Ghostty", "tmux", "zellij", "Herdr", "cmux",
+                                             "Warp", "Orca", "WezTerm", "kitty"],
+                                  anchoredKeywords: sessions + desktop),
+            SettingsDirectoryItem(page: .approvals, title: pages.approvals, icon: "checkmark.shield",
+                                  anchoredKeywords: approvals),
+            SettingsDirectoryItem(page: .phone, title: pages.phone, icon: "iphone.gen3",
+                                  keywords: ["phone"],
+                                  anchoredKeywords: phone + [(webhookCard, [PhoneApprovalStrings.channelsTitle])]),
+            SettingsDirectoryItem(page: .hooks, title: HooksPageStrings.title, icon: "point.3.connected.trianglepath.dotted",
+                                  keywords: ["hooks", "Claude Code", "Codex", "Gemini", "Copilot", "OpenCode", "Cursor",
+                                             "settings.json", HooksPageStrings.repairTitle, HooksPageStrings.otherTools,
+                                             HooksPageStrings.removeEverything]),
         ]
     }
 }

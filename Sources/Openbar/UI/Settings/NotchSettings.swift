@@ -569,10 +569,13 @@ struct NotchSettings: View {
         case .agents:
             NotchAgentsSettingsControls()
         case .sessions:
-            NotchClaudeSessionsSettingsControls()
-                .toggleStyle(TrailingSwitchToggleStyle())
-            DiagnosticsSettingsRow()
-                .settingsSectionAnchor(.notchSessionDiagnostics)
+            // Their switch and place stay here; everything else is a page (#615).
+            let pages = FeatureStrings.agentPages(l10n.language)
+            SettingsRow(symbol: "terminal", title: pages.allOptions, caption: pages.allOptionsCaption) {
+                Button(pages.openSessions) { SettingsRouter.shared.request(FeatureSettingsDestination(.sessions)) }
+                    .controlSize(.small)
+                    .fixedSize()
+            }
         case .watch:
             NotchWatchSettingsControls()
                 .toggleStyle(TrailingSwitchToggleStyle())

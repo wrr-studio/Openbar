@@ -2,24 +2,71 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Sounds, on the Sessions page: the packs, a sound per event and the volume.
 struct SessionSoundsSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(SessionSoundPreferences.volumeKey) private var volume = 100.0
     @AppStorage(SessionSoundPreferences.muteKey) private var until = 0.0
+    /// The mute this page saw end, so that its line and its row go by themselves.
+    @State private var ended = 0.0
     @State private var packs: [SessionSoundPacks.Pack] = []
     @State private var pendingPack: SessionSoundPacks.Pack?
     @State private var importing = false
     @State private var packError: String?
     private var text: SessionSoundStrings { .forLanguage(l10n.language) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(text.title).font(.headline)
-            Text(text.caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            SettingsRow(symbol: "waveform", title: text.packs) {
-                Button(text.importPack, action: importPack).disabled(importing)
+        card(muted: until != ended && until > Date().timeIntervalSince1970)
+            .task(id: until) {
+                // An hour at most at a time, in case the clock is set meanwhile.
+                while until > Date().timeIntervalSince1970 {
+                    let left = min(until - Date().timeIntervalSince1970, 3600)
+                    guard (try? await Task.sleep(for: .seconds(left))) != nil else { return }
+                }
+                ended = until
             }
-            if let pendingPack {
-                SettingsRow(symbol: "waveform", title: text.applyPrompt(pendingPack.name)) {
+    }
+
+    private func card(muted: Bool) -> some View {
+        SettingsFoldingCard(symbol: "speaker.wave.2", title: text.title,
+                            state: muted ? text.muted + " " + Date(timeIntervalSince1970: until).formatted()
+                                : AgentPagesSummary.sounds(volume: SessionSoundPreferences.volume(), language: l10n.language),
+                            anchor: .sessionsSounds) {
+            SettingsSubCaption(text.caption)
+                .padding(.leading, settingsRowTextInset)
+                .onAppear { packs = SessionSoundPacks.list() }
+            packRows
+            ForEach(SessionSoundKind.allCases, id: \.self) { SessionSoundRow($0, packs: packs) }
+            Button(text.restoreDefaults) {
+                for event in SessionSoundKind.allCases {
+                    UserDefaults.standard.set(SessionSoundPreferences.defaultChoice(event), forKey: event.preferenceKey)
+                }
+            }
+            .padding(.leading, settingsRowTextInset)
+            SettingsSubRow(text.volume) {
+                HStack(spacing: 8) {
+                    Text("\(Int(SessionSoundPreferences.volume()))%")
+                        .monospacedDigit().fixedSize().frame(minWidth: 36, alignment: .trailing)
+                    Slider(value: $volume, in: 0...100, step: 1).frame(width: 160).accessibilityLabel(text.volume)
+                }
+            }
+            .onChange(of: volume) { _, value in if value <= 0 { SessionSoundPlayer.stop() } }
+            if muted {
+                SettingsSubRow(text.muted + " " + Date(timeIntervalSince1970: until).formatted()) {
+                    Button(text.unmute) { until = 0 }
+                }
+            }
+        }
+    }
+
+    /// The sound packs on this Mac, adding one, and what to do with the one
+    /// just added.
+    @ViewBuilder private var packRows: some View {
+        SettingsSubRow(text.packs) {
+            Button(text.importPack, action: importPack).disabled(importing)
+        }
+        if let pendingPack {
+            SettingsSubRow(text.applyPrompt(pendingPack.name)) {
+                HStack(spacing: 8) {
                     Button(text.keepChoices) { self.pendingPack = nil }
                     Button(text.applyPack) {
                         for event in pendingPack.events {
@@ -29,38 +76,15 @@ struct SessionSoundsSettings: View {
                     }
                 }
             }
-            ForEach(packs) { pack in
-                SettingsRow(symbol: "waveform", title: pack.name) {
-                    Button(text.removePack) { remove(pack) }.disabled(importing)
-                }
-            }
-            if let packError {
-                Text(packError).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-            }
-            ForEach(SessionSoundKind.allCases, id: \.self) { SessionSoundRow($0, packs: packs) }
-            Button(text.restoreDefaults) {
-                for event in SessionSoundKind.allCases {
-                    UserDefaults.standard.set(SessionSoundPreferences.defaultChoice(event), forKey: event.preferenceKey)
-                }
-            }
-            SettingsRow(symbol: "speaker.wave.2", title: text.volume) {
-                HStack(spacing: 8) {
-                    Text("\(Int(SessionSoundPreferences.volume()))%")
-                        .monospacedDigit().frame(minWidth: 36, alignment: .trailing)
-                    Slider(value: $volume, in: 0...100, step: 1).frame(maxWidth: 160).accessibilityLabel(text.volume)
-                }
-            }
-            .onChange(of: volume) { _, value in if value <= 0 { SessionSoundPlayer.stop() } }
-            TimelineView(.explicit([Date(timeIntervalSince1970: until)])) { context in
-                if until > context.date.timeIntervalSince1970 {
-                    SettingsRow(symbol: "bell.slash", title: text.muted,
-                                caption: Date(timeIntervalSince1970: until).formatted()) {
-                        Button(text.unmute) { until = 0 }
-                    }
-                }
+        }
+        ForEach(packs) { pack in
+            SettingsSubRow(pack.name) {
+                Button(text.removePack) { remove(pack) }.disabled(importing)
             }
         }
-        .onAppear { packs = SessionSoundPacks.list() }
+        if let packError {
+            SettingsSubCaption(packError).textSelection(.enabled).padding(.leading, settingsRowTextInset)
+        }
     }
 
     private func importPack() {
@@ -115,7 +139,7 @@ private struct SessionSoundRow: View {
     }
     private var text: SessionSoundStrings { .forLanguage(l10n.language) }
     var body: some View {
-        SettingsRow(symbol: "bell", title: text.event(kind), caption: failed ? text.failed : nil) {
+        SettingsSubRow(text.event(kind), caption: failed ? text.failed : nil) {
             HStack(spacing: 8) {
                 Picker(text.event(kind), selection: $choice) {
                     Text(text.none).tag("none")

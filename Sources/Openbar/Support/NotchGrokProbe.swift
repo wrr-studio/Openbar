@@ -211,7 +211,10 @@ enum NotchGrokProbe {
             save("settings-ai-agents-\(dark ? "dark" : "light")", AnyView(NotchAgentsSettingsControls()), dark)
         }
         for dark in [true, false] {
-            save("settings-no-ask-\(dark ? "dark" : "light")", AnyView(SessionAutoModeSettings()), dark)
+            save("settings-no-ask-\(dark ? "dark" : "light")", AnyView(VStack(spacing: 8) {
+                SessionAutoModeSettings()
+                SessionAlwaysProceedSettings()
+            }), dark)
         }
         save("settings-locked-dark", AnyView(GrokAccountSettings(status: status(team: .locked, added: true, checking: true), teamAdded: true)), true)
         save("settings-grok-off-dark", AnyView(GrokAccountSettings(status: AgentGrokStatus(), showsPlan: false, teamAdded: true)), true)

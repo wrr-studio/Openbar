@@ -3,14 +3,46 @@
 
 import SwiftUI
 
-/// Sessions in their agent's no-ask mode, per agent, and the opt-in to let
-/// every request of an agent through (#234). Turning Always proceed on asks
-/// first and says what it means.
+/// Sessions in their agent's no-ask mode, per agent (#234), on the Approvals
+/// page.
 struct SessionAutoModeSettings: View {
     @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchSessionsAutoRunClaude) private var autoClaude = true
     @AppStorage(DefaultsKey.notchSessionsAutoRunCodex) private var autoCodex = true
     @AppStorage(DefaultsKey.notchSessionsAutoRunGrok) private var autoGrok = true
+
+    private var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(l10n.language) }
+
+    var body: some View {
+        SettingsFoldingCard(symbol: "forward", title: text.autoModeSetting,
+                            state: AgentPagesSummary.agents(SessionAutoMode.modeAgents.filter { autoRun($0).wrappedValue },
+                                                            language: l10n.language),
+                            anchor: .approvalsAutoMode) {
+            SettingsSubCaption(text.autoModeSettingHint).padding(.leading, settingsRowTextInset)
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(SessionAutoMode.modeAgents, id: \.self) { provider in
+                    Toggle(provider.displayName, isOn: autoRun(provider))
+                }
+            }
+            .toggleStyle(.checkbox)
+            .padding(.leading, settingsRowTextInset)
+        }
+    }
+
+    private func autoRun(_ provider: ClaudeSessionProvider) -> Binding<Bool> {
+        switch provider {
+        case .codex: return $autoCodex
+        case .grok: return $autoGrok
+        default: return $autoClaude
+        }
+    }
+}
+
+/// The opt-in to let every request of an agent through (#234). Turning it on
+/// asks first and says what it means; the page keeps saying which it is on
+/// for while the card is folded.
+struct SessionAlwaysProceedSettings: View {
+    @ObservedObject private var l10n = L10n.shared
     @AppStorage(DefaultsKey.notchSessionsAlwaysProceedClaude) private var alwaysClaude = false
     @AppStorage(DefaultsKey.notchSessionsAlwaysProceedCodex) private var alwaysCodex = false
     @AppStorage(DefaultsKey.notchSessionsAlwaysProceedOpenCode) private var alwaysOpenCode = false
@@ -22,21 +54,11 @@ struct SessionAutoModeSettings: View {
     private var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(l10n.language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SettingsRow(symbol: "forward", title: text.autoModeSetting, caption: text.autoModeSettingHint) {
-                EmptyView()
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(SessionAutoMode.modeAgents, id: \.self) { provider in
-                    Toggle(provider.displayName, isOn: autoRun(provider))
-                }
-            }
-            .toggleStyle(.checkbox)
-            .padding(.leading, settingsRowTextInset)
-            SettingsRow(symbol: "exclamationmark.shield", title: text.alwaysProceedSetting,
-                        caption: text.alwaysProceedSettingHint) {
-                EmptyView()
-            }
+        let on = SessionAutoMode.proceedAgents.filter { always($0).wrappedValue }
+        SettingsFoldingCard(symbol: "exclamationmark.shield", title: text.alwaysProceedSetting,
+                            state: AgentPagesSummary.agents(on, language: l10n.language), warns: !on.isEmpty,
+                            anchor: .approvalsAlwaysProceed) {
+            SettingsSubCaption(text.alwaysProceedSettingHint).padding(.leading, settingsRowTextInset)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(SessionAutoMode.proceedAgents, id: \.self) { provider in
                     VStack(alignment: .leading, spacing: 2) {
@@ -63,14 +85,6 @@ struct SessionAutoModeSettings: View {
             Button(text.cancel, role: .cancel) { confirming = nil }
         } message: {
             Text(text.alwaysProceedConfirmMessage(confirming?.displayName ?? ""))
-        }
-    }
-
-    private func autoRun(_ provider: ClaudeSessionProvider) -> Binding<Bool> {
-        switch provider {
-        case .codex: return $autoCodex
-        case .grok: return $autoGrok
-        default: return $autoClaude
         }
     }
 
