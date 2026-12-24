@@ -11,12 +11,13 @@ import { useIsland } from "../island/store";
 import type { Session } from "../sessions/types";
 import { untilBeat } from "./beat";
 import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
+import { lightRects } from "./FairyLights";
 import { AMBER, BULB_COLORS, DEPTH, FINISHED, lightString, lit, shownColor, Swing } from "./lights";
 import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
 import { followNewYear } from "./service";
 import { Fireworks, passLength, sleighAt } from "./sky";
 import { capPaths } from "./SnowCap";
-import { ballRadius, type Ground, SnowField } from "./snow";
+import { ballRadius, type Ground, hangAt, makePile, SnowField } from "./snow";
 import {
   DRESSED,
   FALLS_AFTER,
@@ -192,6 +193,17 @@ describe("the lights", () => {
       }
   });
 
+  it("can be cut out of a window up to a distance from the middle", () => {
+    const string = lightString(notch, size, "top");
+    const rects = lightRects(string, 100, 0, 60);
+    expect(Math.max(...rects.map((r) => Math.abs(r.x + r.width / 2 - 250)))).toBeLessThan(63);
+    expect(rects.length).toBeLessThan(lightRects(string, 100, 0, string.half).length / 2);
+    expect(lightRects(string, 100, 0, 0)).toHaveLength(0);
+    const [from, to] = string.ends;
+    expect([from.y, to.y]).toEqual([size.height, size.height]);
+    expect(from.x + to.x).toBeCloseTo(size.width);
+  });
+
   it("swing when pushed and hang still again", () => {
     const swing = new Swing();
     swing.push(3, 6);
@@ -293,6 +305,17 @@ describe("the snow", () => {
     expect(field.piles.get(1)!.y).toBe(90);
     field.lay(400, 300, [floor]);
     expect(field.piles.has(1)).toBe(false);
+  });
+
+  it("is a small cloud under a snowman nothing holds up, and bare over a card", () => {
+    const shelf: Ground = { key: "shelf", kind: "shelf", x: 0, y: 60, width: 120, height: 0, radius: 0, alpha: 1 };
+    const depths = (under: number) => {
+      const pile = makePile({ ...shelf, under }, 1);
+      return Array.from(pile.heights, (_, column) => hangAt(pile, column));
+    };
+    expect(Math.max(...depths(5))).toBe(5);
+    expect(Math.max(depths(5)[0]!, depths(5).at(-1)!)).toBeLessThanOrEqual(1);
+    expect(Math.max(...depths(0))).toBe(0);
   });
 
   it("rolls into a ball that grows, flies and hits", () => {

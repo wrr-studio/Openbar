@@ -80,6 +80,8 @@ export interface LightString {
   cord: { x: number; y: number }[];
   /** From the middle to either end. */
   half: number;
+  /** The ends of the outline's free side, corners included. */
+  ends: readonly [{ x: number; y: number }, { x: number; y: number }];
 }
 
 export interface Contour {
@@ -207,7 +209,11 @@ export function lightString(
       scale: Math.min(1, room / SPACING),
     });
   }
-  return { bulbs, cord, half };
+  const end = (side: -1 | 1) => {
+    const [x, y] = turn(contour.middle + side * (contour.flat + contour.radius), contour.depth);
+    return { x, y };
+  };
+  return { bulbs, cord, half, ends: [end(-1), end(1)] };
 }
 
 /** A calm string's brightness, with a little difference from bulb to bulb. */

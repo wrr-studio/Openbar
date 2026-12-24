@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Openbar
 
 // Draws the snow, the snowman and the sky into a canvas with one pixel a
-// point, which the page scales up unsmoothed (FestiveSceneLayer.swift).
+// point, which the page scales up unsmoothed (FestiveScene.swift).
 
 import { type Ball, ballRadius, CELL, hangAt, type Pile, type SnowField } from "./snow";
 import { type Fireworks, SLEIGH, SLEIGH_COLORS } from "./sky";
@@ -24,7 +24,8 @@ const NO_GROUND = -32768;
 
 /** A number that changes when a drift would be drawn differently. */
 export function pileKey(pile: Pile): number {
-  let key = Math.imul(Math.round(pile.x) * 4099 + Math.round(pile.y), 31) + Math.round(pile.alpha * 50);
+  let key =
+    Math.imul(Math.round(pile.x) * 4099 + Math.round(pile.y), 31) + Math.round(pile.alpha * 50) + (pile.under ?? 0);
   for (const height of pile.heights) key = (Math.imul(key, 31) + Math.round(height)) | 0;
   return key;
 }
@@ -64,8 +65,8 @@ export function paintPile(context: Context, pile: Pile) {
       shade = next;
     }
   }
-  if (pile.kind !== "card") return;
-  for (let row = 0; row < 2; row++) {
+  const deepest = pile.kind === "card" ? 2 : (pile.under ?? 0);
+  for (let row = 0; row < deepest; row++) {
     let start = 0;
     let shade = -1;
     for (let column = 0; column <= columns; column++) {

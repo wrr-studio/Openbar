@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Edge, Geometry } from "../island/geometry";
 import type { Size } from "../island/motion";
 import { modulesOf, useIsland } from "../island/store";
-import { setDecor, windowIsCut } from "../island/surface/hits";
+import { setDecor, SWELL, windowIsCut } from "../island/surface/hits";
 import { onMascotLowPower as onSaver, mascotLowPower as saverOn } from "../mascot/power";
 import { presentedSnapshot } from "../sessions/presentation";
 import { useSessions } from "../sessions/store";
@@ -40,6 +40,9 @@ const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: re
 /** How far from the pointer a bulb brightens. */
 const NEAR = 42;
 const MARGIN = Math.ceil(DEPTH + GLOW);
+/** Where the window is cut to the string (X11), it lights up from its middle by this many points a second, this long after the island is as deep as it gets. */
+const LIGHTS_UP = 1500;
+const LIGHTS_AFTER = 0.1;
 /** At rest one bulb blinks after this long, in milliseconds. */
 const BLINKS_AFTER = [2600, 6400] as const;
 
@@ -55,11 +58,11 @@ export function useMood(): LightsMood {
   });
 }
 
-/** What a window cut to the drawing (X11) must leave open: every bulb, and the cord in short pieces. */
-export function lightRects(string: LightString, left: number, top: number): HitRect[] {
+/** What a window cut to the drawing (X11) must leave open up to `reach` from the middle: bulbs, and the cord in short pieces. */
+export function lightRects(string: LightString, left: number, top: number, reach: number): HitRect[] {
   const rects: HitRect[] = [];
   for (const bulb of string.bulbs) {
-    if (bulb.scale < 0.35) continue;
+    if (bulb.scale < 0.35 || Math.abs(bulb.along) >= reach) continue;
     const upright = Math.abs(bulb.dy) >= Math.abs(bulb.dx);
     const width = upright ? BULB.width + 0.6 : BULB.length + 1.4;
     const height = upright ? BULB.length + 1.4 : BULB.width + 0.6;
@@ -72,7 +75,9 @@ export function lightRects(string: LightString, left: number, top: number): HitR
       bottomRadius: Math.min(width, height) / 2,
     });
   }
+  const steps = string.cord.length - 1;
   for (let i = 0; i + 2 < string.cord.length; i += 2) {
+    if (Math.abs((2 * (i + 1)) / steps - 1) * string.half >= reach) continue;
     const [a, b] = [string.cord[i]!, string.cord[i + 2]!];
     rects.push({
       x: left + Math.min(a.x, b.x) - 0.5,
@@ -104,8 +109,11 @@ class LightsEngine {
   private string: LightString | null = null;
   /** The outline `string` hangs from, while none of its bulbs swings. */
   private hungFor: { geometry: Geometry; edge: Edge; width: number; height: number } | null = null;
-  /** Where the string was when the window was last cut around it. */
-  private cutAt: { string: LightString; x: number; y: number } | null = null;
+  /** Where the string was, and how much of it showed, when the window was last cut around it. */
+  private cutAt: { string: LightString; x: number; y: number; reach: number } | null = null;
+  /** How much of it shows there, from its middle; it lights up to its ends once the island is as deep as it gets. */
+  private reach = 0;
+  private free = { at: Number.NaN, since: 0 };
   mood: LightsMood = "rest";
   sweep: number | null = null;
   /** The island's own window is cut to what is drawn, where windows are (X11). */
@@ -122,6 +130,7 @@ class LightsEngine {
       this.stop();
       this.canvas = null;
       this.cutAt = null;
+      this.reach = 0;
       if (this.cut) setDecor([]);
     };
   }
@@ -232,8 +241,20 @@ class LightsEngine {
     if (box) {
       const [x, y] = [box.left + offset.x, box.top + offset.y];
       const { cutAt } = this;
-      if (cutAt?.string !== string || cutAt.x !== x || cutAt.y !== y) setDecor(lightRects(string, x, y));
-      this.cutAt = { string, x, y };
+      const [from, to] = string.ends;
+      const flat = edge === "top" || edge === "bottom";
+      const free = flat ? y + from.y : x + from.x;
+      // While lit it may swell a little; dark, it waits until the island stands still.
+      const steady = Math.abs(free - this.free.at) <= (this.reach > 0 ? SWELL / 2 : 0.5);
+      if (!steady) this.free = { at: free, since: time };
+      const lit = calm ? string.half : Math.min(string.half, this.reach + passed * LIGHTS_UP);
+      const reach = time - this.free.since < LIGHTS_AFTER ? 0 : lit;
+      if (cutAt?.string !== string || cutAt.x !== x || cutAt.y !== y || cutAt.reach !== reach) {
+        const run = flat ? { from: x + from.x, to: x + to.x, free } : { from: y + from.y, to: y + to.y, free };
+        setDecor(lightRects(string, x, y, reach), { edge, ...run });
+      }
+      this.reach = reach;
+      this.cutAt = { string, x, y, reach };
     }
     this.plan(calm, time);
   }
@@ -262,10 +283,11 @@ class LightsEngine {
 
   /** When the next frame is worth drawing: at once while something moves, else at the next blink. */
   private plan(calm: boolean, time: number) {
-    if (this.raf || this.timer !== undefined) return;
-    if (calm || document.visibilityState === "hidden") return;
+    if (this.raf || this.timer !== undefined || document.visibilityState === "hidden") return;
+    const lightsUp = this.cut && this.reach < (this.string?.half ?? 0);
+    if (calm && !lightsUp) return;
     const settling = this.pointer.strength > 0 && this.pointer.strength < 1;
-    if (this.swing.moving || settling) {
+    if (this.swing.moving || settling || lightsUp) {
       this.raf = requestAnimationFrame(() => {
         this.raf = 0;
         this.draw();

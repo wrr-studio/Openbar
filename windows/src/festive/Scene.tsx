@@ -56,6 +56,8 @@ const MOVES = 0.35;
 const MEASURED_EVERY = 2;
 const MEASURED_NEAR = 0.3;
 const MOST_CARDS = 24;
+/** The deepest the snowman's shelf is, in cells. */
+const MOST_UNDER = 5;
 /** What answers a press itself: no snowball starts there. */
 const CONTROLS = "button,a,input,textarea,select,label,summary,video,[role],[contenteditable],[tabindex]";
 
@@ -83,6 +85,17 @@ export function findCards(page: Element, width: number): HTMLElement[] {
   };
   visit(page, 0);
   return found;
+}
+
+/** Cells of snow that fit under the snowman's shelf before the next card: none where he stands on one. */
+function roomUnder(shelf: { x: number; y: number; width: number }, grounds: readonly Ground[]): number {
+  const below = grounds
+    .filter(
+      (g) =>
+        g.kind === "card" && g.alpha > 0 && g.y > shelf.y - 6 && g.x < shelf.x + shelf.width && g.x + g.width > shelf.x,
+    )
+    .map((g) => Math.floor((g.y - shelf.y) / CELL) - 2);
+  return Math.max(0, Math.min(MOST_UNDER, ...below));
 }
 
 /** The free stretch of the top row, between what stands at its left and at its right. */
@@ -325,16 +338,9 @@ export class SceneEngine {
     if (this.stand) {
       const from = this.stand.count >= DRESSED.tree ? 0 : SNOWMAN_BODY.column;
       const to = this.stand.presents ? SNOWMAN.columns : SNOWMAN_BODY.column + SNOWMAN_BODY.columns;
-      grounds.push({
-        key: "shelf",
-        kind: "shelf",
-        x: this.stand.x + (from - 7) * CELL,
-        y: this.stand.y,
-        width: (to - from + 14) * CELL,
-        height: 0,
-        radius: 0,
-        alpha: 1,
-      });
+      const place = { x: this.stand.x + (from - 7) * CELL, y: this.stand.y, width: (to - from + 14) * CELL };
+      const under = roomUnder(place, grounds);
+      grounds.push({ key: "shelf", kind: "shelf", ...place, height: 0, radius: 0, alpha: 1, under });
       this.field.target = {
         x: this.stand.x + (SNOWMAN_BODY.column + 3) * CELL,
         y: this.stand.y - SNOWMAN_BODY.rows * CELL,

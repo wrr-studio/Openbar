@@ -24,6 +24,8 @@ export interface Ground {
   radius: number;
   /** 0…1: a card fades with its list's ends. */
   alpha: number;
+  /** Cells of snow under a shelf that nothing holds up. */
+  under?: number;
 }
 
 export interface Pile extends Ground {
@@ -112,9 +114,23 @@ export function naturalHeight(kind: GroundKind, most: number, column: number, co
   return Math.max(0, 2.9 * wave - 0.4) * Math.min(1, (end + 1) / 4);
 }
 
-/** How many cells the snow in a card's column hangs over the edge, as icing does. */
+/** A shelf in the air is a small cloud: the middle, half width and depth of each puff under it. */
+const PUFFS = [
+  [0.2, 0.2, 0.6],
+  [0.48, 0.3, 1],
+  [0.79, 0.21, 0.7],
+] as const;
+
+/** How many cells the snow in a column hangs over a card's edge, as icing does, or under a shelf. */
 export function hangAt(pile: Pile, column: number): number {
   const { heights, ground, seed } = pile;
+  if (pile.kind === "shelf") {
+    const share = (column + 0.5) / heights.length;
+    const deep = PUFFS.map(
+      ([middle, half, depth]) => depth * Math.sqrt(Math.max(0, 1 - ((share - middle) / half) ** 2)),
+    );
+    return Math.round((pile.under ?? 0) * Math.max(...deep));
+  }
   if (pile.kind !== "card" || column < 1 || column > heights.length - 2 || ground[column] !== 0) return 0;
   if (Math.min(heights[column - 1]!, heights[column]!, heights[column + 1]!) < 0.6) return 0;
   const wave = 0.45 + 0.8 * Math.sin(column * 0.31 + seed * 5) + 0.6 * Math.sin(column * 0.117 + seed * 3.1);

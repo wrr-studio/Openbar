@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bridge, type HitRect } from "../../shared/bridge";
-import { makeGeometry } from "../geometry";
+import { hoverPulse, makeGeometry } from "../geometry";
 import {
   circleDrawn,
   clearAreas,
@@ -26,6 +26,9 @@ const disc = (x: number, y: number): HitRect => ({
   topRadius: 22,
   bottomRadius: 22,
 });
+
+const along = (drawn: HitRect) =>
+  ({ edge: "top", from: drawn.x, to: drawn.x + drawn.width, free: drawn.y + drawn.height }) as const;
 
 describe("a growing island", () => {
   it("answers to where it is going but is drawn where it is", () => {
@@ -192,7 +195,7 @@ describe("what goes out to Rust", () => {
   it("draws lights beside the island without making them clickable", async () => {
     const area = surfaceArea(notch, open, closed, closed, 100);
     setSurface(area);
-    setDecor([disc(10, 40), disc(60, 40)]);
+    setDecor([disc(10, 40), disc(60, 40)], along(area.drawn));
     await settle();
     expect(sent.at(-1)?.rects).toEqual([area.reach]);
     expect(sent.at(-1)?.drawn).toEqual([area.drawn, disc(10, 40), disc(60, 40)]);
@@ -201,6 +204,42 @@ describe("what goes out to Rust", () => {
     await settle();
     await settle();
     expect(sent.at(-1)?.drawn).toEqual([]);
+  });
+
+  it("lets go of the lights an island leaves behind as it changes size", async () => {
+    const at = (width: number, height: number) => surfaceArea(notch, open, { width, height }, { width, height }, 0);
+    const wide = at(500, 32);
+    const light = (x: number): HitRect => ({ x, y: 33, width: 4, height: 6, topRadius: 2, bottomRadius: 2 });
+    const [middle, end] = [light(278), light(60)];
+    setSurface(wide);
+    setDecor([middle, end], along(wide.drawn));
+    await settle();
+    expect(sent.at(-1)?.drawn).toEqual([wide.drawn, middle, end]);
+    // The page draws the lights a moment after the outline.
+    for (const [area, left] of [
+      [at(200, 32), [middle]],
+      [at(500, 120), []],
+      [wide, [middle, end]],
+    ] as const) {
+      setSurface(area, false);
+      await settle();
+      await settle();
+      expect(sent.at(-1)?.drawn).toEqual([area.drawn, ...left]);
+    }
+  });
+
+  it("keeps the lights on while the island swells under the pointer", async () => {
+    const swelled = hoverPulse(notch, closed);
+    const rest = surfaceArea(notch, closed, closed, closed, 0);
+    const lights = [disc(10, 32), disc(170, 32)];
+    setSurface(rest);
+    setDecor(lights, along(rest.drawn));
+    await settle();
+    const swelling = surfaceArea(notch, swelled, closed, closed, 0);
+    setSurface(swelling, false);
+    await settle();
+    await settle();
+    expect(sent.at(-1)?.drawn).toEqual([swelling.drawn, ...lights]);
   });
 
   it("sends the painted capsule beside its square-corner pointer reach", async () => {
