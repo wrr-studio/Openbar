@@ -1,0 +1,32 @@
+name: TEMP Mac tests of all five merged
+on:
+  push:
+    branches: ["tmp/ci-pr632-all"]
+permissions:
+  contents: read
+concurrency: { group: tmp-632-all, cancel-in-progress: true }
+jobs:
+  mac:
+    name: Mac tests ${{ matrix.part }}
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo xcode-select -s "$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | grep -viE 'beta|rc' | sort -V | tail -1)"
+          sed -i '' 's/arm64-apple/x86_64-apple/g' build.sh
+      - name: compile
+        shell: zsh {0}
+        run: |
+          ./build.sh --list-tests > list.log 2>&1; code=$?; grep -E "error:" list.log | head; ./build/metrics-tests --list > suites.txt || exit 1; wc -l suites.txt; cat suites.txt; exit $code
+      - name: run
+        shell: zsh {0}
+        run: |
+          bad=0; n=0
+          for s in $(awk '{print $1}' suites.txt); do
+            (( n++ % 4 == ${{ matrix.part }} )) || continue
+            t=$SECONDS; ./build/metrics-tests --suite=$s > one.log 2>&1; c=$?
+            echo "RESULT $s exit=$c $((SECONDS-t))s $(tail -1 one.log | cut -c1-160)"
+            if (( c )); then bad=1; grep -vE '^ *(ok|✓)' one.log | tail -25; fi
+          done; exit $bad
