@@ -474,6 +474,9 @@ describe("the snow", () => {
     const before = lying(1);
     for (let x = 10; x <= 280; x += 30) field.brush(x, 120, 30, 0);
     expect(lying(1)).toBeLessThan(before * 0.15);
+    // What flew up falls to the floor, not back on the card.
+    run(1.5);
+    expect(lying(1)).toBeLessThan(before * 0.2);
   });
 
   it("falls off a card that is pressed", () => {

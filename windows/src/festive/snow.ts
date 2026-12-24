@@ -329,7 +329,8 @@ export class SnowField {
       clump.x += clump.vx * dt;
       clump.y += clump.vy * dt;
       if (clump.age > 3 || clump.y > this.height + 6 || clump.x < -6 || clump.x > this.width + 6) continue;
-      const landed = clump.vy > 0 ? this.landing(clump.x, before, clump.y, () => true) : null;
+      // What a card loses falls past the others, down to the floor.
+      const landed = clump.vy > 0 ? this.landing(clump.x, before, clump.y, (pile) => pile.kind !== "card") : null;
       if (landed) this.pile(landed.pile, landed.column, clump.mass);
       else kept.push(clump);
     }

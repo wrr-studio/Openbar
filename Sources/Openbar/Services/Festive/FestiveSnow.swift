@@ -341,7 +341,10 @@ final class FestiveSnow {
             clump.x += clump.vx * dt
             clump.y += clump.vy * dt
             guard clump.age <= 3, clump.y <= size.height + 6, clump.x >= -6, clump.x <= size.width + 6 else { return nil }
-            guard clump.vy > 0, let landed = landing(x: clump.x, from: before, to: clump.y) else { return clump }
+            // What a card loses falls past the others, down to the floor.
+            guard clump.vy > 0,
+                  let landed = landing(x: clump.x, from: before, to: clump.y, stops: { $0.place.kind != .card })
+            else { return clump }
             landed.pile.lay(clump.mass, around: landed.column)
             return nil
         }

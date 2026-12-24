@@ -200,6 +200,8 @@ enum FestiveTests {
         let swept = field(), lay = lying(swept, 1)
         for x in stride(from: CGFloat(10), through: 280, by: 30) { swept.brush(x: x, y: 120, dx: 30, dy: 0) }
         suite.expect(lying(swept, 1) < lay * 0.15, "it keeps nothing on the way of a quick hand")
+        run(swept, 1.5)
+        suite.expect(lying(swept, 1) < lay * 0.2, "and what flew up falls to the floor, not back on the card")
 
         let shaken = field(), full = lying(shaken, 1)
         shaken.shake(1)
