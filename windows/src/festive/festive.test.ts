@@ -12,6 +12,7 @@ import type { Session } from "../sessions/types";
 import { bridge, type HitRect } from "../shared/bridge";
 import { untilBeat } from "./beat";
 import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
+import { brushes } from "./FairyLights";
 import { Hanging, lightRects } from "./hanging";
 import { floorOf } from "./Scene";
 import { AMBER, BULB_COLORS, DEPTH, FINISHED, FRONT, lightString, lit, shownColor, Swing, within } from "./lights";
@@ -250,6 +251,15 @@ describe("the lights", () => {
       );
     expect(swung(0.05)).toEqual(swung(0));
     expect(swung(0.5)).not.toEqual(swung(0));
+    // A bulb that swung keeps its room, so swinging again changes nothing.
+    const rooms = new Map<number, number>();
+    const one = (lean: number) => {
+      const leans = (index: number) => (index === 2 ? lean : 0);
+      return lightRects(lightString(notch, size, "top", leans), 100, 0, string, rooms);
+    };
+    const first = one(0.4);
+    expect(first.filter((r, i) => JSON.stringify(r) !== JSON.stringify(rects[i]))).toHaveLength(1);
+    for (const lean of [0, -0.4, 0.2]) expect(one(lean)).toEqual(first);
     // On an island that gets longer the part that hung there keeps its place in the cut.
     const kept = lightRects(within(string, 60), 100, 0);
     expect(kept.length).toBeGreaterThan(8);
@@ -346,6 +356,31 @@ describe("the lights", () => {
       const down = swelled.height - 32;
       moved.forEach((r, i) => expect(r.y - rects[i]!.y).toBeCloseTo(down, 5));
     });
+  });
+
+  it("hear a pointer that brushes them below the island", () => {
+    let told: Parameters<typeof bridge.onBrushed>[0] = () => {};
+    const off = vi.fn();
+    const asked = vi.spyOn(bridge, "setBrushed").mockResolvedValue(undefined);
+    vi.spyOn(bridge, "onBrushed").mockImplementation((handler) => {
+      told = handler;
+      return Promise.resolve(off);
+    });
+    const [point, leave] = [vi.fn(), vi.fn()];
+    const stop = brushes(point, leave);
+    told([500, 40]);
+    told([512, 41]);
+    told(null);
+    told([600, 40]);
+    // Coming from elsewhere pushes nothing, moving along does.
+    expect(point.mock.calls).toEqual([
+      [500, 40, 0],
+      [512, 41, 12],
+      [600, 40, 0],
+    ]);
+    expect(leave).toHaveBeenCalledTimes(1);
+    stop();
+    expect(asked.mock.calls).toEqual([[true], [false]]);
   });
 
   it("swing when pushed and hang still again", () => {

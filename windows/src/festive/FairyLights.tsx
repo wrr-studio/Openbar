@@ -15,6 +15,7 @@ import { setDecor, windowIsCut } from "../island/surface/hits";
 import { onMascotLowPower as onSaver, mascotLowPower as saverOn } from "../mascot/power";
 import { presentedSnapshot } from "../sessions/presentation";
 import { useSessions } from "../sessions/store";
+import { bridge } from "../shared/bridge";
 import { LIVELY, SLOW, untilBeat } from "./beat";
 import { Hanging } from "./hanging";
 import {
@@ -39,6 +40,8 @@ const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: re
 
 /** How far from the pointer a bulb brightens. */
 const NEAR = 42;
+/** How hard each point the pointer moves pushes a bulb: at an easy pace it swings out by some 25 degrees. */
+const PUSH = 0.22;
 const MARGIN = Math.ceil(DEPTH + GLOW);
 /** The canvas grows by this much at a time: WebKitGTK shows nothing on one that changes in every frame. */
 const ROOMY = 640;
@@ -135,7 +138,7 @@ class LightsEngine {
     if (this.calm()) return;
     for (const bulb of this.string?.bulbs ?? []) {
       const away = Math.hypot(bulb.x - x, bulb.y - y);
-      if (away < NEAR * 0.7) this.swing.push(bulb.index, -Math.max(-14, Math.min(14, dx)) * 0.05 * (1 - away / NEAR));
+      if (away < NEAR * 0.7) this.swing.push(bulb.index, -Math.max(-14, Math.min(14, dx)) * PUSH * (1 - away / NEAR));
     }
     this.queue();
   }
@@ -259,6 +262,21 @@ class LightsEngine {
   }
 }
 
+/** Hears a pointer that passes close by the island, until the returned function is called. */
+export function brushes(point: (x: number, y: number, dx: number) => void, leave: () => void) {
+  let from: number | null = null;
+  void bridge.setBrushed(true);
+  const heard = bridge.onBrushed((at) => {
+    if (at) point(at[0], at[1], from === null ? 0 : at[0] - from);
+    else leave();
+    from = at && at[0];
+  });
+  return () => {
+    void bridge.setBrushed(false);
+    void heard.then((off) => off());
+  };
+}
+
 interface LightsProps {
   geometry: Geometry;
   size: Size;
@@ -296,21 +314,24 @@ export function FairyLights(props: LightsProps) {
     engine.current!.wake();
   }, [sweep]);
 
-  // Moves reach the page only over the island itself, whose lower edge the bulbs hang from.
+  // Moves reach the page only over the island itself: the watcher tells of a pointer that brushes the bulbs below it.
   useEffect(() => {
     const frame = canvas.current?.parentElement;
     if (!frame) return;
-    const move = (event: PointerEvent) => {
+    const point = (x: number, y: number, dx: number) => {
       const box = frame.getBoundingClientRect();
       const { offset } = latest.current;
-      engine.current!.point(event.clientX - box.left - offset.x, event.clientY - box.top - offset.y, event.movementX);
+      engine.current!.point(x - box.left - offset.x, y - box.top - offset.y, dx);
     };
+    const move = (event: PointerEvent) => point(event.clientX, event.clientY, event.movementX);
     const leave = () => engine.current!.leave();
     frame.addEventListener("pointermove", move);
     frame.addEventListener("pointerleave", leave);
+    const quiet = latest.current.picture ? null : brushes(point, leave);
     return () => {
       frame.removeEventListener("pointermove", move);
       frame.removeEventListener("pointerleave", leave);
+      quiet?.();
     };
   }, []);
 

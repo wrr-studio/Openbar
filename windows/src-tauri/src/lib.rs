@@ -354,6 +354,7 @@ pub fn run() {
             sessions_panel::sessions_panel_set_pinned,
             island::island_set_hit_rects,
             island::island_set_capture,
+            island::island_set_brushed,
             island::island_set_focusable,
             island::island_set_room,
             island::island_mirror_update,
