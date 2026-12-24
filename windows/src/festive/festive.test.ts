@@ -14,7 +14,7 @@ import { untilBeat } from "./beat";
 import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
 import { brushes } from "./FairyLights";
 import { Hanging, lightRects } from "./hanging";
-import { floorOf } from "./Scene";
+import { floorOf, onControl } from "./Scene";
 import { AMBER, BULB_COLORS, DEPTH, FINISHED, FRONT, lightString, lit, shownColor, Swing, within } from "./lights";
 import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
 import { dressTray, followNewYear } from "./service";
@@ -518,6 +518,20 @@ describe("the snow", () => {
     field.shake(1);
     expect(field.ball).toBeNull();
     expect(field.clumps).toHaveLength(0);
+  });
+});
+
+describe("a press on the scene", () => {
+  it("is for the snow unless a control inside the scene takes it", () => {
+    const button = {} as Element;
+    const root = { contains: (one: unknown) => one === button || one === root } as unknown as Element;
+    const inside = (nearest: Element | null) => ({ closest: () => nearest }) as unknown as Element;
+    expect(onControl(inside(button), root)).toBe(true);
+    expect(onControl(inside(null), root)).toBe(false);
+    // The tray panel is a dialog, which is no control.
+    expect(onControl(inside(root), root)).toBe(false);
+    expect(onControl(inside({} as Element), root)).toBe(false);
+    expect(onControl(null, root)).toBe(false);
   });
 });
 

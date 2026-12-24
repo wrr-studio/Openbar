@@ -61,6 +61,12 @@ const MOST_UNDER = 5;
 /** What answers a press itself: no snowball starts there. */
 const CONTROLS = "button,a,input,textarea,select,label,summary,video,[role],[contenteditable],[tabindex]";
 
+/** Whether a press on `target` is for something inside `root`, which may be a dialog itself. */
+export function onControl(target: Element | null, root: Element): boolean {
+  const control = target?.closest(CONTROLS);
+  return !!control && control !== root && root.contains(control);
+}
+
 /** Whether a box is drawn as a card: a fill, an inset ring or a border, with round corners. */
 function looksLikeCard(style: CSSStyleDeclaration): boolean {
   if (parseFloat(style.borderTopLeftRadius) < 7) return false;
@@ -569,7 +575,7 @@ export class SceneEngine {
     this.pointer = at;
     this.moves = [{ ...at, at: this.touched }];
     const target = event.target instanceof Element ? event.target : null;
-    const free = !target?.closest(CONTROLS);
+    const free = !onControl(target, this.root!);
     const present = free ? this.presentUnder(at) : -1;
     if (present >= 0) this.unwrap(present);
     else if (free && this.overMan(at)) this.man.poke(now());
