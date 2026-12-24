@@ -8,7 +8,7 @@
 
 import type { Edge } from "../island/geometry";
 import type { HitRect } from "../shared/bridge";
-import { BULB, type Bulb, FRONT, type LightString } from "./lights";
+import { BULB, type Bulb, FRONT, type LightString, within } from "./lights";
 
 /** The island has stood still for this long, in seconds, before more lights hang. */
 export const HANGS_AFTER = 0.1;
@@ -29,19 +29,11 @@ function bulbBox(bulb: Bulb, room = 0) {
   return { x, y, right: x + width, bottom: y + height };
 }
 
-/**
- * What the cut leaves open as far as `kept` from the middle: bulbs, those that
- * swing around where they are `still`, and the cord in short pieces.
- */
-export function lightRects(
-  string: LightString,
-  left: number,
-  top: number,
-  { still = string, kept = string.half } = {},
-): HitRect[] {
+/** What the cut leaves open: bulbs, those that swing around where they are `still`, and the cord in short pieces. */
+export function lightRects(string: LightString, left: number, top: number, still = string): HitRect[] {
   const rects: HitRect[] = [];
   string.bulbs.forEach((bulb, i) => {
-    if (bulb.scale < 0.35 || Math.abs(bulb.along) > kept) return;
+    if (bulb.scale < 0.35) return;
     const own = bulbBox(bulb);
     const room = string === still ? own : bulbBox(still.bulbs[i]!, ROOM);
     const [x, y] = [Math.min(own.x, room.x), Math.min(own.y, room.y)];
@@ -49,9 +41,7 @@ export function lightRects(
     const radius = Math.min(width, height) / 2;
     rects.push({ x: left + x, y: top + y, width, height, topRadius: radius, bottomRadius: radius });
   });
-  const step = (2 * string.half) / (string.cord.length - 1);
   for (let i = 0; i + 2 < string.cord.length; i += 2) {
-    if (Math.abs((i + 1) * step - string.half) > kept) continue;
     const [a, b] = [string.cord[i]!, string.cord[i + 2]!];
     rects.push({
       x: left + Math.min(a.x, b.x) - 0.5,
@@ -76,12 +66,14 @@ const apart = (a: Side, b: Side) => Math.max(Math.abs(a.middle - b.middle), Math
 
 /** Follows the string and says, moment by moment, what the cut leaves open for it and how far it is lit. */
 export class Hanging {
+  /** How far from its middle it hangs: the rest is not drawn, for the window may be ahead of the drawing. */
+  hangs = 0;
   /** How far from its middle it is lit, and was before it got longer. */
   reach = 0;
   kept = 0;
   private rest: Side & { since: number } = { middle: Number.NaN, free: Number.NaN, half: 0, since: 0 };
-  /** The string that hung last, where, and how far from its middle it still does. */
-  private hung: (Side & { string: LightString; x: number; y: number; kept: number }) | null = null;
+  /** The string that hung last, and where. */
+  private hung: (Side & { string: LightString; x: number; y: number }) | null = null;
   private cut: { string: LightString; x: number; y: number; rects: HitRect[] } | null = null;
 
   /** More of the string is about to hang or to come on. */
@@ -98,12 +90,13 @@ export class Hanging {
     if (!stands) this.rest = { ...here, since: time };
 
     if (time - this.rest.since >= HANGS_AFTER) {
-      this.hung = { ...here, string: still, x, y, kept: string.half };
+      this.hung = { ...here, string: still, x, y };
+      this.hangs = string.half;
       this.reach = Math.min(string.half + FRONT, Math.max(this.reach, this.kept) + passed * LIGHTS_UP);
       this.busy = this.reach < string.half + FRONT;
       const { cut } = this;
       if (cut?.string === string && cut.x === x && cut.y === y) return cut.rects;
-      this.cut = { string, x, y, rects: lightRects(string, x, y, { still }) };
+      this.cut = { string, x, y, rects: lightRects(string, x, y, still) };
       return this.cut.rects;
     }
     this.cut = null;
@@ -111,14 +104,15 @@ export class Hanging {
     // An island that opens or moves away drops its lights.
     if (this.hung && apart(here, this.hung) > SWELLS) this.hung = null;
     const { hung } = this;
-    if (hung && here.half < hung.half - SWELLS) hung.kept = Math.min(hung.kept, Math.max(0, string.flat - CLEAR));
+    if (!hung) this.hangs = 0;
+    else if (here.half < hung.half - SWELLS) this.hangs = Math.min(this.hangs, Math.max(0, string.flat - CLEAR));
     // Bulbs on its old corners are out of place on a longer one: they come on again with the rest.
-    const lit = hung && here.half > hung.half + SWELLS ? Math.min(hung.kept, hung.string.flat) : (hung?.kept ?? 0);
+    const lit = hung && here.half > hung.half + SWELLS ? Math.min(this.hangs, hung.string.flat) : this.hangs;
     this.kept = Math.min(lit, Math.max(this.kept, this.reach - FRONT));
     this.reach = this.kept;
-    if (!hung?.kept) return [];
+    if (!hung) return [];
     const [along, away] = [here.middle - hung.middle, here.free - hung.free];
     const [dx, dy] = upright ? [away, along] : [along, away];
-    return lightRects(hung.string, hung.x + dx, hung.y + dy, { kept: hung.kept });
+    return lightRects(within(hung.string, this.hangs), hung.x + dx, hung.y + dy);
   }
 }

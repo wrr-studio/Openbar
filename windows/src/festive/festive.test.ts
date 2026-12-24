@@ -14,7 +14,7 @@ import { untilBeat } from "./beat";
 import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
 import { Hanging, lightRects } from "./hanging";
 import { floorOf } from "./Scene";
-import { AMBER, BULB_COLORS, DEPTH, FINISHED, FRONT, lightString, lit, shownColor, Swing } from "./lights";
+import { AMBER, BULB_COLORS, DEPTH, FINISHED, FRONT, lightString, lit, shownColor, Swing, within } from "./lights";
 import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
 import { dressTray, followNewYear } from "./service";
 import { Fireworks, passLength, sleighAt } from "./sky";
@@ -246,12 +246,12 @@ describe("the lights", () => {
         lightString(notch, size, "top", () => lean),
         100,
         0,
-        { still: string },
+        string,
       );
     expect(swung(0.05)).toEqual(swung(0));
     expect(swung(0.5)).not.toEqual(swung(0));
     // On an island that gets longer the part that hung there keeps its place in the cut.
-    const kept = lightRects(string, 100, 0, { kept: 60 });
+    const kept = lightRects(within(string, 60), 100, 0);
     expect(kept.length).toBeGreaterThan(8);
     expect(rects).toEqual(expect.arrayContaining(kept));
     for (const r of kept) expect(Math.abs(r.x + r.width / 2 - 250)).toBeLessThan(66);
@@ -311,6 +311,7 @@ describe("the lights", () => {
       const before = stand(240);
       for (let width = 246; width <= 700; width += 24) {
         expect(key(frame(width).rects)).toEqual(key(before.rects));
+        expect(hanging.hangs).toBeCloseTo(before.string.half);
         expect(hanging.reach).toBe(hanging.kept);
         expect(hanging.kept).toBeCloseTo(width < 250 ? before.string.half : before.string.flat);
       }
@@ -320,7 +321,7 @@ describe("the lights", () => {
     });
 
     it("go as soon as the island is no longer there", () => {
-      const { frame, stand } = island();
+      const { hanging, frame, stand } = island();
       stand(700);
       let shortest = 700;
       for (const width of [600, 400, 300, 420]) {
@@ -331,6 +332,7 @@ describe("the lights", () => {
       }
       stand(240);
       expect(frame(300, 90).rects).toEqual([]);
+      expect(hanging.hangs).toBe(0);
       stand(240);
       expect(frame(240, 32, 200).rects).toEqual([]);
     });

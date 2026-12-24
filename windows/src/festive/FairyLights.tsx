@@ -28,6 +28,7 @@ import {
   type LightsMood,
   SWEEP,
   Swing,
+  within,
 } from "./lights";
 import { paintLights } from "./lightsPainter";
 import { useFestive } from "./store";
@@ -191,7 +192,7 @@ class LightsEngine {
     }
     paintLights(
       context,
-      string,
+      box ? within(string, hanging.hangs) : string,
       {
         mood: this.mood,
         // Steady moods stand at their brightest.

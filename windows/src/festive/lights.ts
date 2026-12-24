@@ -226,6 +226,19 @@ export function lightString(
   return { bulbs, cord, half, flat: contour.flat, ends: [end(-1), end(1)] };
 }
 
+/** The part of a string as far as `reach` from its middle. */
+export function within(string: LightString, reach: number): LightString {
+  if (reach >= string.half) return string;
+  const last = string.cord.length - 1;
+  // From an even point, as the cut takes the cord two steps at a time.
+  const first = 2 * Math.ceil(((string.half - reach) / (2 * string.half)) * (last / 2));
+  return {
+    ...string,
+    bulbs: string.bulbs.filter((bulb) => Math.abs(bulb.along) <= reach),
+    cord: string.cord.slice(first, Math.max(first, last - first + 1)),
+  };
+}
+
 /** A calm string's brightness, with a little difference from bulb to bulb. */
 export const STEADY = 0.82;
 const steadyOf = (index: number) => STEADY + 0.1 * Math.sin(index * 2.4);
