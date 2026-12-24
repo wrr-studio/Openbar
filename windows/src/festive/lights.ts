@@ -49,6 +49,9 @@ export const SAG = 3;
 /** How far the string climbs each end: under half of it, so a closed island's cord stays off the display's edge. */
 const RISE = 14;
 const RISE_SHARE = 0.4;
+/** Within this many points of an end no bulb hangs, and as many after them the last one grows in. */
+const BARE = 3;
+const GROWS_IN = 4;
 /** From the cord to a bulb's middle, and how long and wide a bulb is. */
 export const DROP = 3.4;
 export const BULB = { length: 5.4, width: 3.8 };
@@ -144,6 +147,12 @@ export function sagAt(along: number): number {
   return SAG * 4 * share * (1 - share);
 }
 
+/** The cord's distance from the outline on a string that reaches `half` each way: its ends are pinned. */
+function gapAt(along: number, half: number): number {
+  const room = Math.max(0, half - Math.abs(along));
+  return 0.6 + sagAt(along) * Math.min(1, room / SPACING);
+}
+
 /**
  * The string of an island of `size` on `edge`, in the frame's own points.
  * Bulbs keep their distance from the middle, so while the island grows the
@@ -170,8 +179,8 @@ export function lightString(
   for (let step = 0; step <= steps; step++) {
     const along = -half + (2 * half * step) / steps;
     const point = pointOn(contour, along);
-    const sag = 0.6 + sagAt(along);
-    const [x, y] = turn(point.x + point.nx * sag, point.y + point.ny * sag);
+    const gap = gapAt(along, half);
+    const [x, y] = turn(point.x + point.nx * gap, point.y + point.ny * gap);
     cord.push({ x, y });
   }
 
@@ -179,11 +188,11 @@ export function lightString(
   const count = Math.ceil(half / SPACING);
   for (let index = -count; index < count; index++) {
     const along = (index + 0.5) * SPACING;
-    const room = half - Math.abs(along);
-    if (room <= 0) continue;
+    const scale = Math.min(1, (half - Math.abs(along) - BARE) / GROWS_IN);
+    if (scale <= 0) continue;
     const point = pointOn(contour, along);
-    const sag = 0.6 + sagAt(along);
-    const [hangX, hangY] = turn(point.x + point.nx * sag, point.y + point.ny * sag);
+    const gap = gapAt(along, half);
+    const [hangX, hangY] = turn(point.x + point.nx * gap, point.y + point.ny * gap);
     let [dx, dy] = direction(point.nx, point.ny);
     // On an upright run a bulb's weight pulls it down a little; on the island's top it stands.
     if (dy >= -0.5) {
@@ -206,7 +215,7 @@ export function lightString(
       dx,
       dy,
       along,
-      scale: Math.min(1, room / SPACING),
+      scale,
     });
   }
   const end = (side: -1 | 1) => {
