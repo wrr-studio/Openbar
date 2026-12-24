@@ -50,8 +50,7 @@
 .fx-hat.on-glyph {
   left: 50%;
   top: 50%;
-  translate: -26px -29px;
-  transform: rotate(-16deg);
+  transform: translate(-26px, -29px) rotate(-16deg);
 }
 
 /* Snow on a round button: it slides off under the pointer and falls again later. */
