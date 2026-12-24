@@ -199,13 +199,19 @@ private struct WelcomeStep: View {
                     .multilineTextAlignment(.center)
                 // The usage ping is on by default; new installs hear it here (#333).
                 HStack(spacing: 4) {
-                    Text(text.welcomeStats)
-                        .foregroundStyle(.tertiary)
-                    Button(text.welcomeStatsLink) {
-                        SettingsRouter.shared.request(FeatureSettingsDestination(.general))
-                        appDelegate()?.openSettingsWindow()
+                    if UsageStatsSupport.doNotTrack(ProcessInfo.processInfo.environment) {
+                        Text(FeatureStrings.diagnostics(l10n.language).statsDoNotTrack)
+                            .foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.center)
+                    } else {
+                        Text(text.welcomeStats)
+                            .foregroundStyle(.tertiary)
+                        Button(text.welcomeStatsLink) {
+                            SettingsRouter.shared.request(FeatureSettingsDestination(.general))
+                            appDelegate()?.openSettingsWindow()
+                        }
+                        .buttonStyle(.link)
                     }
-                    .buttonStyle(.link)
                 }
                 .font(.system(size: 11))
                 .padding(.top, 2)

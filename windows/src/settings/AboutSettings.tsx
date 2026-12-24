@@ -88,7 +88,7 @@ export function AboutSettings() {
         <Row
           icon={ChartColumn}
           title={t("diagnostics.statsTitle")}
-          caption={blocked ? t("windows.usageStats.doNotTrack") : t("diagnostics.statsCaption")}
+          caption={blocked ? t("diagnostics.statsDoNotTrack") : t("diagnostics.statsCaption")}
         >
           <button type="button" className="st-text-link" onClick={() => open(USAGE_STATS_DETAILS)}>
             {t("diagnostics.statsDetails")}

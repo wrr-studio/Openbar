@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows
 - Windows and Linux: the list of waiting requests names the agent that asks, where it said Claude for every one. On all three, a question no longer carries the "Unfamiliar tool" warning (#602).
 - Windows and Linux: a button in Settings keeps the keyboard focus while it works (#602).
 - Mac: a long limit name on a narrow island is cut to fit its card, where it pushed the page's cards past the edge (#602).
+- Mac, Windows and Linux: with `DO_NOT_TRACK` set, **Share anonymous usage stats** shows off and says why, and onboarding no longer says stats are sent (#542). Nothing was sent before either, but the switch stayed on. Your own choice is kept for when the variable is gone.
 - Windows and Linux: the tile names under Settings › Content › Controls follow the app's language instead of staying in English, and the screen recording tile has its name.
 - Windows and Linux: in languages other than English, pinned and selected clipboard cards show their mark again, the music bars glide between heights, and a session working in the background has its color.
 - Linux: the island opens smoothly. On modest graphics (an Intel HD 520 laptop) nearly every opening dropped frames, the longest gap 50 to 150 ms; now 2 openings in 30 drop any. The content comes in without a blur on Linux, and the pointer is read from the X server rather than on the thread that draws the island. With long sessions open, Openbar at rest uses about a third less CPU.

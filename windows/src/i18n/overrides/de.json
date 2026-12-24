@@ -927,7 +927,6 @@
   "windows.onboarding.doneBody": "Sitzungen erscheinen oben am Bildschirm. Der Helm im Infobereich öffnet die Einstellungen.",
   "windows.onboarding.doneTray": "Infobereich",
   "windows.onboarding.doneIsland": "Dynamic Island",
-  "windows.usageStats.doNotTrack": "DO_NOT_TRACK ist gesetzt, daher sendet Openbar keine Nutzungsstatistiken.",
   "windows.claudeAccounts.title": "Claude-Konten",
   "windows.claudeAccounts.hint": "Jeder Ordner, in dem Claude Code seine Anmeldung speichert, ist ein Konto: %USERPROFILE%\\.claude und jeder andere, mit dem du es über CLAUDE_CONFIG_DIR startest. Gib ihnen Namen, damit Sitzungen und Limits zeigen, welches welches ist.",
   "windows.claudeAccounts.add": "Ordner hinzufügen…",

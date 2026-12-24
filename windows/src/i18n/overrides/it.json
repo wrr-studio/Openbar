@@ -927,7 +927,6 @@
   "windows.onboarding.doneBody": "Le sessioni compaiono in cima allo schermo. Il casco nell’area di notifica apre le impostazioni.",
   "windows.onboarding.doneTray": "Area di notifica",
   "windows.onboarding.doneIsland": "Dynamic Island",
-  "windows.usageStats.doNotTrack": "DO_NOT_TRACK è impostato, quindi Openbar non invia statistiche d’uso.",
   "windows.claudeAccounts.title": "Account Claude",
   "windows.claudeAccounts.hint": "Ogni cartella in cui Claude Code tiene il suo accesso è un account: %USERPROFILE%\\.claude e qualsiasi altra con cui lo avvii tramite CLAUDE_CONFIG_DIR. Dagli un nome così sessioni e limiti dicono qual è quale.",
   "windows.claudeAccounts.add": "Aggiungi cartella…",

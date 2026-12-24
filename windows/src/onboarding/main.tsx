@@ -213,7 +213,7 @@ function Welcome() {
       <p className="ob-quiet">{O.welcomeToolkit}</p>
       {/* The usage ping is on by default; new installs hear it here (#333). */}
       {doNotTrack() ? (
-        <p className="ob-quiet ob-stats">{t("windows.usageStats.doNotTrack")}</p>
+        <p className="ob-quiet ob-stats">{t("diagnostics.statsDoNotTrack")}</p>
       ) : (
         <p className="ob-quiet ob-stats">
           {O.welcomeStats}{" "}

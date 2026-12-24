@@ -927,7 +927,6 @@
   "windows.onboarding.doneBody": "Сессии появляются вверху экрана. Шлем в области уведомлений открывает настройки.",
   "windows.onboarding.doneTray": "Область уведомлений",
   "windows.onboarding.doneIsland": "Dynamic Island",
-  "windows.usageStats.doNotTrack": "Задана переменная DO_NOT_TRACK, поэтому Openbar не отправляет статистику использования.",
   "windows.claudeAccounts.title": "Аккаунты Claude",
   "windows.claudeAccounts.hint": "Каждая папка, где Claude Code хранит вход, — это аккаунт: %USERPROFILE%\\.claude и любая другая, с которой вы запускаете его через CLAUDE_CONFIG_DIR. Дайте им имена, чтобы сеансы и лимиты показывали, где какой.",
   "windows.claudeAccounts.add": "Добавить папку…",

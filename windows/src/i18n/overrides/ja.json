@@ -927,7 +927,6 @@
   "windows.onboarding.doneBody": "セッションは画面の上に表示されます。通知領域のヘルメットから設定を開けます。",
   "windows.onboarding.doneTray": "通知領域",
   "windows.onboarding.doneIsland": "Dynamic Island",
-  "windows.usageStats.doNotTrack": "DO_NOT_TRACKが設定されているため、Openbarは使用統計を送信しません。",
   "windows.claudeAccounts.title": "Claude アカウント",
   "windows.claudeAccounts.hint": "Claude Code がサインイン情報を保存するフォルダーはそれぞれ 1 つのアカウントです：%USERPROFILE%\\.claude と、CLAUDE_CONFIG_DIR で起動するほかのフォルダー。名前を付けると、セッションと上限がどれのものか分かります。",
   "windows.claudeAccounts.add": "フォルダーを追加…",

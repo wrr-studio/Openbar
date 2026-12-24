@@ -927,7 +927,6 @@
   "windows.onboarding.doneBody": "Oturumlar ekranın üstünde görünür. Bildirim alanındaki kask ayarları açar.",
   "windows.onboarding.doneTray": "Bildirim alanı",
   "windows.onboarding.doneIsland": "Dynamic Island",
-  "windows.usageStats.doNotTrack": "DO_NOT_TRACK ayarlı olduğu için Openbar kullanım istatistiği göndermez.",
   "windows.claudeAccounts.title": "Claude hesapları",
   "windows.claudeAccounts.hint": "Claude Code'un oturumunu sakladığı her klasör bir hesaptır: %USERPROFILE%\\.claude ve CLAUDE_CONFIG_DIR ile başlattığın diğerleri. Oturumlar ve limitler hangisinin hangisi olduğunu söylesin diye onlara ad ver.",
   "windows.claudeAccounts.add": "Klasör ekle…",

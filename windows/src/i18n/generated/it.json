@@ -597,6 +597,7 @@
     "settingsTitle": "Diagnostica",
     "statsCaption": "Una volta al giorno invia un ID anonimo, le versioni dell’app e del sistema e quante sessioni, terminali e sezioni hai usato. Prompt, file e nomi non vengono mai inviati.",
     "statsDetails": "Cosa viene inviato",
+    "statsDoNotTrack": "DO_NOT_TRACK è impostato, quindi Openbar non invia statistiche d’uso.",
     "statsTitle": "Condividi statistiche d’uso anonime",
     "systemCaption": "Versione di Openbar, canale di aggiornamento, versione del sistema, tipo di CPU e schermi",
     "systemTitle": "App e sistema",
