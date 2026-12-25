@@ -6,9 +6,8 @@
 //! rest of the sound code does) and the speech model's download through
 //! libsoup, where Windows has WinHTTP. The audio stays in memory.
 
+use super::net::Client;
 use crate::voice::{Problem, SAMPLE_RATE};
-use gtk::gio::{self, prelude::*};
-use soup::prelude::*;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Child, ChildStdout, Command, Stdio};
@@ -91,17 +90,10 @@ const WHOLE: Duration = Duration::from_secs(30 * 60);
 /// Saves `url` to `part`, reporting the bytes so far.
 pub fn fetch(url: &str, part: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), String> {
     use std::io::Write;
-    let session = soup::Session::builder()
-        .timeout(STEP)
-        .idle_timeout(STEP)
-        .user_agent(concat!("Openbar/", env!("CARGO_PKG_VERSION")))
-        .build();
+    let client = Client::new(STEP, concat!("Openbar/", env!("CARGO_PKG_VERSION")));
     let message = soup::Message::new("GET", url).map_err(|e| e.to_string())?;
-    let cancel = gio::Cancellable::new();
-    let _whole = super::net::Deadline::new(&cancel, Instant::now() + WHOLE);
-    let stream = session
-        .send(&message, Some(&cancel))
-        .map_err(|e| e.to_string())?;
+    let until = Instant::now() + WHOLE;
+    let stream = client.send(&message, until).map_err(|e| e.to_string())?;
     if message.status() != soup::Status::Ok {
         return Err(format!("the server answered {:?}", message.status()));
     }
@@ -109,8 +101,8 @@ pub fn fetch(url: &str, part: &Path, progress: &mut dyn FnMut(u64)) -> Result<()
     let mut total = 0u64;
     let mut reported = Instant::now();
     loop {
-        let chunk = stream
-            .read_bytes(64 << 10, Some(&cancel))
+        let chunk = client
+            .read(&stream, 64 << 10, until)
             .map_err(|e| e.to_string())?;
         if chunk.is_empty() {
             break;

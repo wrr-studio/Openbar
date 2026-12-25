@@ -9,12 +9,9 @@
 
 use std::time::{Duration, Instant};
 
-use gtk::gio::{self, prelude::*};
-use soup::prelude::*;
-
 use super::super::pricing::MAXIMUM_SIZE;
 use super::{HOST, PATH};
-use crate::linux::net::Deadline;
+use crate::linux::net::Client;
 
 /// Each step of the request may take this long, as on Windows.
 const STEP: u32 = 15;
@@ -27,25 +24,20 @@ pub fn get() -> Option<Vec<u8>> {
 
 /// One GET of `url`; None when any step fails or the answer is not a plain 200 of a list of a sensible size.
 fn fetch(url: &str, step: u32, whole: Duration) -> Option<Vec<u8>> {
-    let session = soup::Session::builder()
-        .timeout(step)
-        .idle_timeout(step)
-        .user_agent(concat!("Openbar/", env!("CARGO_PKG_VERSION")))
-        .build();
+    let client = Client::new(step, concat!("Openbar/", env!("CARGO_PKG_VERSION")));
     let message = soup::Message::new("GET", url).ok()?;
     message.set_flags(soup::MessageFlags::NO_REDIRECT);
     if let Some(headers) = message.request_headers() {
         headers.append("Cache-Control", "no-cache");
     }
-    let cancel = gio::Cancellable::new();
-    let _whole = Deadline::new(&cancel, Instant::now() + whole);
-    let stream = session.send(&message, Some(&cancel)).ok()?;
+    let until = Instant::now() + whole;
+    let stream = client.send(&message, until).ok()?;
     if message.status() != soup::Status::Ok {
         return None;
     }
     let mut body = Vec::new();
     loop {
-        let chunk = stream.read_bytes(16 << 10, Some(&cancel)).ok()?;
+        let chunk = client.read(&stream, 16 << 10, until).ok()?;
         if chunk.is_empty() {
             return Some(body);
         }

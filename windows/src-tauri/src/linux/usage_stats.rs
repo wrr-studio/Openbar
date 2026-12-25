@@ -7,12 +7,10 @@
 
 use std::time::{Duration, Instant};
 
-use gtk::gio;
 use gtk::glib;
-use soup::prelude::*;
 
 use super::Target;
-use crate::linux::net::Deadline;
+use crate::linux::net::Client;
 
 const STEP: u32 = 15;
 const WHOLE: Duration = Duration::from_secs(60);
@@ -20,11 +18,7 @@ const WHOLE: Duration = Duration::from_secs(60);
 pub fn post(target: &Target, agent: &str, body: &[u8]) -> Option<u16> {
     let scheme = if target.secure { "https" } else { "http" };
     let url = format!("{scheme}://{}:{}{}", target.host, target.port, target.path);
-    let session = soup::Session::builder()
-        .timeout(STEP)
-        .idle_timeout(STEP)
-        .user_agent(agent)
-        .build();
+    let client = Client::new(STEP, agent);
     let message = soup::Message::new("POST", &url).ok()?;
     message.set_flags(soup::MessageFlags::NO_REDIRECT);
     if let Some(headers) = message.request_headers() {
@@ -32,9 +26,9 @@ pub fn post(target: &Target, agent: &str, body: &[u8]) -> Option<u16> {
     }
     let bytes = glib::Bytes::from(body);
     message.set_request_body_from_bytes(Some("application/json"), Some(&bytes));
-    let cancel = gio::Cancellable::new();
-    let _whole = Deadline::new(&cancel, Instant::now() + WHOLE);
-    session.send_and_read(&message, Some(&cancel)).ok()?;
+    client
+        .send_and_read(&message, Instant::now() + WHOLE)
+        .ok()?;
     u16::try_from(message.status_code()).ok().filter(|s| *s > 0)
 }
 

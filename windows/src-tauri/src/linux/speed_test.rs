@@ -14,16 +14,15 @@ use std::time::{Duration, Instant};
 use gtk::gio;
 use gtk::glib;
 use gtk::glib::translate::IntoGlib;
-use soup::prelude::*;
 
 use super::{Failure, HOST, Link};
-use crate::linux::net::Deadline;
+use crate::linux::net::Client;
 
 /// The Mac's 20 s request timeout, for the pings.
 const PING_LIMIT: Duration = Duration::from_secs(20);
 
 pub struct Soup {
-    session: soup::Session,
+    client: Client,
     base: String,
 }
 
@@ -38,13 +37,8 @@ impl Soup {
 
     /// A connection to the speed endpoints served from `base` (a test serves them itself).
     fn at(base: &str) -> Self {
-        let session = soup::Session::builder()
-            .timeout(20)
-            .idle_timeout(20)
-            .user_agent(concat!("Openbar/", env!("CARGO_PKG_VERSION")))
-            .build();
         Soup {
-            session,
+            client: Client::new(20, concat!("Openbar/", env!("CARGO_PKG_VERSION"))),
             base: base.trim_end_matches('/').to_string(),
         }
     }
@@ -61,15 +55,8 @@ impl Soup {
     }
 
     /// Sends the request and takes the answer's start; anything but a 2xx is a rejection.
-    fn answer(
-        &self,
-        message: &soup::Message,
-        cancellable: &gio::Cancellable,
-    ) -> Result<gio::InputStream, Failure> {
-        let stream = self
-            .session
-            .send(message, Some(cancellable))
-            .map_err(network)?;
+    fn answer(&self, message: &soup::Message, until: Instant) -> Result<gio::InputStream, Failure> {
+        let stream = self.client.send(message, until).map_err(network)?;
         Self::accepted(message)?;
         Ok(stream)
     }
@@ -85,14 +72,13 @@ impl Soup {
 
     /// Reads the body, telling `more` each read; false stops it.
     fn read(
+        &self,
         stream: &gio::InputStream,
-        cancellable: &gio::Cancellable,
+        until: Instant,
         more: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), Failure> {
         loop {
-            let chunk = stream
-                .read_bytes(64 << 10, Some(cancellable))
-                .map_err(network)?;
+            let chunk = self.client.read(stream, 64 << 10, until).map_err(network)?;
             if chunk.is_empty() || !more(chunk.len() as u64) {
                 return Ok(());
             }
@@ -102,11 +88,10 @@ impl Soup {
 
 impl Link for Soup {
     fn ping(&mut self) -> Result<(), Failure> {
-        let cancel = gio::Cancellable::new();
-        let _limit = Deadline::new(&cancel, Instant::now() + PING_LIMIT);
+        let until = Instant::now() + PING_LIMIT;
         let message = self.message("GET", "/__down?bytes=0")?;
-        let stream = self.answer(&message, &cancel)?;
-        Self::read(&stream, &cancel, &mut |_| true)
+        let stream = self.answer(&message, until)?;
+        self.read(&stream, until, &mut |_| true)
     }
 
     fn download(
@@ -115,11 +100,9 @@ impl Link for Soup {
         until: Instant,
         more: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), Failure> {
-        let cancel = gio::Cancellable::new();
-        let _box = Deadline::new(&cancel, until);
         let message = self.message("GET", &format!("/__down?bytes={bytes}"))?;
-        let stream = self.answer(&message, &cancel)?;
-        Self::read(&stream, &cancel, more)
+        let stream = self.answer(&message, until)?;
+        self.read(&stream, until, more)
     }
 
     fn upload(
@@ -128,8 +111,6 @@ impl Link for Soup {
         until: Instant,
         more: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), Failure> {
-        let cancel = gio::Cancellable::new();
-        let _box = Deadline::new(&cancel, until);
         let message = self.message("POST", "/__up")?;
         // Zeros, so no data of the person's leaves the PC. They are taken from the
         // system lazily and never written, so the body costs no memory.
@@ -140,7 +121,7 @@ impl Link for Soup {
         message.connect_wrote_body_data(move |_, chunk| {
             counter.fetch_add(u64::from(chunk), Ordering::Relaxed);
         });
-        let sent = self.session.send(&message, Some(&cancel));
+        let sent = self.client.send(&message, until);
         // What went out is told once the send ends, and the box closing is a stop.
         let going = more(written.load(Ordering::Relaxed));
         match sent {
@@ -148,7 +129,7 @@ impl Link for Soup {
             Err(error) => Err(network(error)),
             Ok(stream) => {
                 Self::accepted(&message)?;
-                Self::read(&stream, &cancel, &mut |_| true)
+                self.read(&stream, until, &mut |_| true)
             }
         }
     }
