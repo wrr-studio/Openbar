@@ -10,6 +10,12 @@ const MARGIN = 40;
 const BEHIND_MS = 34;
 
 const QUIET = 700;
+const EDGES = [
+  ["top", 0.5, 0],
+  ["bottom", 0.5, 1],
+  ["left", 0, 0.5],
+  ["right", 1, 0.5],
+];
 const CASES = [
   ["closes", `island.getState().collapse()`],
   ["closes while it still opens", `island.getState().collapse()`, 170],
@@ -18,11 +24,11 @@ const CASES = [
 ];
 
 export async function checkIslandClose({ send, evaluate, base }) {
-  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
   const agent = await evaluate(`navigator.userAgent`);
   const problems = [];
   let frames = 0;
-  for (const cut of ["rectangle", "shape"]) {
+  const load = async (cut, motion) => {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: motion }] });
     // X11 cuts the window to the painted shapes themselves, and the page knows it by its name.
     await send("Emulation.setUserAgentOverride", {
       userAgent: cut === "shape" ? "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15" : agent,
@@ -38,18 +44,19 @@ export async function checkIslandClose({ send, evaluate, base }) {
       window.cut = { rects: [], drawn: [] };
       bridge.setHitRects = async (rects, drawn) => { window.cut = { rects, drawn }; };
       window.initialButtons = structuredClone(island.getState().settings.quickAccess);
+      // The buttons on screen now.
+      window.bubbles = () => [...document.querySelectorAll('.n-quick-bubble')].flatMap((bubble) => {
+        const { x, y, width, height } = bubble.getBoundingClientRect();
+        return width > 1 && Number(getComputedStyle(bubble).opacity) > 0.02 ? [{ x, y, width, height }] : [];
+      });
       window.play = (act, wait) => new Promise((done) => {
         const seen = [];
         const started = performance.now();
         const channel = new MessageChannel();
         channel.port1.onmessage = () => {
           // After this frame's own work, as the screen gets it.
-          const bubbles = [...document.querySelectorAll('.n-quick-bubble')].flatMap((bubble) => {
-            const { x, y, width, height } = bubble.getBoundingClientRect();
-            return width > 1 && Number(getComputedStyle(bubble).opacity) > 0.02 ? [{ x, y, width, height }] : [];
-          });
           const { x, y, width, height } = document.querySelector('.island-backdrop path').getBoundingClientRect();
-          seen.push({ at: performance.now(), bubbles, island: { x, y, width, height }, cut: window.cut });
+          seen.push({ at: performance.now(), bubbles: bubbles(), island: { x, y, width, height }, cut: window.cut });
           if (performance.now() - started < wait) requestAnimationFrame(() => channel.port2.postMessage(0));
           else done(seen);
         };
@@ -57,32 +64,45 @@ export async function checkIslandClose({ send, evaluate, base }) {
         requestAnimationFrame(() => channel.port2.postMessage(0));
       });
     })()`);
-    for (const edge of [
-      ["top", 0.5, 0],
-      ["bottom", 0.5, 1],
-      ["left", 0, 0.5],
-      ["right", 1, 0.5],
-    ])
-      for (const [name, act, opening = QUIET] of CASES) {
-        await evaluate(`(async () => {
-          island.setState((s) => ({ expanded: false, pinned: false, settings: { ...s.settings,
-            quickAccess: initialButtons, position: { x: ${edge[1]}, y: ${edge[2]} } } }));
-          await new Promise((r) => setTimeout(r, ${QUIET}));
-          island.getState().open('music');
-          await new Promise((r) => setTimeout(r, ${opening}));
-        })()`);
-        const seen = await evaluate(`play(() => { ${act} }, 650)`);
+  };
+  const watch = async (label, [, x, y], act, opening = QUIET) => {
+    const out = await evaluate(`(async () => {
+      island.setState((s) => ({ expanded: false, pinned: false, settings: { ...s.settings,
+        quickAccess: initialButtons, position: { x: ${x}, y: ${y} } } }));
+      await new Promise((r) => setTimeout(r, ${QUIET}));
+      island.getState().open('music');
+      await new Promise((r) => setTimeout(r, ${opening}));
+      return bubbles().length;
+    })()`);
+    const seen = await evaluate(`play(() => { ${act} }, 650)`);
+    assert(seen.length > 15, `${label}: too few frames (${seen.length})`);
+    if (opening === QUIET) assert(out > 3, `${label}: the buttons were not out`);
+    frames += seen.length;
+    return seen;
+  };
+  for (const cut of ["rectangle", "shape"]) {
+    await load(cut, "no-preference");
+    for (const edge of EDGES)
+      for (const [name, act, opening] of CASES) {
         const label = `${cut}, ${edge[0]}, ${name}`;
-        assert(seen.length > 15, `${label}: too few frames (${seen.length})`);
-        if (opening === QUIET) assert(seen[0].bubbles.length > 3, `${label}: the buttons were not out`);
+        const seen = await watch(label, edge, act, opening);
         const cutOff = cut === "shape" ? outsideShapes(seen) : outsideWindow(seen);
         if (cutOff.length)
           problems.push(`${label}: ${cutOff.length} of ${seen.length} frames, ${cutOff.slice(0, 3).join(", ")}`);
-        frames += seen.length;
       }
   }
+  // Without motion the island is closed at once, and its buttons with it.
+  await load("rectangle", "reduce");
+  for (const edge of EDGES) {
+    const label = `reduced motion, ${edge[0]}`;
+    const seen = await watch(label, edge, CASES[0][1]);
+    const { width, height } = seen.at(-1).island;
+    const closed = seen.find((s) => Math.abs(s.island.width - width) + Math.abs(s.island.height - height) < 2);
+    const left = seen.filter((s) => s.bubbles.length && s.at - closed.at > BEHIND_MS);
+    if (left.length) problems.push(`${label}: buttons beside the closed island in ${left.length} frames`);
+  }
   await send("Emulation.setUserAgentOverride", { userAgent: agent });
-  assert.equal(problems.length, 0, `Cut off:\n${problems.join("\n")}`);
+  assert.equal(problems.length, 0, `Not whole:\n${problems.join("\n")}`);
   console.log(`Island closing passed: nothing outside the window's cut in ${frames} frames.`);
 }
 

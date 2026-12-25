@@ -40,11 +40,13 @@ function reveal(delay: number) {
 }
 
 function withdraw(reducedMotion: boolean) {
+  // The island closes at once then, and would leave them standing beside nothing.
+  if (reducedMotion) return { "--n-quick-bubble-scale": 1, opacity: 0, transition: { duration: 0 } };
   const scale = { duration: WITHDRAWAL, ease: "easeIn" as const };
   const transition = windowIsCut
-    ? { "--n-quick-bubble-scale": scale, opacity: { duration: 0, delay: reducedMotion ? 0 : WITHDRAWAL } }
+    ? { "--n-quick-bubble-scale": scale, opacity: { duration: 0, delay: WITHDRAWAL } }
     : scale;
-  return { "--n-quick-bubble-scale": reducedMotion ? 1 : GONE, opacity: 0, transition };
+  return { "--n-quick-bubble-scale": GONE, opacity: 0, transition };
 }
 
 export function QuickAccess(props: {
