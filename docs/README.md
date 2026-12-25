@@ -68,7 +68,7 @@ Every agent session on your machine, beside the camera. When one needs you, the 
 | MiMo Code | ✓ | ✓ permissions and questions, racing MiMo's own dialog | ✓ |
 | Oh My Pi | ✓ | ✓ approvals, plans and questions, racing its own dialog | ✓ |
 | Qoder | ✓ | ✓ for `qodercli`: approvals, Always, questions and plans; in the IDE for its sessions | ✓ for `qodercli` |
-| Kilo Code | ✓ | ✓ permissions, questions and plans, racing Kilo's own dialog, in the terminal and in VS Code | ✓ |
+| Kilo Code | ✓ | ✓ permissions, questions and plans, racing Kilo's own dialog, in the terminal, in VS Code and in Kilo Desktop | ✓ |
 | Trae (TRAE IDE with SOLO, TRAE CLI) | ✓ | ✓ for `traecli`: approvals; its questions and plans, and the IDE's asks, in Trae | ✓ for `traecli` |
 
 Background sessions (`claude --bg`), plan limits and **New session** are there too. Each session started from New session gets [its own git worktree](session-worktrees.md), so agents working on one repo don't change each other's files. Sessions on [machines you reach over SSH](remote-hosts.md) and [in Docker containers and devcontainers](containers.md) can show up too, with the host's or the container's name on them. See [what each agent allows](more-session-agents.md) and [which terminals replies reach](terminal-hosts.md). Scripts and agents without an integration can post notices and ask yes/no questions in the island with [`openbar notify`, `openbar ask` and `openbar mcp`](island-protocol.md).

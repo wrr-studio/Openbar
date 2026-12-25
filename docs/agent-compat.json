@@ -1098,8 +1098,8 @@
       "headless": "No",
       "source": {
         "type": "url",
-        "url": "https://api.github.com/repos/Kilo-Org/kilo-desktop/releases?per_page=10",
-        "regex": "\"tag_name\":\\s*\"v(\\d+\\.\\d+\\.\\d+)"
+        "url": "https://github.com/Kilo-Org/kilo-desktop/releases.atom",
+        "regex": "/releases/tag/v(\\d+\\.\\d+\\.\\d+)"
       },
       "verified": "1.0.4",
       "verifiedFrom": "docs/more-session-agents.md (v1.0.4-preview-261224-03055, with its own CLI 7.10.0)",
