@@ -400,6 +400,8 @@ enum NotchClaudeSessionsSupport {
     static func repliesReach(_ session: ClaudeSession) -> Bool {
         // Its agent exited (#440): keys typed there would go to the shell left behind.
         if session.ended != nil { return false }
+        // A Codex chat of Orca's takes them through Orca (#630).
+        if case .orcaChat = session.host { return session.host.acceptsReplies }
         // Codex heard through a second home's hooks takes replies in its terminal (#236).
         if session.provider.takesRepliesDirectly, session.via == nil { return true }
         // Kimi Code's server takes them for `kimi web` and its app (#240).

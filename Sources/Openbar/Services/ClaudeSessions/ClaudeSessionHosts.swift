@@ -64,6 +64,12 @@ enum ClaudeSessionHosts {
         if let target = ClaudeCmuxSurface(environment: environment) {
             return .cmux(target)
         }
+        // Orca names the chat it runs an agent in without a terminal (#630).
+        // Whatever the agent starts keeps the variables, which the process
+        // tree settles (`host(of:)`).
+        if let chat = ClaudeOrcaChat(environment: environment) {
+            return .orcaChat(chat)
+        }
         // Orca names the terminal in every shell it starts (#570), and its own
         // TERM_PROGRAM, which a terminal started from an Orca tab replaces. A
         // multiplexer started in one came first; an editor started from one
@@ -143,18 +149,24 @@ enum ClaudeSessionHosts {
     /// terminal, by working folder. The shared app-server has no terminal,
     /// so it is left out.
     static func codexTerminals() -> [(pid: Int32, cwd: String)] {
+        codexProcesses().compactMap { pid in
+            guard tty(of: pid) != nil, let cwd = cwd(of: pid) else { return nil }
+            return (pid, cwd)
+        }
+    }
+
+    /// Every process named `codex`.
+    static func codexProcesses() -> [Int32] {
         let count = proc_listallpids(nil, 0)
         guard count > 0 else { return [] }
         var pids = [Int32](repeating: 0, count: Int(count) + 32)
         let filled = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<Int32>.size))
         guard filled > 0 else { return [] }
-        return pids.prefix(Int(filled)).compactMap { pid in
-            guard pid > 0 else { return nil }
+        return pids.prefix(Int(filled)).filter { pid in
+            guard pid > 0 else { return false }
             // proc_name answers nothing into a buffer shorter than the longest name (2 × MAXCOMLEN).
             var name = [CChar](repeating: 0, count: 2 * Int(MAXCOMLEN) + 1)
-            guard proc_name(pid, &name, UInt32(name.count)) > 0, String(cString: name) == "codex",
-                  tty(of: pid) != nil, let cwd = cwd(of: pid) else { return nil }
-            return (pid, cwd)
+            return proc_name(pid, &name, UInt32(name.count)) > 0 && String(cString: name) == "codex"
         }
     }
 
@@ -180,7 +192,7 @@ enum ClaudeSessionHosts {
         "ZELLIJ", "ZELLIJ_SESSION_NAME", "ZELLIJ_PANE_ID",
         "HERDR_ENV", "HERDR_PANE_ID", "HERDR_SOCKET_PATH", "HERDR_SESSION",
         "CMUX_SURFACE_ID", "CMUX_WORKSPACE_ID", "CMUX_SOCKET_PATH", "CMUX_BUNDLE_ID",
-        "ORCA_TERMINAL_HANDLE", "ORCA_USER_DATA_PATH",
+        "ORCA_TERMINAL_HANDLE", "ORCA_USER_DATA_PATH", "ORCA_AGENT_SESSION_ID", "ORCA_STRUCTURED_SESSION",
         "WEZTERM_PANE", "WEZTERM_UNIX_SOCKET", "KITTY_WINDOW_ID", "KITTY_LISTEN_ON", ClaudeAlacritty.windowVariable,
         ClaudeWarp.focusVariable, ClaudeWarp.sessionVariable,
     ]

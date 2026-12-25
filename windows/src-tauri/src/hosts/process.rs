@@ -21,7 +21,7 @@ pub struct Metadata {
 
 #[cfg(target_os = "linux")]
 pub use crate::linux::process::{
-    ancestors, environment_values, image_path, is_running, metadata, pids_named, started_at,
+    ancestors, environment_values, holder, image_path, is_running, metadata, pids_named, started_at,
 };
 
 #[cfg(windows)]
@@ -483,6 +483,54 @@ pub fn creation_time(pid: u32) -> Option<u64> {
 pub fn started_at(pid: u32) -> Option<f64> {
     // FILETIME counts from 1601-01-01; the Unix epoch is 11644473600 s later.
     creation_time(pid).map(|t| t as f64 / 1e7 - 11_644_473_600.0)
+}
+
+/// The process among `pids` that has the file open, asked of the Restart
+/// Manager, which installers find such programs with.
+#[cfg(windows)]
+pub fn holder(path: &std::path::Path, pids: &[u32]) -> Option<u32> {
+    use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
+    use windows::Win32::System::RestartManager::{
+        CCH_RM_SESSION_KEY, RM_PROCESS_INFO, RmEndSession, RmGetList, RmRegisterResources,
+        RmStartSession,
+    };
+    use windows::core::{HSTRING, PCWSTR, PWSTR};
+
+    let mut session = 0;
+    let mut key = [0u16; CCH_RM_SESSION_KEY as usize + 1];
+    unsafe {
+        if RmStartSession(&mut session, None, PWSTR(key.as_mut_ptr())) != ERROR_SUCCESS {
+            return None;
+        }
+        let name = HSTRING::from(path);
+        let mut found = Vec::new();
+        if RmRegisterResources(session, Some(&[PCWSTR(name.as_ptr())]), None, None) == ERROR_SUCCESS
+        {
+            let mut room = 8;
+            // A program can open the file between the two looks.
+            for _ in 0..3 {
+                let mut list = vec![RM_PROCESS_INFO::default(); room as usize];
+                let (mut needed, mut count, mut reasons) = (0, room, 0);
+                let answer = RmGetList(
+                    session,
+                    &mut needed,
+                    &mut count,
+                    Some(list.as_mut_ptr()),
+                    &mut reasons,
+                );
+                if answer == ERROR_SUCCESS {
+                    list.truncate(count as usize);
+                    found = list.iter().map(|p| p.Process.dwProcessId).collect();
+                }
+                if answer != ERROR_MORE_DATA {
+                    break;
+                }
+                room = needed + 4;
+            }
+        }
+        let _ = RmEndSession(session);
+        found.into_iter().find(|pid| pids.contains(pid))
+    }
 }
 
 #[cfg(windows)]

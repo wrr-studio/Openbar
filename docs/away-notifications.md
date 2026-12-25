@@ -142,7 +142,8 @@ answer the new one.
 - `/mode`, written in a session's thread or as a reply to one of its
   messages, switches that session between Default, Accept edits and Plan.
   Claude Code gets Plan through its own `/plan`, typed between turns, in any
-  terminal the island types into. Default and Accept edits are its
+  terminal the island types into (not in Orca's agent chats, which take
+  neither `/plan` nor keys). Default and Accept edits are its
   Shift+Tab, pressed only where Openbar can both read the terminal's screen
   and press a key on its own: it reads the mode line after each press and
   stops once it shows the mode you picked. It presses on past bypass and

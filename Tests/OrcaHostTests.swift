@@ -130,5 +130,205 @@ enum OrcaHostTests {
         suite.expect(ClaudeOrca.selected(listed, worktree: "repo::/w/one", handle: "term_a") == false, "the tab's other pane")
         suite.expect(ClaudeOrca.selected(listed, worktree: "repo::/w/one", handle: "term_c") == false, "a tab not selected")
         suite.expect(ClaudeOrca.selected(listed, worktree: "repo::/w/two", handle: "term_b") == nil, "no layout, Orca can't say")
+
+        agentTeams(suite)
+        chat(suite)
+        chatChanges(suite)
+        chatMessages(suite)
+        codexChats(suite)
+        chatTabs(suite)
+    }
+
+    /// Orca takes its TERM_PROGRAM out of a pane it runs Claude Agent Teams in
+    /// (#630), and names a tmux of its own there.
+    private static func agentTeams(_ suite: TestSuite) {
+        let pane = ["ORCA_TERMINAL_HANDLE": handle, "ORCA_USER_DATA_PATH": data, "TERM": "screen-256color"]
+        suite.expect(ClaudeSessionHosts.classify(bundle: nil, tty: "/dev/ttys050", port: nil, environment: pane)
+                     == .orca(ClaudeOrcaTerminal(handle: handle, userData: data)), "an Agent Teams pane is Orca's by its handle and folder")
+        suite.expect(ClaudeOrcaTerminal(environment: ["ORCA_TERMINAL_HANDLE": handle], defaultUserData: { data }) == nil,
+                     "without Orca's name, its folder has to be named")
+    }
+
+    static let chatID = "3cf1e67c-c26c-4562-beaa-56392f3c49ca"
+
+    /// An agent chat or a bot's session, which has no terminal (#630).
+    private static func chat(_ suite: TestSuite) {
+        let environment = ["ORCA_AGENT_SESSION_ID": chatID, "ORCA_STRUCTURED_SESSION": "1", "ORCA_USER_DATA_PATH": data,
+                           "__CFBundleIdentifier": ClaudeOrca.bundle, "ORCA_TERMINAL_HANDLE": handle]
+        let host = ClaudeSessionHosts.classify(bundle: ClaudeOrca.bundle, tty: nil, port: nil, environment: environment)
+        suite.expect(host == .orcaChat(ClaudeOrcaChat(session: chatID, userData: data)),
+                     "a chat is told by its id and mark, a bot worker's own handle aside")
+        suite.expect(host.acceptsReplies && host.bundle == ClaudeOrca.bundle && host.chatApp == "Orca" && host.multiplexer == nil,
+                     "a chat takes replies, and its row says Orca without a pane")
+        suite.expect(!ClaudeTyping.takesKeys(host) && !ClaudeTyping.typesSteps(host) && ClaudeSessionStop.stops(host)
+                     && !ClaudeSessionStop.takesEscape(host), "a chat has no terminal to press keys in, but it can be stopped")
+        suite.expect(UsageStatsSupport.terminalID(host) == "orca", "counted as Orca")
+        suite.expect(ClaudeSessionHosts.hostKeys.isSuperset(of: ClaudeOrcaChat.keys), "the chat's variables are read")
+        for (key, value) in [("ORCA_STRUCTURED_SESSION", nil), ("ORCA_STRUCTURED_SESSION", "0"), ("ORCA_AGENT_SESSION_ID", nil),
+                             ("ORCA_AGENT_SESSION_ID", "short"), ("ORCA_AGENT_SESSION_ID", "a b c d e f"),
+                             ("ORCA_USER_DATA_PATH", nil), ("ORCA_USER_DATA_PATH", "orca")] as [(String, String?)] {
+            var bad = environment
+            bad[key] = value
+            suite.expect(ClaudeOrcaChat(environment: bad) == nil, "\(key)=\(value ?? "none") names no chat")
+        }
+
+        // The agent under Orca's helper; a `claude` it ran in a shell; one in
+        // an editor opened from the chat.
+        let parents: [Int32: Int32] = [500: 450, 450: 400, 400: 300, 300: 1, 700: 650, 650: 500, 800: 750, 750: 500, 900: 1]
+        let programs: [Int32: String] = [500: "/Users/x/.local/share/claude/versions/2.1.355", 400: "/A/Orca.app/Contents/MacOS/orca-provider-exec",
+                                         650: "/bin/zsh"]
+        let apps: [Int32: (String, Bool)] = [300: (ClaudeOrca.bundle, true), 750: ("com.microsoft.VSCode", true)]
+        func holds(_ pid: Int32, server: Int32 = 0) -> Bool {
+            ClaudeOrca.holdsChat(pid: pid, parent: { parents[$0] }, app: { apps[$0].map { ($0.0, $0.1) } },
+                                 isServer: { $0 == server }, program: { programs[$0] })
+        }
+        suite.expect(holds(500), "the chat's own agent")
+        suite.expect(!holds(700), "a session the chat's agent started is not the chat")
+        suite.expect(!holds(800), "an editor opened from the chat holds its own sessions")
+        suite.expect(!holds(500, server: 450), "a multiplexer's server between holds the session")
+        suite.expect(!holds(900), "a session the agent left in the background has no Orca above it")
+        suite.expect(ClaudeOrca.isAgent(program: "/opt/homebrew/bin/codex") && !ClaudeOrca.isAgent(program: "/bin/zsh")
+                     && ClaudeOrca.isAgent(program: "/opt/homebrew/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"),
+                     "agents by their program, npm's Claude Code included")
+        suite.expect(ClaudeOrca.program(of: getpid()) != nil, "the program of a process is read")
+    }
+
+    /// The envelope and fingerprint Orca checks a change to a chat by.
+    private static func chatChanges(_ suite: TestSuite) {
+        let words = ClaudeOrca.message("Zażółć \"gęślą\"\njaźń 🐋", images: ["/tmp/a.png"])
+        suite.expect(ClaudeOrca.fingerprint("agentSession.send", session: chatID, fields: words)
+                     == "4ad1213b7471eb77611478add014186071d8fd6773ed02a05bf99596345ddd0b", "a message's fingerprint, as Orca takes it")
+        suite.expect(ClaudeOrca.fingerprint("agentSession.cancel", session: chatID, fields: [:])
+                     == "f51e1f5ce54ad7b19ef07bececb324afd3f68aa964874714767dc5289fc29ed7", "a stop's fingerprint")
+        suite.expect(ClaudeOrca.canonical(["b": "/\u{1B}\t\\", "a": ["x"]]) == #"{"a":["x"],"b":"/\u001b\t\\"}"#, "JSON as JavaScript writes it")
+        let sent = ClaudeOrca.change("agentSession.send", session: chatID, fence: nil, fields: words)
+        let envelope = sent["envelope"] as? [String: Any] ?? [:]
+        let operation = (envelope["clientOperationId"] as? String ?? "").split(separator: "-")
+        suite.expect(sent["body"] != nil && envelope["sessionId"] as? String == chatID && envelope["expectedRuntimeFence"] is NSNull
+                     && operation.map(\.count) == [13, 32], "a message carries its envelope")
+        let stop = ClaudeOrca.change("agentSession.cancel", session: chatID, fence: 7, fields: [:])["envelope"] as? [String: Any]
+        suite.expect(stop?["expectedRuntimeFence"] as? Int == 7, "a stop names the run it is meant for")
+        let blocks = (words["body"] as? [String: Any])?["blocks"] as? [[String: String]]
+        suite.expect(blocks?.map { $0["type"] } == ["image-ref", "text"], "pictures, then the words")
+
+        func done(_ result: [String: Any]) -> Bool {
+            if case .done = ClaudeOrca.accepted(.done(result)) { return true } else { return false }
+        }
+        suite.expect(done(["ok": true, "value": [String: Any]()]), "taken")
+        suite.expect(!done(["ok": false, "refusal": ["code": "agent_session_ownership_unknown"]]), "a refusal inside an answer")
+        suite.expect(ClaudeOrca.send("", images: [], to: ClaudeOrcaChat(session: chatID, userData: "/nope"), pid: 1) == nil,
+                     "a return alone is nothing to send")
+        suite.expect(ClaudeOrca.send("hi", images: [], to: ClaudeOrcaChat(session: chatID, userData: "/nope"), pid: getpid()) == .unreachable,
+                     "no Orca there")
+    }
+
+    /// What becomes of a message, by a stand-in for Orca's socket.
+    private static func chatMessages(_ suite: TestSuite) {
+        func send(_ answer: @escaping (String, [String: Any], Int) -> ClaudeOrca.Exchange) -> (sent: Bool, asked: [(String, [String: Any])]) {
+            var asked: [(String, [String: Any])] = []
+            let sent = ClaudeOrca.send(ClaudeOrca.message("hi", images: []), to: chatID, pause: 0) { method, params in
+                asked.append((method, params))
+                return answer(method, params, asked.count)
+            }
+            return (sent, asked)
+        }
+        func operation(_ params: [String: Any]) -> String { (params["envelope"] as? [String: Any])?["clientOperationId"] as? String ?? "" }
+        for (state, expected) in [("rejected", false), ("accepted", true)] {
+            var id = ""
+            let result = send { method, params, count in
+                if method == "agentSession.send" {
+                    id = operation(params)
+                    return .done(["ok": true, "value": ["submission": ["clientMessageId": id, "dispatchState": "pending"]]])
+                }
+                return .done(["page": ["submissions": [["clientMessageId": "another", "dispatchState": "rejected"],
+                                                       ["clientMessageId": id, "dispatchState": count < 4 ? "pending" : state]]]])
+            }
+            suite.expect(result.sent == expected && result.asked.count == 4, "a message its agent has \(state)")
+            suite.expect(result.asked[0].1["delivery"] as? String == "queue-if-active", "it waits for the turn under way")
+        }
+        let queued = send { _, _, _ in .done(["ok": true, "value": ["queued": ["position": 1]]]) }
+        suite.expect(queued.sent && queued.asked.count == 1, "a message in Orca's queue is sent")
+        let again = send { _, _, count in count == 1 ? .unanswered : .done(["ok": true]) }
+        suite.expect(again.sent && again.asked.count == 2 && operation(again.asked[0].1) == operation(again.asked[1].1),
+                     "one with no answer is asked about again as the same one")
+        suite.expect(!send { _, _, _ in .unanswered }.sent, "still no answer")
+        let older = send { _, params, _ in params["delivery"] == nil ? .done(["ok": true]) : .refused }
+        suite.expect(older.sent && older.asked.count == 2, "an Orca without the queue still takes it")
+        suite.expect(!send { _, _, _ in .done(["ok": false, "refusal": ["code": "x"]]) }.sent, "refused")
+        let seat = ClaudeSessionHost.orcaChat(ClaudeOrcaChat(session: "bot-group-member-" + chatID, userData: data))
+        suite.expect(!seat.acceptsReplies && ClaudeSessionStop.stops(seat), "a bot's seat in a group room takes none, and can be stopped")
+    }
+
+    /// Codex's chats, read from the rollout their server has open.
+    private static func codexChats(_ suite: TestSuite) {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "openbar-orca-codex-\(getpid())")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func line(_ type: String, _ payload: [String: Any], at: String = "2026-12-25T19:00:00Z") -> String {
+            String(decoding: (try? JSONSerialization.data(withJSONObject: ["type": type, "timestamp": at, "payload": payload])) ?? Data(), as: UTF8.self) + "\n"
+        }
+        func said(_ role: String, _ words: [String]) -> String {
+            line("response_item", ["type": "message", "role": role, "content": words.map { ["type": role == "user" ? "input_text" : "output_text", "text": $0] }])
+        }
+        func rollout(_ time: String, _ id: String, source: Any) -> String {
+            let path = folder.appending(path: "rollout-2026-12-25T\(time)-\(id).jsonl").path
+            try? line("session_meta", ["id": id, "cwd": "/w/web", "source": source]).write(toFile: path, atomically: true, encoding: .utf8)
+            return path
+        }
+        func append(_ text: String, to path: String) {
+            guard let file = FileHandle(forWritingAtPath: path) else { return }
+            _ = try? file.seekToEnd()
+            try? file.write(contentsOf: Data(text.utf8))
+            try? file.close()
+        }
+        let ids = (1...3).map { "01a2aeb4-226f-70e3-9867-e6cd20ffd6f\($0)" }
+        let first = rollout("19-00-00", ids[0], source: "vscode"), second = rollout("19-10-00", ids[1], source: "vscode")
+        let helper = rollout("19-20-00", ids[2], source: ["subagent": "review"])
+        let chat = ClaudeOrcaChat(session: chatID, userData: data)
+        func found(_ rollouts: [String], known: CodexOrcaChat? = nil) -> CodexOrcaChat? {
+            CodexOrcaChat.found(pid: getpid(), chat: chat, rollouts: rollouts, known: known)
+        }
+        suite.expect(found([first, helper, second])?.thread == CodexOrcaChat.Thread(id: ids[1], cwd: "/w/web"),
+                     "the chat's newest thread, a subagent's aside")
+        suite.expect(found([helper]) == nil && found([]) == nil, "no thread of its own, no row")
+
+        append(line("turn_context", ["model": "gpt-5.6", "effort": "high"]) + line("event_msg", ["type": "task_started"])
+               + said("user", ["<environment_context>\n  <cwd>/w/web</cwd>\n</environment_context>"]) + said("user", ["Build it", PhoneHint.text]) + said("assistant", ["On it"]), to: second)
+        let working = found([second])
+        let row = working?.session(previews: true)
+        suite.expect(row?.id == ids[1] && row?.phase == .generating && row?.provider == .codex && row?.host == .orcaChat(chat)
+                     && row?.model == "gpt-5.6" && row?.effort == "high" && row?.title == "Build it" && row?.lastText == "On it"
+                     && row?.chat.map(\.text) == ["Build it", "On it"], "a working chat's row, without the phone's hint or what Codex adds")
+        suite.expect(row.map(NotchClaudeSessionsSupport.canReply) == true, "Orca keeps a reply until the turn ends")
+        let hidden = working?.session(previews: false)
+        suite.expect(hidden?.title == nil && hidden?.lastText == nil && hidden?.chat.isEmpty == true, "previews off")
+        suite.expect(found([second], known: working) == working, "a rollout that hasn't grown is not read again")
+        append(line("event_msg", ["type": "task_complete"], at: "2026-12-25T19:05:00Z"), to: second)
+        let done = found([second], known: working)?.session(previews: true)
+        suite.expect(done?.phase == .idle && done?.phaseSince == AgentTimestamp.parse("2026-12-25T19:05:00Z"), "the turn ended")
+        let end = Data((String(repeating: "x", count: 50) + "\n" + said("assistant", ["still going"])).utf8)
+        suite.expect(CodexOrcaChat.reading(end, cut: true).workingSince != nil && CodexOrcaChat.reading(end, cut: false).workingSince == nil,
+                     "a turn longer than what is read is under way")
+
+        let open = FileHandle(forReadingAtPath: first)
+        suite.expect(CodexOrcaChat.rollouts(openIn: getpid()).map { ($0 as NSString).lastPathComponent } == [(first as NSString).lastPathComponent],
+                     "the rollout a process has open")
+        try? open?.close()
+        suite.expect(CodexOrcaChat.rollouts(openIn: getpid()).isEmpty, "closed")
+        suite.expect(row.map { NotchClaudeSessionStrings.enUS.answerIn($0) } == "Answer this one in Orca.", "a chat's ask is answered in Orca")
+    }
+
+    /// Which chat Orca's window shows (#210).
+    private static func chatTabs(_ suite: TestSuite) {
+        let tabs = ["one", "two", "three"].map { ["type": "agent-session", "id": "agent-session:" + $0, "sessionId": $0] }
+        let listed: [String: Any] = ["activeTabId": "agent-session:one", "tabs": tabs,
+                                     "tabGroups": [["activeTabId": "agent-session:one"], ["activeTabId": "agent-session:two"]]]
+        suite.expect(ClaudeOrca.tabSelected(listed, session: "one") == true && ClaudeOrca.tabSelected(listed, session: "two") == true,
+                     "the selected tab of either half of a split")
+        suite.expect(ClaudeOrca.tabSelected(listed, session: "three") == false && ClaudeOrca.tabSelected(listed, session: "gone") == false,
+                     "a tab not selected, or closed")
+        suite.expect(ClaudeOrca.tabSelected([:], session: "one") == nil, "no tabs, Orca can't say")
+        let windows: [String: Any] = ["windows": [["focused": false, "view": ["activeWorkspace": ["workspaceKey": "r::/w/one"]]]]]
+        suite.expect(ClaudeOrca.showsWorkspace(windows, "r::/w/one") && !ClaudeOrca.showsWorkspace(windows, "r::/w/two"), "the workspace shown")
     }
 }

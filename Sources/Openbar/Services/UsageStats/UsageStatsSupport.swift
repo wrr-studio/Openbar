@@ -192,7 +192,7 @@ enum UsageStatsSupport {
         case .zellij: return "zellij"
         case .herdr: return "herdr"
         case .cmux: return "cmux"
-        case .orca: return "orca"
+        case .orca, .orcaChat: return "orca"
         case .wezterm: return "wezterm"
         case .kitty: return "kitty"
         case .alacritty: return "alacritty"

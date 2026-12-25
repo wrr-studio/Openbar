@@ -358,9 +358,11 @@ struct NotchEditorBadge: View {
     let editor: String
     let text: NotchClaudeSessionStrings
     var size: CGFloat = 9.5
+    /// A chat bubble for an app whose own chat runs it: Orca's (#630).
+    var symbol = "chevron.left.forwardslash.chevron.right"
 
     var body: some View {
-        Label(editor, systemImage: "chevron.left.forwardslash.chevron.right")
+        Label(editor, systemImage: symbol)
             .labelStyle(NotchClaudeSessionInlineLabel())
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(.white.opacity(0.78))

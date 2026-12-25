@@ -183,6 +183,8 @@ pub enum HostKind {
     LinuxTab,
     /// A terminal of Orca, reached through Orca's socket API (#570).
     Orca,
+    /// An agent chat or a bot's session of Orca, which has no terminal (#630).
+    OrcaChat,
     App,
     /// No terminal at all: a whole session running in the background.
     Background,

@@ -425,6 +425,9 @@ struct NotchClaudeSessionRow: View {
                 if let alias = session.host.remoteAlias { NotchRemoteHostBadge(alias: alias) }
                 if let origin = session.origin { NotchClaudeOriginBadge(origin: origin, text: text) }
                 if let multiplexer = session.host.multiplexer { NotchMultiplexerBadge(name: multiplexer, text: text) }
+                if let app = session.host.chatApp {
+                    NotchEditorBadge(agent: session.provider.displayName, editor: app, text: text, symbol: "bubble.left")
+                }
                 if let editor = session.editor { NotchEditorBadge(agent: session.provider.displayName, editor: editor, text: text) }
                 if let account { NotchClaudeAccountBadge(name: account) }
                 if session.autoMode { NotchSessionAutoBadge(provider: session.provider, text: text) }

@@ -47,6 +47,7 @@ export type HostKind =
   | "warp"
   | "linuxTab"
   | "orca"
+  | "orcaChat"
   | "app"
   | "background"
   | "remote"
