@@ -438,7 +438,7 @@ enum KiloAgentTests {
         suite.expect(NotchClaudeSessionsSupport.agentKey(.kilo) == DefaultsKey.notchSessionsAgentKilo,
                      "it has its own switch")
         let text = FeatureStrings.notchClaudeSessions(.enUS)
-        suite.expect(text.agentHint(.kilo).contains("~/.config/kilo/plugins") && text.agentHint(.kilo).contains("restart")
+        suite.expect(text.agentHint(.kilo).contains("~/.config/kilo") && text.agentHint(.kilo).contains("restart")
                      && text.answerIn(.kilo) == "Answer this one in Kilo Code.",
                      "Settings says where its plugin goes and that Kilo needs a restart, and a card names it")
         suite.expect(NotchHookAgentMarkPaths.mark(.kilo) != nil, "it has its mark")

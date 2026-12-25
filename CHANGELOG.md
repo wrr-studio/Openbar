@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Mac, Windows and Linux: Kilo Desktop's sessions join the Sessions list (#640). A row names Kilo Desktop and the session's folder, its permissions, questions and plans are answered in the island or in the app, whichever comes first, replies go in from the island and the phone, and Open brings Kilo Desktop forward. Restart Kilo Desktop once after the update.
+
+### Fixed
+
+- Mac, Windows and Linux: Kilo Code no longer downloads a 62 MB package before its first session because of Openbar's plugin (#640). On Windows that could take minutes. The plugin is now named in Kilo's own settings, which keep their comments and layout; where Kilo already has the package, it stays in the plugins folder.
+
 ## [3.19.0] - 2026-12-25
 
 ### Added
