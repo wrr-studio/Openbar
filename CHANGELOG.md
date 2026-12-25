@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Mac, Windows and Linux: sessions in Orca's agent chat, and its bots' chats, open and take replies (#630). They run without a terminal, so the island used to say replies aren't available in Orca. A reply now goes into that chat, with pictures, and **Send when done**, **Stop** and **Compact** work there too. **Open** brings Orca forward on the chat's own tab, from another worktree too, and the row says **Orca**. Claude Code's approvals and questions are answered on the island through its hooks, as before. Orca's Codex chats, which weren't listed at all, have a row as well; what Codex asks there is answered in Orca. A bot's seat in a group room still takes no replies from the island, because Orca only accepts them through the room. [How it works](docs/terminal-hosts.md#agent-chats-and-bots-630).
+
+### Fixed
+
+- Mac and Linux: a session Orca starts with Claude Agent Teams on is found in its Orca pane again (#630). Orca takes its own name out of such a pane there, so Open and Reply didn't reach it.
+
 ## [3.19.0] - 2026-12-25
 
 ### Added

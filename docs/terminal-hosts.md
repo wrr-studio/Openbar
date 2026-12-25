@@ -32,8 +32,18 @@ first:
    opened from one, keep the variables too. cmux sets
    `TERM_PROGRAM=ghostty`, the engine it is built on, so its variables are
    read before `TERM_PROGRAM`.
-5. `TERM_PROGRAM=Orca` with `ORCA_TERMINAL_HANDLE` and `ORCA_USER_DATA_PATH`
-   (Orca, #570). They count only when nothing but Orca holds the session:
+5. `ORCA_STRUCTURED_SESSION=1` with `ORCA_AGENT_SESSION_ID` and
+   `ORCA_USER_DATA_PATH` (an agent chat or a bot's session of Orca, #630).
+   Going up from the session there must be Orca, and before it no other app
+   in the Dock, no tmux, zellij or Herdr server and no other agent: a
+   `claude` the chat's agent runs in a shell, or leaves in the background,
+   keeps the variables and isn't the chat. On Linux Orca's launcher takes in
+   what an agent leaves behind, so the program right under it must have
+   started with it.
+   Then `TERM_PROGRAM=Orca` with `ORCA_TERMINAL_HANDLE` and
+   `ORCA_USER_DATA_PATH` (an Orca terminal, #570); without a `TERM_PROGRAM`,
+   which Orca takes out of an Agent Teams pane, the handle and the data
+   folder are enough (#630). They count only when nothing but Orca holds the session:
    going up from it, no app in the Dock but Orca, no tmux, zellij or Herdr
    server, and the session on the device of the topmost process that has
    one ([below](#orca-570)). A terminal started from an Orca tab sets its own
@@ -67,6 +77,7 @@ first:
 | iTerm2 | window, tab, split | yes | AppleScript, session by `tty` | Automation |
 | Ghostty 1.4+ | window, tab, split | yes | AppleScript, terminal by `tty` (`input text`, `send key "enter"`) | Automation |
 | Orca | window, worktree, tab and pane | yes | Orca's own API on the socket its `orca-runtime.json` names, with the token there: `terminal.send` (a bracketed paste, then Return), `terminal.focus` ([below](#orca-570)) | nothing |
+| Orca's agent chats and bots | window, worktree and the chat's tab | yes | the same API: `agentSession.send`, `agentSession.reveal` ([below](#agent-chats-and-bots-630)) | nothing |
 | tmux on a remote host over SSH ([remote hosts](remote-hosts.md)) | pane and window in the host's tmux | yes | the host's `tmux` through the island's `ssh` link: `paste-buffer -p`, `send-keys Enter` | the host set up in Settings |
 | tmux, in any of these | pane, window, and the terminal attached to it | yes | `tmux -S <socket>` of the pane's own server: `paste-buffer -p`, `send-keys Enter`, `select-window`, `select-pane`, `switch-client` | nothing |
 | zellij 0.44+, in any of these | tab and pane, and the terminal attached to it | yes | `zellij --session <name> action` with the server's own binary: `paste --pane-id`, `send-keys --pane-id … Enter`, `go-to-tab-by-id`, `focus-pane-id` | nothing |
@@ -194,6 +205,7 @@ found for Open or Reply.
 | zellij 0.44+ (native; zellij runs on Windows since 0.44) | tab and pane, then the console its client runs in | yes | `zellij.exe --session <name> action`, as on the Mac (`hosts/zellij.rs`) |
 | Herdr 0.9+ (native) | workspace, tab and pane, then the console or Windows Terminal its client runs in | yes | Herdr's socket API over its named pipe, as on Linux (`hosts/herdr.rs`) |
 | Orca | window, worktree, tab and pane | yes | Orca's own API over the named pipe its `orca-runtime.json` names, served by Orca's own process (`hosts/orca.rs`); the session's console is ConPTY's, so agents that read a console's keys (Codex, Goose and the others typed into plainly in Windows Terminal) get plain keys there too ([below](#orca-570)) |
+| Orca's agent chats and bots | window, worktree and the chat's tab | yes | the same API: `agentSession.send`, `agentSession.reveal` ([below](#agent-chats-and-bots-630)) |
 | WezTerm | tab and pane, then the window | yes | `wezterm.exe` beside the session's `wezterm-gui.exe`, by `WEZTERM_PANE` and `WEZTERM_UNIX_SOCKET`; only those two variables are read from the session's environment block (`process::environment_values`) |
 | Alacritty | window | yes | the session's console through Alacritty's ConPTY, as for Windows Terminal; the window by the console's title ([below](#alacritty-326)) |
 | Warp | window, tab and pane | yes | the session's console through Warp's ConPTY, as for Windows Terminal; Open gives the pane's focus link to `warp.exe` (without one, a Warp from before May 2026, it only raises the window), then raises the window bearing the console's title, marked for a moment ([below](#warp-325)) |
@@ -212,7 +224,7 @@ The sound when a session waits stays quiet when the session's own tab or pane is
 | zellij | every attached client has the pane focused (`list-clients`), then the terminal of the client used last is asked the same; none has it: hidden; only some: can't tell |
 | Herdr | Herdr's one focus (`session.snapshot`) is the pane, then the terminal of the client used last is asked the same; no terminal attached: hidden |
 | cmux | cmux is in front, and the surface is the focused one of cmux's key window (`system.identify` and `window.list`, or AppleScript's `focused terminal of selected tab of front window`); with no socket access and no Automation permission yet: can't tell |
-| Orca | a window of Orca's is in front, Orca's focused window shows the terminal's worktree (`window.list`), and the terminal is the selected pane of the selected tab there (`terminal.list` with its layout) |
+| Orca | a window of Orca's is in front, Orca's focused window shows the terminal's worktree (`window.list`), and the terminal is the selected pane of the selected tab there (`terminal.list` with its layout); for an agent chat, its tab is a selected one there (`session.tabs.list`) |
 | Classic console (Windows) | its window is the foreground window and not minimised |
 | Windows Terminal | its window is in front, and the selected tab (UI Automation) bears the console's title (`GetConsoleTitleW`) and no other tab does |
 | JetBrains IDEs, with the bridge plugin | the IDE is in front, and the plugin says the session's project window is the active one, its terminal tool window is open and the session's tab is the one selected there |
@@ -856,8 +868,81 @@ Not yet run on the Mac or Windows.
 - A terminal on another machine Orca reaches over SSH, or in WSL, has a
   handle the local Orca knows but runs elsewhere; Open and Reply still go
   through the local Orca, untested.
-- Orca's chat tabs (agents Orca runs without a terminal) have no handle and
-  aren't reached.
+
+### Agent chats and bots (#630)
+
+In its agent chat, and for its bots, Orca runs Claude Code and Codex without
+a terminal: Claude Code as `stream-json`, Codex as an app-server of the
+chat's own. There is no console and no `ORCA_TERMINAL_HANDLE`, so these
+sessions used to say "Replies aren't available". They are reached by the
+chat's id instead.
+
+- **Which chat.** `ORCA_AGENT_SESSION_ID` (8 to 128 letters, digits, `-` and
+  `_`), `ORCA_STRUCTURED_SESSION=1` and an absolute `ORCA_USER_DATA_PATH`.
+  Whatever the agent starts inherits all three, so going up from the session
+  there must be Orca (or its `orca-provider-exec`) before any other agent. The
+  row has a chat bubble with **Orca** in place of a terminal's name.
+- **Reply:** `agentSession.send` with the message: each picture as an
+  `image-ref` block with its path, then the text (a BMP goes as a PNG, since
+  Orca's Claude chats read none). The chat takes it whole, so there is no
+  Return to press after it; the look of #497 goes before all of it, and a
+  session that asks something gets nothing. `delivery: "queue-if-active"`
+  keeps a message to a working chat until its turn ends, as Orca's own field
+  does; without it Orca ends the step that runs.
+- **What Orca checks.** A change carries an envelope: the chat's id, an
+  operation id (13 digits of milliseconds, 32 hex digits) and the SHA-256 of
+  `{"fields","method","sessionId"}` as JSON with sorted keys and no spaces.
+  Orca knows a message by its operation id, so one that got no answer in 8
+  seconds is asked about once more without being written twice.
+- **Not sent.** An answer can carry its own refusal inside (`result.ok`
+  false). Orca also says yes before the agent has seen the message, so
+  Openbar looks at `agentSession.history` for up to 2 seconds: a message whose
+  `dispatchState` becomes `rejected` (`/clear`, a picture it can't read) counts
+  as not sent and stays in the reply field.
+- **Send when done** and **Compact** go the same way. The phone's `/model`
+  works too; its `/mode` isn't offered, as Claude Code takes `/plan` and
+  Shift+Tab in a terminal alone.
+- **Stop:** `agentSession.cancel`, as the chat's own Stop button, with the
+  fence of the chat's current run (`agentSession.history`). Orca ends the
+  agent's process with its turn, so the row goes away until the next message
+  in Orca starts the agent again.
+- **Open:** `agentSession.reveal` selects the chat's tab but leaves the window
+  on the workspace it shows. When that is another one, `worktree.activate`
+  switches first, or `bots.chats.open` for a bot's chat, whose workspace is a
+  plain folder. Switching brings back the tab last used there, so the chat is
+  revealed again once `window.list` says the window has switched. For a chat in
+  a plain folder that is no bot's, Orca has no call that switches: Orca comes
+  forward with the chat selected in its workspace, and you click that workspace.
+- **Approvals and questions** in Claude Code's chats are answered on the island
+  through its hooks, which run there as in a terminal; Orca then closes its own
+  card as cancelled. Orca's `agentSession.respondToApproval` and
+  `respondToQuestion` refuse a program on this computer ("Only a person using
+  Orca desktop or mobile can answer agent session prompts"), and Openbar
+  doesn't try them. So without the hooks (Settings › Agents › Hooks), and in
+  Codex's chats, an ask is answered in Orca.
+- **Bots.** A bot's own chats are chats like any other. Its seat in a group
+  room (`bot-group-…`) takes no reply from outside, as Orca refuses one that
+  doesn't go through the room; Open and Stop work.
+- **Codex chats.** Codex's shared server doesn't list them, so Openbar finds
+  the chat's own app-server and reads its row from the rollout: on Windows and
+  Linux the one whose `runtime_workspace_roots` holds the chat's scratch folder
+  (`chat-scratch/`, then the first 32 hex digits of the id's SHA-256). A chat
+  with full access, Orca's default, names no such folder, so there, and on the
+  Mac, it is the rollout the app-server has open (`/proc/<pid>/fd`, the Restart
+  Manager on Windows, `proc_pidinfo` on the Mac). Chats that share one
+  app-server can't be told apart and aren't listed.
+
+What was checked: Openbar beside Orca 1.4.323 with Claude Code and Codex, on
+Ubuntu 24.04 (X11), Windows Server 2025 and macOS 26 (Apple silicon), with a
+stand-in for the model. On each: the row; a reply with line breaks, quotes,
+accents and an emoji arriving unchanged; a picture; an approval and a question;
+Send when done; a reply to a working chat; `/clear` refused; Stop, and the chat
+going on after it; Compact; Open from another workspace, for a bot's chat too;
+#210; a `claude` started by the chat's agent told apart; Codex chats with and
+without full access; and an Agent Teams pane. A `claude` left in the background
+was run on Linux and the Mac. On the Mac the replies and answers were handed to
+the app's own services; on Linux and Windows they were typed and clicked on the
+island. Not run: a bot's seat in a group room.
 
 ## Stop and Compact (#309)
 
@@ -875,7 +960,8 @@ compacted without finding its terminal.
   Escape on its own: tmux, zellij, Herdr, cmux, WezTerm, kitty (with remote
   control on the Mac), Alacritty, GNOME Terminal, Konsole, Xfce Terminal and
   Ghostty on Linux, iTerm2 on the Mac, Windows Terminal and the console, and a
-  JetBrains terminal with the plugin. Only for a session that is working,
+  JetBrains terminal with the plugin. A chat of Orca's has no terminal: Orca
+  stops its turn ([above](#agent-chats-and-bots-630)). Only for a session that is working,
   and never while a permission dialog or a question waits: there Escape would
   answer it, which is Deny's job. Where it can't be shown, a working Claude
   Code session says "Stop it in its terminal". The row then says "Stopped by
