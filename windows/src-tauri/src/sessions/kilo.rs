@@ -6,7 +6,9 @@
 //! engine (`kilo serve`), as the Mac's AgentKilo.swift. Kilo is a fork of OpenCode and loads every plugin
 //! file in the `plugins` folder of its config: `$XDG_CONFIG_HOME/kilo`, else
 //! `.config/kilo` in the home folder, on Windows too. The island writes its
-//! own file there, as it does for OpenCode.
+//! own file there, as it does for OpenCode, or, where Kilo would first have
+//! to install a package for that folder, names it in Kilo's settings
+//! (`kilo_config`).
 //!
 //! The plugin (kilo-plugin.js) tells the island what each session does,
 //! answers Kilo's permission requests, questions and its question after a
@@ -17,8 +19,9 @@
 
 use std::path::{Path, PathBuf};
 
-use super::hook_agents::installer::own_name;
+use super::hook_agents::installer::{State, own_name, own_state, remove_own, write_own};
 use super::hook_message::Decision;
+use super::kilo_config;
 use super::models::Question;
 use crate::hooks::installer as claude;
 
@@ -50,9 +53,157 @@ pub fn folder_with(home: &Path, env: impl Fn(&str) -> Option<std::ffi::OsString>
 }
 
 /// The island's plugin in a Kilo config folder, named after the app so each
-/// build has its own.
+/// build has its own: in the folder Kilo loads by itself, unless it is the
+/// one Kilo's settings name (#640).
 pub fn plugin(folder: &Path, app: &str) -> PathBuf {
+    let (loaded, named) = (loaded(folder, app), named(folder, app));
+    if named.exists() && !loaded.exists() {
+        named
+    } else {
+        loaded
+    }
+}
+
+/// Where Kilo finds it by itself, once it has its package (`kilo_config`).
+fn loaded(folder: &Path, app: &str) -> PathBuf {
     folder.join("plugins").join(format!("{}.js", own_name(app)))
+}
+
+/// Where Kilo finds it only by its settings.
+fn named(folder: &Path, app: &str) -> PathBuf {
+    folder.join("openbar").join(format!("{}.js", own_name(app)))
+}
+
+/// What the settings call it, from the folder they're in.
+fn entry(app: &str) -> String {
+    format!("./openbar/{}.js", own_name(app))
+}
+
+/// Whether Kilo has its plugins' package here, or installs it anyway for a
+/// plugin of the person's own: then its `plugins` folder costs no wait.
+fn has_package(folder: &Path, app: &str) -> bool {
+    let own = format!("{}.js", own_name(app));
+    folder.join("node_modules/@kilocode/plugin").exists()
+        || ["plugin", "plugins"].iter().any(|name| {
+            std::fs::read_dir(folder.join(name))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .any(|file| {
+                    let name = file.file_name().to_string_lossy().into_owned();
+                    (name != own || !is_own(&file.path(), app))
+                        && (name.ends_with(".js") || name.ends_with(".ts"))
+                })
+        })
+}
+
+fn is_own(path: &Path, app: &str) -> bool {
+    text(path).is_some_and(|code| code.contains(&claude::marker(app)))
+}
+
+/// The settings file whose `plugin` list counts, or the one to start a list
+/// in; None when one of them can't be read.
+fn settings(folder: &Path) -> Option<PathBuf> {
+    let mut found: Vec<(&str, bool)> = Vec::new();
+    for name in kilo_config::FILES {
+        if let Some(data) = claude::contents(&folder.join(name)).ok()? {
+            let settings = kilo_config::parse(std::str::from_utf8(&data).ok()?)?;
+            found.push((name, settings.get("plugin").is_some()));
+        }
+    }
+    // With no list yet, the file Kilo itself would write to.
+    let name = found
+        .iter()
+        .rev()
+        .find(|(_, lists)| *lists)
+        .or_else(|| {
+            found
+                .iter()
+                .find(|(name, _)| *name == kilo_config::NEW_FILE)
+        })
+        .or(found.iter().find(|(name, _)| *name == "kilo.json"))
+        .or(found.last())
+        .map_or(kilo_config::NEW_FILE, |(name, _)| name);
+    Some(folder.join(name))
+}
+
+fn text(path: &Path) -> Option<String> {
+    String::from_utf8(claude::contents(path).ok()??).ok()
+}
+
+/// Whether Kilo's settings name the island's plugin where it counts.
+fn is_named(folder: &Path, app: &str) -> bool {
+    settings(folder)
+        .and_then(|path| text(&path))
+        .and_then(|text| kilo_config::plugins(&kilo_config::parse(&text)?))
+        .is_some_and(|all| all.contains(&entry(app)))
+}
+
+pub fn state(folder: &Path, endpoint: &str, app: &str) -> State {
+    let named = named(folder, app);
+    if loaded(folder, app).exists() || !named.exists() {
+        return own_state(&loaded(folder, app), &source(endpoint, app));
+    }
+    match own_state(&named, &source(endpoint, app)) {
+        // The person took it out of their settings.
+        State::Installed | State::Outdated if !is_named(folder, app) => State::Missing,
+        state => state,
+    }
+}
+
+/// Puts the plugin where Kilo loads it without a wait: named in its settings
+/// while Kilo has no package for its `plugins` folder, else in that folder,
+/// as also when the settings can't take the entry. A folder the person named
+/// (`KILO_CONFIG_DIR`) has the same wait either way.
+pub fn install(folder: &Path, endpoint: &str, app: &str, by_hand: bool) -> Result<(), String> {
+    let data = source(endpoint, app);
+    if !by_hand && !has_package(folder, app) && name_it(folder, &data, app) {
+        return remove_own(&loaded(folder, app), app);
+    }
+    write_own(&loaded(folder, app), &data, app)?;
+    unname(folder, app)?;
+    remove_own(&named(folder, app), app)
+}
+
+fn name_it(folder: &Path, data: &[u8], app: &str) -> bool {
+    let Some(settings) = settings(folder) else {
+        return false;
+    };
+    let entry = entry(app);
+    if kilo_config::adding(&text(&settings).unwrap_or_default(), &entry).is_none()
+        || write_own(&named(folder, app), data, app).is_err()
+    {
+        return false;
+    }
+    let written = claude::update_text(&settings, |text| {
+        kilo_config::adding(text.unwrap_or_default(), &entry)
+    });
+    written.is_ok() && is_named(folder, app)
+}
+
+fn unname(folder: &Path, app: &str) -> Result<(), String> {
+    let entry = entry(app);
+    for name in kilo_config::FILES {
+        let path = folder.join(name);
+        // A list the person had, even an empty one, stays.
+        let had_list = text(&claude::original_copy(&path))
+            .and_then(|before| kilo_config::parse(&before))
+            .is_some_and(|before| before.get("plugin").is_some());
+        let without = |text: &str| kilo_config::removing(text, &entry, had_list);
+        if text(&path).and_then(|text| without(&text)).is_none() {
+            continue;
+        }
+        claude::update_text(&path, |text| without(text?)).map_err(|e| e.to_string())?;
+        // A file made for the entry alone goes with it.
+        crate::hooks::page::restore_original(&path)?;
+    }
+    Ok(())
+}
+
+pub fn remove(folder: &Path, app: &str) -> Result<(), String> {
+    unname(folder, app)?;
+    remove_own(&named(folder, app), app)?;
+    remove_own(&loaded(folder, app), app)
 }
 
 /// The plugin, with the endpoint written in.

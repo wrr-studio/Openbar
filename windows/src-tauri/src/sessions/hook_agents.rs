@@ -6761,7 +6761,7 @@ pub mod installer {
                 own_state(&path, &super::super::commandcode::source(endpoint, app))
             }
             Provider::Mimo => own_state(&path, &super::super::mimo::source(endpoint, app)),
-            Provider::Kilo => own_state(&path, &super::super::kilo::source(endpoint, app)),
+            Provider::Kilo => super::super::kilo::state(&kilo_folder(home, folder), endpoint, app),
             Provider::Ohmypi => own_state(&path, &super::super::ohmypi::source(endpoint, app)),
             Provider::Deepseek => match path.parent() {
                 Some(folder) => super::super::deepseek::state(folder, endpoint, app),
@@ -6980,7 +6980,7 @@ pub mod installer {
         settings
     }
 
-    fn own_state(path: &Path, wanted: &[u8]) -> State {
+    pub fn own_state(path: &Path, wanted: &[u8]) -> State {
         match std::fs::read(path) {
             Ok(data) if data == wanted => State::Installed,
             Ok(_) => State::Outdated,
@@ -7040,8 +7040,12 @@ pub mod installer {
                 app,
             ),
             Provider::Mimo => write_own(&path, &super::super::mimo::source(endpoint, app), app),
-            // Kilo reads its plugins folder when its engine starts; the folder is made if it isn't there.
-            Provider::Kilo => write_own(&path, &super::super::kilo::source(endpoint, app), app),
+            // Kilo reads its plugins when its engine starts; the folder is made if it isn't there.
+            Provider::Kilo => {
+                let kilo = kilo_folder(home, folder);
+                let by_hand = kilo != super::super::kilo::folder(home);
+                super::super::kilo::install(&kilo, endpoint, app, by_hand)
+            }
             // Oh My Pi reads its extensions folder when it starts; the folder is made if it isn't there.
             Provider::Ohmypi => write_own(&path, &super::super::ohmypi::source(endpoint, app), app),
             Provider::Deepseek => match path.parent() {
@@ -7126,6 +7130,11 @@ pub mod installer {
         }
     }
 
+    /// The Kilo config folder the person added, else its own.
+    fn kilo_folder(home: &Path, folder: Option<&Path>) -> PathBuf {
+        folder.map_or_else(|| super::super::kilo::folder(home), Path::to_path_buf)
+    }
+
     pub fn remove(provider: Provider, home: &Path, app: &str) -> Result<(), String> {
         remove_in(provider, home, app, None)
     }
@@ -7149,8 +7158,8 @@ pub mod installer {
             | Provider::Amp
             | Provider::Commandcode
             | Provider::Mimo
-            | Provider::Ohmypi
-            | Provider::Kilo => remove_own(&path, app),
+            | Provider::Ohmypi => remove_own(&path, app),
+            Provider::Kilo => super::super::kilo::remove(&kilo_folder(home, folder), app),
             Provider::Deepseek => match path.parent() {
                 Some(folder) => super::super::deepseek::remove(folder, app),
                 None => Ok(()),
@@ -7732,7 +7741,7 @@ pub mod installer {
 
     /// Writes a file of the island's own, never over one that is not, and
     /// keeps a copy of what was there first (#236).
-    fn write_own(path: &Path, data: &[u8], app: &str) -> Result<(), String> {
+    pub fn write_own(path: &Path, data: &[u8], app: &str) -> Result<(), String> {
         let existing = std::fs::read(path).ok();
         if let Some(existing) = &existing
             && !holds_marker(existing, app)
@@ -7746,7 +7755,7 @@ pub mod installer {
     }
 
     /// Takes a file of the island's own away, a copy kept beside it.
-    fn remove_own(path: &Path, app: &str) -> Result<(), String> {
+    pub fn remove_own(path: &Path, app: &str) -> Result<(), String> {
         match std::fs::read(path) {
             Ok(existing) if holds_marker(&existing, app) => {
                 claude::keep_copy(&existing, path).map_err(|e| e.to_string())?;
@@ -11664,6 +11673,100 @@ mod tests {
         assert!(installer::FOLDERS_BY_HAND.contains(&Provider::Kilo));
         // Kilo's config folder, made by kilo or an extension's engine on first run, says it's here.
         assert!(installer::is_present(Provider::Kilo, &home));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn kilos_settings_name_the_plugin_while_kilo_has_no_package() {
+        if std::env::var_os("XDG_CONFIG_HOME").is_some() {
+            return;
+        }
+        let exe = Path::new("/opt/openbar");
+        let at = |home: &Path, name: &str| home.join(".config/kilo").join(name);
+        let read = |path: PathBuf| std::fs::read_to_string(path).unwrap_or_default();
+        let state =
+            |home: &Path| installer::state(Provider::Kilo, home, exe, "/tmp/ob.sock", "app");
+        let install =
+            |home: &Path| installer::install(Provider::Kilo, home, exe, "/tmp/ob.sock", "app");
+        let remove = |home: &Path| installer::remove(Provider::Kilo, home, "app").unwrap();
+        let fresh = || {
+            let home = std::env::temp_dir().join(format!("ob-kilo-named-{}", rand_id()));
+            std::fs::create_dir_all(home.join(".config/kilo")).unwrap();
+            home
+        };
+        let (named, loaded) = ("openbar/openbar-app.js", "plugins/openbar-app.js");
+
+        // Nothing there yet: a settings file of the island's, gone again with it.
+        let home = fresh();
+        assert_eq!(state(&home), installer::State::Missing);
+        install(&home).unwrap();
+        assert_eq!(state(&home), installer::State::Installed);
+        assert!(at(&home, named).exists() && !at(&home, loaded).exists());
+        assert_eq!(
+            read(at(&home, "kilo.jsonc")),
+            "{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}\n"
+        );
+        assert_eq!(
+            installer::file(Provider::Kilo, &home, "app", None),
+            Some(at(&home, named))
+        );
+        remove(&home);
+        assert!(!at(&home, named).exists() && !at(&home, "kilo.jsonc").exists());
+        assert_eq!(state(&home), installer::State::Missing);
+
+        // The person's own settings keep all they had.
+        let mine = "{\n  // my model\n  \"model\": \"a/b\",\n  \"plugin\": [\"x\"], // mine\n}\n";
+        std::fs::write(at(&home, "kilo.json"), "{\"plugin\": [\"older\"]}").unwrap();
+        std::fs::write(at(&home, "kilo.jsonc"), mine).unwrap();
+        install(&home).unwrap();
+        assert_eq!(
+            read(at(&home, "kilo.jsonc")),
+            mine.replace("[\"x\"]", "[\"x\", \"./openbar/openbar-app.js\"]")
+        );
+        assert_eq!(state(&home), installer::State::Installed);
+        // Taken out by the person, or hidden behind a later file's list, it is off.
+        std::fs::write(at(&home, "opencode.json"), "{\"plugin\": []}").unwrap();
+        assert_eq!(state(&home), installer::State::Missing);
+        install(&home).unwrap();
+        assert_eq!(state(&home), installer::State::Installed);
+        remove(&home);
+        assert_eq!(read(at(&home, "kilo.jsonc")), mine);
+        assert_eq!(read(at(&home, "opencode.json")), "{\"plugin\": []}");
+        assert_eq!(read(at(&home, "kilo.json")), "{\"plugin\": [\"older\"]}");
+        let _ = std::fs::remove_dir_all(&home);
+
+        // Settings the island can't read stay as they are; so does the way that needs none.
+        let home = fresh();
+        std::fs::write(at(&home, "kilo.jsonc"), "{ broken").unwrap();
+        install(&home).unwrap();
+        assert!(at(&home, loaded).exists() && !at(&home, named).exists());
+        assert_eq!(read(at(&home, "kilo.jsonc")), "{ broken");
+        assert_eq!(state(&home), installer::State::Installed);
+        // Put right, the plugin moves to them.
+        std::fs::write(at(&home, "kilo.jsonc"), "{}").unwrap();
+        install(&home).unwrap();
+        assert!(!at(&home, loaded).exists() && at(&home, named).exists());
+        // Once Kilo has the package, the folder will do, and the settings are the person's again.
+        std::fs::create_dir_all(at(&home, "node_modules/@kilocode/plugin")).unwrap();
+        assert_eq!(state(&home), installer::State::Installed);
+        install(&home).unwrap();
+        assert!(at(&home, loaded).exists() && !at(&home, named).exists());
+        assert_eq!(read(at(&home, "kilo.jsonc")), "{}");
+        let _ = std::fs::remove_dir_all(&home);
+
+        // A folder named by hand has the wait either way.
+        let home = fresh();
+        let other = home.join("kilo-config");
+        installer::install_in(
+            Provider::Kilo,
+            &home,
+            exe,
+            "/tmp/ob.sock",
+            "app",
+            Some(&other),
+        )
+        .unwrap();
+        assert!(other.join(loaded).exists() && !other.join("kilo.jsonc").exists());
         let _ = std::fs::remove_dir_all(&home);
     }
 

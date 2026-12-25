@@ -5,9 +5,11 @@ import Foundation
 
 /// Kilo Code (#315): its CLI (`kilo`), its VS Code and JetBrains extensions
 /// and its own app, Kilo Desktop (#640), which run that same CLI as their
-/// engine (`kilo serve`). Kilo is a fork of OpenCode and loads every plugin file in the `plugins` folder
-/// of its config: `$XDG_CONFIG_HOME/kilo`, else `~/.config/kilo`. The island
-/// writes its own file there, as it does for OpenCode. The plugin tells the
+/// engine (`kilo serve`). Kilo is a fork of OpenCode and loads every plugin
+/// file in the `plugins` folder of its config: `$XDG_CONFIG_HOME/kilo`, else
+/// `~/.config/kilo`. The island writes its own file there, as it does for
+/// OpenCode, or, where Kilo would first have to install a package for that
+/// folder, names it in Kilo's settings (`AgentKiloConfig`). The plugin tells the
 /// island what each session does, answers Kilo's permission requests,
 /// questions and its question after a plan from the island, whichever of
 /// the island and Kilo's own dialog answers first, and hands replies to the
@@ -25,9 +27,126 @@ enum AgentKilo {
     }
 
     /// The island's plugin, named after the app so the Developer build and
-    /// the release each have their own.
+    /// the release each have their own: in the folder Kilo loads by itself,
+    /// unless it is the one Kilo's settings name (#640).
     static func plugin(folder: URL, bundle: String) -> URL {
+        let loaded = loaded(folder: folder, bundle: bundle), named = named(folder: folder, bundle: bundle)
+        let exists = FileManager.default.fileExists(atPath:)
+        return exists(named.path) && !exists(loaded.path) ? named : loaded
+    }
+
+    /// Where Kilo finds it by itself, once it has its package (`AgentKiloConfig`).
+    private static func loaded(folder: URL, bundle: String) -> URL {
         folder.appending(path: "plugins/\(AgentHookInstaller.ownName(bundle)).js")
+    }
+
+    /// Where Kilo finds it only by its settings.
+    private static func named(folder: URL, bundle: String) -> URL {
+        folder.appending(path: "openbar/\(AgentHookInstaller.ownName(bundle)).js")
+    }
+
+    /// What the settings call it, from the folder they're in.
+    private static func entry(_ bundle: String) -> String { "./openbar/\(AgentHookInstaller.ownName(bundle)).js" }
+
+    /// Whether Kilo has its plugins' package here, or installs it anyway for
+    /// a plugin of the person's own: then its `plugins` folder costs no wait.
+    private static func hasPackage(folder: URL, bundle: String) -> Bool {
+        let manager = FileManager.default, own = "\(AgentHookInstaller.ownName(bundle)).js"
+        if manager.fileExists(atPath: folder.appending(path: "node_modules/@kilocode/plugin").path) { return true }
+        return ["plugin", "plugins"].contains { name in
+            let inside = folder.appending(path: name)
+            return ((try? manager.contentsOfDirectory(atPath: inside.path)) ?? []).contains { file in
+                (file.hasSuffix(".js") || file.hasSuffix(".ts"))
+                    && !(file == own && isOwn(inside.appending(path: file), bundle: bundle))
+            }
+        }
+    }
+
+    private static func isOwn(_ url: URL, bundle: String) -> Bool {
+        (try? AgentHookInstaller.vibeText(url))?.contains(AgentHookInstaller.marker(bundle: bundle)) == true
+    }
+
+    /// The settings file whose `plugin` list counts, or the one to start a
+    /// list in; nil when one of them can't be read.
+    private static func settings(folder: URL) -> URL? {
+        var found: [(name: String, lists: Bool)] = []
+        for name in AgentKiloConfig.files {
+            do {
+                guard let text = try AgentHookInstaller.vibeText(folder.appending(path: name)) else { continue }
+                guard let settings = AgentKiloConfig.parse(text) else { return nil }
+                found.append((name, settings[AgentKiloConfig.key] != nil))
+            } catch { return nil }
+        }
+        // With no list yet, the file Kilo itself would write to.
+        let name = found.last { $0.lists }?.name
+            ?? found.first { $0.name == AgentKiloConfig.newFile }?.name
+            ?? found.first { $0.name == "kilo.json" }?.name
+            ?? found.last?.name ?? AgentKiloConfig.newFile
+        return folder.appending(path: name)
+    }
+
+    /// Whether Kilo's settings name the island's plugin where it counts.
+    private static func isNamed(folder: URL, bundle: String) -> Bool {
+        guard let url = settings(folder: folder), let text = try? AgentHookInstaller.vibeText(url),
+              let settings = AgentKiloConfig.parse(text) else { return false }
+        return AgentKiloConfig.plugins(settings)?.contains(entry(bundle)) == true
+    }
+
+    static func state(folder: URL, socket: String, bundle: String) throws -> AgentHookInstaller.State {
+        let wanted = file(socket: socket, bundle: bundle)
+        if let data = try ClaudeHookInstaller.contents(loaded(folder: folder, bundle: bundle)) {
+            return data == wanted ? .installed : .outdated
+        }
+        // Without its entry the person took it out of their settings.
+        guard let data = try ClaudeHookInstaller.contents(named(folder: folder, bundle: bundle)),
+              isNamed(folder: folder, bundle: bundle) else { return .missing }
+        return data == wanted ? .installed : .outdated
+    }
+
+    /// Puts the plugin where Kilo loads it without a wait: named in its
+    /// settings while Kilo has no package for its `plugins` folder, else in
+    /// that folder, as also when the settings can't take the entry. A folder
+    /// the person named (`KILO_CONFIG_DIR`) has the same wait either way.
+    static func install(folder: URL, socket: String, bundle: String, byHand: Bool) throws {
+        let data = file(socket: socket, bundle: bundle)
+        if !byHand, !hasPackage(folder: folder, bundle: bundle), nameIt(folder: folder, data: data, bundle: bundle) {
+            return try AgentHookInstaller.removeOwn(loaded(folder: folder, bundle: bundle), bundle: bundle)
+        }
+        try AgentHookInstaller.writeOwn(data, to: loaded(folder: folder, bundle: bundle), bundle: bundle)
+        try unname(folder: folder, bundle: bundle)
+        try AgentHookInstaller.removeOwn(named(folder: folder, bundle: bundle), bundle: bundle)
+    }
+
+    private static func nameIt(folder: URL, data: Data, bundle: String) -> Bool {
+        let entry = entry(bundle)
+        guard let settings = settings(folder: folder) else { return false }
+        do {
+            guard AgentKiloConfig.adding(try AgentHookInstaller.vibeText(settings) ?? "", entry: entry) != nil else { return false }
+            try AgentHookInstaller.writeOwn(data, to: named(folder: folder, bundle: bundle), bundle: bundle)
+            try AgentHookInstaller.updateVibe(settings) { AgentKiloConfig.adding($0 ?? "", entry: entry) }
+        } catch { return false }
+        return isNamed(folder: folder, bundle: bundle)
+    }
+
+    private static func unname(folder: URL, bundle: String) throws {
+        let entry = entry(bundle)
+        for name in AgentKiloConfig.files {
+            let url = folder.appending(path: name)
+            // A list the person had, even an empty one, stays.
+            let before = (try? AgentHookInstaller.vibeText(ClaudeHookInstaller.originalCopy(of: url))).flatMap(AgentKiloConfig.parse)
+            let hadList = before?[AgentKiloConfig.key] != nil
+            func without(_ text: String) -> String? { AgentKiloConfig.removing(text, entry: entry, keepList: hadList) }
+            guard let text = try? AgentHookInstaller.vibeText(url), without(text) != nil else { continue }
+            try AgentHookInstaller.updateVibe(url) { $0.flatMap(without) }
+            // A file made for the entry alone goes with it.
+            try HookMaintenance.restoreOriginal(url, now: Date())
+        }
+    }
+
+    static func remove(folder: URL, bundle: String) throws {
+        try unname(folder: folder, bundle: bundle)
+        try AgentHookInstaller.removeOwn(named(folder: folder, bundle: bundle), bundle: bundle)
+        try AgentHookInstaller.removeOwn(loaded(folder: folder, bundle: bundle), bundle: bundle)
     }
 
     static func plugin(home: URL, bundle: String,

@@ -570,8 +570,7 @@ enum AgentHookInstaller {
                 guard let data = try ClaudeHookInstaller.contents(url) else { return .missing }
                 return data == AgentMiMo.file(socket: socket, bundle: bundle) ? .installed : .outdated
             case .kilo:
-                guard let data = try ClaudeHookInstaller.contents(url) else { return .missing }
-                return data == AgentKilo.file(socket: socket, bundle: bundle) ? .installed : .outdated
+                return try AgentKilo.state(folder: folder ?? AgentKilo.folder(home: home), socket: socket, bundle: bundle)
             case .deepseek:
                 return try AgentDeepSeek.state(folder: url.deletingLastPathComponent(), socket: socket, bundle: bundle)
             case .commandcode:
@@ -681,7 +680,9 @@ enum AgentHookInstaller {
         case .mimo:
             try writeOwn(AgentMiMo.file(socket: socket, bundle: bundle), to: url, bundle: bundle)
         case .kilo:
-            try writeOwn(AgentKilo.file(socket: socket, bundle: bundle), to: url, bundle: bundle)
+            let own = AgentKilo.folder(home: home)
+            try AgentKilo.install(folder: folder ?? own, socket: socket, bundle: bundle,
+                                  byHand: folder.map { $0.standardizedFileURL.path != own.standardizedFileURL.path } ?? false)
         case .deepseek:
             try AgentDeepSeek.install(folder: url.deletingLastPathComponent(), socket: socket, bundle: bundle)
         case .commandcode:
@@ -767,8 +768,10 @@ enum AgentHookInstaller {
         case .cursor:
             guard try ClaudeHookInstaller.contents(url) != nil else { return }
             try ClaudeHookInstaller.update(url) { flatRemoving(from: $0, bundle: bundle) }
-        case .copilot, .opencode, .pi, .grok, .kiro, .amp, .commandcode, .mimo, .ohmypi, .kilo:
+        case .copilot, .opencode, .pi, .grok, .kiro, .amp, .commandcode, .mimo, .ohmypi:
             try removeOwn(url, bundle: bundle)
+        case .kilo:
+            try AgentKilo.remove(folder: folder ?? AgentKilo.folder(home: home), bundle: bundle)
         case .vibe:
             guard try ClaudeHookInstaller.contents(url) != nil else { return }
             try updateVibe(url) { text in text.flatMap { vibeRemoving($0, bundle: bundle) } }
@@ -1136,7 +1139,7 @@ enum AgentHookInstaller {
 
     /// Writes a file of the island's own, never over one that is not, and
     /// keeps a copy of what was there first (#236).
-    private static func writeOwn(_ data: Data, to url: URL, bundle: String) throws {
+    static func writeOwn(_ data: Data, to url: URL, bundle: String) throws {
         let existing = try ClaudeHookInstaller.contents(url)
         if let existing, existing.range(of: Data(marker(bundle: bundle).utf8)) == nil {
             throw Failure.unwritable("\(url.lastPathComponent) is not the island's")
@@ -1147,7 +1150,7 @@ enum AgentHookInstaller {
     }
 
     /// Takes a file of the island's own away, a copy kept beside it.
-    private static func removeOwn(_ url: URL, bundle: String) throws {
+    static func removeOwn(_ url: URL, bundle: String) throws {
         guard let existing = try ClaudeHookInstaller.contents(url) else { return }
         guard existing.range(of: Data(marker(bundle: bundle).utf8)) != nil else { return }
         try ClaudeHookInstaller.keepCopy(of: existing, beside: url, now: Date())
