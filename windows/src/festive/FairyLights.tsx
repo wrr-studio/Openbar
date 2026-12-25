@@ -11,11 +11,11 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Edge, Geometry } from "../island/geometry";
 import type { Size } from "../island/motion";
 import { modulesOf, useIsland } from "../island/store";
-import { setDecor, windowIsCut } from "../island/surface/hits";
+import { setDecor, windowIsCut, windowKeepsPixels } from "../island/surface/hits";
 import { onMascotLowPower as onSaver, mascotLowPower as saverOn } from "../mascot/power";
 import { presentedSnapshot } from "../sessions/presentation";
 import { useSessions } from "../sessions/store";
-import { bridge } from "../shared/bridge";
+import { bridge, type HitRect } from "../shared/bridge";
 import { LIVELY, SLOW, untilBeat } from "./beat";
 import { Hanging } from "./hanging";
 import {
@@ -85,6 +85,8 @@ class LightsEngine {
   sweep: number | null = null;
   /** The island's own window is cut to what is drawn, where windows are (X11). */
   cut = windowIsCut;
+  /** What was drawn once stays in it: the lights hang still, on black. */
+  keeps = windowKeepsPixels;
 
   attach(canvas: HTMLCanvasElement, frame: NonNullable<LightsEngine["frame"]>) {
     this.canvas = canvas;
@@ -124,7 +126,7 @@ class LightsEngine {
     const along = frame.edge === "top" || frame.edge === "bottom" ? frame.size.width : frame.size.height;
     const grew = this.width ? along - this.width : 0;
     this.width = along;
-    if (Math.abs(grew) > 0.4 && !this.calm()) {
+    if (Math.abs(grew) > 0.4 && !this.calm() && !this.keeps) {
       for (const bulb of this.string?.bulbs ?? []) {
         const share = Math.min(1, Math.abs(bulb.along) / 90) * Math.sign(bulb.along);
         this.swing.push(bulb.index, Math.min(0.5, Math.abs(grew) * 0.02) * Math.sign(grew) * share);
@@ -136,7 +138,7 @@ class LightsEngine {
   point(x: number, y: number, dx: number) {
     this.pointer = { x, y, strength: this.pointer.strength, inside: true };
     if (this.calm()) return;
-    for (const bulb of this.string?.bulbs ?? []) {
+    for (const bulb of this.keeps ? [] : (this.string?.bulbs ?? [])) {
       const away = Math.hypot(bulb.x - x, bulb.y - y);
       if (away < NEAR * 0.7) this.swing.push(bulb.index, -Math.max(-14, Math.min(14, dx)) * PUSH * (1 - away / NEAR));
     }
@@ -189,9 +191,13 @@ class LightsEngine {
     if (!context) return;
     const box = this.cut ? canvas.parentElement?.getBoundingClientRect() : undefined;
     const { pointer, hanging } = this;
+    let behind: HitRect[] = [];
     if (box) {
       const still = this.still ?? string;
-      setDecor(hanging.step(string, still, box.left + offset.x, box.top + offset.y, edge, time, calm ? 1 : passed));
+      const [x, y] = [box.left + offset.x, box.top + offset.y];
+      const rects = hanging.step(string, still, x, y, edge, time, calm ? 1 : passed);
+      setDecor(rects);
+      if (this.keeps) behind = rects.map((rect) => ({ ...rect, x: rect.x - x, y: rect.y - y }));
     }
     paintLights(
       context,
@@ -208,6 +214,7 @@ class LightsEngine {
       },
       area,
       ratio,
+      behind,
     );
     this.plan(calm, time);
   }
@@ -290,7 +297,7 @@ export function FairyLights(props: LightsProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<LightsEngine | null>(null);
   engine.current ??= new LightsEngine();
-  if (props.picture) engine.current.cut = false;
+  if (props.picture) engine.current.cut = engine.current.keeps = false;
   const latest = useRef(props);
   latest.current = props;
   const mood = useMood();

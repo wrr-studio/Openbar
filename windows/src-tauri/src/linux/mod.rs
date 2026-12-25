@@ -117,6 +117,25 @@ fn webkit_version() -> (u32, u32) {
     unsafe { (webkit_get_major_version(), webkit_get_minor_version()) }
 }
 
+/// Whether WebKit draws the pages the older way, without buffers of its own. It then puts each new
+/// picture on top of the last one and never clears what a page leaves transparent: a pixel stays in
+/// the window once it was drawn, and translucent ones add up to solid ones. WebKit takes a variable
+/// set to `0` as not set.
+fn draws_over_old(env: impl Fn(&str) -> Option<String>, webkit: (u32, u32)) -> bool {
+    webkit < DMABUF_DRAWS_ON_X11
+        && [
+            "WEBKIT_DISABLE_DMABUF_RENDERER",
+            "WEBKIT_DISABLE_COMPOSITING_MODE",
+        ]
+        .iter()
+        .any(|name| env(name).is_some_and(|value| value != "0"))
+}
+
+/// Told to the island's page before it runs: what it draws stays in its window (`hits.ts`).
+pub fn keeps_old_pixels() -> bool {
+    draws_over_old(|name| std::env::var(name).ok(), webkit_version())
+}
+
 /// Whether GTK will draw through X11: the backend the person or `before_start`
 /// chose, else X11 when there is no Wayland display to use.
 fn on_x11(env: impl Fn(&str) -> Option<String>) -> bool {
@@ -228,6 +247,27 @@ mod tests {
                 []
             );
         }
+    }
+
+    #[test]
+    fn the_older_way_of_drawing_never_clears_a_pixel() {
+        let with = |set: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                set.iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| value.to_string())
+            }
+        };
+        assert!(draws_over_old(with(&[NO_DMABUF]), OLD));
+        assert!(draws_over_old(with(&[SOFTWARE]), OLD));
+        assert!(!draws_over_old(with(&[]), OLD));
+        assert!(!draws_over_old(with(&[SHM]), OLD));
+        assert!(!draws_over_old(
+            with(&[("WEBKIT_DISABLE_DMABUF_RENDERER", "0")]),
+            OLD
+        ));
+        // From 2.54 on neither variable brings that way back.
+        assert!(!draws_over_old(with(&[NO_DMABUF, SOFTWARE]), (2, 54)));
     }
 
     #[test]

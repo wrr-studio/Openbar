@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { bridge } from "../shared/bridge";
 import { useIsland } from "../island/store";
+import { holdWindow, windowKeepsPixels } from "../island/surface/hits";
 
 export function ImagePreview({ image, label, onClose }: { image: string; label: string; onClose(): void }) {
   useLocale();
@@ -19,7 +20,8 @@ export function ImagePreview({ image, label, onClose }: { image: string; label: 
   const requestClose = useRef(() => setClosing(true)).current;
   useEffect(() => {
     if (!closing) return;
-    const timer = window.setTimeout(onClose, window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
+    const still = windowKeepsPixels || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(onClose, still ? 0 : 180);
     return () => window.clearTimeout(timer);
   }, [closing, onClose]);
   useEffect(() => {
@@ -27,7 +29,9 @@ export function ImagePreview({ image, label, onClose }: { image: string; label: 
     const popup = dialog.current;
     const wasPinned = useIsland.getState().pinned;
     useIsland.getState().setPinned(true);
-    void bridge.setCapture(true);
+    const release = holdWindow(popup, requestClose);
+    // A click beside the last picture gave the keyboard to another window: Escape is this one's again.
+    if (windowKeepsPixels) void bridge.setFocusable(true, true);
     const key = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return;
       event.preventDefault();
@@ -41,7 +45,7 @@ export function ImagePreview({ image, label, onClose }: { image: string; label: 
       window.removeEventListener("keydown", key, true);
       popup?.close();
       useIsland.getState().setPinned(wasPinned);
-      void bridge.setCapture(false);
+      release();
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, [requestClose]);

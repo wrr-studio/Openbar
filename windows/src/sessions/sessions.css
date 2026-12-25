@@ -903,6 +903,18 @@
   animation: s-image-preview-out 180ms ease-in forwards;
 }
 
+/* A window that keeps old pixels shows nothing translucent and fades nothing in (surface/hits.ts). */
+.window-keeps .s-image-preview {
+  opacity: 1;
+  transform: none;
+  animation: none;
+  box-shadow: none;
+}
+
+.window-keeps .s-image-preview::backdrop {
+  background: none;
+}
+
 .s-image-preview-viewport {
   max-width: 86vw;
   max-height: 84vh;

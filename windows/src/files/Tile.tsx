@@ -30,6 +30,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePageLayer } from "../island/pageLayer";
+import { windowKeepsPixels } from "../island/surface/hits";
 import { bridge } from "../shared/bridge";
 import { onLinux } from "../shared/platform";
 import { type MenuEntry, useMenu } from "../shared/ui/Menu";
@@ -150,8 +151,9 @@ export function Tile({ item }: { item: ShelfItem }) {
     const tile = e.currentTarget;
     tile.setPointerCapture(e.pointerId);
     const capturesIsland = useFiles.getState().items.some((entry) => entry.kind === "folder");
-    // Keep receiving the pointer until the gesture hands off to the OS drag.
-    if (capturesIsland) void bridge.setCapture(true);
+    // Keep receiving the pointer until the gesture hands off to the OS drag. X11 sends it on to a pressed
+    // window by itself, and one that keeps old pixels has to stay cut.
+    if (capturesIsland && !windowKeepsPixels) void bridge.setCapture(true);
     press.current = { x: e.clientX, y: e.clientY, pointer: e.pointerId, capturesIsland };
     dragged.current = false;
     // Keep tracking even when the pointer leaves the tile or capture is released.

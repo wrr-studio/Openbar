@@ -30,6 +30,7 @@ import { openPrompt } from "../updates/open";
 import { useUpdates } from "../updates/store";
 import type { IslandSettings } from "./settings";
 import { modulesOf, useIsland } from "./store";
+import { holdWindow, windowKeepsPixels } from "./surface/hits";
 
 /** Hides the holiday look, or brings it back while the season lasts (NotchView.festiveMenuItem). */
 function festiveEntry(settings: IslandSettings): MenuEntry[] {
@@ -156,14 +157,22 @@ export function useIslandContextMenu() {
   useEffect(() => {
     if (!anchor) return;
     // The transparent native window normally passes clicks outside the island through.
-    // Capture them while the menu's backdrop is present, without resizing the island.
-    void bridge.setCapture(true);
+    // Take them while the menu's backdrop is present, without resizing the island.
+    const release = holdWindow(document.querySelector<HTMLElement>(".n-context-menu"), close);
+    // Where the window stays cut, a click beside it takes the focus away before the island hears of the
+    // click: hold the island open until then, so that click closes the menu alone, as elsewhere.
+    let left: ReturnType<typeof setTimeout> | undefined;
+    const blur = () => {
+      if (windowKeepsPixels) left = setTimeout(close, 150);
+      else close();
+    };
     window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
+    window.addEventListener("blur", blur);
     return () => {
-      void bridge.setCapture(false);
+      release();
+      clearTimeout(left);
       window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
+      window.removeEventListener("blur", blur);
     };
   }, [anchor]);
 

@@ -123,13 +123,17 @@ function picturesAt(ratio: number): Pictures {
 
 // MARK: A frame
 
-/** Draws `string` with the canvas's origin at `left`, `top` of the frame. */
+/**
+ * Draws `string` with the canvas's origin at `left`, `top` of the frame. `behind` is black under the lights: all
+ * that shows of them in a window that keeps old pixels, so each frame covers the last one there.
+ */
 export function paintLights(
   context: Context,
   string: LightString,
   moment: LightsMoment,
   area: { left: number; top: number; width: number; height: number },
   devicePixelRatio: number,
+  behind: readonly { x: number; y: number; width: number; height: number }[] = [],
 ) {
   const { canvas, scale } = picturesAt(devicePixelRatio);
   const looks = string.bulbs.map((bulb) => {
@@ -143,6 +147,9 @@ export function paintLights(
   context.globalAlpha = 1;
   context.clearRect(0, 0, area.width, area.height);
   straight();
+  // The window is cut on whole pixels, up to one further out.
+  context.fillStyle = "#000";
+  for (const { x, y, width, height } of behind) context.fillRect(x - 1, y - 1, width + 2, height + 2);
 
   const shine = (bulb: Bulb, column: number, level: number) => {
     const size = GLOW_BOX * (0.68 + 0.32 * level) * bulb.scale;

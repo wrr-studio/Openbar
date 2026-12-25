@@ -402,7 +402,13 @@ struct PointerEvent {
 }
 
 pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("island.html".into()))
+    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("island.html".into()));
+    #[cfg(target_os = "linux")]
+    let window = window.initialization_script(format!(
+        "window.__openbarKeepsPixels = {};",
+        crate::linux::keeps_old_pixels()
+    ));
+    let window = window
         .title("Openbar Island")
         .inner_size(1000.0, 760.0)
         .decorations(false)
