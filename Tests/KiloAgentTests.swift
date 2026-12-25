@@ -222,6 +222,9 @@ enum KiloAgentTests {
                      && AgentKilo.outlived("vscode") && !AgentKilo.outlived("cli") && !AgentKilo.outlived(nil)
                      && AgentKilo.source.contains(#"KILO_APP_NAME === "kilo-desktop" ? "desktop""#),
                      "the plugin tells the app by the name its engine carries")
+        suite.expect(AgentKilo.project("/Users/a/Library/Application Support/Kilo Desktop/plugins/kilo.core/agent/runtime") == "Kilo task"
+                     && AgentKilo.project("/Users/a/code/runtime") == "runtime" && AgentKilo.project("/Users/a/code/rocket") == "rocket",
+                     "a session without a workspace runs in the app's own folder and reads as a Kilo task")
         let tree: [Int32: Int32] = [900: 700, 700: 1, 500: 400, 400: 1]
         let apps: [Int32: String] = [700: "ai.kilo.desktop", 400: "com.apple.Terminal"]
         suite.expect(ClaudeSessionHosts.agentApp(of: 900, bundle: { apps[$0] }, parent: { tree[$0] }) == ClaudeSessionHosts.kiloDesktop

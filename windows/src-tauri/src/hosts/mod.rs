@@ -316,10 +316,8 @@ const IDES: [(&str, &str); 6] = [
 /// ZCode's desktop app (#245) and Kilo Desktop (#640). A session under one is
 /// the app's, whatever terminal the app was started from.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub const AGENT_APPS: [(&str, &str); 2] = [
-    ("zcode.exe", "ZCode"),
-    ("kilo-desktop.exe", "Kilo Desktop"),
-];
+pub const AGENT_APPS: [(&str, &str); 2] =
+    [("zcode.exe", "ZCode"), ("kilo-desktop.exe", "Kilo Desktop")];
 
 /// Classifies by the first ancestor whose image is a terminal or an IDE.
 #[cfg_attr(not(windows), allow(dead_code))]

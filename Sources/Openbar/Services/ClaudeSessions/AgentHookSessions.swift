@@ -418,7 +418,11 @@ final class AgentHookSessions {
         if !previews { for index in timeline.indices { timeline[index].summary = nil } }
         // The ledger holds what the marks tell (#404).
         for index in timeline.indices { timeline[index].handoff = nil }
-        let project = entry.provider == .zcode ? AgentHookMessage.zcodeProject(entry.cwd) : AgentLogParser.projectName(entry.cwd)
+        let project = switch entry.provider {
+        case .zcode: AgentHookMessage.zcodeProject(entry.cwd)
+        case .kilo: AgentKilo.project(entry.cwd)
+        default: AgentLogParser.projectName(entry.cwd)
+        }
         let tokens = entry.usage.values.reduce(AgentTokens()) { total, part in
             AgentTokens(input: total.input + part.tokens.input, cacheWrite: total.cacheWrite + part.tokens.cacheWrite,
                         cacheRead: total.cacheRead + part.tokens.cacheRead, output: total.output + part.tokens.output,

@@ -63,6 +63,16 @@ enum AgentKilo {
     /// Whether a session is one of an editor's.
     static func inEditor(_ client: String?) -> Bool { client.map(editorClients.contains) ?? false }
 
+    /// What a session started in Kilo Desktop without a workspace is called: it
+    /// runs in a folder of the app's own, `kilo.core/agent/runtime` in its data (#640).
+    static let desktopTask = "Kilo task"
+
+    /// What a Kilo session's folder is called.
+    static func project(_ cwd: String) -> String {
+        cwd.split(separator: "/").suffix(3) == ["kilo.core", "agent", "runtime"]
+            ? desktopTask : AgentLogParser.projectName(cwd)
+    }
+
     /// Whether a session's engine outlives it: an editor's and Kilo Desktop's
     /// run for every session there, until the editor or the app quits.
     static func outlived(_ client: String?) -> Bool { inEditor(client) || client == desktopClient }

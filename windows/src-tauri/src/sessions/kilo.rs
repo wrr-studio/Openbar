@@ -96,6 +96,19 @@ pub fn apps(home: &Path) -> Vec<PathBuf> {
     }
 }
 
+/// What a session started in Kilo Desktop without a workspace is called: it
+/// runs in a folder of the app's own, `kilo.core/agent/runtime` in its data (#640).
+pub const DESKTOP_TASK: &str = "Kilo task";
+
+/// What a Kilo session's folder is called, as the Mac's AgentKilo.project.
+pub fn project(cwd: &str) -> String {
+    let parts: Vec<&str> = cwd.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    if parts.ends_with(&["kilo.core", "agent", "runtime"]) {
+        return DESKTOP_TASK.to_owned();
+    }
+    super::transcript::project_name(cwd)
+}
+
 /// Whether a session's engine outlives it: an editor's and Kilo Desktop's
 /// run for every session there, until the editor or the app quits.
 pub fn outlived(client: Option<&str>) -> bool {
@@ -125,6 +138,18 @@ mod tests {
             question: text.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_session_without_a_workspace_is_a_kilo_task() {
+        for own in [
+            "/home/a/.config/Kilo Desktop/plugins/kilo.core/agent/runtime",
+            "C:\\Users\\a\\AppData\\Roaming\\Kilo Desktop\\plugins\\kilo.core\\agent\\runtime",
+        ] {
+            assert_eq!(project(own), DESKTOP_TASK);
+        }
+        assert_eq!(project("/home/a/code/runtime"), "runtime");
+        assert_eq!(project("/home/a/code/rocket"), "rocket");
     }
 
     #[test]

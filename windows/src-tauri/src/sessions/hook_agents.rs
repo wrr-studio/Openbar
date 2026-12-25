@@ -4921,10 +4921,10 @@ fn session(
             tool.summary = None;
         }
     }
-    let project = if entry.provider == Provider::Zcode {
-        zcode_project(&entry.cwd)
-    } else {
-        project_name(&entry.cwd)
+    let project = match entry.provider {
+        Provider::Zcode => zcode_project(&entry.cwd),
+        Provider::Kilo => super::kilo::project(&entry.cwd),
+        _ => project_name(&entry.cwd),
     };
     let mut tokens = Tokens::default();
     let mut cost = 0.0;
