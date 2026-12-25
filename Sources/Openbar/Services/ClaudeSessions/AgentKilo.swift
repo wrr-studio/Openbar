@@ -219,15 +219,15 @@ enum AgentKilo {
     static func inEditor(_ client: String?) -> Bool { client.map(editorClients.contains) ?? false }
 
     /// What a session started in Kilo Desktop without a workspace is called: it
-    /// runs in a folder the app makes for it, `kilo.core/chats/session-Ab12Cd`
-    /// in its data, or in its engine's, `kilo.core/agent/runtime` (#640).
+    /// runs in a folder the app makes for it, `Kilo Desktop/chats/session-Ab12Cd`,
+    /// or in its engine's, `kilo.core/agent/runtime` (#640).
     static let desktopTask = "Kilo task"
 
     /// What a Kilo session's folder is called.
     static func project(_ cwd: String) -> String {
         let last = cwd.split(separator: "/").suffix(3).map(String.init)
         let ownFolder = last == ["kilo.core", "agent", "runtime"]
-            || (last.prefix(2) == ["kilo.core", "chats"] && last.last?.hasPrefix("session-") == true)
+            || (last.count == 3 && last[0].hasPrefix(desktopName) && last[1] == "chats" && last[2].hasPrefix("session-"))
         return ownFolder ? desktopTask : AgentLogParser.projectName(cwd)
     }
 

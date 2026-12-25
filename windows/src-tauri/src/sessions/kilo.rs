@@ -294,8 +294,8 @@ pub fn apps(home: &Path) -> Vec<PathBuf> {
 }
 
 /// What a session started in Kilo Desktop without a workspace is called: it
-/// runs in a folder the app makes for it, `kilo.core/chats/session-Ab12Cd` in
-/// its data, or in its engine's, `kilo.core/agent/runtime` (#640).
+/// runs in a folder the app makes for it, `Kilo Desktop/chats/session-Ab12Cd`,
+/// or in its engine's, `kilo.core/agent/runtime` (#640).
 pub const DESKTOP_TASK: &str = "Kilo task";
 
 /// What a Kilo session's folder is called, as the Mac's AgentKilo.project.
@@ -303,7 +303,11 @@ pub fn project(cwd: &str) -> String {
     let parts: Vec<&str> = cwd.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
     match parts.as_slice() {
         [.., "kilo.core", "agent", "runtime"] => DESKTOP_TASK.to_owned(),
-        [.., "kilo.core", "chats", chat] if chat.starts_with("session-") => DESKTOP_TASK.to_owned(),
+        [.., data, "chats", chat]
+            if data.starts_with(DESKTOP_NAME) && chat.starts_with("session-") =>
+        {
+            DESKTOP_TASK.to_owned()
+        }
         _ => super::models::project_name(cwd),
     }
 }
@@ -351,8 +355,8 @@ mod tests {
     fn a_session_without_a_workspace_is_a_kilo_task() {
         for own in [
             "/home/a/.config/Kilo Desktop/plugins/kilo.core/agent/runtime",
-            "/home/a/.config/Kilo Desktop/plugins/kilo.core/chats/session-MqjI97",
-            "C:\\Users\\a\\AppData\\Roaming\\Kilo Desktop\\plugins\\kilo.core\\chats\\session-x1Y2z3",
+            "/home/a/.config/Kilo Desktop/chats/session-bymbyF",
+            "C:\\Users\\a\\AppData\\Roaming\\Kilo Desktop Preview\\chats\\session-x1Y2z3",
         ] {
             assert_eq!(project(own), DESKTOP_TASK);
         }

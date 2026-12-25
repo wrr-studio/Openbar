@@ -224,7 +224,7 @@ enum KiloAgentTests {
                      && AgentKilo.source.contains(#"KILO_APP_NAME === "kilo-desktop" ? "desktop""#),
                      "the plugin tells the app by the name its engine carries")
         suite.expect(AgentKilo.project("/Users/a/Library/Application Support/Kilo Desktop/plugins/kilo.core/agent/runtime") == "Kilo task"
-                     && AgentKilo.project("/Users/a/Library/Application Support/Kilo Desktop/plugins/kilo.core/chats/session-MqjI97") == "Kilo task"
+                     && AgentKilo.project("/Users/a/Library/Application Support/Kilo Desktop/chats/session-bymbyF") == "Kilo task"
                      && AgentKilo.project("/Users/a/chats/session-one") == "session-one"
                      && AgentKilo.project("/Users/a/code/runtime") == "runtime" && AgentKilo.project("/Users/a/code/rocket") == "rocket",
                      "a session without a workspace runs in the app's own folder and reads as a Kilo task")
