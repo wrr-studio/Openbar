@@ -15,6 +15,7 @@ import { Flurry, flakeLook, flurryRate, flurrySky, REACH } from "./flurry";
 import { brushes } from "./FairyLights";
 import { Hanging, lightRects } from "./hanging";
 import { floorOf, onControl } from "./Scene";
+import { paintLights } from "./lightsPainter";
 import { AMBER, BULB_COLORS, DEPTH, FINISHED, FRONT, lightString, lit, shownColor, Swing, within } from "./lights";
 import { dayKey, festiveOn, inSeason, nextNewYear, nextSeasonChange, presentDays, winterOf } from "./season";
 import { dressTray, followNewYear } from "./service";
@@ -280,6 +281,31 @@ describe("the lights", () => {
       const longer = lit(bulb, half, { mood: "rest", time: 0, reach: 70, kept: 70 }).level;
       expect(longer > 0.5).toBe(Math.abs(bulb.along) <= 70);
     }
+  });
+
+  it("cover the last picture of them in a window that keeps it", () => {
+    const drawn: unknown[][] = [];
+    const context = new Proxy({} as Record<string, unknown>, {
+      get: (at, name: string) =>
+        name in at
+          ? at[name]
+          : (...args: unknown[]) => void (/Rect$|^drawImage$/.test(name) && drawn.push([name, at.fillStyle, ...args])),
+    }) as unknown as CanvasRenderingContext2D;
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) });
+    const area = { left: -20, top: 0, width: 340, height: 60 };
+    const paint = (behind?: HitRect[]) => {
+      drawn.length = 0;
+      paintLights(context, lightString(notch, size, "top"), { mood: "rest", time: 0 }, area, 1, behind);
+      return drawn.map(([name]) => name);
+    };
+    const plain = paint();
+    expect(plain[0]).toBe("clearRect");
+    expect(plain).not.toContain("fillRect");
+    // Black under the first light and past its box, as the window is cut on whole pixels.
+    const box = { x: 10, y: 34, width: 4, height: 6, topRadius: 2, bottomRadius: 2 };
+    expect(paint([box])).toEqual(["clearRect", "fillRect", ...plain.slice(1)]);
+    expect(drawn[1]).toEqual(["fillRect", "#000", 9, 33, 6, 8]);
+    vi.unstubAllGlobals();
   });
 
   describe("where the window is cut to them", () => {

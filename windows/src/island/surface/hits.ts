@@ -27,6 +27,20 @@ export const windowIsCut = typeof navigator !== "undefined" && /\bLinux\b/.test(
 // The cut is exactly what is painted, so it clips an outline drawn outside a button: island.css moves it in.
 if (windowIsCut && typeof document !== "undefined") document.documentElement.classList.add("window-cut");
 
+declare global {
+  interface Window {
+    __openbarKeepsPixels?: boolean;
+  }
+}
+
+/**
+ * WebKit never clears this window (linux/mod.rs, `keeps_old_pixels`): what was drawn once stays in it, and
+ * translucent pixels add up to solid ones. The cut hides all that, so here it is never opened further than
+ * what is drawn now, and nothing translucent is drawn outside the island's black.
+ */
+export const windowKeepsPixels = windowIsCut && typeof window !== "undefined" && window.__openbarKeepsPixels === true;
+if (windowKeepsPixels && typeof document !== "undefined") document.documentElement.classList.add("window-keeps");
+
 /**
  * The outline of an island of `size`, centred in a frame of the target's width that starts at `left`:
  * where the pointer is answered, or what is painted.
@@ -134,6 +148,8 @@ let transitionOrigin: HitRect | null = null;
 let circles: Circle[] = [];
 /** Drawn outside the outline without taking the pointer: the holiday lights (festive/). */
 let decor: HitRect[] = [];
+/** Floats over the island and past it (`holdWindow`), where the window stays cut meanwhile. */
+let floating: HitRect | null = null;
 /** How much of its size each button is drawn at now; 0 while it is not on screen. */
 const scales = new Map<string, number>();
 let published = "";
@@ -149,8 +165,9 @@ function flush() {
   const rects = [
     ...(surface ? [surface.reach, ...(transitionOrigin ? [transitionOrigin] : [])] : []),
     ...circles.map((c) => c.reach),
+    ...(floating ? [floating] : []),
   ];
-  const drawn = [...(surface ? [surface.drawn, ...decor] : []), ...shown];
+  const drawn = [...(surface ? [surface.drawn, ...decor] : []), ...shown, ...(floating ? [floating] : [])];
   const key = JSON.stringify([rects, drawn]);
   if (key === published || sending) return;
   published = key;
@@ -194,12 +211,46 @@ export function setDecor(rects: HitRect[]) {
   schedule();
 }
 
+/**
+ * `element` floats over the island and past it (a menu, a picture), and a click anywhere else is its own: until
+ * the returned function is called the window takes every click. A window that keeps old pixels stays cut, opens
+ * for the element alone once that is on screen, and hears of a click elsewhere, which then calls `outside`.
+ */
+export function holdWindow(element: HTMLElement | null, outside: () => void): () => void {
+  if (!windowKeepsPixels) {
+    void bridge.setCapture(true);
+    return () => void bridge.setCapture(false);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const sized = new ResizeObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!element) return;
+      const { left, top, width, height } = element.getBoundingClientRect();
+      const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
+      floating = { x: left, y: top, width, height, topRadius: radius, bottomRadius: radius };
+      schedule();
+    }, LAG_MS);
+  });
+  if (element) sized.observe(element);
+  // The island hears of the click as well, and stays open while something holds it: let go of it after that.
+  const heard = bridge.onOutsideClick(() => setTimeout(outside));
+  return () => {
+    clearTimeout(timer);
+    sized.disconnect();
+    void heard.then((off) => off());
+    floating = null;
+    schedule();
+  };
+}
+
 /** Nothing is drawn and nothing takes the pointer. */
 export function clearAreas() {
   surface = null;
   transitionOrigin = null;
   circles = [];
   decor = [];
+  floating = null;
   scales.clear();
   published = "";
   flush();

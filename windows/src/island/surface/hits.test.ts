@@ -164,6 +164,84 @@ describe("a round button", () => {
   });
 });
 
+describe("something that floats over the island", () => {
+  const element = { getBoundingClientRect: () => ({ left: 20, top: 40, width: 200, height: 160 }) } as HTMLElement;
+  const box = { x: 20, y: 40, width: 200, height: 160, topRadius: 6, bottomRadius: 6 };
+
+  /** The module as the island's page has it on X11, whose window WebKit clears for every picture or never. */
+  const page = async (keeps: boolean) => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)" });
+    vi.stubGlobal("window", { __openbarKeepsPixels: keeps });
+    const classes: string[] = [];
+    vi.stubGlobal("document", { documentElement: { classList: { add: (name: string) => classes.push(name) } } });
+    vi.stubGlobal("getComputedStyle", () => ({ borderTopLeftRadius: "6px" }));
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private changed: () => void) {}
+        observe() {
+          this.changed();
+        }
+        disconnect() {}
+      },
+    );
+    const { bridge } = await import("../../shared/bridge");
+    const sent: { rects: HitRect[]; drawn?: HitRect[] }[] = [];
+    vi.spyOn(bridge, "setHitRects").mockImplementation(async (rects, drawn) => void sent.push({ rects, drawn }));
+    const capture = vi.spyOn(bridge, "setCapture").mockResolvedValue(undefined);
+    let click = () => {};
+    const deaf = vi.fn();
+    vi.spyOn(bridge, "onOutsideClick").mockImplementation(async (handler) => {
+      click = handler;
+      return deaf;
+    });
+    const { holdWindow, windowKeepsPixels } = await import("./hits");
+    return { classes, sent, capture, deaf, click: () => click(), holdWindow, windowKeepsPixels };
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("takes the whole window where WebKit clears it", async () => {
+    const { classes, sent, capture, holdWindow, windowKeepsPixels } = await page(false);
+    expect(windowKeepsPixels).toBe(false);
+    expect(classes).toEqual(["window-cut"]);
+    const release = holdWindow(element, vi.fn());
+    await vi.advanceTimersByTimeAsync(LAG_MS * 2);
+    expect(capture.mock.calls).toEqual([[true]]);
+    release();
+    expect(capture.mock.lastCall).toEqual([false]);
+    expect(sent).toEqual([]);
+  });
+
+  it("is let into the cut alone, once it is on screen, where the window keeps old pixels", async () => {
+    const { classes, sent, capture, deaf, click, holdWindow, windowKeepsPixels } = await page(true);
+    expect(windowKeepsPixels).toBe(true);
+    expect(classes).toEqual(["window-cut", "window-keeps"]);
+    const outside = vi.fn();
+    const release = holdWindow(element, outside);
+    await vi.advanceTimersByTimeAsync(LAG_MS - 1);
+    expect(sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent).toEqual([{ rects: [box], drawn: [box] }]);
+    // The island hears of a click elsewhere first, while it is still held.
+    click();
+    expect(outside).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outside).toHaveBeenCalledOnce();
+    release();
+    await vi.advanceTimersByTimeAsync(LAG_MS);
+    expect(sent.at(-1)).toEqual({ rects: [], drawn: [] });
+    expect(deaf).toHaveBeenCalledOnce();
+    expect(capture).not.toHaveBeenCalled();
+  });
+});
+
 describe("what goes out to Rust", () => {
   let sent: { rects: HitRect[]; drawn?: HitRect[] }[];
   const settle = () => Promise.resolve();
