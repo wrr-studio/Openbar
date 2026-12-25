@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - Mac, Windows and Linux: on a computer where Kilo Code has never run, Openbar's plugin no longer makes it download a 62 MB package before the first session, which could take minutes on Windows (#640). The plugin is now named in Kilo's own settings, and their comments and layout stay as they were. Where Kilo already has the package, the plugin stays in the plugins folder.
+- Linux: opening the island with Ctrl+Alt+Space just as a session asked for permission could stop Openbar for good on X11 (#640). It happened with any agent.
 
 ## [3.19.0] - 2026-12-25
 
