@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bridge, type HitRect } from "../../shared/bridge";
 import { makeGeometry } from "../geometry";
 import {
-  circleDrawn,
   clearAreas,
   LAG_MS,
+  Lingering,
   setCircles,
-  setCircleScale,
+  setPaintedCircles,
   setDecor,
   setSurface,
   surfaceArea,
@@ -155,12 +155,48 @@ describe("the cut trailing the drawing", () => {
   });
 });
 
-describe("a round button", () => {
-  it("is drawn smaller around its own centre while it grows in", () => {
-    const full = disc(100, 200);
-    expect(circleDrawn(full, 1)).toEqual(full);
-    const part = circleDrawn(full, 0.5);
-    expect(part).toEqual({ x: 111, y: 211, width: 22, height: 22, topRadius: 11, bottomRadius: 11 });
+describe("a window that is smaller before the screen is", () => {
+  const box = (x: number, width: number, height: number): HitRect => ({
+    x,
+    y: 0,
+    width,
+    height,
+    topRadius: 0,
+    bottomRadius: 0,
+  });
+
+  it("keeps the room of what was drawn until the screen has caught up", () => {
+    const lingering = new Lingering();
+    expect(lingering.push([box(0, 400, 300)], 0)).toBeNull();
+    expect(lingering.push([box(100, 200, 40)], 1000)).toEqual(box(0, 400, 300));
+    expect(lingering.push([box(100, 200, 40)], 1000 + LAG_MS - 1)).toEqual(box(0, 400, 300));
+    expect(lingering.push([box(100, 200, 40)], 1000 + LAG_MS)).toBeNull();
+  });
+
+  it("follows an island that closes, a little behind it", () => {
+    const lingering = new Lingering();
+    for (const [at, height] of [
+      [0, 300],
+      [LAG_MS / 2, 200],
+      [LAG_MS, 100],
+    ])
+      lingering.push([box(0, 400, height)], at);
+    // 300 was left at half the lag, 200 at the whole of it.
+    expect(lingering.push([box(0, 400, 50)], LAG_MS * 1.5)).toEqual(box(0, 400, 200));
+  });
+
+  it("asks for nothing more while the island grows", () => {
+    const lingering = new Lingering();
+    lingering.push([box(100, 200, 40)], 0);
+    expect(lingering.push([box(0, 400, 300)], 10)).toBeNull();
+  });
+
+  it("keeps room for the last thing drawn as well, and none once it is reset", () => {
+    const lingering = new Lingering();
+    lingering.push([box(0, 400, 300)], 0);
+    expect(lingering.push([], 10)).toEqual(box(0, 400, 300));
+    lingering.reset();
+    expect(lingering.push([], 11)).toBeNull();
   });
 });
 
@@ -259,12 +295,13 @@ describe("what goes out to Rust", () => {
   it("sends what changed in one frame as one message", async () => {
     const area = surfaceArea(notch, open, closed, closed, 100);
     setSurface(area);
-    setCircles([{ id: "a", reach: disc(10, 10) }]);
-    setCircleScale("a", 0.5);
+    const half = { x: 21, y: 21, width: 22, height: 22, topRadius: 11, bottomRadius: 11 };
+    setCircles([disc(10, 10)]);
+    setPaintedCircles([half]);
     await settle();
     expect(sent).toHaveLength(1);
     expect(sent[0].rects).toEqual([area.reach, disc(10, 10)]);
-    expect(sent[0].drawn).toEqual([area.drawn, circleDrawn(disc(10, 10), 0.5)]);
+    expect(sent[0].drawn).toEqual([area.drawn, half]);
   });
 
   it("draws lights beside the island without making them clickable", async () => {
@@ -333,37 +370,53 @@ describe("what goes out to Rust", () => {
   });
 
   it("leaves a button out of the drawing until it is on screen, and again when it is gone", async () => {
+    vi.useFakeTimers();
+    try {
+      const area = surfaceArea(notch, open, open, open, 100);
+      setSurface(area);
+      setCircles([disc(10, 10), disc(70, 10)]);
+      await settle();
+      expect(sent[0].rects).toHaveLength(3);
+      expect(sent[0].drawn).toEqual([area.drawn]);
+
+      setPaintedCircles([disc(70, 10)]);
+      await settle();
+      expect(sent[1].drawn).toEqual([area.drawn, disc(70, 10)]);
+
+      setPaintedCircles([]);
+      await vi.advanceTimersByTimeAsync(LAG_MS + 1);
+      expect(sent.at(-1)?.drawn).toEqual([area.drawn]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps drawing the buttons of a closing island after they let go of the pointer", async () => {
     const area = surfaceArea(notch, open, open, open, 100);
     setSurface(area);
-    setCircles([
-      { id: "a", reach: disc(10, 10) },
-      { id: "b", reach: disc(70, 10) },
-    ]);
+    setCircles([disc(10, 10)]);
+    setPaintedCircles([disc(10, 10)]);
     await settle();
-    expect(sent[0].rects).toHaveLength(3);
-    expect(sent[0].drawn).toEqual([area.drawn]);
-
-    setCircleScale("b", 1);
+    setCircles([]);
     await settle();
-    expect(sent[1].drawn).toEqual([area.drawn, disc(70, 10)]);
-
-    setCircleScale("b", 0);
     await settle();
-    expect(sent[2].drawn).toEqual([area.drawn]);
+    expect(sent.at(-1)?.rects).toEqual([area.reach]);
+    expect(sent.at(-1)?.drawn).toEqual([area.drawn, disc(10, 10)]);
   });
 
   it("does not repeat a message that says nothing new", async () => {
     setSurface(surfaceArea(notch, open, closed, closed, 100));
     await settle();
     setSurface(surfaceArea(notch, open, closed, closed, 100));
-    setCircleScale("a", 0);
+    setPaintedCircles([]);
     await settle();
     expect(sent).toHaveLength(1);
   });
 
   it("takes everything back when the island is off", async () => {
     setSurface(surfaceArea(notch, open, closed, closed, 100));
-    setCircles([{ id: "a", reach: disc(10, 10) }]);
+    setCircles([disc(10, 10)]);
+    setPaintedCircles([disc(10, 10)]);
     await settle();
     sent = [];
     clearAreas();

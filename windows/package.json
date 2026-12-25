@@ -23,6 +23,7 @@
     "test:music-lyrics": "node scripts/check-island-layout.mjs --music-lyrics",
     "test:settings-select": "node scripts/check-island-layout.mjs --settings",
     "test:quick-access": "node scripts/check-island-layout.mjs --quick-access",
+    "test:island-close": "node scripts/check-island-layout.mjs --island-close",
     "test:activity-picker": "node scripts/check-island-layout.mjs --activity-picker",
     "test:session-notice": "node scripts/check-island-layout.mjs --session-notice",
     "test:held-requests": "node scripts/check-island-layout.mjs --held-requests",

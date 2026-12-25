@@ -124,50 +124,80 @@ export class Trailing {
   }
 }
 
-/** A round button `scale` of the way to its full size, around the same centre. */
-export function circleDrawn(full: HitRect, scale: number): HitRect {
-  const width = full.width * scale;
-  const height = full.height * scale;
+/** The box around `shapes`, null around nothing. */
+function around(shapes: HitRect[]): HitRect | null {
+  if (shapes.length === 0) return null;
+  const x = Math.min(...shapes.map((s) => s.x));
+  const y = Math.min(...shapes.map((s) => s.y));
   return {
-    x: full.x + (full.width - width) / 2,
-    y: full.y + (full.height - height) / 2,
-    width,
-    height,
-    topRadius: full.topRadius * scale,
-    bottomRadius: full.bottomRadius * scale,
+    x,
+    y,
+    width: Math.max(...shapes.map((s) => s.x + s.width)) - x,
+    height: Math.max(...shapes.map((s) => s.y + s.height)) - y,
+    topRadius: 0,
+    bottomRadius: 0,
   };
 }
 
-interface Circle {
-  id: string;
-  reach: HitRect;
+const same = (a: HitRect | null, b: HitRect | null) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Where the window is cut to a rectangle (Windows) it gets smaller before the
+ * screen has caught up with what made it smaller, and would cut off what is
+ * still on screen. What was drawn keeps its room for `LAG_MS` after it is gone.
+ */
+export class Lingering {
+  private latest: HitRect | null = null;
+  private left: { until: number; box: HitRect }[] = [];
+
+  /** The box to keep besides `shapes`, drawn from `at` ms on; null when they cover it. */
+  push(shapes: HitRect[], at: number): HitRect | null {
+    const box = around(shapes);
+    if (this.latest && !same(this.latest, box)) this.left.push({ until: at + LAG_MS, box: this.latest });
+    this.latest = box;
+    this.left = this.left.filter((l) => l.until > at);
+    const all = around([...(box ? [box] : []), ...this.left.map((l) => l.box)]);
+    return same(all, box) ? null : all;
+  }
+
+  reset() {
+    this.latest = null;
+    this.left = [];
+  }
 }
 
 let surface: Area | null = null;
 let transitionOrigin: HitRect | null = null;
-let circles: Circle[] = [];
+/** The buttons that take the pointer, at their full size. */
+let circles: HitRect[] = [];
+/** The buttons as they are painted now: growing in, gliding, or on their way out after the pointer let go of them. */
+let paintedCircles: HitRect[] = [];
 /** Drawn outside the outline without taking the pointer: the holiday lights (festive/). */
 let decor: HitRect[] = [];
 /** Floats over the island and past it (`holdWindow`), where the window stays cut meanwhile. */
 let floating: HitRect | null = null;
-/** How much of its size each button is drawn at now; 0 while it is not on screen. */
-const scales = new Map<string, number>();
+const lingering = new Lingering();
+let lingers: ReturnType<typeof setTimeout> | undefined;
 let published = "";
 let queued = false;
 let sending = false;
 
 function flush() {
   queued = false;
-  const shown = circles.flatMap((c) => {
-    const scale = scales.get(c.id) ?? 0;
-    return scale > 0 ? [circleDrawn(c.reach, scale)] : [];
-  });
   const rects = [
     ...(surface ? [surface.reach, ...(transitionOrigin ? [transitionOrigin] : [])] : []),
-    ...circles.map((c) => c.reach),
+    ...circles,
     ...(floating ? [floating] : []),
   ];
-  const drawn = [...(surface ? [surface.drawn, ...decor] : []), ...shown, ...(floating ? [floating] : [])];
+  const drawn = [...(surface ? [surface.drawn, ...decor] : []), ...paintedCircles, ...(floating ? [floating] : [])];
+  if (!windowIsCut) {
+    const kept = lingering.push(drawn, performance.now());
+    clearTimeout(lingers);
+    if (kept) {
+      drawn.push(kept);
+      lingers = setTimeout(schedule, LAG_MS);
+    }
+  }
   const key = JSON.stringify([rects, drawn]);
   if (key === published || sending) return;
   published = key;
@@ -192,15 +222,13 @@ export function setSurface(area: Area, settled = true) {
   schedule();
 }
 
-/** The buttons that take the pointer, at their full size. */
-export function setCircles(next: Circle[]) {
+export function setCircles(next: HitRect[]) {
   circles = next;
   schedule();
 }
 
-export function setCircleScale(id: string, scale: number) {
-  if ((scales.get(id) ?? 0) === scale) return;
-  scales.set(id, scale);
+export function setPaintedCircles(next: HitRect[]) {
+  paintedCircles = next;
   schedule();
 }
 
@@ -249,9 +277,11 @@ export function clearAreas() {
   surface = null;
   transitionOrigin = null;
   circles = [];
+  paintedCircles = [];
   decor = [];
   floating = null;
-  scales.clear();
+  lingering.reset();
+  clearTimeout(lingers);
   published = "";
   flush();
 }

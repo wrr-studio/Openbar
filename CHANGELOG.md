@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows and Linux: the round buttons beside the open island are no longer cut off when it closes, and neither are the buttons on their way to another page's places or the edge of an island closed while it still opens. On Linux the buttons now shrink away instead of vanishing at once.
+
 ## [3.19.0] - 2026-12-25
 
 ### Added
