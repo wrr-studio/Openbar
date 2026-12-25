@@ -212,7 +212,7 @@ enum KiloAgentTests {
             send(tracker, ["kind": "status", "status": "idle", "session": id], pid: 7002)
         }
         let listed = T.snapshot(tracker, host: .app(ClaudeSessionHosts.kiloDesktop)).sessions
-        suite.expect(listed.count == 2 && listed.allSatisfy { $0.editor == nil && $0.host.displayName == "Kilo Desktop" },
+        suite.expect(listed.count == 2 && listed.allSatisfy { $0.editor == "Kilo Desktop" && $0.host.displayName == "Kilo Desktop" },
                      "its sessions are listed side by side, in Kilo Desktop: \(listed.map(\.host))")
         tracker.prune(now: now.addingTimeInterval(60)) { _ in true }
         suite.expect(T.snapshot(tracker).sessions.count == 2, "both stay while fresh")

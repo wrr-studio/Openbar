@@ -508,7 +508,7 @@ final class AgentHookSessions {
         if entry.provider == .goose, entry.client == AgentGoose.editorClient { session.editor = AgentCline.editorName(host) }
         if codebuddyIDE { session.editor = AgentCodeBuddy.editorName(host) }
         if qoderIDE { session.editor = AgentQoder.editorName(host) }
-        if entry.provider == .kilo, AgentKilo.inEditor(entry.client) { session.editor = AgentCline.editorName(host) }
+        if entry.provider == .kilo { session.editor = AgentKilo.shownIn(entry.client, host: host) }
         if traeIDE { session.editor = AgentTrae.editorName(host) }
         session.served = kimiServed
         if entry.provider == .deepseek { session.page = AgentDeepSeek.page(client: entry.client) }

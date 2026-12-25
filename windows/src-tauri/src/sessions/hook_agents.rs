@@ -5028,8 +5028,9 @@ fn session(
     .or_else(|| codebuddy_ide.then(|| super::codebuddy::editor_name(place.host_name.as_deref())))
     .or_else(|| qoder_ide.then(|| super::qoder::editor_name(place.host_name.as_deref())))
     .or_else(|| {
-        (entry.provider == Provider::Kilo && super::kilo::in_editor(client))
-            .then(|| super::cline::editor_name(place.host_name.as_deref()))
+        (entry.provider == Provider::Kilo)
+            .then(|| super::kilo::shown_in(client, place.host_name.as_deref()))
+            .flatten()
     })
     .or_else(|| trae_ide.then(|| super::trae::editor_name(place.host_name.as_deref())));
     let (handoff, session_handoff) = entry.handoff.handoffs(
@@ -11614,7 +11615,11 @@ mod tests {
         }
         let (listed, _) = snap(&mut tracker, NOW, true);
         assert_eq!(listed.len(), 2);
-        assert!(listed.iter().all(|s| s.editor.is_none()));
+        assert!(
+            listed
+                .iter()
+                .all(|s| s.editor.as_deref() == Some("Kilo Desktop"))
+        );
         tracker.prune(NOW + 60.0, |_| true);
         assert_eq!(snap(&mut tracker, NOW, true).0.len(), 2);
         tracker.prune(NOW + QUIET_FOR * 2.0, |_| true);

@@ -57,6 +57,14 @@ enum AgentKilo {
     static let editorClients: Set<String> = ["vscode", "jetbrains"]
     static let desktopClient = "desktop"
 
+    static let desktopName = "Kilo Desktop"
+
+    /// What a session's row says it runs in: the editor, or Kilo Desktop (#640).
+    static func shownIn(_ client: String?, host: ClaudeSessionHost) -> String? {
+        if client == desktopClient { return desktopName }
+        return inEditor(client) ? AgentCline.editorName(host) : nil
+    }
+
     /// Kilo Desktop, as installed: "Kilo.app".
     static let apps = ["Kilo.app"]
 

@@ -32,6 +32,9 @@ pub const EDITOR_CLIENTS: [&str; 2] = ["vscode", "jetbrains"];
 /// `KILO_CLIENT` and names the app in `KILO_APP_NAME` (#640).
 pub const DESKTOP_CLIENT: &str = "desktop";
 
+/// What the rows of its sessions say they run in.
+pub const DESKTOP_NAME: &str = "Kilo Desktop";
+
 /// Kilo's config folder, which `kilo` and the extensions' engine both read.
 /// So does Kilo Desktop's, beside a `KILO_CONFIG_DIR` of the app's own.
 pub fn folder(home: &Path) -> PathBuf {
@@ -113,6 +116,14 @@ pub fn project(cwd: &str) -> String {
 /// run for every session there, until the editor or the app quits.
 pub fn outlived(client: Option<&str>) -> bool {
     in_editor(client) || client == Some(DESKTOP_CLIENT)
+}
+
+/// What a session's row says it runs in: the editor, or Kilo Desktop (#640).
+pub fn shown_in(client: Option<&str>, host_name: Option<&str>) -> Option<String> {
+    if client == Some(DESKTOP_CLIENT) {
+        return Some(DESKTOP_NAME.to_owned());
+    }
+    in_editor(client).then(|| super::cline::editor_name(host_name))
 }
 
 /// Whether a session is one of an editor's.
@@ -222,6 +233,15 @@ mod tests {
         assert!(!in_editor(Some("cli")) && !in_editor(None));
         // Kilo Desktop is an app of its own, whose engine outlives its sessions too (#640).
         assert!(!in_editor(Some(DESKTOP_CLIENT)) && outlived(Some(DESKTOP_CLIENT)));
+        assert_eq!(
+            shown_in(Some(DESKTOP_CLIENT), None).as_deref(),
+            Some("Kilo Desktop")
+        );
+        assert_eq!(
+            shown_in(Some("vscode"), Some("Cursor")).as_deref(),
+            Some("Cursor")
+        );
+        assert!(shown_in(Some("cli"), Some("Kitty")).is_none() && shown_in(None, None).is_none());
         assert!(outlived(Some("vscode")) && !outlived(Some("cli")) && !outlived(None));
     }
 
