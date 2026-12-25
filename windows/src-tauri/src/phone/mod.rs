@@ -72,6 +72,17 @@ pub fn finish_changed() {
     }
 }
 
+/// What the Discord bot's thread that has or had this name is called now.
+/// Blocks while Discord is asked.
+#[cfg(any(windows, target_os = "linux"))]
+pub fn discord_thread_now(name: &str) -> bridge::NamedThread {
+    DISCORD
+        .get()
+        .map_or(bridge::NamedThread::Unknown, |bridge| {
+            bridge.thread_now(name)
+        })
+}
+
 /// The sessions' figures asked of the island, by number, waiting for its drawing.
 fn figures() -> &'static Mutex<HashMap<u64, Sender<Vec<u8>>>> {
     static FIGURES: OnceLock<Mutex<HashMap<u64, Sender<Vec<u8>>>>> = OnceLock::new();

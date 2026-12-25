@@ -151,8 +151,14 @@ server alone: Openbar opens every result with that name and sends only when exac
 one passes, and a conversation already open counts only when its window title names
 the notification's server. Two people with the same name get no reply. When no
 result passes, or more than one does, it returns to the reply field with the draft
-kept. Linux does not navigate or read the channel list, so there the conversation
-must already be open and its window title must name the server.
+kept. The quick switcher shows the recent conversations until Discord has searched,
+so Openbar waits up to four seconds for a list that answers the name.
+A thread of Openbar's own Discord bot is often renamed moments after its first
+notification, once the session has a name. Openbar keeps the names its threads had,
+asks Discord what the thread is called now, and looks for it under that name. When
+two threads went by the name, nothing is sent.
+Linux does not navigate or read the channel list, so there the conversation must
+already be open and its window title must name the server.
 Reply is offered for the stable Discord client only; Canary, PTB and Development
 show their notifications without it.
 The checks follow what Discord's own client code shows (2026-11-08) and its Windows

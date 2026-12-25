@@ -409,11 +409,51 @@ pub struct Topic {
     /// The thread's name as last set, so a renamed session renames it.
     #[serde(default)]
     pub name: String,
+    /// The names it had before that, the latest last: a notification keeps
+    /// the one its message came under.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub former: Vec<String>,
     #[serde(default)]
     pub intro: bool,
     /// When it was last used: past the limit, the oldest go.
     #[serde(default)]
     pub used: f64,
+}
+
+impl Topic {
+    /// Gives the thread another name and keeps the one it had.
+    fn rename(&mut self, name: String) {
+        let old = std::mem::replace(&mut self.name, name);
+        self.former.retain(|n| *n != old && *n != self.name);
+        if !old.is_empty() && old != self.name {
+            self.former.push(old);
+        }
+        let extra = self.former.len().saturating_sub(FORMER_KEPT);
+        self.former.drain(..extra);
+    }
+
+    /// Whether the thread has or had this name (lowercase), as Discord cuts it.
+    fn went_by(&self, name: &str) -> bool {
+        self.former
+            .iter()
+            .chain([&self.name])
+            .filter(|n| !n.is_empty())
+            .any(|n| super::discord::dialect::thread_name(n).to_lowercase() == name)
+    }
+}
+
+/// A thread's earlier names kept at most.
+const FORMER_KEPT: usize = 10;
+
+/// What came of looking for a session's thread by a name it has or had.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NamedThread {
+    /// No session's thread went by it.
+    Unknown,
+    /// One did, and this is what it's called now.
+    Now(String),
+    /// More than one did: which one is meant can't be told.
+    Several,
 }
 
 /// The sessions' places kept at most.
@@ -5087,7 +5127,7 @@ impl Bridge {
             if name == topic.name {
                 continue;
             }
-            topic.name = name.clone();
+            topic.rename(name.clone());
             renamed = true;
             self.enqueue(Job::Call {
                 method: "editForumTopic",
@@ -5097,6 +5137,35 @@ impl Bridge {
         if renamed {
             self.keep_topics(state);
         }
+    }
+
+    /// What the thread that has or had this name is called now, asked of the
+    /// chat itself: the person can rename it there, and a rename of the
+    /// bot's can still be waiting. Its last name set here when the chat
+    /// doesn't say.
+    pub fn thread_now(&self, name: &str) -> NamedThread {
+        let wanted = name.trim().to_lowercase();
+        let (thread, last, transport) = {
+            let state = self.state.lock().unwrap();
+            let mut found = state
+                .topics
+                .values()
+                .filter(|topic| topic.went_by(&wanted))
+                .filter_map(|topic| Some((topic.thread?, topic.name.clone())));
+            let Some((thread, last)) = found.next() else {
+                return NamedThread::Unknown;
+            };
+            if found.next().is_some() {
+                return NamedThread::Several;
+            }
+            (thread, last, state.transport.clone())
+        };
+        let asked = transport.and_then(|transport| {
+            let body = json!({"message_thread_id": thread});
+            let answer = transport.call("getThreadName", &body, STEP).ok()?;
+            Some(answer["name"].as_str()?.to_owned())
+        });
+        NamedThread::Now(asked.unwrap_or_else(|| super::discord::dialect::thread_name(&last)))
     }
 
     /// The pictures the turn pointed at, after the message about its end.
@@ -5210,6 +5279,8 @@ impl Bridge {
                         kept.thread = Some(made);
                         kept.intro = false;
                         kept.name = name;
+                        // Those were the names of the thread that's gone.
+                        kept.former.clear();
                     });
                 }
                 // No threads for this bot: the chat, its figure first there.
@@ -6449,6 +6520,8 @@ mod tests {
         me_extra: StdMutex<Value>,
         /// The next edits fail these ways, one each.
         edit_fail: StdMutex<VecDeque<Failure>>,
+        /// What the chat calls a thread; none while it does not answer.
+        thread_name: StdMutex<Option<String>>,
     }
 
     impl FakeTransport {
@@ -6494,6 +6567,10 @@ mod tests {
                     }
                     Ok(me)
                 }
+                "getThreadName" => match self.thread_name.lock().unwrap().clone() {
+                    Some(name) => Ok(json!({"name": name})),
+                    None => Err(Failure::Network),
+                },
                 "sendMessage" if self.fail.lock().unwrap().is_some() => {
                     Err(self.fail.lock().unwrap().clone().unwrap())
                 }
@@ -9128,6 +9205,7 @@ mod tests {
             name: name.into(),
             intro: true,
             used: 1.0,
+            ..Default::default()
         }
     }
 
@@ -10099,6 +10177,71 @@ mod tests {
         );
         let saved = host.saved.lock().unwrap().clone().unwrap();
         assert_eq!(saved.topics["s1"].name, "web · Fix the tests");
+        assert_eq!(saved.topics["s1"].former, ["web"]);
+        // Kept between runs, and a file from before has none.
+        let text = serde_json::to_string(&saved).unwrap();
+        assert_eq!(serde_json::from_str::<Stored>(&text).unwrap(), saved);
+        let old: Topic = serde_json::from_str(r#"{"thread":50,"name":"web"}"#).unwrap();
+        assert!(old.former.is_empty());
+    }
+
+    /// A notification names the thread as it was called when its message
+    /// came, moments before the session got a name of its own.
+    #[test]
+    fn a_thread_is_found_by_the_name_it_had() {
+        let (bridge, transport, _) = threaded(false);
+        let mut renamed = topic(50, "web · session-21");
+        renamed.rename("web · Fix the tests".into());
+        {
+            let mut state = bridge.state.lock().unwrap();
+            state.transport = Some(transport.clone());
+            state.topics.insert("s1".into(), renamed);
+            state.topics.insert("s2".into(), topic(51, "api"));
+        }
+        assert_eq!(bridge.thread_now("web"), NamedThread::Unknown);
+        // The chat doesn't say: the name last set here.
+        assert_eq!(
+            bridge.thread_now("web · session-21"),
+            NamedThread::Now("web · Fix the tests".into())
+        );
+        // The person renamed it there, which only the chat knows.
+        *transport.thread_name.lock().unwrap() = Some("My tests".into());
+        for name in ["web · session-21", "Web · Fix The Tests"] {
+            assert_eq!(
+                bridge.thread_now(name),
+                NamedThread::Now("My tests".into()),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            calls(&transport, "getThreadName").last().unwrap(),
+            &json!({"message_thread_id": 50})
+        );
+        // Another session's thread has the name now: neither is guessed.
+        bridge
+            .state
+            .lock()
+            .unwrap()
+            .topics
+            .insert("s3".into(), topic(52, "web · session-21"));
+        assert_eq!(bridge.thread_now("web · session-21"), NamedThread::Several);
+    }
+
+    #[test]
+    fn a_threads_earlier_names_are_kept_once_and_ten_at_most() {
+        let mut kept = topic(50, "a");
+        for name in ["b", "a", "b"] {
+            kept.rename(name.into());
+        }
+        assert_eq!(
+            (kept.name.as_str(), &kept.former[..]),
+            ("b", &["a".to_owned()][..])
+        );
+        for i in 0..20 {
+            kept.rename(format!("n{i}"));
+        }
+        assert_eq!(kept.former.len(), FORMER_KEPT);
+        assert_eq!(kept.former.last().unwrap(), "n18");
     }
 
     #[test]
