@@ -135,7 +135,11 @@ pub fn removing(text: &str, entry: &str, keep_list: bool) -> Option<String> {
         wanted.get_mut(KEY)?.as_array_mut()?.remove(at);
         cut(text, &items(bytes, value)?, at)?
     };
-    (parse(&changed)? == wanted).then_some(changed)
+    if parse(&changed)? != wanted {
+        return None;
+    }
+    // Listed twice, it goes twice.
+    Some(removing(&changed, entry, keep_list).unwrap_or(changed))
 }
 
 // MARK: The text
@@ -497,6 +501,19 @@ mod tests {
         let given = "{\"a\": 1, \"plugin\": [[\"./openbar/openbar-app.js\", {\"b\": 2}]]}";
         assert_eq!(adding(given, OURS).as_deref(), Some(given));
         assert_eq!(removing(given, OURS, false).as_deref(), Some("{\"a\": 1}"));
+        let mine = "{\n  \"plugin\": [ // mine\n  ]\n}\n";
+        let both = adding(&adding(mine, OURS).unwrap(), "./openbar/openbar-dev.js").unwrap();
+        let one = removing(&both, OURS, true).unwrap();
+        assert_eq!(
+            removing(&one, "./openbar/openbar-dev.js", true).as_deref(),
+            Some(mine)
+        );
+        let twice =
+            "{\"plugin\": [\"./openbar/openbar-app.js\", \"x\", \"./openbar/openbar-app.js\"]}";
+        assert_eq!(
+            removing(twice, OURS, false).as_deref(),
+            Some("{\"plugin\": [\"x\"]}")
+        );
         assert_eq!(removing("{\"plugin\": [\"x\"]}", OURS, false), None);
         assert_eq!(removing("{}", OURS, false), None);
     }

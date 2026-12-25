@@ -11735,15 +11735,16 @@ mod tests {
         assert_eq!(read(at(&home, "kilo.json")), "{\"plugin\": [\"older\"]}");
         let _ = std::fs::remove_dir_all(&home);
 
-        // Settings the island can't read stay as they are; so does the way that needs none.
+        // Settings the island can't read stay as they are, and the plugin waits for them.
         let home = fresh();
         std::fs::write(at(&home, "kilo.jsonc"), "{ broken").unwrap();
-        install(&home).unwrap();
-        assert!(at(&home, loaded).exists() && !at(&home, named).exists());
+        assert_eq!(state(&home), installer::State::Unreadable);
+        assert!(install(&home).is_err());
+        assert!(!at(&home, loaded).exists() && !at(&home, named).exists());
         assert_eq!(read(at(&home, "kilo.jsonc")), "{ broken");
-        assert_eq!(state(&home), installer::State::Installed);
-        // Put right, the plugin moves to them.
+        // Put right, it goes in by itself.
         std::fs::write(at(&home, "kilo.jsonc"), "{}").unwrap();
+        assert_eq!(state(&home), installer::State::Missing);
         install(&home).unwrap();
         assert!(!at(&home, loaded).exists() && at(&home, named).exists());
         // Broken again, as in the middle of an edit: nothing moves, so no entry is left without its file.
@@ -11766,6 +11767,19 @@ mod tests {
         install(&home).unwrap();
         assert!(at(&home, loaded).exists() && !at(&home, named).exists());
         assert_eq!(read(at(&home, "kilo.jsonc")), "{}");
+        let _ = std::fs::remove_dir_all(&home);
+
+        // Two builds of the island: the person's list outlasts both, whichever goes first.
+        let home = fresh();
+        let mine = "{\n  \"plugin\": [ // mine\n  ]\n}\n";
+        std::fs::write(at(&home, "kilo.jsonc"), mine).unwrap();
+        for app in ["app", "dev"] {
+            installer::install(Provider::Kilo, &home, exe, "/tmp/ob.sock", app).unwrap();
+        }
+        for app in ["app", "dev"] {
+            installer::remove(Provider::Kilo, &home, app).unwrap();
+        }
+        assert_eq!(read(at(&home, "kilo.jsonc")), mine);
         let _ = std::fs::remove_dir_all(&home);
 
         // A folder named by hand has the wait either way.

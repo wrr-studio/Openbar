@@ -354,6 +354,7 @@ enum KiloAgentTests {
                      && AgentKiloConfig.removing("{\"plugin\": [\"\(ours)\", \"x\"]}", entry: ours) == "{\"plugin\": [\"x\"]}"
                      && AgentKiloConfig.removing("{\"plugin\": [\"\(ours)\"]}", entry: ours, keepList: true) == "{\"plugin\": []}"
                      && AgentKiloConfig.removing("{\"a\": 1, \"plugin\": [[\"\(ours)\", {\"b\": 2}]]}", entry: ours) == "{\"a\": 1}"
+                     && AgentKiloConfig.removing("{\"plugin\": [\"\(ours)\", \"x\", \"\(ours)\"]}", entry: ours) == "{\"plugin\": [\"x\"]}"
                      && AgentKiloConfig.removing("{\"plugin\": [\"x\"]}", entry: ours) == nil,
                      "an entry the person moved goes from where it is")
 
@@ -397,11 +398,17 @@ enum KiloAgentTests {
 
         write("kilo.jsonc", "{ broken")
         install()
-        suite.expect(state() == .installed && exists(loaded) && !exists(named) && read("kilo.jsonc") == "{ broken",
-                     "settings that can't be read send it to the plugins folder")
+        suite.expect(state() == .unreadable && !exists(loaded) && !exists(named) && read("kilo.jsonc") == "{ broken",
+                     "it waits for settings that can't be read")
+        let list = "{\n  \"plugin\": [ // mine\n  ]\n}\n"
+        write("kilo.jsonc", list)
+        suite.expect(state() == .missing, "put right, it goes in by itself")
+        for one in [bundle, bundle + ".dev"] { try? AgentHookInstaller.install(.kilo, home: root, socket: socket, bundle: one) }
+        for one in [bundle, bundle + ".dev"] { try? AgentHookInstaller.remove(.kilo, home: root, bundle: one) }
+        suite.expect(read("kilo.jsonc") == list, "the person's list outlasts two builds of the island: \(read("kilo.jsonc"))")
         write("kilo.jsonc", "{}")
         install()
-        suite.expect(!exists(loaded) && exists(named), "put right, it moves to them")
+        suite.expect(!exists(loaded) && exists(named), "and they name it")
         write("kilo.jsonc", "{\"plugin\": [")
         install()
         remove()

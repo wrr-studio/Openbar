@@ -140,12 +140,14 @@ fn is_named(folder: &Path, app: &str) -> bool {
 
 pub fn state(folder: &Path, endpoint: &str, app: &str) -> State {
     let named = named(folder, app);
-    if loaded(folder, app).exists() || !named.exists() {
+    if loaded(folder, app).exists() {
         return own_state(&loaded(folder, app), &source(endpoint, app));
     }
-    // Broken for now, as while the person edits them: nothing moves until they read again.
-    if settings(folder).is_none() {
+    if unreadable(folder, app) {
         return State::Unreadable;
+    }
+    if !named.exists() {
+        return State::Missing;
     }
     match own_state(&named, &source(endpoint, app)) {
         // The person took it out of their settings.
@@ -156,11 +158,13 @@ pub fn state(folder: &Path, endpoint: &str, app: &str) -> State {
 
 /// Puts the plugin where Kilo loads it without a wait: named in its settings
 /// while Kilo has no package for its `plugins` folder, else in that folder,
-/// as also when the settings can't take the entry. A folder the person named
+/// as also when their `plugin` is no list. A folder the person named
 /// (`KILO_CONFIG_DIR`) has the same wait either way.
 pub fn install(folder: &Path, endpoint: &str, app: &str, by_hand: bool) -> Result<(), String> {
     let data = source(endpoint, app);
-    readable(folder, app)?;
+    if !by_hand && unreadable(folder, app) {
+        return Err(broken(folder));
+    }
     if !by_hand && !has_package(folder, app) && name_it(folder, &data, app) {
         return drop_old(&loaded(folder, app), app);
     }
@@ -169,16 +173,17 @@ pub fn install(folder: &Path, endpoint: &str, app: &str, by_hand: bool) -> Resul
     drop_old(&named(folder, app), app)
 }
 
-/// While the settings that name the plugin can't be read, nothing moves: the
-/// entry in them would be left without its file.
-fn readable(folder: &Path, app: &str) -> Result<(), String> {
-    if named(folder, app).exists() && settings(folder).is_none() {
-        return Err(format!(
-            "Kilo's settings in {} can't be read",
-            folder.display()
-        ));
-    }
-    Ok(())
+/// Whether the settings the plugin's place depends on can't be read, as while
+/// the person edits them. Then it waits: moved, it would leave an entry
+/// without its file, and put in `plugins`, it would bring Kilo's package.
+fn unreadable(folder: &Path, app: &str) -> bool {
+    settings(folder).is_none()
+        && (named(folder, app).exists()
+            || !loaded(folder, app).exists() && !has_package(folder, app))
+}
+
+fn broken(folder: &Path) -> String {
+    format!("Kilo's settings in {} can't be read", folder.display())
 }
 
 /// The plugin moved: nothing of it stays in the place it left.
@@ -224,14 +229,21 @@ fn unname(folder: &Path, app: &str) -> Result<(), String> {
             continue;
         }
         claude::update_text(&path, |text| without(text?)).map_err(|e| e.to_string())?;
-        // A file made for the entry alone goes with it.
-        crate::hooks::page::restore_original(&path)?;
+        // A file made for the entry alone goes with it, once no other build's is in it.
+        let others = text(&path)
+            .and_then(|text| kilo_config::plugins(&kilo_config::parse(&text)?))
+            .is_some_and(|all| all.iter().any(|p| p.starts_with("./openbar/openbar-")));
+        if !others {
+            crate::hooks::page::restore_original(&path)?;
+        }
     }
     Ok(())
 }
 
 pub fn remove(folder: &Path, app: &str) -> Result<(), String> {
-    readable(folder, app)?;
+    if named(folder, app).exists() && settings(folder).is_none() {
+        return Err(broken(folder));
+    }
     unname(folder, app)?;
     remove_own(&named(folder, app), app)?;
     remove_own(&loaded(folder, app), app)

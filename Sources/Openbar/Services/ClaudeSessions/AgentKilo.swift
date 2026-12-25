@@ -98,9 +98,8 @@ enum AgentKilo {
         if let data = try ClaudeHookInstaller.contents(loaded(folder: folder, bundle: bundle)) {
             return data == wanted ? .installed : .outdated
         }
+        if unreadable(folder: folder, bundle: bundle) { return .unreadable }
         guard let data = try ClaudeHookInstaller.contents(named(folder: folder, bundle: bundle)) else { return .missing }
-        // Broken for now, as while the person edits them: nothing moves until they read again.
-        guard settings(folder: folder) != nil else { return .unreadable }
         // Without its entry the person took it out of their settings.
         guard isNamed(folder: folder, bundle: bundle) else { return .missing }
         return data == wanted ? .installed : .outdated
@@ -108,11 +107,11 @@ enum AgentKilo {
 
     /// Puts the plugin where Kilo loads it without a wait: named in its
     /// settings while Kilo has no package for its `plugins` folder, else in
-    /// that folder, as also when the settings can't take the entry. A folder
+    /// that folder, as also when their `plugin` is no list. A folder
     /// the person named (`KILO_CONFIG_DIR`) has the same wait either way.
     static func install(folder: URL, socket: String, bundle: String, byHand: Bool) throws {
         let data = file(socket: socket, bundle: bundle)
-        try readable(folder: folder, bundle: bundle)
+        if !byHand, unreadable(folder: folder, bundle: bundle) { throw AgentHookInstaller.Failure.unreadable }
         if !byHand, !hasPackage(folder: folder, bundle: bundle), nameIt(folder: folder, data: data, bundle: bundle) {
             return try dropOld(loaded(folder: folder, bundle: bundle), bundle: bundle)
         }
@@ -121,12 +120,14 @@ enum AgentKilo {
         try dropOld(named(folder: folder, bundle: bundle), bundle: bundle)
     }
 
-    /// While the settings that name the plugin can't be read, nothing moves:
-    /// the entry in them would be left without its file.
-    private static func readable(folder: URL, bundle: String) throws {
-        if FileManager.default.fileExists(atPath: named(folder: folder, bundle: bundle).path), settings(folder: folder) == nil {
-            throw AgentHookInstaller.Failure.unreadable
-        }
+    /// Whether the settings the plugin's place depends on can't be read, as
+    /// while the person edits them. Then it waits: moved, it would leave an
+    /// entry without its file, and put in `plugins`, it would bring Kilo's package.
+    private static func unreadable(folder: URL, bundle: String) -> Bool {
+        guard settings(folder: folder) == nil else { return false }
+        let exists = FileManager.default.fileExists(atPath:)
+        return exists(named(folder: folder, bundle: bundle).path)
+            || (!exists(loaded(folder: folder, bundle: bundle).path) && !hasPackage(folder: folder, bundle: bundle))
     }
 
     /// The plugin moved: nothing of it stays in the place it left.
@@ -160,13 +161,17 @@ enum AgentKilo {
             func without(_ text: String) -> String? { AgentKiloConfig.removing(text, entry: entry, keepList: hadList) }
             guard let text = try? AgentHookInstaller.vibeText(url), without(text) != nil else { continue }
             try AgentHookInstaller.updateVibe(url) { $0.flatMap(without) }
-            // A file made for the entry alone goes with it.
+            // A file made for the entry alone goes with it, once no other build's is in it.
+            let left = (try? AgentHookInstaller.vibeText(url)).flatMap(AgentKiloConfig.parse).flatMap(AgentKiloConfig.plugins)
+            if left?.contains(where: { $0.hasPrefix("./openbar/openbar-") }) == true { continue }
             try HookMaintenance.restoreOriginal(url.resolvingSymlinksInPath(), now: Date())
         }
     }
 
     static func remove(folder: URL, bundle: String) throws {
-        try readable(folder: folder, bundle: bundle)
+        if FileManager.default.fileExists(atPath: named(folder: folder, bundle: bundle).path), settings(folder: folder) == nil {
+            throw AgentHookInstaller.Failure.unreadable
+        }
         try unname(folder: folder, bundle: bundle)
         try AgentHookInstaller.removeOwn(named(folder: folder, bundle: bundle), bundle: bundle)
         try AgentHookInstaller.removeOwn(loaded(folder: folder, bundle: bundle), bundle: bundle)
@@ -223,7 +228,7 @@ enum AgentKilo {
         let last = cwd.split(separator: "/").suffix(3).map(String.init)
         let ownFolder = last == ["kilo.core", "agent", "runtime"]
             || (last.prefix(2) == ["kilo.core", "chats"] && last.last?.hasPrefix("session-") == true)
-        return ownFolder ? desktopTask : @@
+        return ownFolder ? desktopTask : AgentLogParser.projectName(cwd)
     }
 
     /// Whether a session's engine outlives it: an editor's and Kilo Desktop's

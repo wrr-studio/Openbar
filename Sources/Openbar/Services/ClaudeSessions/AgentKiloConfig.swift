@@ -99,7 +99,8 @@ enum AgentKiloConfig {
             changed = items(bytes, value).flatMap { cut(bytes, $0, at) }
         }
         guard let changed, same(parse(changed), wanted) else { return nil }
-        return changed
+        // Listed twice, it goes twice.
+        return removing(changed, entry: entry, keepList: keepList) ?? changed
     }
 
     private static func same(_ one: [String: Any]?, _ other: [String: Any]) -> Bool {
