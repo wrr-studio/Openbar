@@ -347,8 +347,8 @@ final class AgentHookSessions {
                 || (entry.provider == .codebuddy && entry.client != nil && entry.client != AgentCodeBuddy.cliClient)
                 // So does the Qoder IDE's language server (#318).
                 || (entry.provider == .qoder && entry.client == AgentQoder.ideClient)
-                // So does the engine Kilo Code's VS Code and JetBrains extensions run (#315).
-                || (entry.provider == .kilo && AgentKilo.inEditor(entry.client))
+                // So does the engine Kilo Code's VS Code and JetBrains extensions run (#315), and Kilo Desktop's (#640).
+                || (entry.provider == .kilo && AgentKilo.outlived(entry.client))
                 // So does the TRAE IDE's helper process, which runs every task's hooks (#317).
                 || entry.provider == .trae
                 || (entry.provider == .kimi && (entry.client == AgentKimi.kapClient || entry.client == AgentKimi.vscodeClient))
@@ -418,7 +418,11 @@ final class AgentHookSessions {
         if !previews { for index in timeline.indices { timeline[index].summary = nil } }
         // The ledger holds what the marks tell (#404).
         for index in timeline.indices { timeline[index].handoff = nil }
-        let project = entry.provider == .zcode ? AgentHookMessage.zcodeProject(entry.cwd) : AgentLogParser.projectName(entry.cwd)
+        let project = switch entry.provider {
+        case .zcode: AgentHookMessage.zcodeProject(entry.cwd)
+        case .kilo: AgentKilo.project(entry.cwd)
+        default: AgentLogParser.projectName(entry.cwd)
+        }
         let tokens = entry.usage.values.reduce(AgentTokens()) { total, part in
             AgentTokens(input: total.input + part.tokens.input, cacheWrite: total.cacheWrite + part.tokens.cacheWrite,
                         cacheRead: total.cacheRead + part.tokens.cacheRead, output: total.output + part.tokens.output,
@@ -504,7 +508,7 @@ final class AgentHookSessions {
         if entry.provider == .goose, entry.client == AgentGoose.editorClient { session.editor = AgentCline.editorName(host) }
         if codebuddyIDE { session.editor = AgentCodeBuddy.editorName(host) }
         if qoderIDE { session.editor = AgentQoder.editorName(host) }
-        if entry.provider == .kilo, AgentKilo.inEditor(entry.client) { session.editor = AgentCline.editorName(host) }
+        if entry.provider == .kilo { session.editor = AgentKilo.shownIn(entry.client, host: host) }
         if traeIDE { session.editor = AgentTrae.editorName(host) }
         session.served = kimiServed
         if entry.provider == .deepseek { session.page = AgentDeepSeek.page(client: entry.client) }

@@ -1090,6 +1090,25 @@
       }
     },
     {
+      "id": "kilo-desktop",
+      "name": "Kilo Desktop",
+      "kind": "desktop",
+      "level": 1,
+      "linuxInstall": "the app: a .deb or .rpm from its GitHub releases",
+      "headless": "No",
+      "source": {
+        "type": "url",
+        "url": "https://github.com/Kilo-Org/kilo-desktop/releases.atom",
+        "regex": "/releases/tag/v(\\d+\\.\\d+\\.\\d+)"
+      },
+      "verified": "1.0.4",
+      "verifiedFrom": "docs/more-session-agents.md (v1.0.4-preview-261224-03055, with its own CLI 7.10.0)",
+      "changelog": {
+        "url": "https://github.com/Kilo-Org/kilo-desktop/releases"
+      },
+      "note": "Loads the same plugin as `kilo`, which the Kilo Code row checks. It ships several previews of a version a day, so only a new version number counts; a new one needs a manual check."
+    },
+    {
       "id": "trae",
       "name": "Trae",
       "kind": "ide",

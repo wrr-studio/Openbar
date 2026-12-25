@@ -756,6 +756,47 @@ fn tools_with_claude_style_hooks() {
 
 // MARK: Rows
 
+/// Kilo's plugin goes to one of two places (#640): the row follows it, and
+/// tells when the person took it out of Kilo's settings.
+#[test]
+fn kilos_row_follows_its_plugin() {
+    if std::env::var_os("XDG_CONFIG_HOME").is_some() {
+        return;
+    }
+    let box_ = Sandbox::new("kilo");
+    let env = box_.env();
+    box_.folder(".config/kilo");
+    let list = || box_.list(&box_.context(&[], &[Provider::Kilo], &[], &[]));
+    reinstall(row(&list(), "agent:kilo"), &env).unwrap();
+    let targets = list();
+    let kilo = row(&targets, "agent:kilo");
+    assert_eq!(kilo.state, Shown::Installed);
+    let named = format!(".config/kilo/openbar/openbar-{APP}.js");
+    assert_eq!(kilo.file, Some(box_.path(&named)));
+    box_.write(".config/kilo/kilo.jsonc", "{}");
+    let targets = list();
+    let lost = row(&targets, "agent:kilo");
+    assert_eq!(lost.derived, Derived::RemovedByHand);
+    // With a plugin of the person's own beside it, it goes to Kilo's folder and leaves nothing behind.
+    box_.write(".config/kilo/plugins/mine.js", "export {}");
+    reinstall(lost, &env).unwrap();
+    let targets = list();
+    assert_eq!(row(&targets, "agent:kilo").state, Shown::Installed);
+    let left: Vec<_> = std::fs::read_dir(box_.path(".config/kilo/openbar"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|f| f.file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    std::fs::remove_file(box_.path(&format!(".config/kilo/plugins/openbar-{APP}.js"))).unwrap();
+    assert_eq!(
+        row(&list(), "agent:kilo").derived,
+        Derived::RemovedByHand,
+        "the record moved with it"
+    );
+}
+
 #[test]
 fn rows_on_disk() {
     let box_ = Sandbox::new("rows");

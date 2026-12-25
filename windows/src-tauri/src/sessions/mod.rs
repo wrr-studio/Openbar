@@ -36,6 +36,7 @@ pub mod hook_agents;
 pub mod hook_message;
 pub mod inspection;
 pub mod kilo;
+pub mod kilo_config;
 pub mod kimi;
 pub mod kiro;
 pub mod limit_resume;

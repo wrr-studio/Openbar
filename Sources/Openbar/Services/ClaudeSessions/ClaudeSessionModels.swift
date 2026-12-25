@@ -219,9 +219,9 @@ enum ClaudeSessionProvider: String, Equatable, CaseIterable {
     /// hooks in `~/.qoder/settings.json`, whose permission hook the island
     /// answers while Qoder's own dialog is up, as Claude Code's (#318).
     case qoder
-    /// Kilo Code (`kilo`, and its VS Code and JetBrains extensions, whose
-    /// engine is that CLI), heard through a plugin of the island's own in
-    /// its plugins folder, as OpenCode's (Kilo is a fork of it); the plugin
+    /// Kilo Code (`kilo`, Kilo Desktop, and its VS Code and JetBrains
+    /// extensions, whose engine is that CLI), heard through a plugin of the
+    /// island's own, as OpenCode's (Kilo is a fork of it); the plugin
     /// answers its permission requests, questions and plans, whichever of
     /// the island and Kilo answers first, and sends replies (#315).
     case kilo

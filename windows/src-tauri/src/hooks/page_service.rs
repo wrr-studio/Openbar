@@ -129,6 +129,12 @@ fn watch(targets: &[Target], settled: bool) {
                 files.push(folder.join("hooks.json"));
                 files.push(folder.join("hooks").join("hooks.json"));
             }
+            // Kilo's settings decide whether its plugin loads (#640).
+            if t.provider == Provider::Kilo
+                && let Some(folder) = t.file.as_ref().and_then(|f| f.parent()?.parent())
+            {
+                files.extend(crate::sessions::kilo_config::FILES.map(|name| folder.join(name)));
+            }
             files
         })
         .map(|f| {

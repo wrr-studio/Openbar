@@ -5,9 +5,9 @@
 // opened in a plain browser while designing) every call is a no-op, so the
 // island can be developed and screenshotted without the app around it.
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { register, unregister, type ShortcutEvent } from "@tauri-apps/plugin-global-shortcut";
+import { unregister, type ShortcutEvent } from "@tauri-apps/plugin-global-shortcut";
 import type {
   BatchClick,
   Decision,
@@ -44,6 +44,13 @@ import type { AgentEvent, AgentSnapshot, CodexProfile, GrokTeamFailure, RedeemOu
 import type { WatchCondition, WatchFinished, WatchSnapshot } from "../watch/types";
 import type { RSSAddProblem, RSSSnapshot } from "../rss/types";
 import { typed } from "../sessions/typing";
+
+/** Not the plugin's own `register`: on X11 it can stop the whole app (see `hold_shortcut`). */
+async function holdShortcut(accelerator: string, handler: (event: ShortcutEvent) => void) {
+  const heard = new Channel<ShortcutEvent>();
+  heard.onmessage = handler;
+  await invoke("hold_shortcut", { accelerator, handler: heard });
+}
 
 export interface MirrorFrame {
   html: string;
@@ -220,7 +227,7 @@ export const bridge = {
     },
     /** The hold-to-talk shortcut; the handler hears it go down and up. */
     registerKey: async (accelerator: string, handler: (event: ShortcutEvent) => void) => {
-      if (inTauri) await register(accelerator, handler);
+      if (inTauri) await holdShortcut(accelerator, handler);
     },
     unregisterKey: async (accelerator: string) => {
       if (inTauri) await unregister(accelerator);
@@ -295,7 +302,7 @@ export const bridge = {
       });
       permissionKeyListeners.get(key)?.();
       permissionKeyListeners.set(key, outside);
-      await register(accelerator, handler);
+      await holdShortcut(accelerator, handler);
     },
     unregisterPermissionKey: async (key: "y" | "n" | "always") => {
       if (!inTauri) return;

@@ -3637,7 +3637,7 @@ fn plugin(
             add(Kind::Permission(permission));
         }
         // Where the person sees a DeepSeek Harness session: its Web UI's page, its app or a terminal;
-        // a Kilo Code one: its terminal, or its VS Code or JetBrains extension (#315).
+        // a Kilo Code one: its terminal, its VS Code or JetBrains extension (#315) or Kilo Desktop (#640).
         "client" if matches!(provider, Provider::Deepseek | Provider::Kilo) => {
             if let Some(client) = text(json, "client") {
                 add(Kind::Client(client));
@@ -4782,8 +4782,9 @@ impl Tracker {
                         // So does the Qoder IDE's language server (#318).
                         || (e.provider == Provider::Qoder
                             && e.client.as_deref() == Some(super::qoder::IDE_CLIENT))
-                        // So does the engine Kilo Code's VS Code and JetBrains extensions run (#315).
-                        || (e.provider == Provider::Kilo && super::kilo::in_editor(e.client.as_deref()))
+                        // So does the engine Kilo Code's VS Code and JetBrains extensions run (#315),
+                        // and Kilo Desktop's (#640).
+                        || (e.provider == Provider::Kilo && super::kilo::outlived(e.client.as_deref()))
                         // So does the TRAE IDE's helper process, which runs every task's hooks (#317).
                         || e.provider == Provider::Trae
                         // So does the CodeBuddy IDE's process (#319).
@@ -4920,10 +4921,10 @@ fn session(
             tool.summary = None;
         }
     }
-    let project = if entry.provider == Provider::Zcode {
-        zcode_project(&entry.cwd)
-    } else {
-        project_name(&entry.cwd)
+    let project = match entry.provider {
+        Provider::Zcode => zcode_project(&entry.cwd),
+        Provider::Kilo => super::kilo::project(&entry.cwd),
+        _ => project_name(&entry.cwd),
     };
     let mut tokens = Tokens::default();
     let mut cost = 0.0;
@@ -5027,8 +5028,9 @@ fn session(
     .or_else(|| codebuddy_ide.then(|| super::codebuddy::editor_name(place.host_name.as_deref())))
     .or_else(|| qoder_ide.then(|| super::qoder::editor_name(place.host_name.as_deref())))
     .or_else(|| {
-        (entry.provider == Provider::Kilo && super::kilo::in_editor(client))
-            .then(|| super::cline::editor_name(place.host_name.as_deref()))
+        (entry.provider == Provider::Kilo)
+            .then(|| super::kilo::shown_in(client, place.host_name.as_deref()))
+            .flatten()
     })
     .or_else(|| trae_ide.then(|| super::trae::editor_name(place.host_name.as_deref())));
     let (handoff, session_handoff) = entry.handoff.handoffs(
@@ -5920,12 +5922,13 @@ pub mod installer {
                         || super::super::mimo::apps(home).iter().any(|p| p.is_file())
                 }
                 // So has Kilo Code's (`kilo`, which antirez's editor is called too):
-                // where it really lives, or the folder it keeps, says it is Kilo's (#315).
+                // where it really lives, the folder it keeps, or its app says it is Kilo's (#315, #640).
                 Provider::Kilo => {
                     super::command_name(provider)
                         .and_then(crate::agent_usage::agent_executable)
                         .is_some_and(|p| super::super::kilo::is_kilo(&p))
                         || super::super::kilo::folder(home).is_dir()
+                        || super::super::kilo::apps(home).iter().any(|p| p.is_file())
                 }
                 _ => true,
             };
@@ -5990,8 +5993,10 @@ pub mod installer {
         }
         // Kilo Code's extensions carry their own `kilo`, and the CLI can sit where Node's
         // version manager put it; the config folder each makes on first run says it's here (#315).
+        // Kilo Desktop reads its plugins as it starts, so the app itself says so before its first run (#640).
         if provider == Provider::Kilo {
-            return super::super::kilo::folder(home).is_dir();
+            return super::super::kilo::folder(home).is_dir()
+                || super::super::kilo::apps(home).iter().any(|p| p.is_file());
         }
         // The CodeBuddy IDE's agent runs the same hooks as `codebuddy` (#319).
         if provider == Provider::Codebuddy {
@@ -6756,7 +6761,7 @@ pub mod installer {
                 own_state(&path, &super::super::commandcode::source(endpoint, app))
             }
             Provider::Mimo => own_state(&path, &super::super::mimo::source(endpoint, app)),
-            Provider::Kilo => own_state(&path, &super::super::kilo::source(endpoint, app)),
+            Provider::Kilo => super::super::kilo::state(&kilo_folder(home, folder), endpoint, app),
             Provider::Ohmypi => own_state(&path, &super::super::ohmypi::source(endpoint, app)),
             Provider::Deepseek => match path.parent() {
                 Some(folder) => super::super::deepseek::state(folder, endpoint, app),
@@ -6975,7 +6980,7 @@ pub mod installer {
         settings
     }
 
-    fn own_state(path: &Path, wanted: &[u8]) -> State {
+    pub fn own_state(path: &Path, wanted: &[u8]) -> State {
         match std::fs::read(path) {
             Ok(data) if data == wanted => State::Installed,
             Ok(_) => State::Outdated,
@@ -7035,8 +7040,12 @@ pub mod installer {
                 app,
             ),
             Provider::Mimo => write_own(&path, &super::super::mimo::source(endpoint, app), app),
-            // Kilo reads its plugins folder when its engine starts; the folder is made if it isn't there.
-            Provider::Kilo => write_own(&path, &super::super::kilo::source(endpoint, app), app),
+            // Kilo reads its plugins when its engine starts; the folder is made if it isn't there.
+            Provider::Kilo => {
+                let kilo = kilo_folder(home, folder);
+                let by_hand = kilo != super::super::kilo::folder(home);
+                super::super::kilo::install(&kilo, endpoint, app, by_hand)
+            }
             // Oh My Pi reads its extensions folder when it starts; the folder is made if it isn't there.
             Provider::Ohmypi => write_own(&path, &super::super::ohmypi::source(endpoint, app), app),
             Provider::Deepseek => match path.parent() {
@@ -7121,6 +7130,11 @@ pub mod installer {
         }
     }
 
+    /// The Kilo config folder the person added, else its own.
+    fn kilo_folder(home: &Path, folder: Option<&Path>) -> PathBuf {
+        folder.map_or_else(|| super::super::kilo::folder(home), Path::to_path_buf)
+    }
+
     pub fn remove(provider: Provider, home: &Path, app: &str) -> Result<(), String> {
         remove_in(provider, home, app, None)
     }
@@ -7144,8 +7158,8 @@ pub mod installer {
             | Provider::Amp
             | Provider::Commandcode
             | Provider::Mimo
-            | Provider::Ohmypi
-            | Provider::Kilo => remove_own(&path, app),
+            | Provider::Ohmypi => remove_own(&path, app),
+            Provider::Kilo => super::super::kilo::remove(&kilo_folder(home, folder), app),
             Provider::Deepseek => match path.parent() {
                 Some(folder) => super::super::deepseek::remove(folder, app),
                 None => Ok(()),
@@ -7727,7 +7741,7 @@ pub mod installer {
 
     /// Writes a file of the island's own, never over one that is not, and
     /// keeps a copy of what was there first (#236).
-    fn write_own(path: &Path, data: &[u8], app: &str) -> Result<(), String> {
+    pub fn write_own(path: &Path, data: &[u8], app: &str) -> Result<(), String> {
         let existing = std::fs::read(path).ok();
         if let Some(existing) = &existing
             && !holds_marker(existing, app)
@@ -7741,7 +7755,7 @@ pub mod installer {
     }
 
     /// Takes a file of the island's own away, a copy kept beside it.
-    fn remove_own(path: &Path, app: &str) -> Result<(), String> {
+    pub fn remove_own(path: &Path, app: &str) -> Result<(), String> {
         match std::fs::read(path) {
             Ok(existing) if holds_marker(&existing, app) => {
                 claude::keep_copy(&existing, path).map_err(|e| e.to_string())?;
@@ -11581,6 +11595,47 @@ mod tests {
     }
 
     #[test]
+    fn a_kilo_desktop_session_is_the_apps_and_goes_once_quiet() {
+        // Kilo Desktop runs one `kilo serve` for all its sessions (#640).
+        let mut tracker = Tracker::default();
+        let send = |tracker: &mut Tracker, session: &str, event: Value| {
+            let mut event = event;
+            event["session"] = json!(session);
+            event["directory"] = json!("/home/a/relay-worker");
+            feed(tracker, &envelope("kilo", "", event), ON);
+        };
+        for session in ["ses_a", "ses_b"] {
+            send(&mut tracker, session, json!({ "kind": "created" }));
+            send(
+                &mut tracker,
+                session,
+                json!({ "kind": "client", "client": "desktop" }),
+            );
+            send(
+                &mut tracker,
+                session,
+                json!({ "kind": "status", "status": "busy" }),
+            );
+            send(
+                &mut tracker,
+                session,
+                json!({ "kind": "status", "status": "idle" }),
+            );
+        }
+        let (listed, _) = snap(&mut tracker, NOW, true);
+        assert_eq!(listed.len(), 2);
+        assert!(
+            listed
+                .iter()
+                .all(|s| s.editor.as_deref() == Some("Kilo Desktop"))
+        );
+        tracker.prune(NOW + 60.0, |_| true);
+        assert_eq!(snap(&mut tracker, NOW, true).0.len(), 2);
+        tracker.prune(NOW + QUIET_FOR * 2.0, |_| true);
+        assert!(snap(&mut tracker, NOW, true).0.is_empty());
+    }
+
+    #[test]
     fn kilos_plugin_goes_in_and_out_of_its_plugins_folder() {
         // The folder follows XDG_CONFIG_HOME; with it set this would write there.
         if std::env::var_os("XDG_CONFIG_HOME").is_some() {
@@ -11618,6 +11673,128 @@ mod tests {
         assert!(installer::FOLDERS_BY_HAND.contains(&Provider::Kilo));
         // Kilo's config folder, made by kilo or an extension's engine on first run, says it's here.
         assert!(installer::is_present(Provider::Kilo, &home));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn kilos_settings_name_the_plugin_while_kilo_has_no_package() {
+        if std::env::var_os("XDG_CONFIG_HOME").is_some() {
+            return;
+        }
+        let exe = Path::new("/opt/openbar");
+        let at = |home: &Path, name: &str| home.join(".config/kilo").join(name);
+        let read = |path: PathBuf| std::fs::read_to_string(path).unwrap_or_default();
+        let state =
+            |home: &Path| installer::state(Provider::Kilo, home, exe, "/tmp/ob.sock", "app");
+        let install =
+            |home: &Path| installer::install(Provider::Kilo, home, exe, "/tmp/ob.sock", "app");
+        let remove = |home: &Path| installer::remove(Provider::Kilo, home, "app").unwrap();
+        let fresh = || {
+            let home = std::env::temp_dir().join(format!("ob-kilo-named-{}", rand_id()));
+            std::fs::create_dir_all(home.join(".config/kilo")).unwrap();
+            home
+        };
+        let (named, loaded) = ("openbar/openbar-app.js", "plugins/openbar-app.js");
+
+        // Nothing there yet: a settings file of the island's, gone again with it.
+        let home = fresh();
+        assert_eq!(state(&home), installer::State::Missing);
+        install(&home).unwrap();
+        assert_eq!(state(&home), installer::State::Installed);
+        assert!(at(&home, named).exists() && !at(&home, loaded).exists());
+        assert_eq!(
+            read(at(&home, "kilo.jsonc")),
+            "{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}\n"
+        );
+        assert_eq!(
+            installer::file(Provider::Kilo, &home, "app", None),
+            Some(at(&home, named))
+        );
+        remove(&home);
+        assert!(!at(&home, named).exists() && !at(&home, "kilo.jsonc").exists());
+        assert_eq!(state(&home), installer::State::Missing);
+
+        // The person's own settings keep all they had.
+        let mine = "{\n  // my model\n  \"model\": \"a/b\",\n  \"plugin\": [\"x\"], // mine\n}\n";
+        std::fs::write(at(&home, "kilo.json"), "{\"plugin\": [\"older\"]}").unwrap();
+        std::fs::write(at(&home, "kilo.jsonc"), mine).unwrap();
+        install(&home).unwrap();
+        assert_eq!(
+            read(at(&home, "kilo.jsonc")),
+            mine.replace("[\"x\"]", "[\"x\", \"./openbar/openbar-app.js\"]")
+        );
+        assert_eq!(state(&home), installer::State::Installed);
+        // Taken out by the person, or hidden behind a later file's list, it is off.
+        std::fs::write(at(&home, "opencode.json"), "{\"plugin\": []}").unwrap();
+        assert_eq!(state(&home), installer::State::Missing);
+        install(&home).unwrap();
+        assert_eq!(state(&home), installer::State::Installed);
+        remove(&home);
+        assert_eq!(read(at(&home, "kilo.jsonc")), mine);
+        assert_eq!(read(at(&home, "opencode.json")), "{\"plugin\": []}");
+        assert_eq!(read(at(&home, "kilo.json")), "{\"plugin\": [\"older\"]}");
+        let _ = std::fs::remove_dir_all(&home);
+
+        // Settings the island can't read stay as they are, and the plugin waits for them.
+        let home = fresh();
+        std::fs::write(at(&home, "kilo.jsonc"), "{ broken").unwrap();
+        assert_eq!(state(&home), installer::State::Unreadable);
+        assert!(install(&home).is_err());
+        assert!(!at(&home, loaded).exists() && !at(&home, named).exists());
+        assert_eq!(read(at(&home, "kilo.jsonc")), "{ broken");
+        // Put right, it goes in by itself.
+        std::fs::write(at(&home, "kilo.jsonc"), "{}").unwrap();
+        assert_eq!(state(&home), installer::State::Missing);
+        install(&home).unwrap();
+        assert!(!at(&home, loaded).exists() && at(&home, named).exists());
+        // Broken again, as in the middle of an edit: nothing moves, so no entry is left without its file.
+        std::fs::write(at(&home, "kilo.jsonc"), "{\"plugin\": [").unwrap();
+        assert_eq!(state(&home), installer::State::Unreadable);
+        assert!(install(&home).is_err());
+        assert!(installer::remove(Provider::Kilo, &home, "app").is_err());
+        assert!(at(&home, named).exists() && !at(&home, loaded).exists());
+        std::fs::write(at(&home, "kilo.jsonc"), "{}").unwrap();
+        // Another build's plugin is no plugin of the person's.
+        let other = installer::file(Provider::Kilo, &home, "app", None).unwrap();
+        std::fs::create_dir_all(at(&home, "plugins")).unwrap();
+        std::fs::copy(other, at(&home, "plugins/openbar-dev.js")).unwrap();
+        install(&home).unwrap();
+        assert!(at(&home, named).exists() && !at(&home, loaded).exists());
+        std::fs::remove_file(at(&home, "plugins/openbar-dev.js")).unwrap();
+        // Once Kilo has the package, the folder will do, and the settings are the person's again.
+        std::fs::create_dir_all(at(&home, "node_modules/@kilocode/plugin")).unwrap();
+        assert_eq!(state(&home), installer::State::Installed);
+        install(&home).unwrap();
+        assert!(at(&home, loaded).exists() && !at(&home, named).exists());
+        assert_eq!(read(at(&home, "kilo.jsonc")), "{}");
+        let _ = std::fs::remove_dir_all(&home);
+
+        // Two builds of the island: the person's list outlasts both, whichever goes first.
+        let home = fresh();
+        let mine = "{\n  \"plugin\": [ // mine\n  ]\n}\n";
+        std::fs::write(at(&home, "kilo.jsonc"), mine).unwrap();
+        for app in ["app", "dev"] {
+            installer::install(Provider::Kilo, &home, exe, "/tmp/ob.sock", app).unwrap();
+        }
+        for app in ["app", "dev"] {
+            installer::remove(Provider::Kilo, &home, app).unwrap();
+        }
+        assert_eq!(read(at(&home, "kilo.jsonc")), mine);
+        let _ = std::fs::remove_dir_all(&home);
+
+        // A folder named by hand has the wait either way.
+        let home = fresh();
+        let other = home.join("kilo-config");
+        installer::install_in(
+            Provider::Kilo,
+            &home,
+            exe,
+            "/tmp/ob.sock",
+            "app",
+            Some(&other),
+        )
+        .unwrap();
+        assert!(other.join(loaded).exists() && !other.join("kilo.jsonc").exists());
         let _ = std::fs::remove_dir_all(&home);
     }
 

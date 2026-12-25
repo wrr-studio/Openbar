@@ -14,7 +14,9 @@ enum KiloAgentTests {
         suite.run("kilo: plugin events") { events(suite) }
         suite.run("kilo: permissions, questions and plans") { asks(suite) }
         suite.run("kilo: editors") { editors(suite) }
+        suite.run("kilo: Kilo Desktop") { desktop(suite) }
         suite.run("kilo: installer") { installer(suite) }
+        suite.run("kilo: named in its settings") { settings(suite) }
         suite.run("kilo: presence and names") { names(suite) }
     }
 
@@ -201,6 +203,41 @@ enum KiloAgentTests {
         suite.expect(T.snapshot(cli).sessions.count == 1, "a terminal's session stays as long as its kilo runs")
     }
 
+    /// Kilo Desktop (#640): one `kilo serve` for all its sessions, under the app.
+    static func desktop(_ suite: TestSuite) {
+        let tracker = AgentHookSessions()
+        for id in ["ses_a", "ses_b"] {
+            send(tracker, ["kind": "created", "session": id], pid: 7002)
+            send(tracker, ["kind": "client", "client": "desktop", "session": id], pid: 7002)
+            send(tracker, ["kind": "status", "status": "busy", "session": id], pid: 7002)
+            send(tracker, ["kind": "status", "status": "idle", "session": id], pid: 7002)
+        }
+        let listed = T.snapshot(tracker, host: .app(ClaudeSessionHosts.kiloDesktop)).sessions
+        suite.expect(listed.count == 2 && listed.allSatisfy { $0.editor == "Kilo Desktop" && $0.host.displayName == "Kilo Desktop" },
+                     "its sessions are listed side by side, in Kilo Desktop: \(listed.map(\.host))")
+        tracker.prune(now: now.addingTimeInterval(60)) { _ in true }
+        suite.expect(T.snapshot(tracker).sessions.count == 2, "both stay while fresh")
+        tracker.prune(now: now.addingTimeInterval(AgentHookSessions.quietFor * 2)) { _ in true }
+        suite.expect(T.snapshot(tracker).sessions.isEmpty, "and go once long quiet, as the app's engine outlives them")
+        suite.expect(AgentKilo.outlived(AgentKilo.desktopClient) && !AgentKilo.inEditor(AgentKilo.desktopClient)
+                     && AgentKilo.outlived("vscode") && !AgentKilo.outlived("cli") && !AgentKilo.outlived(nil)
+                     && AgentKilo.source.contains(#"KILO_APP_NAME === "kilo-desktop" ? "desktop""#),
+                     "the plugin tells the app by the name its engine carries")
+        suite.expect(AgentKilo.project("/Users/a/Library/Application Support/Kilo Desktop/plugins/kilo.core/agent/runtime") == "Kilo task"
+                     && AgentKilo.project("/Users/a/Library/Application Support/Kilo Desktop/chats/session-bymbyF") == "Kilo task"
+                     && AgentKilo.project("/Users/a/chats/session-one") == "session-one"
+                     && AgentKilo.project("/Users/a/code/runtime") == "runtime" && AgentKilo.project("/Users/a/code/rocket") == "rocket",
+                     "a session without a workspace runs in the app's own folder and reads as a Kilo task")
+        let tree: [Int32: Int32] = [900: 700, 700: 1, 500: 400, 400: 1]
+        let apps: [Int32: String] = [700: "ai.kilo.desktop", 400: "com.apple.Terminal"]
+        suite.expect(ClaudeSessionHosts.agentApp(of: 900, bundle: { apps[$0] }, parent: { tree[$0] }) == ClaudeSessionHosts.kiloDesktop
+                     && ClaudeSessionHosts.agentApp(of: 500, bundle: { apps[$0] }, parent: { tree[$0] }) == nil,
+                     "its engine is told by the app above it, a terminal's kilo isn't")
+        suite.expect(AgentHookInstaller.isPresent(.kilo, home: URL(fileURLWithPath: "/Users/someone"), path: nil,
+                                                  isExecutable: { _ in false }, exists: { $0 == "/Applications/Kilo.app" }),
+                     "the app says Kilo is here before its first run, as it reads its plugins when it starts")
+    }
+
     static func installer(_ suite: TestSuite) {
         let root = FileManager.default.temporaryDirectory.appending(path: "ob-kilo-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -256,6 +293,140 @@ enum KiloAgentTests {
                      "Kilo's plugin is its own, not OpenCode's or MiMo's")
     }
 
+    /// Kilo's settings with the island's plugin named in them (#640); the same as `kilo_config.rs`.
+    static func settings(_ suite: TestSuite) {
+        let ours = "./openbar/openbar-app.js"
+        let cases: [(text: String, with: String, without: String?)] = [
+            ("// {\n//   \"model\": \"a/b\"\n// }",
+             "// {\n//   \"model\": \"a/b\"\n// }\n{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}\n",
+             "// {\n//   \"model\": \"a/b\"\n// }\n{\n}\n"),
+            ("",
+             "{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}\n",
+             "{\n}\n"),
+            ("{}",
+             "{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}",
+             "{\n}"),
+            ("{\n  \"model\": \"a/b\"\n}\n",
+             "{\n  \"plugin\": [\"./openbar/openbar-app.js\"],\n  \"model\": \"a/b\"\n}\n",
+             nil),
+            ("{\"model\": \"a/b\"}",
+             "{\"plugin\": [\"./openbar/openbar-app.js\"], \"model\": \"a/b\"}",
+             nil),
+            ("{\r\n\t\"model\": \"a/b\",\r\n}\r\n",
+             "{\r\n\t\"plugin\": [\"./openbar/openbar-app.js\"],\r\n\t\"model\": \"a/b\",\r\n}\r\n",
+             nil),
+            ("// mine\n{\n  // the \"plugin\": [] I use\n  \"plugin\": [\n    \"x\", // keep, it's good\n    \"y\"\n  ]\n}\n",
+             "// mine\n{\n  // the \"plugin\": [] I use\n  \"plugin\": [\n    \"x\", // keep, it's good\n    \"y\",\n    \"./openbar/openbar-app.js\"\n  ]\n}\n",
+             nil),
+            ("{\"plugin\": [\"x\", [\"y\", {\"a\": [1, 2]}]], \"b\": \"]}\"}",
+             "{\"plugin\": [\"x\", [\"y\", {\"a\": [1, 2]}], \"./openbar/openbar-app.js\"], \"b\": \"]}\"}",
+             nil),
+            ("{\"plugin\": [\"x\",], /* } */ }",
+             "{\"plugin\": [\"x\", \"./openbar/openbar-app.js\",], /* } */ }",
+             "{\"plugin\": [\"x\", ], /* } */ }"),
+            ("{\n  \"plugin\": [],\n  \"b\": 1\n}",
+             "{\n  \"plugin\": [\"./openbar/openbar-app.js\"],\n  \"b\": 1\n}",
+             "{\n  \"b\": 1\n}"),
+            ("{\"a\": {\"plugin\": [\"x\"]}}",
+             "{\"plugin\": [\"./openbar/openbar-app.js\"], \"a\": {\"plugin\": [\"x\"]}}",
+             nil),
+            ("{\"b\": \"\\\"plugin\\\": [\\\\\"}",
+             "{\"plugin\": [\"./openbar/openbar-app.js\"], \"b\": \"\\\"plugin\\\": [\\\\\"}",
+             nil),
+            ("\u{feff}{\n  \"ż\": \"ół\" // ąę\n}",
+             "\u{feff}{\n  \"plugin\": [\"./openbar/openbar-app.js\"],\n  \"ż\": \"ół\" // ąę\n}",
+             nil),
+            ("{ // here\n  \"b\": 1 }",
+             "{\n  \"plugin\": [\"./openbar/openbar-app.js\"], // here\n  \"b\": 1 }",
+             "{\n  // here\n  \"b\": 1 }"),
+        ]
+        for (text, with, without) in cases {
+            let added = AgentKiloConfig.adding(text, entry: ours), out = AgentKiloConfig.removing(with, entry: ours)
+            suite.expect(added == with, "the entry goes in: \(text.debugDescription) gave \(added.debugDescription)")
+            suite.expect(AgentKiloConfig.adding(with, entry: ours) == with, "once only: \(with.debugDescription)")
+            suite.expect(out == without ?? text, "and out again: \(with.debugDescription) gave \(out.debugDescription)")
+        }
+        for text in ["[]", "{", "{\"a\": }", "{\"plugin\": \"x\"}", "{\"plugin\": {\"x\": 1}}", "{} {}", "{ /* open }",
+                     "{\"a\": \"open}", "{'a': 1}", "\"a\"", "{\"a\" 1}", "{\"a\": 1 \"b\": 2}"] {
+            suite.expect(AgentKiloConfig.adding(text, entry: ours) == nil, "settings that can't be read are left alone: \(text)")
+        }
+        suite.expect(AgentKiloConfig.removing("{\"a\": 1, \"plugin\": [\"\(ours)\"]}", entry: ours) == "{\"a\": 1}"
+                     && AgentKiloConfig.removing("{\"plugin\": [\"\(ours)\", \"x\"]}", entry: ours) == "{\"plugin\": [\"x\"]}"
+                     && AgentKiloConfig.removing("{\"plugin\": [\"\(ours)\"]}", entry: ours, keepList: true) == "{\"plugin\": []}"
+                     && AgentKiloConfig.removing("{\"a\": 1, \"plugin\": [[\"\(ours)\", {\"b\": 2}]]}", entry: ours) == "{\"a\": 1}"
+                     && AgentKiloConfig.removing("{\"plugin\": [\"\(ours)\", \"x\", \"\(ours)\"]}", entry: ours) == "{\"plugin\": [\"x\"]}"
+                     && AgentKiloConfig.removing("{\"plugin\": [\"x\"]}", entry: ours) == nil,
+                     "an entry the person moved goes from where it is")
+
+        let root = FileManager.default.temporaryDirectory.appending(path: "ob-kilo-named-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundle = "com.openbar.test", socket = "/tmp/ob.sock", own = AgentHookInstaller.ownName("com.openbar.test")
+        let folder = AgentKilo.folder(home: root)
+        let named = folder.appending(path: "openbar/\(own).js"), loaded = folder.appending(path: "plugins/\(own).js")
+        let exists = { (url: URL) in FileManager.default.fileExists(atPath: url.path) }
+        func read(_ name: String) -> String { (try? String(contentsOf: folder.appending(path: name), encoding: .utf8)) ?? "" }
+        func write(_ name: String, _ text: String) { try? Data(text.utf8).write(to: folder.appending(path: name)) }
+        func state() -> AgentHookInstaller.State { AgentHookInstaller.state(.kilo, home: root, socket: socket, bundle: bundle) }
+        func install() { try? AgentHookInstaller.install(.kilo, home: root, socket: socket, bundle: bundle) }
+        func remove() { try? AgentHookInstaller.remove(.kilo, home: root, bundle: bundle) }
+        // The folder follows XDG_CONFIG_HOME; with it set this would write there.
+        guard folder.path.hasPrefix(root.path) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        install()
+        suite.expect(state() == .installed && exists(named) && !exists(loaded)
+                     && read("kilo.jsonc") == "{\n  \"plugin\": [\"./openbar/\(own).js\"]\n}\n"
+                     && AgentHookInstaller.hookFile(.kilo, home: root, bundle: bundle)?.url.path == named.path,
+                     "with no package of Kilo's there, its settings name the plugin: \(read("kilo.jsonc"))")
+        remove()
+        suite.expect(state() == .missing && !exists(named) && !exists(folder.appending(path: "kilo.jsonc")),
+                     "a settings file of the island's goes with it")
+
+        let mine = "{\n  // my model\n  \"model\": \"a/b\",\n  \"plugin\": [\"x\"], // mine\n}\n"
+        write("kilo.jsonc", mine)
+        install()
+        suite.expect(state() == .installed
+                     && read("kilo.jsonc") == mine.replacingOccurrences(of: "[\"x\"]", with: "[\"x\", \"./openbar/\(own).js\"]"),
+                     "the person's settings keep all they had: \(read("kilo.jsonc"))")
+        write("opencode.json", "{\"plugin\": []}")
+        suite.expect(state() == .missing, "hidden behind a later file's list it is off")
+        install()
+        suite.expect(state() == .installed, "and Install names it there")
+        remove()
+        suite.expect(read("kilo.jsonc") == mine && read("opencode.json") == "{\"plugin\": []}", "Remove leaves both as they were")
+        try? FileManager.default.removeItem(at: folder.appending(path: "opencode.json"))
+
+        write("kilo.jsonc", "{ broken")
+        install()
+        suite.expect(state() == .unreadable && !exists(loaded) && !exists(named) && read("kilo.jsonc") == "{ broken",
+                     "it waits for settings that can't be read")
+        let list = "{\n  \"plugin\": [ // mine\n  ]\n}\n"
+        write("kilo.jsonc", list)
+        suite.expect(state() == .missing, "put right, it goes in by itself")
+        for one in [bundle, bundle + ".dev"] { try? AgentHookInstaller.install(.kilo, home: root, socket: socket, bundle: one) }
+        for one in [bundle, bundle + ".dev"] { try? AgentHookInstaller.remove(.kilo, home: root, bundle: one) }
+        suite.expect(read("kilo.jsonc") == list, "the person's list outlasts two builds of the island: \(read("kilo.jsonc"))")
+        write("kilo.jsonc", "{}")
+        install()
+        suite.expect(!exists(loaded) && exists(named), "and they name it")
+        write("kilo.jsonc", "{\"plugin\": [")
+        install()
+        remove()
+        suite.expect(state() == .unreadable && exists(named) && !exists(loaded) && read("kilo.jsonc") == "{\"plugin\": [",
+                     "broken in the middle of an edit, nothing moves: \(state())")
+        write("kilo.jsonc", "{}")
+        try? FileManager.default.createDirectory(at: loaded.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let dev = folder.appending(path: "plugins/openbar-dev.js")
+        try? FileManager.default.copyItem(at: named, to: dev)
+        install()
+        suite.expect(state() == .installed && exists(named) && !exists(loaded), "another build's plugin is no plugin of the person's")
+        try? FileManager.default.removeItem(at: dev)
+        try? FileManager.default.createDirectory(at: folder.appending(path: "node_modules/@kilocode/plugin"), withIntermediateDirectories: true)
+        install()
+        suite.expect(state() == .installed && exists(loaded) && !exists(named) && read("kilo.jsonc") == "{}",
+                     "once Kilo has the package, its folder will do: \(read("kilo.jsonc"))")
+    }
+
     static func names(_ suite: TestSuite) {
         let home = URL(fileURLWithPath: "/Users/someone")
         let own = "/Users/someone/.kilo/bin/kilo"
@@ -292,7 +463,7 @@ enum KiloAgentTests {
         suite.expect(NotchClaudeSessionsSupport.agentKey(.kilo) == DefaultsKey.notchSessionsAgentKilo,
                      "it has its own switch")
         let text = FeatureStrings.notchClaudeSessions(.enUS)
-        suite.expect(text.agentHint(.kilo).contains("~/.config/kilo/plugins") && text.agentHint(.kilo).contains("restart")
+        suite.expect(text.agentHint(.kilo).contains("~/.config/kilo") && text.agentHint(.kilo).contains("restart")
                      && text.answerIn(.kilo) == "Answer this one in Kilo Code.",
                      "Settings says where its plugin goes and that Kilo needs a restart, and a card names it")
         suite.expect(NotchHookAgentMarkPaths.mark(.kilo) != nil, "it has its mark")

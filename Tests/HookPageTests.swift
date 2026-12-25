@@ -334,6 +334,23 @@ enum HookPageTests {
         suite.expect(HookTargets.list(box.context(shown: [.claude])).first { $0.id == HookRecords.agentID(.gemini) }?.state
                      == .skipped(.switchedOff), "an agent switched off is skipped")
 
+        // Kilo's plugin goes to one of two places (#640): the row follows it,
+        // and tells when the person took it out of Kilo's settings.
+        box.folder(".config/kilo")
+        func kilo() -> HookTarget? { HookTargets.list(box.context()).first { $0.id == HookRecords.agentID(.kilo) } }
+        if AgentKilo.folder(home: box.home).path.hasPrefix(box.home.path) {
+            if let row = kilo() { try? HookMaintenance.reinstall(row, env: box.env) }
+            suite.expect(kilo()?.state == .installed && kilo()?.file?.path.contains("/kilo/openbar/") == true,
+                         "Kilo's settings name the plugin: \(String(describing: kilo()?.state))")
+            box.write(".config/kilo/kilo.jsonc", "{}")
+            suite.expect(kilo()?.derived == .removedByHand, "taken out of its settings, it reads as removed: \(String(describing: kilo()?.derived))")
+            box.write(".config/kilo/plugins/mine.js", "export {}")
+            if let row = kilo() { try? HookMaintenance.reinstall(row, env: box.env) }
+            let left = (try? FileManager.default.contentsOfDirectory(atPath: box.home.appending(path: ".config/kilo/openbar").path)) ?? []
+            suite.expect(kilo()?.state == .installed && left.isEmpty, "beside a plugin of the person's it goes to Kilo's folder, nothing left behind: \(left)")
+            if let row = kilo() { try? HookMaintenance.takeOut(row, env: box.env) }
+        }
+
         // Reinstall, by hand edits, deletion, Remove.
         for target in targets where target.provider == .claude || target.id == HookRecords.agentID(.gemini) {
             try? HookMaintenance.reinstall(target, env: box.env)

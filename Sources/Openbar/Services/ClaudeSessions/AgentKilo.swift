@@ -3,11 +3,13 @@
 
 import Foundation
 
-/// Kilo Code (#315): its CLI (`kilo`) and its VS Code and JetBrains
-/// extensions, which run that same CLI as their engine (`kilo serve`). Kilo
-/// is a fork of OpenCode and loads every plugin file in the `plugins` folder
-/// of its config: `$XDG_CONFIG_HOME/kilo`, else `~/.config/kilo`. The island
-/// writes its own file there, as it does for OpenCode. The plugin tells the
+/// Kilo Code (#315): its CLI (`kilo`), its VS Code and JetBrains extensions
+/// and its own app, Kilo Desktop (#640), which run that same CLI as their
+/// engine (`kilo serve`). Kilo is a fork of OpenCode and loads every plugin
+/// file in the `plugins` folder of its config: `$XDG_CONFIG_HOME/kilo`, else
+/// `~/.config/kilo`. The island writes its own file there, as it does for
+/// OpenCode, or, where Kilo would first have to install a package for that
+/// folder, names it in Kilo's settings (`AgentKiloConfig`). The plugin tells the
 /// island what each session does, answers Kilo's permission requests,
 /// questions and its question after a plan from the island, whichever of
 /// the island and Kilo's own dialog answers first, and hands replies to the
@@ -25,9 +27,154 @@ enum AgentKilo {
     }
 
     /// The island's plugin, named after the app so the Developer build and
-    /// the release each have their own.
+    /// the release each have their own: in the folder Kilo loads by itself,
+    /// unless it is the one Kilo's settings name (#640).
     static func plugin(folder: URL, bundle: String) -> URL {
+        let loaded = loaded(folder: folder, bundle: bundle), named = named(folder: folder, bundle: bundle)
+        let exists = FileManager.default.fileExists(atPath:)
+        return exists(named.path) && !exists(loaded.path) ? named : loaded
+    }
+
+    /// Where Kilo finds it by itself, once it has its package (`AgentKiloConfig`).
+    private static func loaded(folder: URL, bundle: String) -> URL {
         folder.appending(path: "plugins/\(AgentHookInstaller.ownName(bundle)).js")
+    }
+
+    /// Where Kilo finds it only by its settings.
+    private static func named(folder: URL, bundle: String) -> URL {
+        folder.appending(path: "openbar/\(AgentHookInstaller.ownName(bundle)).js")
+    }
+
+    /// What the settings call it, from the folder they're in.
+    private static func entry(_ bundle: String) -> String { "./openbar/\(AgentHookInstaller.ownName(bundle)).js" }
+
+    /// Whether Kilo has its plugins' package here, or installs it anyway for
+    /// a plugin of the person's own: then its `plugins` folder costs no wait.
+    private static func hasPackage(folder: URL, bundle: String) -> Bool {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: folder.appending(path: "node_modules/@kilocode/plugin").path) { return true }
+        return ["plugin", "plugins"].contains { name in
+            let inside = folder.appending(path: name)
+            return ((try? manager.contentsOfDirectory(atPath: inside.path)) ?? []).contains { file in
+                (file.hasSuffix(".js") || file.hasSuffix(".ts"))
+                    && !isOwn(inside.appending(path: file))
+            }
+        }
+    }
+
+    /// A plugin of the island's, this build's or another one's.
+    private static func isOwn(_ url: URL) -> Bool {
+        (try? AgentHookInstaller.vibeText(url))?.contains("openbar-hook ") == true
+    }
+
+    /// The settings file whose `plugin` list counts, or the one to start a
+    /// list in; nil when one of them can't be read.
+    private static func settings(folder: URL) -> URL? {
+        var found: [(name: String, lists: Bool)] = []
+        for name in AgentKiloConfig.files {
+            do {
+                guard let text = try AgentHookInstaller.vibeText(folder.appending(path: name)) else { continue }
+                guard let settings = AgentKiloConfig.parse(text) else { return nil }
+                found.append((name, settings[AgentKiloConfig.key] != nil))
+            } catch { return nil }
+        }
+        // With no list yet, the file Kilo itself would write to.
+        let name = found.last { $0.lists }?.name
+            ?? found.first { $0.name == AgentKiloConfig.newFile }?.name
+            ?? found.first { $0.name == "kilo.json" }?.name
+            ?? found.last?.name ?? AgentKiloConfig.newFile
+        return folder.appending(path: name)
+    }
+
+    /// Whether Kilo's settings name the island's plugin where it counts.
+    private static func isNamed(folder: URL, bundle: String) -> Bool {
+        guard let url = settings(folder: folder), let text = try? AgentHookInstaller.vibeText(url),
+              let settings = AgentKiloConfig.parse(text) else { return false }
+        return AgentKiloConfig.plugins(settings)?.contains(entry(bundle)) == true
+    }
+
+    static func state(folder: URL, socket: String, bundle: String) throws -> AgentHookInstaller.State {
+        let wanted = file(socket: socket, bundle: bundle)
+        if let data = try ClaudeHookInstaller.contents(loaded(folder: folder, bundle: bundle)) {
+            return data == wanted ? .installed : .outdated
+        }
+        if unreadable(folder: folder, bundle: bundle) { return .unreadable }
+        guard let data = try ClaudeHookInstaller.contents(named(folder: folder, bundle: bundle)) else { return .missing }
+        // Without its entry the person took it out of their settings.
+        guard isNamed(folder: folder, bundle: bundle) else { return .missing }
+        return data == wanted ? .installed : .outdated
+    }
+
+    /// Puts the plugin where Kilo loads it without a wait: named in its
+    /// settings while Kilo has no package for its `plugins` folder, else in
+    /// that folder, as also when their `plugin` is no list. A folder
+    /// the person named (`KILO_CONFIG_DIR`) has the same wait either way.
+    static func install(folder: URL, socket: String, bundle: String, byHand: Bool) throws {
+        let data = file(socket: socket, bundle: bundle)
+        if !byHand, unreadable(folder: folder, bundle: bundle) { throw AgentHookInstaller.Failure.unreadable }
+        if !byHand, !hasPackage(folder: folder, bundle: bundle), nameIt(folder: folder, data: data, bundle: bundle) {
+            return try dropOld(loaded(folder: folder, bundle: bundle), bundle: bundle)
+        }
+        try AgentHookInstaller.writeOwn(data, to: loaded(folder: folder, bundle: bundle), bundle: bundle)
+        try unname(folder: folder, bundle: bundle)
+        try dropOld(named(folder: folder, bundle: bundle), bundle: bundle)
+    }
+
+    /// Whether the settings the plugin's place depends on can't be read, as
+    /// while the person edits them. Then it waits: moved, it would leave an
+    /// entry without its file, and put in `plugins`, it would bring Kilo's package.
+    private static func unreadable(folder: URL, bundle: String) -> Bool {
+        guard settings(folder: folder) == nil else { return false }
+        let exists = FileManager.default.fileExists(atPath:)
+        return exists(named(folder: folder, bundle: bundle).path)
+            || (!exists(loaded(folder: folder, bundle: bundle).path) && !hasPackage(folder: folder, bundle: bundle))
+    }
+
+    /// The plugin moved: nothing of it stays in the place it left.
+    private static func dropOld(_ url: URL, bundle: String) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try AgentHookInstaller.removeOwn(url, bundle: bundle)
+        guard !FileManager.default.fileExists(atPath: url.path) else { return }
+        try HookMaintenance.restoreOriginal(url, now: Date())
+        HookMaintenance.dropOwnCopies(of: url)
+    }
+
+    private static func nameIt(folder: URL, data: Data, bundle: String) -> Bool {
+        let entry = entry(bundle)
+        guard let settings = settings(folder: folder) else { return false }
+        do {
+            guard AgentKiloConfig.adding(try AgentHookInstaller.vibeText(settings) ?? "", entry: entry) != nil else { return false }
+            try AgentHookInstaller.writeOwn(data, to: named(folder: folder, bundle: bundle), bundle: bundle)
+            try AgentHookInstaller.updateVibe(settings) { AgentKiloConfig.adding($0 ?? "", entry: entry) }
+        } catch { return false }
+        return isNamed(folder: folder, bundle: bundle)
+    }
+
+    private static func unname(folder: URL, bundle: String) throws {
+        let entry = entry(bundle)
+        for name in AgentKiloConfig.files {
+            let url = folder.appending(path: name)
+            // A list the person had, even an empty one, stays.
+            let copy = ClaudeHookInstaller.originalCopy(of: url.resolvingSymlinksInPath())
+            let before = (try? AgentHookInstaller.vibeText(copy)).flatMap(AgentKiloConfig.parse)
+            let hadList = before?[AgentKiloConfig.key] != nil
+            func without(_ text: String) -> String? { AgentKiloConfig.removing(text, entry: entry, keepList: hadList) }
+            guard let text = try? AgentHookInstaller.vibeText(url), without(text) != nil else { continue }
+            try AgentHookInstaller.updateVibe(url) { $0.flatMap(without) }
+            // A file made for the entry alone goes with it, once no other build's is in it.
+            let left = (try? AgentHookInstaller.vibeText(url)).flatMap(AgentKiloConfig.parse).flatMap(AgentKiloConfig.plugins)
+            if left?.contains(where: { $0.hasPrefix("./openbar/openbar-") }) == true { continue }
+            try HookMaintenance.restoreOriginal(url.resolvingSymlinksInPath(), now: Date())
+        }
+    }
+
+    static func remove(folder: URL, bundle: String) throws {
+        if FileManager.default.fileExists(atPath: named(folder: folder, bundle: bundle).path), settings(folder: folder) == nil {
+            throw AgentHookInstaller.Failure.unreadable
+        }
+        try unname(folder: folder, bundle: bundle)
+        try AgentHookInstaller.removeOwn(named(folder: folder, bundle: bundle), bundle: bundle)
+        try AgentHookInstaller.removeOwn(loaded(folder: folder, bundle: bundle), bundle: bundle)
     }
 
     static func plugin(home: URL, bundle: String,
@@ -51,12 +198,42 @@ enum AgentKilo {
     // MARK: Where its sessions are
 
     /// What Kilo's engine tells it runs for (`KILO_CLIENT`): its terminal,
-    /// or its VS Code or JetBrains extension.
+    /// or its VS Code or JetBrains extension. Kilo Desktop's sets none and
+    /// names the app in `KILO_APP_NAME`, which the plugin tells as `desktop` (#640).
     static let cliClient = "cli"
     static let editorClients: Set<String> = ["vscode", "jetbrains"]
+    static let desktopClient = "desktop"
 
-    /// Whether a session is one of an editor's, whose engine outlives it.
+    static let desktopName = "Kilo Desktop"
+
+    /// What a session's row says it runs in: the editor, or Kilo Desktop (#640).
+    static func shownIn(_ client: String?, host: ClaudeSessionHost) -> String? {
+        if client == desktopClient { return desktopName }
+        return inEditor(client) ? AgentCline.editorName(host) : nil
+    }
+
+    /// Kilo Desktop, as installed: "Kilo.app".
+    static let apps = ["Kilo.app"]
+
+    /// Whether a session is one of an editor's.
     static func inEditor(_ client: String?) -> Bool { client.map(editorClients.contains) ?? false }
+
+    /// What a session started in Kilo Desktop without a workspace is called: it
+    /// runs in a folder the app makes for it, `Kilo Desktop/chats/session-Ab12Cd`,
+    /// or in its engine's, `kilo.core/agent/runtime` (#640).
+    static let desktopTask = "Kilo task"
+
+    /// What a Kilo session's folder is called.
+    static func project(_ cwd: String) -> String {
+        let last = cwd.split(separator: "/").suffix(3).map(String.init)
+        let ownFolder = last == ["kilo.core", "agent", "runtime"]
+            || (last.count == 3 && last[0].hasPrefix(desktopName) && last[1] == "chats" && last[2].hasPrefix("session-"))
+        return ownFolder ? desktopTask : AgentLogParser.projectName(cwd)
+    }
+
+    /// Whether a session's engine outlives it: an editor's and Kilo Desktop's
+    /// run for every session there, until the editor or the app quits.
+    static func outlived(_ client: String?) -> Bool { inEditor(client) || client == desktopClient }
 
     // MARK: Files
 
@@ -77,7 +254,7 @@ enum AgentKilo {
 
     static let source = #"""
 // Openbar Dynamic Island: shows Kilo Code's sessions in the island's Sessions list,
-// from `kilo` and from Kilo Code's VS Code and JetBrains extensions, whose engine is Kilo's CLI.
+// from `kilo`, from Kilo Desktop and from Kilo Code's VS Code and JetBrains extensions, whose engine is Kilo's CLI.
 // Installed and removed from the island's settings. __OPENBAR_MARKER__
 import { connect } from "node:net";
 import { createHash } from "node:crypto";
@@ -94,11 +271,15 @@ const PLAN_LIMIT = 64000;
 const PLAN_QUESTION = "plan.followup.question";
 const PLAN_GO = "Continue here";
 const PLAN_REFINE = "Keep refining";
+// Kilo runs a copy of this plugin for every project one process has open, as Kilo Desktop and the
+// editors do, and the island keeps one line for replies per process: the copies share it (#640).
+const SHARED = Symbol.for("openbar.island.kilo " + SOCKET);
 
 export const OpenbarIsland = async ({ client, directory, worktree }) => {
   const pid = process.pid;
-  // Where the person works with these sessions: Kilo's terminal ("cli"), or its VS Code or JetBrains extension.
-  const where = process.env.KILO_CLIENT || "cli";
+  // Where the person works with these sessions: Kilo's terminal ("cli"), its VS Code or JetBrains
+  // extension, or Kilo Desktop, which names itself only as the app (#640).
+  const where = process.env.KILO_CLIENT || (process.env.KILO_APP_NAME === "kilo-desktop" ? "desktop" : "cli");
   // Subagents' sessions, by the session they work for: their requests are asked in that one's name.
   const parents = new Map();
   const roles = new Map();
@@ -253,31 +434,55 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
     if (state) introduce(session, state);
   };
 
-  // Replies the person types in the island, for this Kilo's sessions.
+  const prompt = async (session, text) => {
+    replied.add(session);
+    try {
+      await client.session.promptAsync({ path: { id: session }, body: { parts: [{ type: "text", text }] } });
+    } catch {
+      replied.delete(session);
+    }
+  };
+
+  // Replies the person types in the island, for this Kilo's sessions, whichever copy has them.
   // Each time the island is reached anew, as after it restarts, it hears of them again.
+  const hub = (globalThis[SHARED] ??= { copies: new Set(), listening: false });
+  const copy = { announce, prompt, has: (session) => known.has(session) };
   const listen = async () => {
+    hub.listening = true;
     let fresh = true;
     for (;;) {
-      if (fresh) announce();
+      if (fresh) for (const each of hub.copies) each.announce();
       const answer = await send({ kind: "listen" }, true);
       fresh = !answer;
-      const prompt = answer && answer.prompt;
-      if (prompt && prompt.session && prompt.text) {
-        replied.add(prompt.session);
-        try {
-          await client.session.promptAsync({
-            path: { id: prompt.session },
-            body: { parts: [{ type: "text", text: prompt.text }] },
-          });
-        } catch {
-          replied.delete(prompt.session);
-        }
+      const asked = answer && answer.prompt;
+      if (asked && asked.session && asked.text) {
+        // A session of a project Kilo closed is reached all the same: Kilo opens its project again.
+        const holder = [...hub.copies].find((each) => each.has(asked.session)) ?? copy;
+        // A project Kilo takes long to open doesn't keep the other sessions' replies waiting.
+        await Promise.race([holder.prompt(asked.session, asked.text), sleep(1000)]);
         continue;
       }
       await sleep(answer ? 1000 : 5000);
     }
   };
-  void listen();
+  hub.copies.add(copy);
+  if (!hub.listening) void listen();
+
+  // Kilo closed this project, or opens it anew with another copy: this one has nothing more to
+  // tell, as what it knew of its sessions grows old, and what it asked is gone.
+  const dispose = async () => {
+    hub.copies.delete(copy);
+    for (const versions of [permissionVersions, questionVersions])
+      for (const [id, pending] of versions) {
+        versions.delete(id);
+        waiting.get(id)?.destroy();
+        post({ kind: "permissionReplied", session: pending.session, id });
+      }
+    // A turn doesn't outlive its project here; one that goes on after all says so through the next copy.
+    for (const [session, state] of known)
+      if (!hidden.has(session) && (state.status === "busy" || state.status === "retry"))
+        post({ kind: "status", session, status: "idle" });
+  };
 
   // Kilo's own HTTP routes, reached in process through the client it hands
   // its plugins: its newer routes have no method of their own there.
@@ -620,7 +825,7 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
     }
   };
 
-  return { event: onEvent };
+  return { event: onEvent, dispose };
 };
 
 // A title Kilo gave the session: not the "New session - <time>" it stands in with until one is made.

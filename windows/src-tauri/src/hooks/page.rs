@@ -1424,7 +1424,14 @@ pub fn install(target: &Target, env: &Env) -> Result<(), String> {
         )?,
         Place::Custom(tool) => agents::install_custom(&tool.file(), &tool.id, &env.exe, &env.app)?,
     }
-    if let Some(file) = &target.file {
+    // Kilo's plugin may have gone to its other place (#640).
+    let file = match &target.place {
+        Place::Agent(provider @ Provider::Kilo, folder) => {
+            agents::file(*provider, &env.home, &env.app, folder.as_deref())
+        }
+        _ => target.file.clone(),
+    };
+    if let Some(file) = &file {
         hook_records::note_installed(
             &target.id,
             file,

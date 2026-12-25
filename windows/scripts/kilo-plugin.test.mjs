@@ -33,13 +33,19 @@ vi.mock("node:net", () => ({
 
 import { OpenbarIsland } from "../src-tauri/src/sessions/kilo-plugin.js";
 
+const SHARED = Symbol.for("openbar.island.kilo __OPENBAR_SOCKET__");
+
 beforeEach(() => {
   sent.length = 0;
   sockets.length = 0;
   delete process.env.KILO_CLIENT;
+  delete process.env.KILO_APP_NAME;
+  // The copies of the plugin one process runs share this; each test is a process of its own.
+  delete globalThis[SHARED];
 });
 afterEach(() => {
   delete process.env.KILO_CLIENT;
+  delete process.env.KILO_APP_NAME;
 });
 
 const answer = (kind, reply) => {
@@ -347,6 +353,98 @@ it("leaves every session of an editor's engine on the island", async () => {
   await plugin.event({ event: userText("ses_b", "msg_b", "in the editor") });
   await vi.waitFor(() => expect(kinds()).toContain("prompt"));
   expect(kinds()).not.toContain("deleted");
+});
+
+it("knows Kilo Desktop by its app's name, and keeps all of its sessions on the island (#640)", async () => {
+  // Kilo Desktop's `kilo serve` carries no KILO_CLIENT.
+  process.env.KILO_APP_NAME = "kilo-desktop";
+  const plugin = await OpenbarIsland({ client: {}, directory: "/fixture" });
+  await plugin.event({ event: created("ses_a") });
+  await plugin.event({ event: status("ses_a", "idle") });
+  await plugin.event({ event: created("ses_b") });
+  await plugin.event({ event: userMessage("ses_b", "msg_b") });
+  await plugin.event({ event: userText("ses_b", "msg_b", "in the app") });
+  await vi.waitFor(() => expect(kinds()).toContain("prompt"));
+  expect(of("client").map((e) => e.client)).toEqual(["desktop", "desktop"]);
+  expect(kinds()).not.toContain("deleted");
+});
+
+it("keeps one line for replies for all the projects of a process, and sends each to the project it is for (#640)", async () => {
+  const alpha = vi.fn(async () => ({}));
+  const beta = vi.fn(async () => ({}));
+  const first = await OpenbarIsland({ client: { session: { promptAsync: alpha } }, directory: "/alpha" });
+  const second = await OpenbarIsland({ client: { session: { promptAsync: beta } }, directory: "/beta" });
+  await first.event({ event: created("ses_a") });
+  await second.event({ event: created("ses_b") });
+  await vi.waitFor(() => expect(kinds()).toContain("listen"));
+  expect(of("listen")).toHaveLength(1);
+  answer("listen", { prompt: { session: "ses_b", text: "for beta" } });
+  await vi.waitFor(() => expect(beta).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(of("listen")).toHaveLength(2));
+  answer("listen", { prompt: { session: "ses_a", text: "for alpha" } });
+  await vi.waitFor(() => expect(alpha).toHaveBeenCalledTimes(1));
+  expect(beta).toHaveBeenCalledTimes(1);
+  // Alpha is closed: the line stays, for beta and for alpha's sessions still on the island.
+  await first.dispose();
+  await vi.waitFor(() => expect(of("listen")).toHaveLength(3));
+  answer("listen", { prompt: { session: "ses_b", text: "still here" } });
+  await vi.waitFor(() => expect(beta).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(of("listen")).toHaveLength(4));
+  answer("listen", { prompt: { session: "ses_a", text: "open again" } });
+  await vi.waitFor(() => expect(alpha).toHaveBeenCalledTimes(2));
+});
+
+it("says nothing old of a project Kilo closed, and lets go of what it asked (#640)", async () => {
+  vi.useFakeTimers();
+  try {
+    const closed = await OpenbarIsland({ client: {}, directory: "/alpha" });
+    await closed.event({ event: created("ses_1") });
+    await closed.event({ event: status("ses_1", "idle") });
+    await closed.event({ event: bashAsk });
+    await vi.waitFor(() => expect(kinds()).toContain("permission"));
+    const held = sockets.find((s) => s.event.kind === "permission").socket;
+    await closed.dispose();
+    expect(held.destroyed).toBe(true);
+    await vi.waitFor(() => expect(of("permissionReplied")).toHaveLength(1));
+    // Opened again, its session works; then the island restarts and hears of it once, as it is now.
+    const open = await OpenbarIsland({ client: {}, directory: "/alpha" });
+    await open.event({ event: status("ses_1", "busy") });
+    sent.length = 0;
+    sockets.findLast((s) => s.event.kind === "listen").socket.emit("close");
+    await vi.advanceTimersByTimeAsync(5000);
+    await vi.waitFor(() => expect(kinds()).toContain("listen"));
+    expect(of("status").map((e) => e.status)).toEqual(["busy"]);
+    expect(kinds()).not.toContain("permission");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("ends the turn of a project Kilo closes, and doesn't let one slow project hold the others' replies (#640)", async () => {
+  vi.useFakeTimers();
+  try {
+    const opening = vi.fn(() => new Promise(() => {}));
+    const beta = vi.fn(async () => ({}));
+    const slow = await OpenbarIsland({ client: { session: { promptAsync: opening } }, directory: "/alpha" });
+    const quick = await OpenbarIsland({ client: { session: { promptAsync: beta } }, directory: "/beta" });
+    await slow.event({ event: created("ses_a") });
+    await quick.event({ event: created("ses_b") });
+    answer("listen", { prompt: { session: "ses_a", text: "one" } });
+    await vi.waitFor(() => expect(opening).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(1100);
+    await vi.waitFor(() => expect(of("listen")).toHaveLength(2));
+    answer("listen", { prompt: { session: "ses_b", text: "two" } });
+    await vi.waitFor(() => expect(beta).toHaveBeenCalledTimes(1));
+
+    await slow.event({ event: status("ses_a", "busy") });
+    await quick.event({ event: status("ses_b", "idle") });
+    sent.length = 0;
+    await slow.dispose();
+    await quick.dispose();
+    expect(of("status").map((e) => [e.session, e.status])).toEqual([["ses_a", "idle"]]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("brings back the session the terminal shows when Kilo moves it there", async () => {

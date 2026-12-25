@@ -34,7 +34,7 @@ The issue asked for API keys in repository secrets for level 3. The check uses t
 
 ## The agents
 
-Openbar's app knows 32 agents (`ClaudeSessionProvider` in the Mac app, `Provider` in the Rust app, without the "Other tool" rows people add by hand). The check adds rows of its own: OpenCode 2, which ships as a new package with a new plugin API; Claude Desktop, whose Code tab runs Claude Code; and the apps and IDEs that read an agent's hooks file but are released apart from its CLI (the Cursor app, Google Antigravity's app and IDE, and the Qoder and CodeBuddy IDEs), so their releases are watched too.
+Openbar's app knows 32 agents (`ClaudeSessionProvider` in the Mac app, `Provider` in the Rust app, without the "Other tool" rows people add by hand). The check adds rows of its own: OpenCode 2, which ships as a new package with a new plugin API; Claude Desktop, whose Code tab runs Claude Code; and the apps and IDEs that read an agent's hooks file or plugin but are released apart from its CLI (the Cursor app, Google Antigravity's app and IDE, the Qoder and CodeBuddy IDEs, and Kilo Desktop), so their releases are watched too.
 
 | Agent | Installs on a Linux runner | Headless mode | Level | What runs each night |
 |---|---|---|---|---|
@@ -74,11 +74,12 @@ Openbar's app knows 32 agents (`ClaudeSessionProvider` in the Mac app, `Provider
 | Qoder | npm `@qoder-ai/qodercli` (a Qoder account to run; the IDE from its download page) | Yes, `qodercli -p`, with a Qoder account | 2 | Install, Openbar's installer, start |
 | Qoder IDE | the IDE: a .deb or .rpm from its download page (a Qoder account to run) | No | 1 | Version watch; a new release needs a manual check |
 | Kilo Code | npm `@kilocode/cli` | Yes, `kilo run` | 2 | Install, Openbar's installer, start, plugin API names, a turn reaches the island |
+| Kilo Desktop | the app: a .deb or .rpm from its GitHub releases | No | 1 | Version watch; a new release needs a manual check |
 | Trae | the TRAE IDE: download page, sign-in needed | No | 1 | Version watch; a new release needs a manual check |
 | Trae CLI | trae.cn/trae-cli/install_v2.sh | Yes, `traecli exec` | 2 | Install, Openbar's installer, start, a turn reaches the island |
 | Claude Desktop | none: no Linux build | No | 1 | Version watch; a new release needs a manual check |
 
-Level 1 only: the apps and IDEs, which install through a GUI (the TRAE IDE, Claude Desktop, the Cursor app, Google Antigravity's app and IDE, the Qoder and CodeBuddy IDEs), and ZCode, whose CLI has no release to install. The Cursor and Google Antigravity rows watch their CLIs (`cursor-agent`, `agy`) and stay at level 1 too: the hooks file those CLIs read is the app's, so a new release needs a look by hand either way. Their CLIs install from a script and could get the same install-and-start check as Devin CLI's if that turns out useful. Their own issue says that a new version needs a manual check. The Qoder and CodeBuddy IDEs share their CLIs' hooks files, so the CLI's check covers the file; the IDEs' own releases get their own rows and a manual check.
+Level 1 only: the apps and IDEs, which install through a GUI (the TRAE IDE, Claude Desktop, the Cursor app, Google Antigravity's app and IDE, the Qoder and CodeBuddy IDEs, Kilo Desktop), and ZCode, whose CLI has no release to install. The Cursor and Google Antigravity rows watch their CLIs (`cursor-agent`, `agy`) and stay at level 1 too: the hooks file those CLIs read is the app's, so a new release needs a look by hand either way. Their CLIs install from a script and could get the same install-and-start check as Devin CLI's if that turns out useful. Their own issue says that a new version needs a manual check. The Qoder and CodeBuddy IDEs share their CLIs' hooks files, so the CLI's check covers the file; the IDEs' own releases get their own rows and a manual check. Kilo Desktop loads the plugin the Kilo Code row checks and ships several previews of one version a day, so its row reads only the version number.
 
 Some CLIs install and start without an account but can't run a prompt without one: Copilot CLI, Devin CLI, Kiro CLI, Amp and Qoder. For those, level 2 is the install, Openbar's installer and a start with Openbar's files in place. Amp's own plugin runner (`amp plugins exec`) loads Openbar's plugin and hands it an event without an account, so Amp's plugin is checked to load and to reach the island. Cline, Goose and Aider get nothing from Openbar (it reads the sessions they keep), so their level 2 is the install and a start.
 
