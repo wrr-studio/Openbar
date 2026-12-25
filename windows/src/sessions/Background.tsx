@@ -105,6 +105,27 @@ export function MultiplexerMark({ name, detached = false }: { name: string; deta
   );
 }
 
+/** Orca, whose agent chat runs a session with no terminal (#630): "Claude Code in Orca". */
+export function OrcaChatMark({ agent }: { agent: string }) {
+  useLocale();
+  const app = "Orca";
+  const help = S.agentInEditor(agent, app);
+  return (
+    <span className="s-multiplexer-mark" title={help} aria-label={help}>
+      <svg viewBox="0 0 16 16" width="9" height="9" aria-hidden>
+        <path
+          d="M2 3.2h12v7.6H7.4L4.4 13.4v-2.6H2z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {app}
+    </span>
+  );
+}
+
 /** The editor whose own panel runs an agent's session: Cline in VS Code (#241). */
 export function EditorMark({ agent, editor }: { agent: string; editor: string }) {
   useLocale();

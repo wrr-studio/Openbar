@@ -34,6 +34,7 @@ import {
   AccountMark,
   BackgroundMark,
   EditorMark,
+  OrcaChatMark,
   OriginMark,
   RemoteHostMark,
   MultiplexerMark,
@@ -301,6 +302,7 @@ function Row({ session, now, inProject = false }: { session: Session; now: numbe
             {session.remote ? <RemoteHostMark alias={session.remote} /> : null}
             {session.origin ? <OriginMark origin={session.origin} /> : null}
             {multiplexerOf(session) ? <MultiplexerMark name={multiplexerOf(session)!} /> : null}
+            {session.host === "orcaChat" ? <OrcaChatMark agent={PROVIDER_NAMES[session.provider]} /> : null}
             {session.editor ? <EditorMark agent={PROVIDER_NAMES[session.provider]} editor={session.editor} /> : null}
             {session.accountLabel ? <AccountMark name={session.accountLabel} /> : null}
             {session.autoMode ? <AutoMark provider={session.provider} /> : null}

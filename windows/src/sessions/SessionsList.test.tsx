@@ -129,6 +129,10 @@ it("names the tmux or zellij a local session's pane belongs to (#235)", () => {
   const orca = rows([{ ...quiet, id: "o", host: "orca", hostName: "Orca" }]);
   expect(orca).toContain("In an Orca pane");
   expect(orca).toContain(">Orca</span>");
+  // #630: its agent chat has no pane.
+  const chat = rows([{ ...quiet, id: "c", host: "orcaChat", hostName: "Orca" }]);
+  expect(chat).toContain("Claude Code in Orca");
+  expect(chat).not.toContain("pane");
   expect(rows([quiet])).not.toContain("s-multiplexer-mark");
   // A remote host's row names the host instead.
   expect(rows([{ ...quiet, id: "far", host: "remote", remote: "box" }])).not.toContain("s-multiplexer-mark");

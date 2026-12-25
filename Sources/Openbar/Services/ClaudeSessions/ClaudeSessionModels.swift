@@ -447,6 +447,9 @@ enum ClaudeSessionHost: Equatable {
     case cmux(ClaudeCmuxSurface)
     /// A terminal of Orca, by the handle Orca gives it (#570).
     case orca(ClaudeOrcaTerminal)
+    /// An agent chat or a bot's session of Orca, which has no terminal, by
+    /// Orca's id for it (#630).
+    case orcaChat(ClaudeOrcaChat)
     /// A pane of WezTerm, by the id WezTerm gives it, and the socket of the
     /// WezTerm that runs it when the pane names one.
     case wezterm(pane: Int, socket: String?)
@@ -480,6 +483,7 @@ enum ClaudeSessionHost: Equatable {
     var acceptsReplies: Bool {
         switch self {
         case .terminal, .iterm, .ghostty, .tmux, .zellij, .herdr, .cmux, .orca, .wezterm, .alacritty, .warp, .ide, .background: return true
+        case .orcaChat(let chat): return chat.takesMessages
         // kitty only takes keys from outside with remote control on.
         case .kitty(_, let socket): return socket != nil
         case .remote(_, let tmux): return tmux
@@ -500,7 +504,7 @@ enum ClaudeSessionHost: Equatable {
         case .alacritty: return ClaudeTerminalApps.alacritty
         case .warp(let pane): return pane.bundle
         case .cmux(let target): return target.bundle
-        case .orca: return ClaudeOrca.bundle
+        case .orca, .orcaChat: return ClaudeOrca.bundle
         case .ide(let bundle, _), .jetbrains(let bundle, _), .app(let bundle): return bundle
         case .tmux, .zellij, .herdr, .background, .remote, .unknown: return nil
         }
@@ -520,6 +524,10 @@ enum ClaudeSessionHost: Equatable {
         default: return nil
         }
     }
+
+    /// The app whose own chat runs the session, with no terminal, named on
+    /// its row (#630).
+    var chatApp: String? { if case .orcaChat = self { return "Orca" } else { return nil } }
 }
 
 struct ClaudeToolUse: Equatable, Identifiable {

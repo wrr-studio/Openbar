@@ -84,6 +84,14 @@ enum ClaudeTerminalFocus {
             case false?: return .hidden
             case nil: return .unknown
             }
+        case .orcaChat(let chat):
+            // Orca says which chat's tab its focused window shows (#630).
+            guard inFront(ClaudeOrca.bundle) else { return .hidden }
+            switch ClaudeOrca.shown(chat, timeout: askTimeout) {
+            case true?: return .shown
+            case false?: return .hidden
+            case nil: return .unknown
+            }
         case .warp(let pane):
             // Warp's focused window is found by a mark in its title (#325).
             switch ClaudeWarp.shown(pane, pid: pid) {

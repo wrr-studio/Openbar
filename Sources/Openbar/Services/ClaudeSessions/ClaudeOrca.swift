@@ -2,6 +2,7 @@
 // Copyright (C) 2026 MF DEV, Adrian and the Openbar contributors
 
 import AppKit
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -16,14 +17,21 @@ struct ClaudeOrcaTerminal: Equatable {
     let userData: String
 
     /// The variables a session's environment is read for.
-    static let keys = ["TERM_PROGRAM", "ORCA_TERMINAL_HANDLE", "ORCA_USER_DATA_PATH"]
+    static let keys = ["TERM_PROGRAM", "ORCA_TERMINAL_HANDLE", ClaudeOrca.userDataVariable]
 
     init?(environment: [String: String], defaultUserData: () -> String? = ClaudeOrca.defaultUserData) {
-        guard environment["TERM_PROGRAM"] == ClaudeOrca.program,
-              let handle = environment["ORCA_TERMINAL_HANDLE"]?.trimmingCharacters(in: .whitespaces),
+        guard let handle = environment["ORCA_TERMINAL_HANDLE"]?.trimmingCharacters(in: .whitespaces),
               ClaudeOrca.isHandle(handle) else { return nil }
-        let named = environment["ORCA_USER_DATA_PATH"]?.trimmingCharacters(in: .whitespaces) ?? ""
-        guard let userData = named.hasPrefix("/") && !named.contains("\n") ? named : defaultUserData() else { return nil }
+        let named = ClaudeOrca.userData(in: environment)
+        let found: String?
+        switch environment["TERM_PROGRAM"] {
+        case ClaudeOrca.program?: found = named ?? defaultUserData()
+        // Orca takes its name out of a pane it runs Claude Agent Teams in
+        // (#630); the handle and the folder it names itself still tell.
+        case nil, ""?: found = named
+        default: found = nil
+        }
+        guard let userData = found else { return nil }
         self.handle = handle
         self.userData = userData
     }
@@ -32,6 +40,36 @@ struct ClaudeOrcaTerminal: Equatable {
         self.handle = handle
         self.userData = userData
     }
+}
+
+/// An agent chat or a bot's session of Orca (#630), which runs without a
+/// terminal: Orca's id for it, and the data folder of the Orca that runs it.
+struct ClaudeOrcaChat: Equatable {
+    /// The chat (`ORCA_AGENT_SESSION_ID`).
+    let session: String
+    let userData: String
+
+    /// The variables a session's environment is read for.
+    static let keys = ["ORCA_AGENT_SESSION_ID", "ORCA_STRUCTURED_SESSION", ClaudeOrca.userDataVariable]
+
+    /// Looked at before the terminal: a bot's worker has a handle too, which
+    /// is no pane's.
+    init?(environment: [String: String]) {
+        guard environment["ORCA_STRUCTURED_SESSION"]?.trimmingCharacters(in: .whitespaces) == "1",
+              let session = environment["ORCA_AGENT_SESSION_ID"]?.trimmingCharacters(in: .whitespaces),
+              ClaudeOrca.isChatID(session), let userData = ClaudeOrca.userData(in: environment) else { return nil }
+        self.session = session
+        self.userData = userData
+    }
+
+    init(session: String, userData: String) {
+        self.session = session
+        self.userData = userData
+    }
+
+    /// Whether Orca takes messages for the chat from outside: a bot's seat in
+    /// a group room answers the room, and Orca refuses one sent to it alone.
+    var takesMessages: Bool { !session.hasPrefix("bot-group-") }
 }
 
 /// Reaches a session in Orca (stablyai/orca), a desktop app that runs coding
@@ -49,6 +87,14 @@ struct ClaudeOrcaTerminal: Equatable {
 /// request, keep-alive lines aside. `terminal.send` writes into the terminal
 /// as typed without moving the focus; `terminal.focus` switches Orca's
 /// window to the terminal's worktree, tab and pane.
+///
+/// Orca also runs agents without a terminal, in its agent chat and for its
+/// bots (#630). The same API takes a message for such a session
+/// (`agentSession.send`), stops its turn (`agentSession.cancel`) and selects
+/// its tab (`agentSession.reveal`). Its approvals and questions aren't
+/// answered there: Orca takes those answers from a person in its own window
+/// or phone app only, and the agent's hooks, which run in a chat too, carry
+/// the island's.
 enum ClaudeOrca {
     static let bundle = "com.stablyai.orca"
     /// Orca's `TERM_PROGRAM`.
@@ -59,12 +105,29 @@ enum ClaudeOrca {
         return id == bundle || id.hasPrefix(bundle + ".")
     }
 
+    static let userDataVariable = "ORCA_USER_DATA_PATH"
+
+    /// The data folder the environment names, when it is a whole path.
+    static func userData(in environment: [String: String]) -> String? {
+        guard let named = environment[userDataVariable]?.trimmingCharacters(in: .whitespaces),
+              named.hasPrefix("/"), !named.contains("\n") else { return nil }
+        return named
+    }
+
+    /// Orca's own rule for the id of an agent session.
+    static func isChatID(_ id: String) -> Bool {
+        (8...128).contains(id.count) && id.unicodeScalars.allSatisfy(isIDScalar)
+    }
+
+    private static func isIDScalar(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == "-" || scalar == "_")
+    }
+
     /// `term_` and Orca's id for the terminal (a UUID, or hex).
     static func isHandle(_ handle: String) -> Bool {
         guard handle.hasPrefix("term_") else { return false }
         let id = handle.dropFirst(5)
-        return (1...128).contains(id.count)
-            && id.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-" || $0 == "_") }
+        return (1...128).contains(id.count) && id.unicodeScalars.allSatisfy(isIDScalar)
     }
 
     static func defaultUserData() -> String? {
@@ -101,6 +164,45 @@ enum ClaudeOrca {
         return top == own
     }
 
+    /// Whether the session is the chat its variables name (#630): going up
+    /// from it there is Orca, and before it no app in the Dock, no tmux,
+    /// zellij or Herdr server and no other agent. A `claude` the chat's agent
+    /// started keeps the chat's variables, and a reply to it mustn't go to
+    /// that agent; one it left in the background has no Orca above it.
+    static func holdsChat(pid: Int32,
+                          parent: (Int32) -> Int32? = ClaudeCmux.parent(of:),
+                          app: (Int32) -> (bundle: String, regular: Bool)? = ClaudeCmux.runningApp,
+                          isServer: (Int32) -> Bool = ClaudeCmux.isMultiplexerServer,
+                          program: (Int32) -> String? = program(of:)) -> Bool {
+        var current = pid
+        for _ in 0..<32 {
+            guard let next = parent(current), next > 1 else { break }
+            if let found = app(next) {
+                if isBundle(found.bundle) { return true }
+                if found.regular { return false }
+            }
+            let path = program(next) ?? ""
+            // Orca starts its agents through it.
+            if (path as NSString).lastPathComponent.hasPrefix("orca-provider") { return true }
+            if isServer(next) || isAgent(program: path) { return false }
+            current = next
+        }
+        return false
+    }
+
+    /// Claude Code's or Codex's program, by its path: Claude Code's own
+    /// installer names it by its version, npm's `claude.exe`, on a Mac too.
+    static func isAgent(program: String) -> Bool {
+        ["claude", "codex", "claude.exe"].contains((program as NSString).lastPathComponent.lowercased())
+            || program.contains("/claude/versions/")
+    }
+
+    /// The path of the program a process runs.
+    static func program(of pid: Int32) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : nil
+    }
+
     // MARK: The socket
 
     /// The running Orca, as its `orca-runtime.json` names it.
@@ -125,9 +227,11 @@ enum ClaudeOrca {
         return Runtime(socket: socket, token: token, pid: pid)
     }
 
-    /// The Orca that runs the terminal: its file, a plain one of this user's.
-    static func runtime(_ target: ClaudeOrcaTerminal) -> Runtime? {
-        let path = (target.userData as NSString).appendingPathComponent("orca-runtime.json")
+    static func runtime(_ target: ClaudeOrcaTerminal) -> Runtime? { runtime(userData: target.userData) }
+
+    /// The Orca that keeps this data folder: its file, a plain one of this user's.
+    static func runtime(userData: String) -> Runtime? {
+        let path = (userData as NSString).appendingPathComponent("orca-runtime.json")
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
               info.st_size < 64 << 10, let json = FileManager.default.contents(atPath: path) else { return nil }
@@ -180,15 +284,30 @@ enum ClaudeOrca {
         return "openbar-\(getpid())-\(next)"
     }
 
-    /// Sends one request and reads its answer's result. Only a socket of
-    /// this user's is written to, the token never to anything else.
+    /// Sends one request and gives its answer's result, nil when there is none.
     static func request(_ runtime: Runtime, _ method: String, _ params: Any = [String: Any](),
                         timeout: TimeInterval = 3) -> [String: Any]? {
+        guard case .done(let result) = exchange(runtime, method, params, timeout: timeout) else { return nil }
+        return result
+    }
+
+    /// What became of a request.
+    enum Exchange {
+        case done([String: Any])
+        /// It never reached Orca, or Orca said no: nothing was done.
+        case refused
+        /// It went out and no answer came: Orca may have done it.
+        case unanswered
+    }
+
+    /// Sends one request and reads its answer's result. Only a socket of
+    /// this user's is written to, the token never to anything else.
+    static func exchange(_ runtime: Runtime, _ method: String, _ params: Any, timeout: TimeInterval) -> Exchange {
         let id = requestID()
         guard ClaudeHerdr.ownSocket(runtime.socket),
-              let request = requestLine(runtime, id: id, method: method, params: params) else { return nil }
+              let request = requestLine(runtime, id: id, method: method, params: params) else { return .refused }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { return nil }
+        guard fd >= 0 else { return .refused }
         defer { close(fd) }
         var on: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
@@ -205,16 +324,25 @@ enum ClaudeOrca {
         let connected = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
-        guard connected == 0 else { return nil }
-        let sent = request.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
-        guard sent == request.count else { return nil }
+        guard connected == 0 else { return .refused }
+        // A line cut short is no request: Orca does nothing with it.
+        let sent = request.withUnsafeBytes { raw -> Int in
+            var written = 0
+            while written < raw.count {
+                let count = Darwin.write(fd, raw.baseAddress! + written, raw.count - written)
+                guard count > 0 else { break }
+                written += count
+            }
+            return written
+        }
+        guard sent == request.count else { return .refused }
         let deadline = Date().addingTimeInterval(timeout)
         var pending = Data()
         var total = 0
         var chunk = [UInt8](repeating: 0, count: 16_384)
         while Date() < deadline, total < 8 << 20 {
             let count = read(fd, &chunk, chunk.count)
-            guard count > 0 else { return nil }
+            guard count > 0 else { return .unanswered }
             total += count
             pending.append(contentsOf: chunk.prefix(count))
             while let end = pending.firstIndex(of: 0x0A) {
@@ -223,12 +351,12 @@ enum ClaudeOrca {
                 guard !line.allSatisfy({ $0 == 0x20 || $0 == 0x0D }) else { continue }
                 switch Self.line(Data(line), id: id) {
                 case .keepAlive: continue
-                case .done(let result): return result
-                case .refused: return nil
+                case .done(let result): return .done(result)
+                case .refused: return .refused
                 }
             }
         }
-        return nil
+        return .unanswered
     }
 
     /// The Orca running the terminal and its answer about it: the
@@ -281,7 +409,12 @@ enum ClaudeOrca {
     static func focus(_ target: ClaudeOrcaTerminal, pid: Int32) -> Bool {
         guard holds(pid: pid), let reached = reach(target) else { return false }
         _ = request(reached.runtime, "terminal.focus", ["terminal": target.handle, "navigation": "host"])
-        guard let app = runningApp(reached.runtime) else { return true }
+        return comeForward(reached.runtime)
+    }
+
+    /// Brings Orca's window forward, on whatever it was switched to.
+    private static func comeForward(_ runtime: Runtime) -> Bool {
+        guard let app = runningApp(runtime) else { return true }
         _ = DispatchQueue.main.sync {
             ActivationHandoff.yield(to: app)
             return app.activate(options: [])
@@ -349,5 +482,199 @@ enum ClaudeOrca {
         default:
             return false
         }
+    }
+
+    // MARK: Agent chats (#630)
+
+    /// The parameters of a change to a chat: `fields` with the envelope Orca
+    /// checks them by. `fence` names the run of the agent the change is meant
+    /// for, where the method asks for one.
+    static func change(_ method: String, session: String, fence: Int?, fields: [String: Any], now: Date = Date()) -> [String: Any] {
+        let noise = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let envelope: [String: Any] = [
+            "sessionId": session,
+            "clientOperationId": String(format: "%013lld-", Int64(now.timeIntervalSince1970 * 1000)) + noise,
+            "expectedRuntimeFence": fence.map { $0 as Any } ?? NSNull(),
+            "payloadFingerprint": fingerprint(method, session: session, fields: fields),
+        ]
+        return fields.merging(["envelope": envelope]) { $1 }
+    }
+
+    /// The SHA-256 of the method, the chat and the fields as JSON with sorted
+    /// keys and no spaces.
+    static func fingerprint(_ method: String, session: String, fields: [String: Any]) -> String {
+        let json = canonical(["method": method, "sessionId": session, "fields": fields])
+        return SHA256.hash(data: Data(json.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// JSON as Orca writes it for the fingerprint: sorted keys, no spaces and
+    /// only the escapes JavaScript makes. Of what a change holds: objects,
+    /// lists and strings.
+    static func canonical(_ value: Any) -> String {
+        switch value {
+        case let object as [String: Any]:
+            return "{" + object.keys.sorted().map { quoted($0) + ":" + canonical(object[$0]!) }.joined(separator: ",") + "}"
+        case let list as [Any]:
+            return "[" + list.map(canonical).joined(separator: ",") + "]"
+        default:
+            return quoted(value as? String ?? "")
+        }
+    }
+
+    private static func quoted(_ text: String) -> String {
+        var out = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case "\u{08}": out += "\\b"
+            case "\u{0C}": out += "\\f"
+            case _ where scalar.value < 0x20: out += String(format: "\\u%04x", scalar.value)
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        return out + "\""
+    }
+
+    /// The message a reply makes: each picture by its path, then the words.
+    static func message(_ text: String, images: [String]) -> [String: Any] {
+        var blocks: [[String: Any]] = images.map { ["type": "image-ref", "path": $0] }
+        if !text.isEmpty { blocks.append(["type": "text", "text": text]) }
+        return ["body": ["kind": "message", "role": "user", "blocks": blocks] as [String: Any]]
+    }
+
+    /// What a chat method did: an answer that came can still say no, in its
+    /// own `ok` and `refusal`.
+    static func accepted(_ exchange: Exchange) -> Exchange {
+        guard case .done(let result) = exchange else { return exchange }
+        return result["ok"] as? Bool == true ? .done(result) : .refused
+    }
+
+    /// Sends the reply to the chat, as if written in it. The chat takes it
+    /// whole, so there is no return to press after it.
+    static func send(_ text: String, images: [String], to chat: ClaudeOrcaChat, pid: Int32) -> ClaudeReplyFailure? {
+        guard !text.isEmpty || !images.isEmpty else { return nil }
+        guard holdsChat(pid: pid), let runtime = runtime(userData: chat.userData) else { return .unreachable }
+        return send(message(text, images: images), to: chat.session,
+                    exchange: { exchange(runtime, $0, $1, timeout: 8) }) ? nil : .unreachable
+    }
+
+    /// `send` with the way to ask Orca given. Whether the message went.
+    static func send(_ fields: [String: Any], to session: String, pause: TimeInterval = 0.1,
+                     exchange: (String, [String: Any]) -> Exchange) -> Bool {
+        // Once more when no answer came: Orca knows a message by its
+        // operation, so the second one can't write it twice.
+        func message(_ fields: [String: Any]) -> Exchange {
+            let params = change("agentSession.send", session: session, fence: nil, fields: fields)
+            let first = exchange("agentSession.send", params)
+            if case .unanswered = first { return accepted(exchange("agentSession.send", params)) }
+            return accepted(first)
+        }
+        // After the turn under way, as Orca's own composer does: without this
+        // the message ends the step that runs. An Orca from before its queue
+        // knows no such field and refuses the message whole.
+        var sent = message(fields.merging(["delivery": "queue-if-active"]) { $1 })
+        if case .refused = sent { sent = message(fields) }
+        guard case .done(let result) = sent else { return false }
+        // Orca takes a message before its agent has seen it, so the agent's no
+        // (`/clear`, a picture it can't read) comes a moment later.
+        let submission = (result["value"] as? [String: Any])?["submission"] as? [String: Any]
+        guard let id = submission?["clientMessageId"] as? String else { return true }
+        var state = submission?["dispatchState"] as? String
+        for _ in 0..<20 where state == "pending" {
+            Thread.sleep(forTimeInterval: pause)
+            guard case .done(let answer) = exchange("agentSession.history", ["sessionId": session, "direction": "tail", "limit": 1]) else { break }
+            let submissions = (answer["page"] as? [String: Any])?["submissions"] as? [[String: Any]]
+            state = submissions?.first { $0["clientMessageId"] as? String == id }?["dispatchState"] as? String
+        }
+        return state != "rejected"
+    }
+
+    /// Stops the chat's turn, as its own Stop button does.
+    static func stop(_ chat: ClaudeOrcaChat, pid: Int32) -> Bool {
+        guard holdsChat(pid: pid), let runtime = runtime(userData: chat.userData),
+              let page = request(runtime, "agentSession.history",
+                                 ["sessionId": chat.session, "direction": "tail", "limit": 1])?["page"] as? [String: Any],
+              let fence = (page["fence"] as? NSNumber)?.intValue else { return false }
+        let method = "agentSession.cancel"
+        let params = change(method, session: chat.session, fence: fence, fields: [:])
+        guard case .done(let result) = accepted(exchange(runtime, method, params, timeout: 8)) else { return false }
+        return (result["value"] as? [String: Any])?["cancelled"] as? Bool != false
+    }
+
+    /// Brings Orca forward on the chat. False when Orca doesn't have it.
+    static func focus(_ chat: ClaudeOrcaChat, pid: Int32) -> Bool {
+        guard holdsChat(pid: pid), let runtime = runtime(userData: chat.userData) else { return false }
+        func reveal() -> [String: Any]? {
+            guard let result = request(runtime, "agentSession.reveal", ["sessionId": chat.session]),
+                  result["ok"] as? Bool == true else { return nil }
+            return result
+        }
+        guard let revealed = reveal() else { return false }
+        guard let workspace = revealed["workspaceId"] as? String else { return comeForward(runtime) }
+        // `reveal` selects the chat's tab in its workspace and leaves the
+        // window on the one it shows. Switching brings back the tab last used
+        // there, so the chat is selected again once the window has switched.
+        func onWorkspace() -> Bool {
+            request(runtime, "window.list", NSNull()).map { showsWorkspace($0, workspace) } ?? false
+        }
+        if !onWorkspace() {
+            if workspace.hasPrefix("folder:") {
+                // A workspace that is a plain folder, where bots live. Orca
+                // switches to one only for a chat of a bot's.
+                _ = request(runtime, "bots.chats.open",
+                            ["callerSessionId": chat.session, "chatId": chat.session, "focus": true] as [String: Any])
+            } else {
+                _ = request(runtime, "worktree.activate", ["worktree": "id:" + workspace, "navigation": "host"])
+            }
+            for _ in 0..<20 {
+                Thread.sleep(forTimeInterval: 0.1)
+                if onWorkspace() { break }
+            }
+            _ = reveal()
+        }
+        for look in 1...12 {
+            if tabSelected(chat, workspace: workspace, runtime: runtime, timeout: 1) != false { break }
+            Thread.sleep(forTimeInterval: 0.1)
+            if look % 4 == 0 { _ = reveal() }
+        }
+        return comeForward(runtime)
+    }
+
+    /// Whether a window of Orca's shows the workspace.
+    static func showsWorkspace(_ result: [String: Any], _ workspace: String) -> Bool {
+        (result["windows"] as? [[String: Any]] ?? []).contains { window in
+            let active = (window["view"] as? [String: Any])?["activeWorkspace"] as? [String: Any]
+            return active?["workspaceKey"] as? String == workspace
+        }
+    }
+
+    /// Whether Orca's focused window shows the chat (#210): its tab is a
+    /// selected one of the workspace there. nil when Orca can't say. Asked
+    /// once Orca is in front.
+    static func shown(_ chat: ClaudeOrcaChat, timeout: TimeInterval = 1) -> Bool? {
+        guard let runtime = runtime(userData: chat.userData),
+              let windows = request(runtime, "window.list", NSNull(), timeout: timeout),
+              let active = focusedWorktree(windows) else { return nil }
+        guard !active.isEmpty else { return false }
+        return tabSelected(chat, workspace: active, runtime: runtime, timeout: timeout)
+    }
+
+    private static func tabSelected(_ chat: ClaudeOrcaChat, workspace: String, runtime: Runtime, timeout: TimeInterval) -> Bool? {
+        request(runtime, "session.tabs.list", ["worktree": "id:" + workspace], timeout: timeout)
+            .flatMap { tabSelected($0, session: chat.session) }
+    }
+
+    /// Whether the chat's tab is the selected one of a group; nil when the
+    /// answer lists no tabs.
+    static func tabSelected(_ listed: [String: Any], session: String) -> Bool? {
+        guard let tabs = listed["tabs"] as? [[String: Any]] else { return nil }
+        guard let tab = tabs.first(where: { $0["sessionId"] as? String == session })?["id"] as? String else { return false }
+        let groups = listed["tabGroups"] as? [[String: Any]] ?? []
+        guard !groups.isEmpty else { return listed["activeTabId"] as? String == tab }
+        return groups.contains { $0["activeTabId"] as? String == tab }
     }
 }

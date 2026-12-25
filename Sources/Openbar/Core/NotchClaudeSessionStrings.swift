@@ -909,9 +909,12 @@ struct NotchClaudeSessionStrings {
     }
 
     /// Where a session's request the island can't answer is answered: the
-    /// Claude app for its own sessions (#246).
+    /// Claude app for its own sessions (#246), Orca for its chats, which have
+    /// no terminal (#630).
     func answerIn(_ session: ClaudeSession) -> String {
-        session.origin != nil ? String(format: answerInAgentFormat, ClaudeDesktop.name) : answerIn(session.provider)
+        if session.origin != nil { return String(format: answerInAgentFormat, ClaudeDesktop.name) }
+        if let app = session.host.chatApp { return String(format: answerInAgentFormat, app) }
+        return answerIn(session.provider)
     }
 
     /// The reply field of a session replies can't reach.

@@ -2024,8 +2024,14 @@ impl Service {
                 if let Some(located) = hosts::locate(local.pid) {
                     session.host = host_kind(&located.host);
                     session.host_name = located.host.display_name();
-                    session.accepts_replies = session.phase == models::SessionPhase::Idle
-                        && hosts::types_codex(&located.host);
+                    // Orca keeps a reply to a working chat until its turn
+                    // ends; a terminal's Codex may be asking something (#630).
+                    session.accepts_replies = if local.chat {
+                        located.host.accepts_replies()
+                    } else {
+                        session.phase == models::SessionPhase::Idle
+                            && hosts::types_codex(&located.host)
+                    };
                 }
                 snapshot.sessions.push(session);
             }
@@ -2148,6 +2154,7 @@ impl Service {
                                     | HostKind::Warp
                                     | HostKind::LinuxTab
                                     | HostKind::Orca
+                                    | HostKind::OrcaChat
                             )
                         }
                         _ => host.is_some_and(|l| l.host.accepts_replies()),
@@ -3271,6 +3278,14 @@ impl Service {
         }
     }
 
+    fn in_orca_chat(&self, session: &str) -> bool {
+        let inner = self.inner.lock().unwrap();
+        inner
+            .sessions
+            .iter()
+            .any(|s| s.id == session && s.host == HostKind::OrcaChat)
+    }
+
     /// Whether, and how, a session's mode can change from the phone (#497):
     /// the sessions whose model can. Claude Code cycles where Shift+Tab goes
     /// alone and its screen is read after every press.
@@ -3281,6 +3296,9 @@ impl Service {
         use crate::phone::bridge::{ModeChange, ModelChange};
         match self.phone_model_change(session)? {
             ModelChange::Codex => Some(ModeChange::Codex),
+            // Claude Code takes /plan in a terminal alone, and an Orca chat
+            // has none to press Shift+Tab in either (#630).
+            ModelChange::Claude if self.in_orca_chat(session) => None,
             ModelChange::Claude => {
                 let cycles = self.background_of(session).is_some() || {
                     let inner = self.inner.lock().unwrap();
@@ -4586,8 +4604,9 @@ impl Service {
                 let Some(current) = current else {
                     return Some("unreachable");
                 };
-                if super::codex::local::as_session(&current, ContentPolicy::default()).phase
-                    != models::SessionPhase::Idle
+                if !current.chat
+                    && super::codex::local::as_session(&current, ContentPolicy::default()).phase
+                        != models::SessionPhase::Idle
                 {
                     return Some("waiting");
                 }
@@ -4739,7 +4758,13 @@ impl Service {
                 _ => {}
             }
         }
-        match hosts::press(pid as u32, &located, hosts::Key::Escape) {
+        // A chat of Orca's has no terminal: Orca stops its turn, and nothing
+        // is put back in a prompt (#630).
+        let chat = hosts::stop_chat(&located);
+        let restored = restored.filter(|_| chat.is_none());
+        let stopped =
+            chat.unwrap_or_else(|| hosts::press(pid as u32, &located, hosts::Key::Escape));
+        match stopped {
             Ok(()) => {
                 // Stopped before the model answered, the prompt goes back to
                 // the input: cleared once Claude Code rests, before anything
@@ -5425,6 +5450,26 @@ impl Service {
             }
             return ok;
         }
+        // A Codex chat of Orca's is known by its own process, and has no
+        // terminal among those looked through below (#630).
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            let chat = {
+                let inner = self.inner.lock().unwrap();
+                inner
+                    .local_codex
+                    .iter()
+                    .find(|s| s.id == session && s.chat)
+                    .map(|s| (s.pid, s.cwd.clone()))
+            };
+            if let Some((pid, cwd)) = chat {
+                let ok = hosts::locate(pid).is_some_and(|l| hosts::focus(pid, &l, &cwd));
+                if ok {
+                    self.acknowledge(session);
+                }
+                return ok;
+            }
+        }
         let codex_target = {
             let inner = self.inner.lock().unwrap();
             inner
@@ -5498,6 +5543,7 @@ fn host_kind(host: &hosts::Host) -> HostKind {
         hosts::Host::Warp { .. } => HostKind::Warp,
         hosts::Host::LinuxTab { .. } => HostKind::LinuxTab,
         hosts::Host::Orca { .. } => HostKind::Orca,
+        hosts::Host::OrcaChat { .. } => HostKind::OrcaChat,
         hosts::Host::App { .. } => HostKind::App,
         hosts::Host::Unknown => HostKind::Unknown,
     }
@@ -6453,8 +6499,9 @@ fn context_window(inner: &mut Inner, home: Option<&str>, model: &str, t: Time) -
 /// Why the island can't stop a session's turn (#309). Escape interrupts a
 /// Claude Code turn, so it goes only to one that is working, never while a
 /// dialog waits (there it would answer the dialog, which is Deny's job), and
-/// only where the island can press keys.
-fn stop_refusal(session: &Session, asking: bool, takes_keys: bool) -> Option<&'static str> {
+/// only where the island can press keys, or in an agent chat of Orca's, which
+/// Orca stops (#630).
+fn stop_refusal(session: &Session, asking: bool, stops: bool) -> Option<&'static str> {
     if session.provider != models::Provider::Claude
         || session.remote.is_some()
         || session.background.is_some()
@@ -6468,7 +6515,7 @@ fn stop_refusal(session: &Session, asking: bool, takes_keys: bool) -> Option<&'s
     if !session.phase.is_working() {
         return Some("idle");
     }
-    (!takes_keys).then_some("unreachable")
+    (!stops).then_some("unreachable")
 }
 
 /// The process and terminal to press Escape in, or why not.
@@ -6479,7 +6526,7 @@ fn stop_target(inner: &Inner, session: &Session) -> Result<(i32, Located), &'sta
     match stop_refusal(
         session,
         asking,
-        located.is_some_and(|l| hosts::takes_keys(&l.host)),
+        located.is_some_and(|l| hosts::stops(&l.host)),
     ) {
         None => located
             .map(|l| (session.pid, l.clone()))

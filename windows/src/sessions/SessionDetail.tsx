@@ -68,6 +68,7 @@ import {
   RemoteHostMark,
   MultiplexerMark,
   EditorMark,
+  OrcaChatMark,
   multiplexerOf,
   WorktreeBar,
 } from "./Background";
@@ -293,6 +294,7 @@ export function SessionDetail({ session, enlarged = false }: { session: Session;
                   detached={detached !== null && detached.id === session.id && Date.now() / 1000 < detached.until}
                 />
               ) : null}
+              {session.host === "orcaChat" ? <OrcaChatMark agent={PROVIDER_NAMES[session.provider]} /> : null}
               {session.editor ? <EditorMark agent={PROVIDER_NAMES[session.provider]} editor={session.editor} /> : null}
               {session.accountLabel ? <AccountMark name={session.accountLabel} /> : null}
               {session.autoMode ? <AutoMark provider={session.provider} /> : null}

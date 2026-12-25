@@ -9,6 +9,7 @@ describe("Claude Desktop in Sessions (#246)", () => {
   it("answers a Code tab or Cowork session's request in the app", () => {
     expect(S.answerInSession({ provider: "claude", origin: "cowork" })).toBe("Answer this one in Claude Desktop.");
     expect(S.answerInSession({ provider: "claude", origin: "desktop" })).toBe("Answer this one in Claude Desktop.");
+    expect(S.answerInSession({ provider: "codex", host: "orcaChat" })).toBe("Answer this one in Orca.");
     expect(S.answerInSession({ provider: "claude" })).toBe(S.answerInTerminal);
     expect(S.answerInSession({ provider: "gemini" })).toBe(S.answerIn("gemini"));
   });

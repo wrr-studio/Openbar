@@ -361,9 +361,12 @@ export const S = {
       ? tf("windows.sessions.onlyAgentAnswers", PROVIDER_NAMES[provider])
       : tf("windows.sessions.answerInAgent", PROVIDER_NAMES[provider]);
   },
-  /** The same for one session: the Claude app for its own sessions (#246). */
-  answerInSession(session: Pick<Session, "provider" | "origin">) {
-    return session.origin ? tf("windows.sessions.answerInAgent", CLAUDE_DESKTOP) : this.answerIn(session.provider);
+  /** The same for one session: the Claude app for its own sessions (#246),
+   * Orca for its chats, which have no terminal (#630). */
+  answerInSession(session: Pick<Session, "provider" | "origin"> & Partial<Pick<Session, "host">>) {
+    if (session.origin) return tf("windows.sessions.answerInAgent", CLAUDE_DESKTOP);
+    if (session.host === "orcaChat") return tf("windows.sessions.answerInAgent", "Orca");
+    return this.answerIn(session.provider);
   },
   /** The label on a Claude app session's row, a product name in every language. */
   originMark: (origin: SessionOrigin) => (origin === "cowork" ? "Cowork" : "Desktop"),

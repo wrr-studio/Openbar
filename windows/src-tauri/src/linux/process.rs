@@ -151,6 +151,18 @@ pub fn started_at(pid: u32) -> Option<f64> {
     epoch_of_ticks(ticks)
 }
 
+/// The process among `pids` that has the file open.
+pub fn holder(path: &std::path::Path, pids: &[u32]) -> Option<u32> {
+    let path = path.canonicalize().ok()?;
+    pids.iter().copied().find(|&pid| {
+        std::fs::read_dir(proc(pid, "fd"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|open| std::fs::read_link(open.path()).is_ok_and(|to| to == path))
+    })
+}
+
 /// Alive and not a zombie waiting for its parent.
 pub fn is_running(pid: u32) -> bool {
     stat(pid).is_some_and(|(state, _, _)| state != 'Z' && state != 'X')

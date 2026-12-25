@@ -114,6 +114,14 @@ pub enum Host {
         handle: String,
         user_data: String,
     },
+    /// An agent chat or a bot's session of Orca (#630), which runs without a
+    /// terminal, by Orca's id for it and the data folder as above. It takes
+    /// replies, but no keys.
+    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+    OrcaChat {
+        session: String,
+        user_data: String,
+    },
     /// Some other terminal owns the session (no replies, Open only raises
     /// it), named so the island can say which.
     App {
@@ -139,6 +147,7 @@ impl Host {
                 | Host::LinuxTab { .. }
                 | Host::Orca { .. }
         ) || matches!(self, Host::JetBrains { ide_pid, .. } if jetbrains::listening(*ide_pid))
+            || matches!(self, Host::OrcaChat { session, .. } if orca::takes_messages(session))
     }
 
     /// The app as the person knows it, for "Open in …" and the notice
@@ -164,7 +173,7 @@ impl Host {
             Host::Kitty { .. } => Some("kitty".into()),
             Host::Alacritty { .. } => Some("Alacritty".into()),
             Host::Warp { .. } => Some("Warp".into()),
-            Host::Orca { .. } => Some("Orca".into()),
+            Host::Orca { .. } | Host::OrcaChat { .. } => Some("Orca".into()),
             Host::App { name } | Host::LinuxTab { name, .. } => Some(name.clone()),
             Host::Conhost | Host::Unknown => None,
         }
@@ -256,8 +265,12 @@ pub fn herdr_host(
 /// Orca or, once the app restarted, nothing known at all. A terminal or an
 /// editor started from an Orca tab keeps the tab's variables but is the
 /// nearer app; a multiplexer started in one is told after this.
+///
+/// An agent chat (#630) has Orca above it too, and no terminal: a session an
+/// agent started inside the chat keeps its variables, and stays Orca's app.
 pub fn orca_host(
     located: &Located,
+    chain: &[process::Entry],
     environment: &std::collections::HashMap<String, String>,
 ) -> Option<Host> {
     let in_orca = match &located.host {
@@ -267,6 +280,21 @@ pub fn orca_host(
     };
     if !in_orca {
         return None;
+    }
+    if let Some(chat) = orca::chat_of(environment) {
+        let above = chain
+            .iter()
+            .skip(1)
+            .map(|entry| (entry.name.clone(), process::image_path(entry.pid)));
+        let started = chain
+            .iter()
+            .map(|entry| (entry.name.clone(), process::started_at(entry.pid)));
+        let left_behind = cfg!(target_os = "linux") && orca::left_behind(started);
+        let runs_it = orca::runs_the_chat(above) && !left_behind;
+        return runs_it.then_some(Host::OrcaChat {
+            session: chat.session,
+            user_data: chat.user_data,
+        });
     }
     let terminal = orca::terminal_of(environment)?;
     Some(Host::Orca {
@@ -279,6 +307,14 @@ pub fn orca_host(
 fn orca_terminal(handle: &str, user_data: &str) -> orca::Terminal {
     orca::Terminal {
         handle: handle.to_owned(),
+        user_data: user_data.to_owned(),
+    }
+}
+
+/// The chat a Host::OrcaChat names.
+fn orca_chat(session: &str, user_data: &str) -> orca::Chat {
+    orca::Chat {
+        session: session.to_owned(),
         user_data: user_data.to_owned(),
     }
 }
@@ -424,6 +460,7 @@ pub fn locate(pid: u32) -> Option<Located> {
     // Orca is reached by the terminal its handle names (#570).
     if let Some(host) = orca_host(
         &located,
+        &chain,
         &process::environment_values(pid, &orca::VARIABLES),
     ) {
         located.host = host;
@@ -517,6 +554,9 @@ pub use crate::linux::hosts::locate;
 #[derive(Debug, PartialEq, Eq)]
 pub enum DeliveryError {
     Unreachable,
+    /// The session started asking something first, and nothing went in: a
+    /// chat of Orca's takes the reply whole (#630).
+    Waiting,
     /// The words went in, but the session started asking something before
     /// the Return: it wasn't pressed, as the dialog would take it for its
     /// first choice, a Yes (#497). The words may still sit in its prompt.
@@ -549,6 +589,7 @@ impl DeliveryError {
     pub fn code(&self) -> &'static str {
         match self {
             DeliveryError::Unreachable => "unreachable",
+            DeliveryError::Waiting => "waiting",
             DeliveryError::Asked => "asked",
             DeliveryError::NotReturned => "notReturned",
             DeliveryError::NoBridge => "noBridge",
@@ -590,10 +631,62 @@ pub fn deliver_checked(
     images: &[String],
     before_return: &dyn Fn() -> Result<(), DeliveryError>,
 ) -> Result<(), DeliveryError> {
+    // A chat takes the reply whole (#630), so the look goes before all of it,
+    // and one Orca refuses was never sent.
+    if let Host::OrcaChat { session, user_data } = &located.host {
+        before_return().map_err(|why| match why {
+            // Nothing went in, unlike in a terminal.
+            DeliveryError::Asked => DeliveryError::Waiting,
+            why => why,
+        })?;
+        return orca_chat_send(session, user_data, text, images);
+    }
     checked(
         |may_return| type_reply(pid, located, text, images, may_return),
         before_return,
     )
+}
+
+/// Sends a reply to an agent chat of Orca's (#630).
+fn orca_chat_send(
+    session: &str,
+    user_data: &str,
+    text: &str,
+    images: &[String],
+) -> Result<(), DeliveryError> {
+    // Orca's Claude chats read no BMP, which a copied picture can be.
+    let images: Vec<String> = images
+        .iter()
+        .map(|path| png_of_bmp(path).unwrap_or_else(|| path.clone()))
+        .collect();
+    orca::chat_send(&orca_chat(session, user_data), text, &images)
+        .map_err(|()| DeliveryError::Unreachable)
+}
+
+/// The same picture kept as a PNG, when it is a BMP.
+fn png_of_bmp(path: &str) -> Option<String> {
+    if !path.to_ascii_lowercase().ends_with(".bmp") {
+        return None;
+    }
+    let picture = image::load_from_memory(&std::fs::read(path).ok()?).ok()?;
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).ok()?;
+    crate::sessions::attachments::keep(png.get_ref()).ok()
+}
+
+/// Stops the turn of an agent chat of Orca's, which has no terminal to press
+/// Escape in (#630). None for any other host.
+pub fn stop_chat(located: &Located) -> Option<Result<(), DeliveryError>> {
+    let Host::OrcaChat { session, user_data } = &located.host else {
+        return None;
+    };
+    Some(orca::chat_stop(&orca_chat(session, user_data)).map_err(|_| DeliveryError::Unreachable))
+}
+
+/// Whether the island can stop a turn in the host: with Escape, or as Orca
+/// stops a chat's (#630).
+pub fn stops(host: &Host) -> bool {
+    takes_keys(host) || matches!(host, Host::OrcaChat { .. })
 }
 
 /// A reply `typing` types, asking `may_return` right before its Return
@@ -867,7 +960,8 @@ pub fn takes_keys(host: &Host) -> bool {
         Host::Alacritty { .. } | Host::Warp { .. } => cfg!(any(windows, target_os = "linux")),
         // The JetBrains bridge types keys as they are (#329).
         Host::JetBrains { ide_pid, .. } => jetbrains::listening(*ide_pid),
-        Host::Vscode { .. } | Host::App { .. } | Host::Unknown => false,
+        // A chat has no terminal to press them in (#630).
+        Host::OrcaChat { .. } | Host::Vscode { .. } | Host::App { .. } | Host::Unknown => false,
     }
 }
 
@@ -1162,6 +1256,18 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
             let _ = platform_raise_host(&[app], cwd);
             true
         }
+        // The same for a chat's tab (#630); one Orca can't select still
+        // brings its window.
+        Host::OrcaChat { session, user_data } => {
+            match orca::chat_focus(&orca_chat(session, user_data)) {
+                Some(app) => {
+                    allow_foreground(app);
+                    let _ = platform_raise_host(&[app], cwd);
+                    true
+                }
+                None => platform_raise_host(&located.ancestors, cwd),
+            }
+        }
         #[cfg(target_os = "linux")]
         Host::Tmux { .. }
         | Host::Kitty { .. }
@@ -1265,6 +1371,13 @@ pub fn shown(pid: u32, located: &Located) -> Option<bool> {
                 return Some(false);
             }
             orca::shown(&terminal, &reached.runtime, reached.worktree.as_deref()?)
+        }
+        Host::OrcaChat { session, user_data } => {
+            let runtime = orca::runtime(user_data)?;
+            if !in_front(runtime.pid) {
+                return Some(false);
+            }
+            orca::chat_shown(&orca_chat(session, user_data), &runtime)
         }
         #[cfg(target_os = "linux")]
         Host::Tmux { .. } | Host::Kitty { .. } | Host::Alacritty { .. } | Host::Warp { .. } => {
@@ -1557,6 +1670,7 @@ pub fn types_codex(host: &Host) -> bool {
                 | Host::Alacritty { .. }
                 | Host::Warp { .. }
                 | Host::Orca { .. }
+                | Host::OrcaChat { .. }
         )
     } else {
         matches!(
@@ -1569,6 +1683,7 @@ pub fn types_codex(host: &Host) -> bool {
                 | Host::Warp { .. }
                 | Host::LinuxTab { .. }
                 | Host::Orca { .. }
+                | Host::OrcaChat { .. }
                 | Host::Wezterm { .. }
         )
     }
@@ -1609,6 +1724,7 @@ pub fn deliver_codex(
             &|| true,
         )
         .map_err(|_| DeliveryError::Unreachable),
+        Host::OrcaChat { session, user_data } => orca_chat_send(session, user_data, text, images),
         _ => Err(DeliveryError::Unreachable),
     }
 }
@@ -2356,11 +2472,11 @@ mod tests {
         };
         // Under Orca's daemon, whose app may be gone, or under Orca itself.
         assert_eq!(
-            orca_host(&at(Host::Conhost), &environment),
+            orca_host(&at(Host::Conhost), &[], &environment),
             Some(orca.clone())
         );
         assert_eq!(
-            orca_host(&at(Host::Unknown), &environment),
+            orca_host(&at(Host::Unknown), &[], &environment),
             Some(orca.clone())
         );
         assert_eq!(
@@ -2368,6 +2484,7 @@ mod tests {
                 &at(Host::App {
                     name: "Orca".into()
                 }),
+                &[],
                 &environment
             ),
             Some(orca.clone())
@@ -2378,7 +2495,11 @@ mod tests {
         // A terminal or an editor started from an Orca tab keeps its variables
         // but is the nearer app.
         assert_eq!(
-            orca_host(&at(Host::WindowsTerminal { terminal_pid: 3 }), &environment),
+            orca_host(
+                &at(Host::WindowsTerminal { terminal_pid: 3 }),
+                &[],
+                &environment
+            ),
             None
         );
         assert_eq!(
@@ -2387,6 +2508,7 @@ mod tests {
                     ide: "vscode".into(),
                     ide_pid: 3
                 }),
+                &[],
                 &environment
             ),
             None
@@ -2396,10 +2518,123 @@ mod tests {
                 &at(Host::App {
                     name: "WezTerm".into()
                 }),
+                &[],
                 &environment
             ),
             None
         );
+    }
+
+    #[test]
+    fn an_orca_chat_is_found_by_its_id() {
+        let data = if cfg!(windows) {
+            r"C:\Users\me\AppData\Roaming\orca"
+        } else {
+            "/home/me/.config/orca"
+        };
+        let environment: std::collections::HashMap<String, String> = [
+            (orca::CHAT, "3cf1e67c-c26c-4562-beaa-56392f3c49ca"),
+            (orca::STRUCTURED, "1"),
+            (orca::USER_DATA, data),
+        ]
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+        let chat = Host::OrcaChat {
+            session: "3cf1e67c-c26c-4562-beaa-56392f3c49ca".into(),
+            user_data: data.into(),
+        };
+        let app = |name: &str| Located {
+            host: Host::App { name: name.into() },
+            ancestors: vec![1, 2],
+        };
+        let orca = if cfg!(windows) {
+            "Orca.exe"
+        } else {
+            "orca-ide"
+        };
+        let unknown = Located {
+            host: Host::Unknown,
+            ancestors: vec![1, 2],
+        };
+        // Process numbers no system gives out: only the names tell.
+        let above = |names: &[&str]| -> Vec<Entry> {
+            names
+                .iter()
+                .enumerate()
+                .map(|(i, name)| Entry {
+                    pid: u32::MAX - 8 + i as u32,
+                    name: (*name).into(),
+                })
+                .collect()
+        };
+        let own = above(&["claude", "orca-provider-exec", orca, "claude"]);
+        assert_eq!(
+            orca_host(&app("Orca"), &own, &environment),
+            Some(chat.clone()),
+            "what runs above Orca is no part of the chat"
+        );
+        // A `claude` the chat's agent ran: a reply to it is no reply to the chat.
+        let nested = above(&["claude", "zsh", "claude", "orca-provider-exec", orca]);
+        assert_eq!(orca_host(&app("Orca"), &nested, &environment), None);
+        // One it left in the background has nobody of the chat's above it.
+        let left = above(&["claude", "timeout", "systemd"]);
+        assert_eq!(orca_host(&unknown, &left, &environment), None);
+        // An editor's terminal opened from the chat is the nearer app.
+        assert_eq!(orca_host(&app("WezTerm"), &own, &environment), None);
+        // A bot's seat in a group room answers the room alone.
+        let seat = Host::OrcaChat {
+            session: "bot-group-member-3cf1e67c-c26c-4562-beaa-56392f3c49ca".into(),
+            user_data: data.into(),
+        };
+        assert!(!seat.accepts_replies() && stops(&seat));
+
+        assert_eq!(chat.display_name().as_deref(), Some("Orca"));
+        assert!(chat.accepts_replies() && stops(&chat));
+        assert!(!takes_keys(&chat), "there is no terminal to press them in");
+        #[cfg(any(windows, target_os = "linux"))]
+        assert!(types_codex(&chat));
+        assert!(stop_chat(&app("Orca")).is_none());
+    }
+
+    #[test]
+    fn a_bmp_goes_to_a_chat_as_a_png() {
+        let bmp = std::env::temp_dir().join(format!("ob-orca-{}.BMP", std::process::id()));
+        image::RgbImage::from_pixel(3, 2, image::Rgb([200, 30, 30]))
+            .save_with_format(&bmp, image::ImageFormat::Bmp)
+            .unwrap();
+        let png = png_of_bmp(&bmp.to_string_lossy()).expect("a PNG of it");
+        let read = image::open(&png).unwrap().to_rgb8();
+        assert!(png.ends_with(".png"));
+        assert_eq!(
+            (read.dimensions(), read.get_pixel(1, 1).0),
+            ((3, 2), [200, 30, 30])
+        );
+        assert_eq!(png_of_bmp("/tmp/a.png"), None);
+        assert_eq!(png_of_bmp("/nowhere/a.bmp"), None);
+        let _ = std::fs::remove_file(bmp);
+        let _ = std::fs::remove_file(png);
+    }
+
+    #[test]
+    fn a_reply_to_a_chat_asks_first_and_says_what_became_of_it() {
+        let located = Located {
+            host: Host::OrcaChat {
+                session: "3cf1e67c-c26c-4562-beaa-56392f3c49ca".into(),
+                user_data: std::env::temp_dir()
+                    .join("no-orca-here")
+                    .to_string_lossy()
+                    .into_owned(),
+            },
+            ancestors: vec![],
+        };
+        let asked = deliver_checked(1, &located, "hi", &[], &|| Err(DeliveryError::Asked));
+        assert_eq!(asked, Err(DeliveryError::Waiting));
+        // No Orca runs there: nothing went out, so not "not returned".
+        let gone = deliver_checked(1, &located, "hi", &[], &|| Ok(()));
+        assert_eq!(gone, Err(DeliveryError::Unreachable));
+        // The lone Return some agents' prompts want has nothing to send here.
+        assert_eq!(deliver(1, &located, "", &[]), Ok(()));
     }
 
     #[test]

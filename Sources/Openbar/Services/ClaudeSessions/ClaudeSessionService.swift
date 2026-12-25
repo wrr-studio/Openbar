@@ -234,6 +234,8 @@ final class ClaudeSessionService: ObservableObject {
     /// Codex's terminal UIs by working folder, refreshed each tick, so Open
     /// and the host of a Codex session find its terminal.
     private var codexTerminals: [(pid: Int32, cwd: String)] = []
+    /// Orca's Codex chats, whose threads Codex's server doesn't list (#630).
+    private var codexChats: [CodexOrcaChat] = []
     /// OpenClaw's terminal UIs, looked for every few ticks while its gateway reports (#316).
     private var openclawTerminals: [Int32] = []
     /// Gemini CLI's, Copilot CLI's, OpenCode's and Cursor's sessions, from
@@ -476,6 +478,7 @@ final class ClaudeSessionService: ObservableObject {
             codex?.stop()
             codex = nil
             codexTerminals = []
+            codexChats = []
             agentColors.reset()
             engine.ingest(records: [], now: Date.distantFuture)
         }
@@ -1251,6 +1254,15 @@ final class ClaudeSessionService: ObservableObject {
             }
             return
         }
+        if session.provider == .codex, case .orcaChat = session.host {
+            // A chat of Orca's, whose server only Orca talks to (#630).
+            let bridge = ClaudeTerminalBridge.folder(home: home)
+            actions.async { [self] in
+                finishSend(ClaudeTerminalReply.send(reply, images: images, to: session, bridge: bridge),
+                           session: session, keep: keep, completion: completion)
+            }
+            return
+        }
         if session.provider == .codex {
             // Codex takes replies through its server: nothing is typed into
             // the terminal, and images go as the files they are.
@@ -1324,7 +1336,7 @@ final class ClaudeSessionService: ObservableObject {
         queue.async { [self] in
             guard let session = latest.first(where: { $0.id == id }) else { return done(.unreachable) }
             if let refusal = ClaudeSessionStop.refusal(session, asking: asking(id),
-                                                       takesEscape: ClaudeSessionStop.takesEscape(session.host)) {
+                                                       takesEscape: ClaudeSessionStop.stops(session.host)) {
                 return done(refusal)
             }
             let restored = engine.unansweredPrompt(of: id)
@@ -1336,11 +1348,20 @@ final class ClaudeSessionService: ObservableObject {
                 let now = ClaudeSessionRegistryReader.read(folders).first { $0.pid == session.pid }
                 if now?.sessionID != session.id { return done(.unreachable) }
                 if now?.status == .waiting { return done(.waiting) }
-                guard ClaudeTerminalReply.press([.keys([.escape])], to: session) == nil else { return done(.unreachable) }
+                // A chat of Orca's has no terminal: Orca stops its turn, and
+                // nothing is put back in a prompt (#630).
+                let inChat: Bool
+                if case .orcaChat(let chat) = session.host {
+                    guard ClaudeOrca.stop(chat, pid: session.pid) else { return done(.unreachable) }
+                    inChat = true
+                } else {
+                    guard ClaudeTerminalReply.press([.keys([.escape])], to: session) == nil else { return done(.unreachable) }
+                    inChat = false
+                }
                 // Stopped before the model answered, the prompt goes back to the
                 // input: cleared once Claude Code rests, before anything else is
                 // typed there (#309).
-                if let restored, Self.rests(session, folders: folders),
+                if !inChat, let restored, Self.rests(session, folders: folders),
                    !ClaudeSessionStop.interrupted(Self.written(transcript, since: written)) {
                     _ = ClaudeTerminalReply.press([.wait(0.3), .keys(ClaudeSessionStop.clearRestored(restored))], to: session)
                 }
@@ -1427,7 +1448,7 @@ final class ClaudeSessionService: ObservableObject {
             var session = session
             let asking = asking(session.id)
             session.canStop = ClaudeSessionStop.refusal(session, asking: asking,
-                                                        takesEscape: ClaudeSessionStop.takesEscape(session.host)) == nil
+                                                        takesEscape: ClaudeSessionStop.stops(session.host)) == nil
             session.canCompact = ClaudeSessionStop.compactRefusal(session, asking: asking) == nil
             session.stoppedAt = stopped[session.id]
             return session
@@ -1863,6 +1884,9 @@ final class ClaudeSessionService: ObservableObject {
     /// Whether, and how, the session's mode can change from the phone: the
     /// sessions whose model can (`modelChange`). Main thread.
     func modeChange(of session: ClaudeSession, completion: @escaping (ModeChange?) -> Void) {
+        // Claude Code takes /plan in a terminal alone, and an Orca chat has
+        // none to press Shift+Tab in either (#630).
+        if session.host.chatApp != nil { return completion(nil) }
         modelChange(of: session) { change in
             switch change {
             case .claude: completion(.claude(cycles: PhoneModeSwitch.cycles(session.host)))
@@ -4021,6 +4045,7 @@ final class ClaudeSessionService: ObservableObject {
         } else if ticks % Self.sideFilesEvery == 0 {
             codexTerminals = ClaudeSessionHosts.codexTerminals()
         }
+        if ticks % Self.sideFilesEvery == 0 { codexChats = CodexOrcaChat.running(known: codexChats) }
         let codexPids = Set(codexTerminals.map(\.pid))
         releaseAgents(now: now)
         endCancelledKiroTurns(now: now)
@@ -4372,6 +4397,8 @@ final class ClaudeSessionService: ObservableObject {
         var codexSessions = fromCodex.sessions.map { session in
             placed(session, others: fromCodex.sessions.filter { $0.id != session.id }.map(\.cwd))
         }
+        codexSessions += codexChats.filter { chat in !codexSessions.contains { $0.id == chat.thread.id } && !hookAgents.owns(chat.thread.id) }
+            .map { $0.session(previews: engine.policy.previews) }
         var codexEvents = fromCodex.events
         // Hosts' threads keep their host: no terminal here shows them.
         for alias in remoteCodex.keys.sorted() {
@@ -4812,16 +4839,19 @@ extension ClaudeSessionHosts {
         // tmux names its pane in the environment of everything started in
         // it, an editor opened from it too: the pane has to be the session's.
         if case .tmux(var target) = host {
-            guard ClaudeTmux.holds(target, tty: device) else {
+            if ClaudeTmux.holds(target, tty: device) {
+                // The terminal showing it, for its name; Open looks again.
+                if let client = ClaudeTmux.client(of: target), let outer = Self.host(of: client.pid).bundle {
+                    target.outer = outer
+                    host = .tmux(target)
+                }
+            } else {
+                // Told by the rest, which is checked below like any other: a
+                // pane Orca runs Claude Agent Teams in names a tmux of Orca's
+                // own that isn't one (#630).
                 environment["TMUX"] = nil
                 environment["TMUX_PANE"] = nil
-                return cmuxChecked(classify(bundle: bundle, tty: device, port: port, environment: environment, owner: owner),
-                                   pid: pid, environment: environment, bundle: bundle, device: device, port: port, owner: owner)
-            }
-            // The terminal showing it, for its name; Open looks again.
-            if let client = ClaudeTmux.client(of: target), let outer = Self.host(of: client.pid).bundle {
-                target.outer = outer
-                host = .tmux(target)
+                host = classify(bundle: bundle, tty: device, port: port, environment: environment, owner: owner)
             }
         }
         // Warp's variables reach whatever is started from its tabs, an editor
@@ -4842,8 +4872,16 @@ extension ClaudeSessionHosts {
         // or another terminal among them; only a session with nothing but
         // Orca above it is in its terminal (#570). The others are the nearer
         // app's, as before.
-        if case .orca = host, !ClaudeOrca.holds(pid: pid) {
-            for key in ClaudeOrcaTerminal.keys { environment[key] = nil }
+        // A chat of Orca's is told apart from what its agent started the same
+        // way, by what is above the session (#630).
+        let strayed: Bool
+        switch host {
+        case .orca: strayed = !ClaudeOrca.holds(pid: pid)
+        case .orcaChat: strayed = !ClaudeOrca.holdsChat(pid: pid)
+        default: strayed = false
+        }
+        if strayed {
+            for key in ClaudeOrcaTerminal.keys + ClaudeOrcaChat.keys { environment[key] = nil }
             if let inherited = environment["__CFBundleIdentifier"], ClaudeOrca.isBundle(inherited) { environment["__CFBundleIdentifier"] = nil }
             let owner = ResponsibleProcess.regularAppOwner(of: pid)?.bundleIdentifier
             host = classify(bundle: environment["__CFBundleIdentifier"], tty: device, port: port, environment: environment, owner: owner)
@@ -4858,7 +4896,7 @@ extension ClaudeSessionHosts {
         // tell (#326). A multiplexer inside it stays the inner terminal.
         if environment[ClaudeAlacritty.windowVariable] != nil, let device {
             switch host {
-            case .tmux, .zellij, .herdr, .cmux, .orca, .background, .remote, .alacritty:
+            case .tmux, .zellij, .herdr, .cmux, .orca, .orcaChat, .background, .remote, .alacritty:
                 break
             default:
                 if ClaudeAlacritty.app(above: pid) != nil { return .alacritty(tty: device) }
@@ -4974,6 +5012,10 @@ enum ClaudeHostFocus {
         case .orca(let target):
             // Its window, worktree, tab and pane (#570).
             return ClaudeOrca.focus(target, pid: pid)
+        case .orcaChat(let chat):
+            // Its workspace and the chat's tab; else Orca as a whole (#630).
+            if ClaudeOrca.focus(chat, pid: pid) { return true }
+            return activate(ClaudeOrca.bundle, window: nil)
         case .wezterm(let pane, let socket):
             guard let found = ClaudeWezTerm.focus(pane: pane, socket: socket, tty: ClaudeSessionHosts.tty(of: pid)) else {
                 return activate(ClaudeTerminalApps.wezterm, window: nil)
@@ -5174,6 +5216,11 @@ enum ClaudeTerminalReply {
                                       beforeReturn: beforeReturn)
         }
         switch session.host {
+        case .orcaChat(let chat):
+            // The chat takes the reply whole, so the look goes before all of
+            // it: a refusal there leaves nothing typed (#630).
+            if let refusal = beforeReturn?() { return refusal == .askedFirst ? .waiting : refusal }
+            return ClaudeOrca.send(text, images: paths, to: chat, pid: session.pid)
         case .terminal(let tty):
             // Kimi Code sends on the return that comes with the paste there; a
             // second one would answer the dialog it may open next (#240).

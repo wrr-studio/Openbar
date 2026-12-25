@@ -6,20 +6,25 @@
 //! it, or use a separate server. A rollout belongs to the TUI in its folder
 //! that started last before it, and each TUI shows its newest one; no stale
 //! file alone makes a row.
+//!
+//! A Codex chat of Orca's (#630) runs an app-server of its own, which only
+//! Orca talks to, and whose environment names the chat. The rollout is the
+//! one that names the chat's scratch folder or, as a chat with full access
+//! names none, the one the server has open.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use chrono::{Days, Local, NaiveDate, NaiveDateTime, TimeZone};
 use serde_json::{Value, json};
 
 use super::state::State;
 use crate::hooks::installer;
-use crate::hosts::process;
+use crate::hosts::{orca, process};
 use crate::sessions::models::{ChatMessage, ChatRole, ContentPolicy, Session, SessionPhase, Time};
 
 /// Rollout names keep whole seconds; process start times do not.
@@ -35,15 +40,19 @@ pub struct LocalSession {
     pub cwd: String,
     pub started: Time,
     pub path: PathBuf,
+    /// A chat of Orca's, not a terminal UI (#630).
+    pub chat: bool,
 }
 
-/// A live interactive `codex.exe`.
+/// A live interactive `codex.exe`, or the server of an Orca chat.
 struct Tui {
     pid: u32,
     started: Time,
     home: PathBuf,
     cwd: String,
     resume: Option<String>,
+    /// The scratch folder's name of the Orca chat it serves (#630).
+    chat: Option<String>,
 }
 
 /// A rollout's first line, which never changes once written.
@@ -53,9 +62,55 @@ struct Meta {
     cwd: String,
     /// The TUI's own thread, not `codex exec`, a subagent or an editor's.
     tui: bool,
+    /// The scratch folder's name of the Orca chat it is the thread of (#630).
+    chat: Option<String>,
+    /// The thread of an Orca chat that names no such folder.
+    orca: bool,
+}
+
+/// Which chat's server has a rollout open, and when that was asked.
+type Holders = HashMap<PathBuf, (Instant, Option<u32>)>;
+
+static HOLDERS: LazyLock<Mutex<Holders>> = LazyLock::new(Mutex::default);
+
+/// How long a rollout no chat's server has open is left alone.
+const ASK_AGAIN: Duration = Duration::from_secs(10);
+
+/// The chat's server, one of `pids`, that has the rollout open.
+fn holder(path: &Path, pids: &[u32]) -> Option<u32> {
+    if let Some((asked, found)) = HOLDERS.lock().unwrap().get(path) {
+        match found {
+            Some(pid) if pids.contains(pid) => return Some(*pid),
+            None if asked.elapsed() < ASK_AGAIN => return None,
+            _ => {}
+        }
+    }
+    let found = process::holder(path, pids);
+    HOLDERS
+        .lock()
+        .unwrap()
+        .insert(path.to_path_buf(), (Instant::now(), found));
+    found
 }
 
 static METAS: LazyLock<Mutex<HashMap<PathBuf, Meta>>> = LazyLock::new(Mutex::default);
+
+/// The scratch folder Orca gave the chat, among the thread's folders: Orca
+/// adds it to the ones its agent works in. A subagent's thread, whose source
+/// is no plain word, isn't the chat's.
+fn chat_folder(payload: &Value) -> Option<String> {
+    payload.get("source")?.as_str()?;
+    payload
+        .get("runtime_workspace_roots")?
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .find_map(|root| {
+            let mut parts = root.trim_end_matches(['/', '\\']).rsplit(['/', '\\']);
+            let name = parts.next()?;
+            (parts.next() == Some("chat-scratch")).then(|| name.to_owned())
+        })
+}
 
 fn same_folder(a: &str, b: &str) -> bool {
     a.trim_end_matches(['/', '\\'])
@@ -97,12 +152,18 @@ fn read_meta(path: &Path) -> Option<Meta> {
         return None;
     }
     let payload = value.get("payload")?;
+    let chat = chat_folder(payload);
+    let text = |key: &str| payload.get(key).and_then(Value::as_str);
     Some(Meta {
         id: payload.get("id")?.as_str()?.to_owned(),
         cwd: payload.get("cwd")?.as_str()?.to_owned(),
         tui: payload
             .get("source")
             .is_none_or(|source| source.as_str() == Some("cli")),
+        orca: chat.is_none()
+            && text("originator") == Some("orca_desktop")
+            && text("source").is_some(),
+        chat,
     })
 }
 
@@ -153,7 +214,7 @@ fn scan_days() -> Vec<NaiveDate> {
 /// Each TUI's newest thread. A rollout goes to the TUI in the same home and
 /// folder that started last before the thread did, so two terminals in one
 /// folder keep their own and a `/new` moves the row to the new thread.
-fn assign(tuis: &[Tui]) -> Vec<LocalSession> {
+fn assign(tuis: &[Tui], holder: impl Fn(&Path, &[u32]) -> Option<u32>) -> Vec<LocalSession> {
     let mut best: Vec<Option<(Time, Meta, PathBuf)>> = tuis.iter().map(|_| None).collect();
     let mut seen = HashSet::new();
     let mut homes: Vec<&Path> = Vec::new();
@@ -166,6 +227,11 @@ fn assign(tuis: &[Tui]) -> Vec<LocalSession> {
         let earliest = tuis
             .iter()
             .filter(|t| t.home == home)
+            .map(|t| t.started)
+            .fold(f64::INFINITY, f64::min);
+        let earliest_tui = tuis
+            .iter()
+            .filter(|t| t.home == home && t.chat.is_none())
             .map(|t| t.started)
             .fold(f64::INFINITY, f64::min);
         for day in scan_days() {
@@ -200,9 +266,32 @@ fn assign(tuis: &[Tui]) -> Vec<LocalSession> {
                     }
                 }
                 seen.insert(path.clone());
-                let Some(meta) = cached_meta(&path).filter(|m| m.tui) else {
+                let Some(meta) = cached_meta(&path).filter(|m| m.tui || m.orca || m.chat.is_some())
+                else {
                     continue;
                 };
+                if meta.orca || meta.chat.is_some() {
+                    let owner = if meta.orca {
+                        let servers: Vec<u32> = tuis
+                            .iter()
+                            .filter(|t| t.home == home && t.chat.is_some())
+                            .map(|t| t.pid)
+                            .collect();
+                        (!servers.is_empty())
+                            .then(|| holder(&path, &servers))
+                            .flatten()
+                            .and_then(|pid| tuis.iter().position(|t| t.pid == pid))
+                    } else {
+                        tuis.iter()
+                            .position(|t| t.home == home && t.chat == meta.chat)
+                    };
+                    if let Some(i) = owner
+                        && best[i].as_ref().is_none_or(|(old, ..)| begun > *old)
+                    {
+                        best[i] = Some((begun, meta, path));
+                    }
+                    continue;
+                }
                 // A resumed process can be newer than its original rollout.
                 // The explicit thread id is reliable before any new turn;
                 // otherwise require activity written after it started, and
@@ -210,7 +299,9 @@ fn assign(tuis: &[Tui]) -> Vec<LocalSession> {
                 let matching: Vec<_> = tuis
                     .iter()
                     .enumerate()
-                    .filter(|(_, t)| t.home == home && same_folder(&t.cwd, &meta.cwd))
+                    .filter(|(_, t)| {
+                        t.home == home && t.chat.is_none() && same_folder(&t.cwd, &meta.cwd)
+                    })
                     .collect();
                 let explicit = matching
                     .iter()
@@ -219,7 +310,7 @@ fn assign(tuis: &[Tui]) -> Vec<LocalSession> {
                     .map(|(i, _)| *i);
                 let owner = if let Some(i) = explicit {
                     Some(i)
-                } else if begun >= earliest - SLACK {
+                } else if begun >= earliest_tui - SLACK {
                     matching
                         .iter()
                         .filter(|(_, t)| t.started - SLACK <= begun)
@@ -244,6 +335,10 @@ fn assign(tuis: &[Tui]) -> Vec<LocalSession> {
         }
     }
     METAS.lock().unwrap().retain(|path, _| seen.contains(path));
+    HOLDERS
+        .lock()
+        .unwrap()
+        .retain(|path, _| seen.contains(path));
     tuis.iter()
         .zip(best)
         .filter_map(|(tui, found)| {
@@ -254,12 +349,14 @@ fn assign(tuis: &[Tui]) -> Vec<LocalSession> {
                 cwd: meta.cwd,
                 started: tui.started,
                 path,
+                chat: tui.chat.is_some(),
             })
         })
         .collect()
 }
 
-/// Only a live interactive `codex.exe` with a matching rollout gets a row.
+/// Only a live interactive `codex.exe`, or the server of an Orca chat, with a
+/// matching rollout gets a row.
 pub fn discover() -> Vec<LocalSession> {
     let mut tuis = Vec::new();
     for pid in process::pids_named("codex.exe") {
@@ -267,7 +364,12 @@ pub fn discover() -> Vec<LocalSession> {
             continue;
         };
         let command = info.command_line.to_ascii_lowercase();
-        if command.contains("app-server")
+        let chat = command
+            .contains("app-server")
+            .then(|| orca::chat_of(&process::environment_values(pid, &orca::VARIABLES)))
+            .flatten()
+            .map(|chat| orca::scratch_name(&chat.session));
+        if (command.contains("app-server") && chat.is_none())
             || command.contains(" exec")
             || command.contains(" mcp-server")
         {
@@ -287,13 +389,14 @@ pub fn discover() -> Vec<LocalSession> {
             home,
             cwd: info.cwd,
             resume: resumed_thread(&info.command_line),
+            chat,
         });
     }
     if tuis.is_empty() {
         METAS.lock().unwrap().clear();
         return Vec::new();
     }
-    assign(&tuis)
+    assign(&tuis, holder)
 }
 
 struct Transcript {
@@ -407,7 +510,7 @@ fn transcript(path: &Path, previews: bool) -> Transcript {
             })
             .filter_map(|c| c.get("text").and_then(Value::as_str))
             // The hint a prompt from the phone carried is for Codex alone (#497).
-            .filter(|text| !crate::sessions::phone_hint::is_hint(text))
+            .filter(|text| !crate::sessions::phone_hint::is_hint(text) && !codex_wrote(text))
             .collect::<Vec<_>>()
             .join("\n");
         if body.trim().is_empty() {
@@ -436,6 +539,22 @@ fn transcript(path: &Path, previews: bool) -> Transcript {
         model,
         effort,
     }
+}
+
+/// What Codex itself puts in the person's turn: the folder and shell it runs
+/// in, the project's instructions, the mark of a stopped turn.
+fn codex_wrote(text: &str) -> bool {
+    let text = text.trim_start();
+    [
+        "<environment_context>",
+        "<user_instructions>",
+        "<turn_aborted>",
+        "<skill>",
+        "<subagent_notification>",
+        "# AGENTS.md instructions",
+    ]
+    .iter()
+    .any(|start| text.starts_with(start))
 }
 
 /// The daemon's session takes precedence. This row cannot answer approvals
@@ -525,11 +644,144 @@ mod tests {
             home: home.to_path_buf(),
             cwd: cwd.to_owned(),
             resume: None,
+            chat: None,
         }
+    }
+
+    /// `assign` where no server has a rollout open.
+    fn matched(tuis: &[Tui]) -> Vec<LocalSession> {
+        assign(tuis, |_, _| None)
     }
 
     fn ids(found: &[LocalSession]) -> Vec<(u32, &str)> {
         found.iter().map(|s| (s.pid, s.id.as_str())).collect()
+    }
+
+    #[test]
+    fn an_orca_chat_gets_the_thread_that_names_its_scratch_folder() {
+        let home = temp("orca-chat");
+        let now = crate::sessions::service::now();
+        let chat = |pid, session: &str| Tui {
+            chat: Some(orca::scratch_name(session)),
+            ..tui(pid, now - 60.0, &home, "/w/web")
+        };
+        let thread = |id: &str, begun: Time, session: &str, source: Value| {
+            let path = rollout(&home, begun, id, "/w/web", "vscode");
+            let folder = format!("/data/orca/chat-scratch/{}", orca::scratch_name(session));
+            let meta = json!({"type":"session_meta","payload":{
+                "id": id, "cwd": "/w/web", "source": source,
+                "runtime_workspace_roots": ["/w/web", folder]
+            }});
+            fs::write(&path, format!("{meta}\n")).unwrap();
+        };
+        // Two chats and a terminal in one folder, started together.
+        thread("two", now - 50.0, "chat-two", json!("vscode"));
+        thread("one", now - 40.0, "chat-one", json!("vscode"));
+        thread(
+            "helper",
+            now - 30.0,
+            "chat-one",
+            json!({"subagent": "review"}),
+        );
+        thread("closed", now - 20.0, "chat-gone", json!("vscode"));
+        rollout(&home, now - 45.0, "typed", "/w/web", "cli");
+        // Another editor's thread there is nobody's.
+        rollout(&home, now - 10.0, "editor", "/w/web", "vscode");
+        let found = matched(&[
+            chat(1, "chat-one"),
+            chat(2, "chat-two"),
+            tui(3, now - 60.0, &home, "/w/web"),
+        ]);
+        assert_eq!(ids(&found), [(1, "one"), (2, "two"), (3, "typed")]);
+        assert_eq!(
+            found.iter().map(|s| s.chat).collect::<Vec<_>>(),
+            [true, true, false]
+        );
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn an_orca_chat_with_full_access_gets_the_thread_its_server_has_open() {
+        let home = temp("orca-full");
+        let now = crate::sessions::service::now();
+        let chat = |pid, session: &str| Tui {
+            chat: Some(orca::scratch_name(session)),
+            ..tui(pid, now - 60.0, &home, "/w/web")
+        };
+        let thread = |id: &str, begun: Time, originator: &str, source: Value| {
+            let path = rollout(&home, begun, id, "/w/web", "vscode");
+            let meta = json!({"type":"session_meta","payload":{
+                "id": id, "cwd": "/w/web", "source": source, "originator": originator,
+                "runtime_workspace_roots": ["/w/web"]
+            }});
+            fs::write(&path, format!("{meta}\n")).unwrap();
+            path
+        };
+        let one = thread("one", now - 50.0, "orca_desktop", json!("vscode"));
+        let two = thread("two", now - 40.0, "orca_desktop", json!("vscode"));
+        let helper = thread(
+            "helper",
+            now - 30.0,
+            "orca_desktop",
+            json!({"subagent": "review"}),
+        );
+        let editor = thread("editor", now - 20.0, "vscode", json!("vscode"));
+        let open = |path: &Path, pids: &[u32]| {
+            assert_eq!(pids, [1, 2], "only the chats' servers are asked about");
+            assert!(path != helper && path != editor);
+            [(&one, 1), (&two, 2)]
+                .into_iter()
+                .find(|(held, _)| held.as_path() == path)
+                .map(|(_, pid)| pid)
+        };
+        let servers = [
+            chat(1, "chat-one"),
+            chat(2, "chat-two"),
+            tui(3, now - 60.0, &home, "/w/web"),
+        ];
+        assert_eq!(ids(&assign(&servers, open)), [(1, "one"), (2, "two")]);
+        // Unknown which chat's it is: no row rather than a wrong one.
+        assert!(matched(&servers).is_empty());
+        let _ = fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn the_process_with_a_file_open_is_its_holder() {
+        let dir = temp("holder");
+        let path = dir.join("rollout.jsonl");
+        let file = File::create(&path).unwrap();
+        let me = std::process::id();
+        assert_eq!(process::holder(&path, &[me]), Some(me));
+        assert_eq!(process::holder(&path, &[me + 1]), None);
+        drop(file);
+        assert_eq!(process::holder(&path, &[me]), None);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn what_codex_puts_in_the_persons_turn_is_no_title() {
+        let dir = temp("codex-wrote");
+        let path = dir.join("rollout.jsonl");
+        let said = |text: &str| json!({"timestamp":"2026-12-25T19:30:00Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":text}]}});
+        let lines = [
+            "# AGENTS.md instructions for /code\n\nBe brief",
+            "<environment_context>\n  <cwd>/code</cwd>\n</environment_context>",
+            "<b>bold</b> looks off",
+            "<turn_aborted>\nThe user interrupted the previous turn.",
+        ];
+        fs::write(&path, lines.map(|l| said(l).to_string()).join("\n") + "\n").unwrap();
+        let local = LocalSession {
+            pid: 42,
+            id: "t1".into(),
+            cwd: "/code".into(),
+            started: 1.0,
+            path,
+            chat: true,
+        };
+        let shown = as_session(&local, ContentPolicy { previews: true });
+        assert_eq!(shown.title.as_deref(), Some("<b>bold</b> looks off"));
+        assert_eq!(shown.chat.len(), 1);
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -546,6 +798,7 @@ mod tests {
             cwd: "C:\\code".into(),
             started: 1.0,
             path: path.clone(),
+            chat: false,
         };
         let shown = as_session(&local, ContentPolicy { previews: true });
         assert_eq!(
@@ -572,6 +825,7 @@ mod tests {
             cwd: "C:\\code".into(),
             started: 1.0,
             path: path.clone(),
+            chat: false,
         };
         let active = as_session(&local, ContentPolicy { previews: true });
         assert_eq!(active.phase, SessionPhase::Generating);
@@ -601,6 +855,7 @@ mod tests {
             cwd: "C:\\code".into(),
             started: 1.0,
             path: path.clone(),
+            chat: false,
         };
         assert_eq!(
             as_session(&local, ContentPolicy::default()).phase,
@@ -667,9 +922,9 @@ mod tests {
         let started = Local::now().timestamp() as Time - 600.0;
         // An update prompt, then a first message minutes later.
         rollout(&home, started + 300.0, "late", "C:\\x", "cli");
-        let found = assign(&[tui(1, started, &home, "c:/x/")]);
+        let found = matched(&[tui(1, started, &home, "c:/x/")]);
         assert_eq!(ids(&found), [(1, "late")]);
-        assert!(assign(&[tui(1, started, &home, "C:\\y")]).is_empty());
+        assert!(matched(&[tui(1, started, &home, "C:\\y")]).is_empty());
         let _ = fs::remove_dir_all(home);
     }
 
@@ -680,10 +935,10 @@ mod tests {
         rollout(&home, started - 120.0, "before", "C:\\x", "cli");
         rollout(&home, started + 60.0, "exec", "C:\\x", "exec");
         rollout(&home, started + 90.0, "sub", "C:\\x", "{\"subagent\":{}}");
-        assert!(assign(&[tui(1, started, &home, "C:\\x")]).is_empty());
+        assert!(matched(&[tui(1, started, &home, "C:\\x")]).is_empty());
         rollout(&home, started + 30.0, "mine", "C:\\x", "cli");
         assert_eq!(
-            ids(&assign(&[tui(1, started, &home, "C:\\x")])),
+            ids(&matched(&[tui(1, started, &home, "C:\\x")])),
             [(1, "mine")]
         );
         let _ = fs::remove_dir_all(home);
@@ -697,7 +952,7 @@ mod tests {
         rollout(&home, a + 10.0, "a1", "C:\\x", "cli");
         rollout(&home, a + 100.0, "a2", "C:\\x", "cli");
         rollout(&home, b + 10.0, "b1", "C:\\x", "cli");
-        let found = assign(&[tui(1, a, &home, "C:\\x"), tui(2, b, &home, "C:\\x")]);
+        let found = matched(&[tui(1, a, &home, "C:\\x"), tui(2, b, &home, "C:\\x")]);
         assert_eq!(ids(&found), [(1, "a2"), (2, "b1")]);
         let _ = fs::remove_dir_all(home);
     }
@@ -710,7 +965,7 @@ mod tests {
         rollout(&home, started - 3600.0, id, "C:\\x", "cli");
         let mut resumed = tui(1, started, &home, "C:\\x");
         resumed.resume = resumed_thread(&format!("codex.exe resume {id}"));
-        assert_eq!(ids(&assign(&[resumed])), [(1, id)]);
+        assert_eq!(ids(&matched(&[resumed])), [(1, id)]);
         assert_eq!(resumed_thread("codex.exe resume --last"), None);
         let _ = fs::remove_dir_all(home);
     }
@@ -721,7 +976,7 @@ mod tests {
         let started = Local::now().timestamp() as Time - 120.0;
         let path = rollout(&home, started - 3600.0, "old", "C:\\x", "cli");
         let runner = tui(1, started, &home, "C:\\x");
-        assert!(assign(&[runner]).is_empty());
+        assert!(matched(&[runner]).is_empty());
         let at = Local
             .timestamp_opt(started as i64 + 10, 0)
             .single()
@@ -733,11 +988,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            ids(&assign(&[tui(1, started, &home, "C:\\x")])),
+            ids(&matched(&[tui(1, started, &home, "C:\\x")])),
             [(1, "old")]
         );
         assert!(
-            assign(&[
+            matched(&[
                 tui(1, started, &home, "C:\\x"),
                 tui(2, started + 1.0, &home, "C:\\x")
             ])

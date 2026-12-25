@@ -181,6 +181,7 @@ fn locate_with(pid: u32, tmux_program: &str, kitten_program: &str) -> Option<Loc
     // Orca is reached by the terminal its handle names (#570).
     if let Some(host) = crate::hosts::orca_host(
         &located,
+        &chain,
         &process::environment_values(pid, &crate::hosts::orca::VARIABLES),
     ) {
         located.host = host;

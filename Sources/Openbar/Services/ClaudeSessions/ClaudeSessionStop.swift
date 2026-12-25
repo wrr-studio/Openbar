@@ -56,6 +56,13 @@ enum ClaudeSessionStop {
         return ClaudeTyping.takesKeys(host)
     }
 
+    /// Whether the island can stop a turn there: with Escape, or as Orca
+    /// stops a chat's, which has no terminal (#630).
+    static func stops(_ host: ClaudeSessionHost) -> Bool {
+        if case .orcaChat = host { return true }
+        return takesEscape(host)
+    }
+
     /// What clears the prompt Escape put back in Claude Code's input when the
     /// turn it stopped was never answered (#309), so the next reply isn't
     /// typed after it: Ctrl-U clears a row a press, as wrapped on screen, a
