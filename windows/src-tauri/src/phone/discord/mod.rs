@@ -1585,6 +1585,16 @@ impl Inner {
         Ok(json!(true))
     }
 
+    /// What a thread is called now, by whoever renamed it last.
+    fn name_of(&self, body: &Value) -> Result<Value, Failure> {
+        let thread = snow(&body["message_thread_id"]).ok_or_else(refused)?;
+        let found = self
+            .rest
+            .call("GET", &format!("/channels/{thread}"), None, Scope::Thread)?;
+        let name = found["name"].as_str().ok_or_else(refused)?;
+        Ok(json!({"name": name}))
+    }
+
     fn rename_now(&self, thread: i64, name: String) {
         let result = self.unarchived(thread, || {
             self.rest.call(
@@ -1767,6 +1777,7 @@ impl Transport for Client {
             "setMessageReaction" => inner.react(body),
             "createForumTopic" => inner.make_thread(body),
             "editForumTopic" => inner.rename(body),
+            "getThreadName" => inner.name_of(body),
             "answerCallbackQuery" => inner.answer_tap(body),
             "setMyCommands" => inner.set_commands(body),
             _ => Ok(json!(true)),
@@ -2030,6 +2041,25 @@ mod tests {
             .map(|r| r.json["name"].as_str().unwrap())
             .collect();
         assert_eq!(names, ["a", "b"]);
+    }
+
+    #[test]
+    fn a_threads_name_is_read_from_discord() {
+        let discord = FakeDiscord::new();
+        let transport = connect(&discord);
+        discord.channels.lock().unwrap().insert(
+            77,
+            json!({"id": "77", "type": dialect::PRIVATE_THREAD, "name": "Renamed there"}),
+        );
+        let ask = |thread: i64| {
+            transport.call(
+                "getThreadName",
+                &json!({"message_thread_id": thread}),
+                rest::STEP,
+            )
+        };
+        assert_eq!(ask(77).unwrap(), json!({"name": "Renamed there"}));
+        assert!(ask(78).is_err(), "a thread that's gone has no name");
     }
 
     #[test]

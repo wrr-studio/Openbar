@@ -669,6 +669,7 @@ pub async fn notifications_send_discord(
     };
     #[cfg(any(windows, target_os = "linux"))]
     return tauri::async_runtime::spawn_blocking(move || {
+        let title = crate::discord_reply::retitled(&title, crate::phone::discord_thread_now)?;
         crate::discord_reply::send(&app_id, &title, &text)
     })
     .await

@@ -35,6 +35,7 @@
     "test:all-displays": "node scripts/check-island-layout.mjs --all-displays",
     "test:notification-preview": "node scripts/check-island-layout.mjs --notification-preview",
     "test:notification-reply": "node scripts/check-island-layout.mjs --notification-reply",
+    "test:discord-island": "node scripts/check-island-layout.mjs --discord-island",
     "test:idle-content": "node scripts/check-island-layout.mjs --idle-content",
     "test:mascot": "node scripts/check-island-layout.mjs --mascot",
     "test:capture-controls": "node scripts/check-island-layout.mjs --capture-controls",

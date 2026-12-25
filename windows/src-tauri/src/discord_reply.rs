@@ -34,6 +34,9 @@ mod imp;
 #[cfg(any(windows, target_os = "linux"))]
 pub use imp::send;
 
+use crate::phone::bridge::NamedThread;
+use std::time::Duration;
+
 /// Longest reply Discord takes without Nitro.
 pub(crate) const LIMIT: usize = 2000;
 
@@ -118,6 +121,50 @@ pub(crate) fn target(title: &str) -> Option<Target> {
     }
     let name = title.split(" (").next()?.trim().trim_start_matches('@');
     (!name.is_empty()).then(|| Target::DirectMessage(name.to_lowercase()))
+}
+
+/// The notification's title with its thread under the name it has now.
+/// Openbar's own bot renames a session's thread once the session has a name,
+/// often moments after the notification of its first message, and Discord finds
+/// a thread only by its present name. Other titles stay as they are.
+pub(crate) fn retitled(
+    title: &str,
+    now: impl FnOnce(&str) -> NamedThread,
+) -> Result<String, String> {
+    let Some(Target::Channel {
+        name,
+        context,
+        thread,
+    }) = target(title)
+    else {
+        return Ok(title.into());
+    };
+    // A text channel's name holds no spaces, so one with spaces is a thread too.
+    if !thread && !name.contains(' ') {
+        return Ok(title.into());
+    }
+    let current = match now(&name) {
+        NamedThread::Unknown => return Ok(title.into()),
+        NamedThread::Several => return Err("wrongChat".into()),
+        NamedThread::Now(current) => current.trim().to_lowercase(),
+    };
+    if current == name {
+        return Ok(title.into());
+    }
+    let renamed = if thread {
+        format!("Openbar (\"{current}\", {context})")
+    } else {
+        format!("Openbar (#{current}, {context})")
+    };
+    // A name that reads as another conversation once in a title is not used.
+    let wanted = Target::Channel {
+        name: current,
+        context,
+        thread,
+    };
+    (target(&renamed) == Some(wanted))
+        .then_some(renamed)
+        .ok_or_else(|| "wrongChat".into())
 }
 
 /// What to type in Discord's quick switcher (Ctrl+K) to list the conversation:
@@ -206,6 +253,58 @@ pub(crate) fn match_target(
         Target::DirectMessage(name) => (contains_name(&composer, &format!("@{name}"))
             && titles_name(&window, &format!("@{name}")))
         .then_some(Matched::Server),
+    }
+}
+
+/// Whether the switcher's search field holds all of the query.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn holds_query(field: &str, query: &str) -> bool {
+    strip_direction_marks(field).trim().to_lowercase() == query.trim().to_lowercase()
+}
+
+/// Follows the quick switcher's list until it answers the query. The switcher
+/// opens with the recent conversations and keeps them until Discord has
+/// searched, so a list that stopped changing counts only when it isn't that one
+/// any more and names the conversation. Otherwise the list there is when the
+/// time runs out is the answer.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) struct Settling {
+    opened: Vec<(String, String)>,
+    last: Vec<(String, String)>,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl Settling {
+    /// How long Discord may take to list the conversation.
+    pub(crate) const LONGEST: Duration = Duration::from_millis(4000);
+
+    /// Starts from the list the switcher opened with, before the query.
+    pub(crate) fn new(opened: Vec<(String, String)>) -> Self {
+        Self {
+            last: opened.clone(),
+            opened,
+        }
+    }
+
+    /// One reading of the list, as (id, label): the results once they're in.
+    pub(crate) fn read(
+        &mut self,
+        target: &Target,
+        typed: bool,
+        now: Vec<(String, String)>,
+        waited: Duration,
+    ) -> Option<Vec<(String, String)>> {
+        let named = now
+            .iter()
+            .any(|(_, label)| switcher_result_matches(target, label).is_some());
+        if waited >= Self::LONGEST {
+            return Some(if typed { now } else { Vec::new() });
+        }
+        if typed && named && now == self.last && now != self.opened {
+            return Some(now);
+        }
+        self.last = now;
+        None
     }
 }
 
@@ -392,6 +491,103 @@ mod tests {
             target("\u{2068}Thanos encore\u{2069}"),
             Some(Target::DirectMessage("thanos encore".into()))
         );
+    }
+
+    #[test]
+    fn a_renamed_thread_is_looked_for_by_its_present_name() {
+        let title = "\u{2068}OpenBarW\u{2069} (\u{2068}\"Openbar · openbar-21\"\u{2069}, \u{2068}ogólny\u{2069})";
+        let now = |current: &'static str| {
+            move |name: &str| {
+                assert_eq!(name, "openbar · openbar-21");
+                NamedThread::Now(current.into())
+            }
+        };
+        let renamed = retitled(title, now("Openbar · Dobra jesteś?")).unwrap();
+        assert_eq!(
+            target(&renamed),
+            channel("openbar · dobra jesteś?", "ogólny", true)
+        );
+        // Still called that, or no thread of the bot's: as the notification says.
+        assert_eq!(retitled(title, now("Openbar · openbar-21")).unwrap(), title);
+        assert_eq!(retitled(title, |_| NamedThread::Unknown).unwrap(), title);
+        // Two threads went by it, or the name can't be told apart in a title.
+        assert_eq!(
+            retitled(title, |_| NamedThread::Several),
+            Err("wrongChat".into())
+        );
+        assert_eq!(retitled(title, now("a\", b")), Err("wrongChat".into()));
+    }
+
+    #[test]
+    fn a_thread_titled_like_a_channel_is_renamed_and_channels_and_people_are_not() {
+        let thread = "OpenBarW (#Openbar · openbar-21, my OpenBar)";
+        let renamed = retitled(thread, |_| NamedThread::Now("Openbar · Tests".into())).unwrap();
+        assert_eq!(
+            target(&renamed),
+            channel("openbar · tests", "my openbar", false)
+        );
+        for title in ["Alicja (#general, Friends)", "Alicja", "Discord"] {
+            let kept = retitled(title, |_| panic!("{title} is no thread of the bot's"));
+            assert_eq!(kept.unwrap(), title);
+        }
+    }
+
+    /// The switcher as Discord 1.0.9275 showed it (2026-12-25): the recent
+    /// conversations stay listed for a while after the query is typed.
+    #[test]
+    fn waits_for_the_switcher_to_answer_the_query() {
+        let target = target("OpenBarW (\"Openbar · Tests\", general)").unwrap();
+        let list = |labels: &[&str]| -> Vec<(String, String)> {
+            labels
+                .iter()
+                .enumerate()
+                .map(|(at, label)| (format!("quick-switcher-uid_1-item-{at}"), label.to_string()))
+                .collect()
+        };
+        let ms = Duration::from_millis;
+        let recent = list(&[
+            "general, Text channel, A",
+            "Openbar · Tests, Private thread, A",
+        ]);
+        let both = list(&[
+            "Openbar · Tests, Private thread, A",
+            "Openbar · Tests, Private thread, B",
+        ]);
+        let mut settling = Settling::new(recent.clone());
+        // Unchanged, though it names the conversation: the search isn't done.
+        for at in [150, 300, 450] {
+            assert_eq!(settling.read(&target, true, recent.clone(), ms(at)), None);
+        }
+        // Discord lists something else on the way, and then nothing for a moment.
+        let other = list(&["openbar, Text channel, A"]);
+        for (at, now) in [(600, &other), (750, &other), (900, &Vec::new())] {
+            assert_eq!(settling.read(&target, true, now.clone(), ms(at)), None);
+        }
+        // The answer counts once it stays, with the whole query typed.
+        assert_eq!(settling.read(&target, true, both.clone(), ms(1050)), None);
+        assert_eq!(settling.read(&target, false, both.clone(), ms(1200)), None);
+        assert_eq!(
+            settling.read(&target, true, both.clone(), ms(1350)),
+            Some(both)
+        );
+        // Out of time: what is listed, and nothing when the query never got in.
+        let mut settling = Settling::new(recent.clone());
+        assert_eq!(
+            settling.read(&target, true, other.clone(), Settling::LONGEST),
+            Some(other.clone())
+        );
+        assert_eq!(
+            settling.read(&target, false, recent, Settling::LONGEST),
+            Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn the_search_field_holds_the_query_whatever_its_marks_and_case() {
+        assert!(holds_query("#Openbar · Tests", "#openbar · tests"));
+        assert!(holds_query("\u{2068}#openbar\u{2069} ", "#openbar"));
+        assert!(!holds_query("#openb", "#openbar"));
+        assert!(!holds_query("", "#openbar"));
     }
 
     #[test]

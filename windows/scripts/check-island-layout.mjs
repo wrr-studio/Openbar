@@ -20,6 +20,7 @@ import { checkPermissionQueue } from "./permission-queue-cases.mjs";
 import { checkCardReveal } from "./card-reveal-cases.mjs";
 import { checkNotificationPreview } from "./notification-preview-cases.mjs";
 import { checkNotificationReply } from "./notification-reply-cases.mjs";
+import { checkDiscordIsland } from "./discord-island-cases.mjs";
 import { checkAllDisplays } from "./all-displays-cases.mjs";
 import { checkDownloads } from "./downloads-cases.mjs";
 import { checkIdleContent } from "./idle-content-cases.mjs";
@@ -207,6 +208,8 @@ try {
     await checkDownloads({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--all-displays")) {
     await checkAllDisplays({ send, evaluate, base: server.resolvedUrls.local[0] });
+  } else if (process.argv.includes("--discord-island")) {
+    await checkDiscordIsland({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--notification-reply")) {
     await checkNotificationReply({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--notification-preview")) {

@@ -7,8 +7,8 @@
 //! `discord_reply.rs`.
 
 use super::{
-    Matched, Placement, Target, is_blank, match_target, switcher_plan, switcher_query,
-    switcher_result_server, target, window_names_server,
+    Matched, Placement, Settling, Target, holds_query, is_blank, match_target, switcher_plan,
+    switcher_query, switcher_result_server, target, window_names_server,
 };
 use std::{
     mem::size_of,
@@ -324,8 +324,9 @@ fn automation_id(element: &IUIAutomationElement) -> String {
         .unwrap_or_default()
 }
 
-/// Opens the quick switcher and waits for its search field to take the keyboard.
-fn open_switcher(automation: &IUIAutomation, window: HWND) -> Result<(), String> {
+/// Opens the quick switcher, waits for its search field to take the keyboard,
+/// and returns the field.
+fn open_switcher(automation: &IUIAutomation, window: HWND) -> Result<IUIAutomationElement, String> {
     for _ in 0..4 {
         press(
             window,
@@ -338,53 +339,58 @@ fn open_switcher(automation: &IUIAutomation, window: HWND) -> Result<(), String>
         )?;
         for _ in 0..12 {
             thread::sleep(Duration::from_millis(50));
-            if focused(automation).and_then(|element| unsafe { element.CurrentControlType() }.ok())
-                == Some(UIA_ComboBoxControlTypeId)
+            if let Some(field) = focused(automation)
+                && unsafe { field.CurrentControlType() } == Ok(UIA_ComboBoxControlTypeId)
             {
-                return Ok(());
+                return Ok(field);
             }
         }
     }
     Err("wrongChat".into())
 }
 
-/// The switcher's results once they stop changing: (automation id, label).
+/// What the switcher lists now: (automation id, label).
 fn switcher_results(automation: &IUIAutomation, window: HWND) -> Vec<(String, String)> {
     let Ok(root) = (unsafe { automation.ElementFromHandle(window) }) else {
         return Vec::new();
     };
-    let read = || {
-        of_type(automation, &root, UIA_ListItemControlTypeId.0)
-            .into_iter()
-            .filter_map(|item| {
-                let id = automation_id(&item);
-                (id.starts_with("quick-switcher-") && id.contains("-item-"))
-                    .then(|| (id, name(&item)))
-            })
-            .collect::<Vec<_>>()
-    };
-    let deadline = Instant::now() + Duration::from_millis(2500);
-    let mut last = Vec::new();
-    while Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(200));
-        let now = read();
-        if !now.is_empty() && now == last {
-            return now;
-        }
-        last = now;
-    }
-    last
+    of_type(automation, &root, UIA_ListItemControlTypeId.0)
+        .into_iter()
+        .filter_map(|item| {
+            let id = automation_id(&item);
+            (id.starts_with("quick-switcher-") && id.contains("-item-")).then(|| (id, name(&item)))
+        })
+        .collect()
 }
 
 /// Opens the switcher, types the query and returns the results it lists.
 fn search(
     automation: &IUIAutomation,
     window: HWND,
-    query: &str,
+    target: &Target,
 ) -> Result<Vec<(String, String)>, String> {
-    open_switcher(automation, window)?;
-    type_text(window, query)?;
-    Ok(switcher_results(automation, window))
+    let query = switcher_query(target);
+    let field = open_switcher(automation, window)?;
+    // Its recent conversations, listed a moment after the field is there.
+    let mut opened = Vec::new();
+    for _ in 0..6 {
+        opened = switcher_results(automation, window);
+        if !opened.is_empty() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(80));
+    }
+    type_text(window, &query)?;
+    let started = Instant::now();
+    let mut settling = Settling::new(opened);
+    loop {
+        thread::sleep(Duration::from_millis(150));
+        let typed = editor_text(&field).is_none_or(|text| holds_query(&text, &query));
+        let listed = switcher_results(automation, window);
+        if let Some(results) = settling.read(target, typed, listed, started.elapsed()) {
+            return Ok(results);
+        }
+    }
 }
 
 /// Walks the switcher's highlight to the result with this label, reading it
@@ -450,8 +456,7 @@ fn open_conversation(
     window: HWND,
     target: &Target,
 ) -> Result<(IUIAutomationElement, String), String> {
-    let query = switcher_query(target);
-    let first = search(automation, window, &query)?;
+    let first = search(automation, window, target)?;
     let labels: Vec<String> = first.iter().map(|(_, label)| label.clone()).collect();
     let Some(plan) = switcher_plan(target, &labels, MAX_CANDIDATES) else {
         let _ = press(window, &tap(VK_ESCAPE));
@@ -462,7 +467,7 @@ fn open_conversation(
     for (at, label) in plan.labels.iter().enumerate() {
         let listed = match results.take() {
             Some(listed) => listed,
-            None => search(automation, window, &query)?,
+            None => search(automation, window, target)?,
         };
         pick(automation, window, &listed, label)?;
         let found = wait_shown(automation, window, target, label)
@@ -487,7 +492,7 @@ fn open_conversation(
         Some((_, Some(found))) => Ok((found.0, found.1)),
         Some((at, None)) => {
             let label = &plan.labels[at];
-            let listed = search(automation, window, &query)?;
+            let listed = search(automation, window, target)?;
             pick(automation, window, &listed, label)?;
             wait_shown(automation, window, target, label)
                 .map(|(editor, name, _)| (editor, name))

@@ -42,6 +42,7 @@ import {
 } from "./views/Closed";
 import { restingSideSize } from "./views/SideStack";
 import { activitySideSizes } from "./views/Activity";
+import { DiscordIsland, discordIslandLayout } from "../notifications/DiscordIsland";
 import { NotificationPreview, previewSize } from "../notifications/NotificationPreview";
 import { useNotifications } from "../notifications/store";
 import { Expanded } from "./views/Expanded";
@@ -103,6 +104,7 @@ function usePointer(frame: React.RefObject<HTMLDivElement | null>) {
       const outside = bridge.onOutsideClick(() => {
         const s = useIsland.getState();
         if (s.expanded && !s.capturePreview && !s.pinned && !s.held) s.collapse();
+        else if (s.replyHold === "writing") s.dismissNotice();
         else if (s.activityPickerOpen) s.dismissActivityPicker();
       });
       return () => {
@@ -125,7 +127,9 @@ function usePointer(frame: React.RefObject<HTMLDivElement | null>) {
         !(e.target as Element).closest(".island-frame, .n-quick, .u-menu, .u-menu-backdrop")
       )
         s.collapse();
-      else if (s.activityPickerOpen && !(e.target as Element).closest(".island-frame")) s.dismissActivityPicker();
+      else if ((e.target as Element).closest(".island-frame")) return;
+      else if (s.replyHold === "writing") s.dismissNotice();
+      else if (s.activityPickerOpen) s.dismissActivityPicker();
     };
     el.addEventListener("mouseenter", pointerEnter);
     el.addEventListener("mouseleave", pointerExit);
@@ -289,10 +293,15 @@ export function Island() {
     () => (edge === "top" ? geometry : outlineGeometry(geometry, state.settings.silhouette)),
     [geometry, edge, state.settings.silhouette],
   );
-  const replyTo = useNotifications((s) => s.replyTo);
+  // The Discord island grows with the reply and makes room for what went wrong with it.
+  const message = state.noticeExpanded ? state.notice?.notification : undefined;
+  const draft = useNotifications((s) => (message?.discord && s.replyDrafts[message.id]) || "");
+  const replyError = useNotifications((s) => (message?.discord && s.replyErrors[message.id]) || "");
   const measured: Size | undefined = state.notice
-    ? state.noticeExpanded && state.notice.notification
-      ? previewSize(state.notice.notification, geometry, replyTo === state.notice.notification.id)
+    ? message
+      ? message.discord
+        ? discordIslandLayout(message, geometry, draft, replyError).size
+        : previewSize(message, geometry)
       : side
         ? state.settings.sideNotices === "card"
           ? noticeTileLayout(state.notice, geometry).size
@@ -436,7 +445,9 @@ export function Island() {
       );
       break;
     case "noticePreview":
-      content = (
+      content = state.notice!.notification!.discord ? (
+        <DiscordIsland notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} />
+      ) : (
         <NotificationPreview notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} />
       );
       break;

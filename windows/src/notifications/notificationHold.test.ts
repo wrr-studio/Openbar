@@ -16,6 +16,7 @@ const item = (id: number, title = "Alicja") => ({
   title,
   body: "secret",
 });
+const mail = (id: number) => ({ ...item(id), app: "Mail", aumid: "mail.test" });
 const island = () => useIsland.getState();
 const configure = (settings: Partial<IslandSettings> = {}) =>
   useIsland.setState({
@@ -79,7 +80,7 @@ describe("holding a notification banner", () => {
 
   it("with opening on click the banner only waits", () => {
     configure({ opening: "click" });
-    island().showNotice(notificationNotice(item(1)));
+    island().showNotice(notificationNotice(mail(1)));
     island().pointerEnter();
     vi.advanceTimersByTime(60_000);
     expect(island()).toMatchObject({ noticeExpanded: false, notice: { id: "notification:1" } });
@@ -184,6 +185,82 @@ describe("holding a notification banner", () => {
     expect(transitionBetween(p("noticePreview", "a"), p("notice", "b"))).toBe("replace");
     expect(transitionBetween(p("noticePreview", "a"), p("resting", "b"))).toBe("dismiss");
     expect(transitionBetween(p("noticePreview", "a"), p("expanded", "b"))).toBe("reveal");
+  });
+});
+
+describe("the Discord island", () => {
+  const openMessage = (id = 1) => {
+    island().showNotice(notificationNotice(item(id)));
+    island().pointerEnter();
+    vi.advanceTimersByTime(200);
+  };
+
+  it("opens under the pointer with opening set to click, and closes when the pointer leaves", () => {
+    configure({ opening: "click" });
+    openMessage();
+    expect(island()).toMatchObject({ noticeExpanded: true, expanded: false, notice: { id: "notification:1" } });
+    island().pointerExit();
+    vi.advanceTimersByTime(300);
+    expect(island()).toMatchObject({ noticeExpanded: false, notice: null });
+  });
+
+  it("stays closed over a full-screen app", () => {
+    configure({ opening: "click" });
+    useIsland.setState({ attentionFullscreen: true });
+    openMessage();
+    expect(island().noticeExpanded).toBe(false);
+  });
+
+  it("stays while a reply is written or sent, and closes once nothing holds it", () => {
+    for (const hold of ["writing", "sending"] as const) {
+      openMessage();
+      island().setReplyHold(hold);
+      island().pointerExit();
+      vi.advanceTimersByTime(60_000);
+      expect(island()).toMatchObject({ noticeExpanded: true, notice: { id: "notification:1" } });
+      island().setReplyHold(null);
+      vi.advanceTimersByTime(299);
+      expect(island().notice).not.toBeNull();
+      vi.advanceTimersByTime(1);
+      expect(island()).toMatchObject({ noticeExpanded: false, notice: null });
+    }
+  });
+
+  it("coming back before it closes keeps it", () => {
+    openMessage();
+    island().setReplyHold("writing");
+    island().pointerExit();
+    island().setReplyHold(null);
+    vi.advanceTimersByTime(100);
+    island().pointerEnter();
+    vi.advanceTimersByTime(60_000);
+    expect(island().noticeExpanded).toBe(true);
+  });
+
+  it("no other notice takes the field away while a reply is written", () => {
+    openMessage();
+    island().setReplyHold("writing");
+    expect(island().showNotice({ id: "volume", kind: "volume", title: "Volume", priority: 3, duration: 2 })).toBe(
+      false,
+    );
+    expect(island().showNotice(notificationNotice(item(2)))).toBe(false);
+    expect(island().notice?.id).toBe("notification:1");
+  });
+
+  it("every way of closing lets go of the reply", () => {
+    const ways = [
+      () => island().settleNotice("notification:1"),
+      () => island().dismissNotice(),
+      () => island().collapse(),
+      () => island().open("notifications"),
+    ];
+    for (const close of ways) {
+      useIsland.setState({ inside: false, hoverSuppressed: false, expanded: false });
+      openMessage();
+      island().setReplyHold("writing");
+      close();
+      expect(island()).toMatchObject({ replyHold: null, notice: null, noticeExpanded: false });
+    }
   });
 });
 
