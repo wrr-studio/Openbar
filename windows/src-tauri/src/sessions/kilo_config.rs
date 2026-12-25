@@ -65,7 +65,13 @@ pub fn adding(text: &str, entry: &str) -> Option<String> {
     let literal = serde_json::to_string(entry).ok()?;
     let bytes = text.as_bytes();
     let changed = if plain(text)?.trim().is_empty() {
-        format!("{{\n  \"{KEY}\": [{literal}]\n}}\n")
+        // Comments of the person's, if any, stay above it.
+        let kept = match &text[bom(bytes)..] {
+            blank if blank.trim().is_empty() => String::new(),
+            _ if text.ends_with('\n') => text.to_owned(),
+            _ => format!("{text}{}", eol(text)),
+        };
+        format!("{kept}{{\n  \"{KEY}\": [{literal}]\n}}\n")
     } else {
         let open = skip(bytes, bom(bytes))?;
         let members = items(bytes, open)?;
@@ -113,7 +119,10 @@ pub fn adding(text: &str, entry: &str) -> Option<String> {
 pub fn removing(text: &str, entry: &str, keep_list: bool) -> Option<String> {
     let before = parse(text)?;
     let all = before.get(KEY)?.as_array()?.clone();
-    let at = all.iter().position(|p| p.as_str() == Some(entry))?;
+    // The person may have given it options of its own.
+    let at = all
+        .iter()
+        .position(|p| p.as_str().or_else(|| p.get(0)?.as_str()) == Some(entry))?;
     let bytes = text.as_bytes();
     let members = items(bytes, skip(bytes, bom(bytes))?)?;
     let value = member(text, &members)?;
@@ -365,7 +374,12 @@ mod tests {
 
     /// The settings, with the entry, and after it goes again when that isn't
     /// the first text. The Mac's KiloAgentTests hold the same.
-    const CASES: [(&str, &str, Option<&str>); 13] = [
+    const CASES: [(&str, &str, Option<&str>); 14] = [
+        (
+            "// {\n//   \"model\": \"a/b\"\n// }",
+            "// {\n//   \"model\": \"a/b\"\n// }\n{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}\n",
+            Some("// {\n//   \"model\": \"a/b\"\n// }\n{\n}\n"),
+        ),
         (
             "",
             "{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}\n",
@@ -479,6 +493,10 @@ mod tests {
             removing("{\"plugin\": [\"./openbar/openbar-app.js\"]}", OURS, true).as_deref(),
             Some("{\"plugin\": []}")
         );
+        // An entry given options is the island's all the same.
+        let given = "{\"a\": 1, \"plugin\": [[\"./openbar/openbar-app.js\", {\"b\": 2}]]}";
+        assert_eq!(adding(given, OURS).as_deref(), Some(given));
+        assert_eq!(removing(given, OURS, false).as_deref(), Some("{\"a\": 1}"));
         assert_eq!(removing("{\"plugin\": [\"x\"]}", OURS, false), None);
         assert_eq!(removing("{}", OURS, false), None);
     }

@@ -51,19 +51,20 @@ enum AgentKilo {
     /// Whether Kilo has its plugins' package here, or installs it anyway for
     /// a plugin of the person's own: then its `plugins` folder costs no wait.
     private static func hasPackage(folder: URL, bundle: String) -> Bool {
-        let manager = FileManager.default, own = "\(AgentHookInstaller.ownName(bundle)).js"
+        let manager = FileManager.default
         if manager.fileExists(atPath: folder.appending(path: "node_modules/@kilocode/plugin").path) { return true }
         return ["plugin", "plugins"].contains { name in
             let inside = folder.appending(path: name)
             return ((try? manager.contentsOfDirectory(atPath: inside.path)) ?? []).contains { file in
                 (file.hasSuffix(".js") || file.hasSuffix(".ts"))
-                    && !(file == own && isOwn(inside.appending(path: file), bundle: bundle))
+                    && !isOwn(inside.appending(path: file))
             }
         }
     }
 
-    private static func isOwn(_ url: URL, bundle: String) -> Bool {
-        (try? AgentHookInstaller.vibeText(url))?.contains(AgentHookInstaller.marker(bundle: bundle)) == true
+    /// A plugin of the island's, this build's or another one's.
+    private static func isOwn(_ url: URL) -> Bool {
+        (try? AgentHookInstaller.vibeText(url))?.contains("openbar-hook ") == true
     }
 
     /// The settings file whose `plugin` list counts, or the one to start a
@@ -97,9 +98,11 @@ enum AgentKilo {
         if let data = try ClaudeHookInstaller.contents(loaded(folder: folder, bundle: bundle)) {
             return data == wanted ? .installed : .outdated
         }
+        guard let data = try ClaudeHookInstaller.contents(named(folder: folder, bundle: bundle)) else { return .missing }
+        // Broken for now, as while the person edits them: nothing moves until they read again.
+        guard settings(folder: folder) != nil else { return .unreadable }
         // Without its entry the person took it out of their settings.
-        guard let data = try ClaudeHookInstaller.contents(named(folder: folder, bundle: bundle)),
-              isNamed(folder: folder, bundle: bundle) else { return .missing }
+        guard isNamed(folder: folder, bundle: bundle) else { return .missing }
         return data == wanted ? .installed : .outdated
     }
 
@@ -109,12 +112,30 @@ enum AgentKilo {
     /// the person named (`KILO_CONFIG_DIR`) has the same wait either way.
     static func install(folder: URL, socket: String, bundle: String, byHand: Bool) throws {
         let data = file(socket: socket, bundle: bundle)
+        try readable(folder: folder, bundle: bundle)
         if !byHand, !hasPackage(folder: folder, bundle: bundle), nameIt(folder: folder, data: data, bundle: bundle) {
-            return try AgentHookInstaller.removeOwn(loaded(folder: folder, bundle: bundle), bundle: bundle)
+            return try dropOld(loaded(folder: folder, bundle: bundle), bundle: bundle)
         }
         try AgentHookInstaller.writeOwn(data, to: loaded(folder: folder, bundle: bundle), bundle: bundle)
         try unname(folder: folder, bundle: bundle)
-        try AgentHookInstaller.removeOwn(named(folder: folder, bundle: bundle), bundle: bundle)
+        try dropOld(named(folder: folder, bundle: bundle), bundle: bundle)
+    }
+
+    /// While the settings that name the plugin can't be read, nothing moves:
+    /// the entry in them would be left without its file.
+    private static func readable(folder: URL, bundle: String) throws {
+        if FileManager.default.fileExists(atPath: named(folder: folder, bundle: bundle).path), settings(folder: folder) == nil {
+            throw AgentHookInstaller.Failure.unreadable
+        }
+    }
+
+    /// The plugin moved: nothing of it stays in the place it left.
+    private static func dropOld(_ url: URL, bundle: String) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try AgentHookInstaller.removeOwn(url, bundle: bundle)
+        guard !FileManager.default.fileExists(atPath: url.path) else { return }
+        try HookMaintenance.restoreOriginal(url, now: Date())
+        HookMaintenance.dropOwnCopies(of: url)
     }
 
     private static func nameIt(folder: URL, data: Data, bundle: String) -> Bool {
@@ -133,17 +154,19 @@ enum AgentKilo {
         for name in AgentKiloConfig.files {
             let url = folder.appending(path: name)
             // A list the person had, even an empty one, stays.
-            let before = (try? AgentHookInstaller.vibeText(ClaudeHookInstaller.originalCopy(of: url))).flatMap(AgentKiloConfig.parse)
+            let copy = ClaudeHookInstaller.originalCopy(of: url.resolvingSymlinksInPath())
+            let before = (try? AgentHookInstaller.vibeText(copy)).flatMap(AgentKiloConfig.parse)
             let hadList = before?[AgentKiloConfig.key] != nil
             func without(_ text: String) -> String? { AgentKiloConfig.removing(text, entry: entry, keepList: hadList) }
             guard let text = try? AgentHookInstaller.vibeText(url), without(text) != nil else { continue }
             try AgentHookInstaller.updateVibe(url) { $0.flatMap(without) }
             // A file made for the entry alone goes with it.
-            try HookMaintenance.restoreOriginal(url, now: Date())
+            try HookMaintenance.restoreOriginal(url.resolvingSymlinksInPath(), now: Date())
         }
     }
 
     static func remove(folder: URL, bundle: String) throws {
+        try readable(folder: folder, bundle: bundle)
         try unname(folder: folder, bundle: bundle)
         try AgentHookInstaller.removeOwn(named(folder: folder, bundle: bundle), bundle: bundle)
         try AgentHookInstaller.removeOwn(loaded(folder: folder, bundle: bundle), bundle: bundle)
@@ -191,13 +214,16 @@ enum AgentKilo {
     static func inEditor(_ client: String?) -> Bool { client.map(editorClients.contains) ?? false }
 
     /// What a session started in Kilo Desktop without a workspace is called: it
-    /// runs in a folder of the app's own, `kilo.core/agent/runtime` in its data (#640).
+    /// runs in a folder the app makes for it, `kilo.core/chats/session-Ab12Cd`
+    /// in its data, or in its engine's, `kilo.core/agent/runtime` (#640).
     static let desktopTask = "Kilo task"
 
     /// What a Kilo session's folder is called.
     static func project(_ cwd: String) -> String {
-        cwd.split(separator: "/").suffix(3) == ["kilo.core", "agent", "runtime"]
-            ? desktopTask : AgentLogParser.projectName(cwd)
+        let last = cwd.split(separator: "/").suffix(3).map(String.init)
+        let ownFolder = last == ["kilo.core", "agent", "runtime"]
+            || (last.prefix(2) == ["kilo.core", "chats"] && last.last?.hasPrefix("session-") == true)
+        return ownFolder ? desktopTask : @@
     }
 
     /// Whether a session's engine outlives it: an editor's and Kilo Desktop's
@@ -427,7 +453,8 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
       if (asked && asked.session && asked.text) {
         // A session of a project Kilo closed is reached all the same: Kilo opens its project again.
         const holder = [...hub.copies].find((each) => each.has(asked.session)) ?? copy;
-        await holder.prompt(asked.session, asked.text);
+        // A project Kilo takes long to open doesn't keep the other sessions' replies waiting.
+        await Promise.race([holder.prompt(asked.session, asked.text), sleep(1000)]);
         continue;
       }
       await sleep(answer ? 1000 : 5000);
@@ -446,6 +473,10 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
         waiting.get(id)?.destroy();
         post({ kind: "permissionReplied", session: pending.session, id });
       }
+    // A turn doesn't outlive its project here; one that goes on after all says so through the next copy.
+    for (const [session, state] of known)
+      if (!hidden.has(session) && (state.status === "busy" || state.status === "retry"))
+        post({ kind: "status", session, status: "idle" });
   };
 
   // Kilo's own HTTP routes, reached in process through the client it hands

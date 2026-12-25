@@ -224,6 +224,8 @@ enum KiloAgentTests {
                      && AgentKilo.source.contains(#"KILO_APP_NAME === "kilo-desktop" ? "desktop""#),
                      "the plugin tells the app by the name its engine carries")
         suite.expect(AgentKilo.project("/Users/a/Library/Application Support/Kilo Desktop/plugins/kilo.core/agent/runtime") == "Kilo task"
+                     && AgentKilo.project("/Users/a/Library/Application Support/Kilo Desktop/plugins/kilo.core/chats/session-MqjI97") == "Kilo task"
+                     && AgentKilo.project("/Users/a/chats/session-one") == "session-one"
                      && AgentKilo.project("/Users/a/code/runtime") == "runtime" && AgentKilo.project("/Users/a/code/rocket") == "rocket",
                      "a session without a workspace runs in the app's own folder and reads as a Kilo task")
         let tree: [Int32: Int32] = [900: 700, 700: 1, 500: 400, 400: 1]
@@ -295,6 +297,9 @@ enum KiloAgentTests {
     static func settings(_ suite: TestSuite) {
         let ours = "./openbar/openbar-app.js"
         let cases: [(text: String, with: String, without: String?)] = [
+            ("// {\n//   \"model\": \"a/b\"\n// }",
+             "// {\n//   \"model\": \"a/b\"\n// }\n{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}\n",
+             "// {\n//   \"model\": \"a/b\"\n// }\n{\n}\n"),
             ("",
              "{\n  \"plugin\": [\"./openbar/openbar-app.js\"]\n}\n",
              "{\n}\n"),
@@ -348,6 +353,7 @@ enum KiloAgentTests {
         suite.expect(AgentKiloConfig.removing("{\"a\": 1, \"plugin\": [\"\(ours)\"]}", entry: ours) == "{\"a\": 1}"
                      && AgentKiloConfig.removing("{\"plugin\": [\"\(ours)\", \"x\"]}", entry: ours) == "{\"plugin\": [\"x\"]}"
                      && AgentKiloConfig.removing("{\"plugin\": [\"\(ours)\"]}", entry: ours, keepList: true) == "{\"plugin\": []}"
+                     && AgentKiloConfig.removing("{\"a\": 1, \"plugin\": [[\"\(ours)\", {\"b\": 2}]]}", entry: ours) == "{\"a\": 1}"
                      && AgentKiloConfig.removing("{\"plugin\": [\"x\"]}", entry: ours) == nil,
                      "an entry the person moved goes from where it is")
 
@@ -396,6 +402,18 @@ enum KiloAgentTests {
         write("kilo.jsonc", "{}")
         install()
         suite.expect(!exists(loaded) && exists(named), "put right, it moves to them")
+        write("kilo.jsonc", "{\"plugin\": [")
+        install()
+        remove()
+        suite.expect(state() == .unreadable && exists(named) && !exists(loaded) && read("kilo.jsonc") == "{\"plugin\": [",
+                     "broken in the middle of an edit, nothing moves: \(state())")
+        write("kilo.jsonc", "{}")
+        try? FileManager.default.createDirectory(at: loaded.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let dev = folder.appending(path: "plugins/openbar-dev.js")
+        try? FileManager.default.copyItem(at: named, to: dev)
+        install()
+        suite.expect(state() == .installed && exists(named) && !exists(loaded), "another build's plugin is no plugin of the person's")
+        try? FileManager.default.removeItem(at: dev)
         try? FileManager.default.createDirectory(at: folder.appending(path: "node_modules/@kilocode/plugin"), withIntermediateDirectories: true)
         install()
         suite.expect(state() == .installed && exists(loaded) && !exists(named) && read("kilo.jsonc") == "{}",

@@ -52,7 +52,12 @@ enum HookMaintenance {
         case .custom(let tool):
             try AgentHookInstaller.installCustom(tool.file, tool: tool.id, socket: env.socket, bundle: env.bundle)
         }
-        guard let file = target.file else { return }
+        // Kilo's plugin may have gone to its other place (#640).
+        var written = target.file
+        if case .agent(.kilo, let folder) = target.place {
+            written = AgentHookInstaller.file(.kilo, home: env.home, bundle: env.bundle, folder: folder)
+        }
+        guard let file = written else { return }
         HookRecords.noteInstalled(target.id, file: file, marker: marker(env),
                                   ownName: HookTargets.ownName(target.provider, env.bundle), wholeFile: target.wholeFile,
                                   in: env.defaults)

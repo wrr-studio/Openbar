@@ -2548,8 +2548,13 @@ final class ClaudeSessionService: ObservableObject {
         let files = Set(targets.flatMap { target -> [String] in
             guard let file = target.file?.resolvingSymlinksInPath() else { return [] }
             // Factory Droid's hooks.json beside its settings decides where its entries go (#242).
-            guard target.provider == .droid else { return [file.path] }
             let folder = file.deletingLastPathComponent()
+            // Kilo's settings decide whether its plugin loads (#640).
+            if target.provider == .kilo {
+                let settings = AgentKiloConfig.files.map { folder.deletingLastPathComponent().appending(path: $0) }
+                return [file.path] + settings.map { $0.resolvingSymlinksInPath().path }
+            }
+            guard target.provider == .droid else { return [file.path] }
             return [file.path, folder.appending(path: "hooks.json").path, folder.appending(path: "hooks/hooks.json").path]
         })
         guard files != watchedHookFiles else { return }

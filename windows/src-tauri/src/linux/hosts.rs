@@ -502,6 +502,9 @@ mod tests {
                 ide_pid: 102
             }
         );
+        // Kilo Desktop runs its own `kilo serve` (#640).
+        let l = classify(&chain(&["kilo", "kilo-desktop", "systemd"]));
+        assert_eq!(l.host.display_name().as_deref(), Some("Kilo Desktop"));
         let l = classify(&chain(&["claude", "zsh", "grokbuild", "systemd"]));
         assert_eq!(
             l.host,

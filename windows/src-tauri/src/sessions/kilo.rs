@@ -82,7 +82,6 @@ fn entry(app: &str) -> String {
 /// Whether Kilo has its plugins' package here, or installs it anyway for a
 /// plugin of the person's own: then its `plugins` folder costs no wait.
 fn has_package(folder: &Path, app: &str) -> bool {
-    let own = format!("{}.js", own_name(app));
     folder.join("node_modules/@kilocode/plugin").exists()
         || ["plugin", "plugins"].iter().any(|name| {
             std::fs::read_dir(folder.join(name))
@@ -91,14 +90,14 @@ fn has_package(folder: &Path, app: &str) -> bool {
                 .flatten()
                 .any(|file| {
                     let name = file.file_name().to_string_lossy().into_owned();
-                    (name != own || !is_own(&file.path(), app))
-                        && (name.ends_with(".js") || name.ends_with(".ts"))
+                    (name.ends_with(".js") || name.ends_with(".ts")) && !is_own(&file.path(), app)
                 })
         })
 }
 
+/// A plugin of the island's, this build's or another one's.
 fn is_own(path: &Path, app: &str) -> bool {
-    text(path).is_some_and(|code| code.contains(&claude::marker(app)))
+    text(path).is_some_and(|code| code.contains(claude::marker_name(app)))
 }
 
 /// The settings file whose `plugin` list counts, or the one to start a list
@@ -144,6 +143,10 @@ pub fn state(folder: &Path, endpoint: &str, app: &str) -> State {
     if loaded(folder, app).exists() || !named.exists() {
         return own_state(&loaded(folder, app), &source(endpoint, app));
     }
+    // Broken for now, as while the person edits them: nothing moves until they read again.
+    if settings(folder).is_none() {
+        return State::Unreadable;
+    }
     match own_state(&named, &source(endpoint, app)) {
         // The person took it out of their settings.
         State::Installed | State::Outdated if !is_named(folder, app) => State::Missing,
@@ -157,12 +160,38 @@ pub fn state(folder: &Path, endpoint: &str, app: &str) -> State {
 /// (`KILO_CONFIG_DIR`) has the same wait either way.
 pub fn install(folder: &Path, endpoint: &str, app: &str, by_hand: bool) -> Result<(), String> {
     let data = source(endpoint, app);
+    readable(folder, app)?;
     if !by_hand && !has_package(folder, app) && name_it(folder, &data, app) {
-        return remove_own(&loaded(folder, app), app);
+        return drop_old(&loaded(folder, app), app);
     }
     write_own(&loaded(folder, app), &data, app)?;
     unname(folder, app)?;
-    remove_own(&named(folder, app), app)
+    drop_old(&named(folder, app), app)
+}
+
+/// While the settings that name the plugin can't be read, nothing moves: the
+/// entry in them would be left without its file.
+fn readable(folder: &Path, app: &str) -> Result<(), String> {
+    if named(folder, app).exists() && settings(folder).is_none() {
+        return Err(format!(
+            "Kilo's settings in {} can't be read",
+            folder.display()
+        ));
+    }
+    Ok(())
+}
+
+/// The plugin moved: nothing of it stays in the place it left.
+fn drop_old(path: &Path, app: &str) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    remove_own(path, app)?;
+    if !path.exists() {
+        crate::hooks::page::restore_original(path)?;
+        crate::hooks::page::drop_own_copies(path);
+    }
+    Ok(())
 }
 
 fn name_it(folder: &Path, data: &[u8], app: &str) -> bool {
@@ -186,7 +215,8 @@ fn unname(folder: &Path, app: &str) -> Result<(), String> {
     for name in kilo_config::FILES {
         let path = folder.join(name);
         // A list the person had, even an empty one, stays.
-        let had_list = text(&claude::original_copy(&path))
+        let real = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        let had_list = text(&claude::original_copy(&real))
             .and_then(|before| kilo_config::parse(&before))
             .is_some_and(|before| before.get("plugin").is_some());
         let without = |text: &str| kilo_config::removing(text, &entry, had_list);
@@ -201,6 +231,7 @@ fn unname(folder: &Path, app: &str) -> Result<(), String> {
 }
 
 pub fn remove(folder: &Path, app: &str) -> Result<(), String> {
+    readable(folder, app)?;
     unname(folder, app)?;
     remove_own(&named(folder, app), app)?;
     remove_own(&loaded(folder, app), app)
@@ -251,16 +282,18 @@ pub fn apps(home: &Path) -> Vec<PathBuf> {
 }
 
 /// What a session started in Kilo Desktop without a workspace is called: it
-/// runs in a folder of the app's own, `kilo.core/agent/runtime` in its data (#640).
+/// runs in a folder the app makes for it, `kilo.core/chats/session-Ab12Cd` in
+/// its data, or in its engine's, `kilo.core/agent/runtime` (#640).
 pub const DESKTOP_TASK: &str = "Kilo task";
 
 /// What a Kilo session's folder is called, as the Mac's AgentKilo.project.
 pub fn project(cwd: &str) -> String {
     let parts: Vec<&str> = cwd.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
-    if parts.ends_with(&["kilo.core", "agent", "runtime"]) {
-        return DESKTOP_TASK.to_owned();
+    match parts.as_slice() {
+        [.., "kilo.core", "agent", "runtime"] => DESKTOP_TASK.to_owned(),
+        [.., "kilo.core", "chats", chat] if chat.starts_with("session-") => DESKTOP_TASK.to_owned(),
+        _ => super::models::project_name(cwd),
     }
-    super::models::project_name(cwd)
 }
 
 /// Whether a session's engine outlives it: an editor's and Kilo Desktop's
@@ -306,11 +339,13 @@ mod tests {
     fn a_session_without_a_workspace_is_a_kilo_task() {
         for own in [
             "/home/a/.config/Kilo Desktop/plugins/kilo.core/agent/runtime",
-            "C:\\Users\\a\\AppData\\Roaming\\Kilo Desktop\\plugins\\kilo.core\\agent\\runtime",
+            "/home/a/.config/Kilo Desktop/plugins/kilo.core/chats/session-MqjI97",
+            "C:\\Users\\a\\AppData\\Roaming\\Kilo Desktop\\plugins\\kilo.core\\chats\\session-x1Y2z3",
         ] {
             assert_eq!(project(own), DESKTOP_TASK);
         }
         assert_eq!(project("/home/a/code/runtime"), "runtime");
+        assert_eq!(project("/home/a/chats/session-one"), "session-one");
         assert_eq!(project("/home/a/code/rocket"), "rocket");
     }
 

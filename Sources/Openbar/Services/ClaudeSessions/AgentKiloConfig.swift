@@ -45,7 +45,10 @@ enum AgentKiloConfig {
         let bytes = Array(text.utf8), literal = "\"\(entry)\""
         let changed: String
         if plain(bytes)?.allSatisfy(isSpace) == true {
-            changed = "{\n  \"\(key)\": [\(literal)]\n}\n"
+            // Comments of the person's, if any, stay above it.
+            var kept = bytes.dropFirst(bom(bytes)).allSatisfy(isSpace) ? "" : text
+            if !kept.isEmpty, bytes.last != 0x0A { kept += eol(bytes) }
+            changed = "\(kept){\n  \"\(key)\": [\(literal)]\n}\n"
         } else {
             guard let open = skip(bytes, bom(bytes)), let members = items(bytes, open) else { return nil }
             let line = eol(bytes)
@@ -80,7 +83,8 @@ enum AgentKiloConfig {
     static func removing(_ text: String, entry: String, keepList: Bool = false) -> String? {
         let bytes = Array(text.utf8)
         guard let before = parse(text), var all = before[key] as? [Any],
-              let at = all.firstIndex(where: { $0 as? String == entry }),
+              // The person may have given it options of its own.
+              let at = all.firstIndex(where: { ($0 as? String ?? ($0 as? [Any])?.first as? String) == entry }),
               let open = skip(bytes, bom(bytes)), let members = items(bytes, open),
               let value = member(bytes, members) else { return nil }
         var wanted = before

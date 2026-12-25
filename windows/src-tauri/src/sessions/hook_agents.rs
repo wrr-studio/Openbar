@@ -11746,6 +11746,20 @@ mod tests {
         std::fs::write(at(&home, "kilo.jsonc"), "{}").unwrap();
         install(&home).unwrap();
         assert!(!at(&home, loaded).exists() && at(&home, named).exists());
+        // Broken again, as in the middle of an edit: nothing moves, so no entry is left without its file.
+        std::fs::write(at(&home, "kilo.jsonc"), "{\"plugin\": [").unwrap();
+        assert_eq!(state(&home), installer::State::Unreadable);
+        assert!(install(&home).is_err());
+        assert!(installer::remove(Provider::Kilo, &home, "app").is_err());
+        assert!(at(&home, named).exists() && !at(&home, loaded).exists());
+        std::fs::write(at(&home, "kilo.jsonc"), "{}").unwrap();
+        // Another build's plugin is no plugin of the person's.
+        let other = installer::file(Provider::Kilo, &home, "app", None).unwrap();
+        std::fs::create_dir_all(at(&home, "plugins")).unwrap();
+        std::fs::copy(other, at(&home, "plugins/openbar-dev.js")).unwrap();
+        install(&home).unwrap();
+        assert!(at(&home, named).exists() && !at(&home, loaded).exists());
+        std::fs::remove_file(at(&home, "plugins/openbar-dev.js")).unwrap();
         // Once Kilo has the package, the folder will do, and the settings are the person's again.
         std::fs::create_dir_all(at(&home, "node_modules/@kilocode/plugin")).unwrap();
         assert_eq!(state(&home), installer::State::Installed);

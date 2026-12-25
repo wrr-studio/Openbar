@@ -420,6 +420,33 @@ it("says nothing old of a project Kilo closed, and lets go of what it asked (#64
   }
 });
 
+it("ends the turn of a project Kilo closes, and doesn't let one slow project hold the others' replies (#640)", async () => {
+  vi.useFakeTimers();
+  try {
+    const opening = vi.fn(() => new Promise(() => {}));
+    const beta = vi.fn(async () => ({}));
+    const slow = await OpenbarIsland({ client: { session: { promptAsync: opening } }, directory: "/alpha" });
+    const quick = await OpenbarIsland({ client: { session: { promptAsync: beta } }, directory: "/beta" });
+    await slow.event({ event: created("ses_a") });
+    await quick.event({ event: created("ses_b") });
+    answer("listen", { prompt: { session: "ses_a", text: "one" } });
+    await vi.waitFor(() => expect(opening).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(1100);
+    await vi.waitFor(() => expect(of("listen")).toHaveLength(2));
+    answer("listen", { prompt: { session: "ses_b", text: "two" } });
+    await vi.waitFor(() => expect(beta).toHaveBeenCalledTimes(1));
+
+    await slow.event({ event: status("ses_a", "busy") });
+    await quick.event({ event: status("ses_b", "idle") });
+    sent.length = 0;
+    await slow.dispose();
+    await quick.dispose();
+    expect(of("status").map((e) => [e.session, e.status])).toEqual([["ses_a", "idle"]]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("brings back the session the terminal shows when Kilo moves it there", async () => {
   const plugin = await OpenbarIsland({ client: {}, directory: "/fixture" });
   await plugin.event({ event: created("ses_a") });

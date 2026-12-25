@@ -203,7 +203,8 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
       if (asked && asked.session && asked.text) {
         // A session of a project Kilo closed is reached all the same: Kilo opens its project again.
         const holder = [...hub.copies].find((each) => each.has(asked.session)) ?? copy;
-        await holder.prompt(asked.session, asked.text);
+        // A project Kilo takes long to open doesn't keep the other sessions' replies waiting.
+        await Promise.race([holder.prompt(asked.session, asked.text), sleep(1000)]);
         continue;
       }
       await sleep(answer ? 1000 : 5000);
@@ -222,6 +223,10 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
         waiting.get(id)?.destroy();
         post({ kind: "permissionReplied", session: pending.session, id });
       }
+    // A turn doesn't outlive its project here; one that goes on after all says so through the next copy.
+    for (const [session, state] of known)
+      if (!hidden.has(session) && (state.status === "busy" || state.status === "retry"))
+        post({ kind: "status", session, status: "idle" });
   };
 
   // Kilo's own HTTP routes, reached in process through the client it hands
