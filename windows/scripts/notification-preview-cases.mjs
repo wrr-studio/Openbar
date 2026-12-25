@@ -55,9 +55,12 @@ export async function checkNotificationPreview({ send, evaluate, base }) {
     island.setState(s=>({settings:{...s.settings,opening:'hoverPreview',hoverDelay:0.1,closeDelay:0.1}}));
   })()`);
   const items = [item(1, "Alicja (#general, Friends)"), item(2, "Bartek")];
+  // Discord opens an island of its own (discord-island-cases.mjs); every other app opens this preview.
+  const mail = (i) => ({ ...i, app: "Mail", aumid: "mail.test" });
+  const mails = items.map(mail);
   const show = (i) =>
     evaluate(`(()=>{const it=${JSON.stringify(i)};
-      inbox.getState().receive({access:'allowed',items:${JSON.stringify(items)}});
+      inbox.getState().receive({access:'allowed',items:${JSON.stringify(mails)}});
       island.getState().showNotice(present(it))})()`);
   const state = () =>
     evaluate(
@@ -77,7 +80,7 @@ export async function checkNotificationPreview({ send, evaluate, base }) {
 
   // Hover opens the preview after the delay, showing what is collected and no body.
   await mouse(5, 300);
-  await show(items[0]);
+  await show(mails[0]);
   await wait(50);
   const strip = await center(".n-notice");
   await mouse(strip.x, strip.y);
@@ -89,7 +92,7 @@ export async function checkNotificationPreview({ send, evaluate, base }) {
     const t=document.querySelector('.nt-preview-title');const f=document.querySelector('.island-frame').getBoundingClientRect();
     const last=document.querySelector('.nt-preview-actions').getBoundingClientRect();
     return {text:p.innerText,html:p.outerHTML,fits:last.bottom<=f.bottom,overflow:t.scrollHeight>t.clientHeight+1,width:f.width}})()`);
-  assert.match(shown.text, /Discord/);
+  assert.match(shown.text, /Mail/);
   assert.match(shown.text, /Alicja/);
   assert.match(shown.html, /SECRET BODY/, "The expanded preview shows the message supplied by Windows");
   assert(shown.fits && !shown.overflow, `The preview must fit its content: ${JSON.stringify(shown)}`);
@@ -99,7 +102,6 @@ export async function checkNotificationPreview({ send, evaluate, base }) {
   for (const selector of [
     ".nt-preview-actions .n-pill-button:first-child",
     ".nt-preview-actions .n-pill-button:nth-child(2)",
-    ".nt-preview-actions .n-pill-button:nth-child(3)",
     ".nt-preview-head .nt-mini",
   ]) {
     const point = await center(selector);
@@ -112,22 +114,10 @@ export async function checkNotificationPreview({ send, evaluate, base }) {
     );
   }
 
-  // Reply grows inside the same preview, then returns to the original size.
-  const compactHeight = await evaluate(`document.querySelector('.island-frame').getBoundingClientRect().height`);
-  await click(await center(".nt-preview-actions .n-pill-button:first-child"));
-  await wait(550);
-  const reply = await evaluate(`(()=>{const frame=document.querySelector('.island-frame').getBoundingClientRect();
-    const composer=document.querySelector('.nt-preview-reply').getBoundingClientRect();
-    return {visible:!!document.querySelector('.nt-preview-reply-field textarea'),height:frame.height,
-      fits:composer.bottom<=frame.bottom+1,expanded:window.island.getState().expanded}})()`);
-  assert(reply.visible && reply.fits && !reply.expanded && reply.height > compactHeight + 70, JSON.stringify(reply));
-  await shoot("notification-reply");
-  await click(await center(".nt-preview-actions .n-pill-button:first-child"));
-  await wait(850);
-  assert.equal(await evaluate(`!!document.querySelector('.nt-preview-reply')`), false);
-
   // A long sender wraps to two lines and the island grows to fit, in both silhouettes.
-  const long = item(1, "Bardzo długa nazwa nadawcy, która nie mieści się w jednej linii podglądu (#general, Friends)");
+  const long = mail(
+    item(1, "Bardzo długa nazwa nadawcy, która nie mieści się w jednej linii podglądu (#general, Friends)"),
+  );
   for (const silhouette of ["notch", "capsule"]) {
     await evaluate(`island.setState(s=>({settings:{...s.settings,silhouette:${JSON.stringify(silhouette)}}}))`);
     await show(long);
@@ -142,27 +132,27 @@ export async function checkNotificationPreview({ send, evaluate, base }) {
   await evaluate(`island.setState(s=>({settings:{...s.settings,silhouette:'notch'}}))`);
 
   // A new message under the pointer stays open in place.
-  await show(items[1]);
+  await show(mails[1]);
   await wait(500);
   assert.deepEqual(await state(), { notice: "notification:2", expanded: true, open: false });
   assert.match(await evaluate(`document.querySelector('.nt-preview-title').innerText`), /Bartek/);
 
   // Open launches the source app and leaves the island closed.
-  await click(await center(".nt-preview-actions .is-prominent:nth-child(2)"));
+  await click(await center(".nt-preview-actions .is-prominent:first-child"));
   await wait(50);
   assert.deepEqual(await state(), { notice: null, expanded: false, open: false });
-  assert.deepEqual(await evaluate(`calls.open`), ["com.squirrel.Discord.Discord"]);
+  assert.deepEqual(await evaluate(`calls.open`), ["mail.test"]);
 
   // Leaving closes the preview but keeps the inbox.
   await away();
-  await hoverOpen(items[0]);
+  await hoverOpen(mails[0]);
   assert.equal((await state()).expanded, true);
   await away();
   assert.deepEqual(await state(), { notice: null, expanded: false, open: false });
   assert.equal(await evaluate(`inbox.getState().items.length`), 2);
 
   // Dismiss removes that message.
-  await hoverOpen(items[0]);
+  await hoverOpen(mails[0]);
   await click(await center(".nt-preview .nt-mini"));
   await wait(100);
   assert.deepEqual(await evaluate(`calls.dismiss`), [1]);

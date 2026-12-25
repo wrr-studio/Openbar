@@ -37,6 +37,27 @@ export function canReplyInDiscord(item: Pick<Item, "aumid">): boolean {
   return REPLYABLE_DISCORD.has(item.aumid.toLowerCase());
 }
 
+/**
+ * Who wrote and where, from the title Discord gives its notifications (discord_reply.rs, target):
+ * `Sender (#channel, Context)`, `Sender ("thread", Parent channel)` or only `Sender` for a direct message.
+ */
+export function discordConversation(title: string): { name: string; place?: string } {
+  // Discord wraps each name in direction isolates, which carry no text.
+  const clean = title.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+  const starts = [clean.indexOf(" (#"), clean.indexOf(' ("')].filter((at) => at > 0);
+  if (starts.length === 0 || !clean.endsWith(")")) return { name: clean };
+  const at = Math.min(...starts);
+  const inner = clean.slice(at + 2, -1);
+  const thread = inner.startsWith('"');
+  const separator = thread ? '", ' : ", ";
+  const end = inner.indexOf(separator, 1);
+  if (end < 0) return { name: clean };
+  const chat = inner.slice(1, end).trim();
+  const context = inner.slice(end + separator.length).trim();
+  if (!chat || !context) return { name: clean };
+  return { name: clean.slice(0, at).trim(), place: thread ? `${chat} · #${context}` : `#${chat} · ${context}` };
+}
+
 export function notificationPresentation(item: Item) {
   const source = notificationSource(item);
   const discord = isDiscordNotification(item);
@@ -93,6 +114,13 @@ export function notificationNotice(item: Item): Notice {
       image: display.image,
       aumid: item.aumid,
       time: item.time,
+      // Without a sender Discord hides whose message it is, so there is no conversation to answer in.
+      discord: isDiscordNotification(item)
+        ? {
+            ...(display.sender ? discordConversation(display.sender) : { name: display.app }),
+            canReply: !!display.sender && canReplyInDiscord(item),
+          }
+        : undefined,
     },
   };
 }

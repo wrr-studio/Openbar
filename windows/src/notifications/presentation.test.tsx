@@ -8,6 +8,7 @@ import { NoticeView } from "../island/views/Closed";
 import { NotificationsPage } from "./NotificationsPage";
 import {
   canReplyInDiscord,
+  discordConversation,
   discordImageUrl,
   notificationNotice,
   notificationPresentation,
@@ -110,6 +111,30 @@ it("removes a visible message when the native inbox is cleared on lock or disabl
   useIsland.setState({ notice: notificationNotice(discord) });
   useNotifications.getState().receive({ access: "allowed", items: [] });
   expect(useIsland.getState().notice).toBeNull();
+});
+
+it("reads who wrote and where from Discord's title", () => {
+  expect(discordConversation("Alicja (#general, Friends)")).toEqual({ name: "Alicja", place: "#general · Friends" });
+  expect(discordConversation('OpenBarW ("Openbar · openbar-21", ogólny)')).toEqual({
+    name: "OpenBarW",
+    place: "Openbar · openbar-21 · #ogólny",
+  });
+  // Names come wrapped in direction isolates.
+  expect(discordConversation("\u2068Alicja\u2069 (\u2068#general\u2069, \u2068Friends\u2069)")).toEqual({
+    name: "Alicja",
+    place: "#general · Friends",
+  });
+  expect(discordConversation('Bot ("a, b", dev)')).toEqual({ name: "Bot", place: "a, b · #dev" });
+  for (const title of ["Alicja", "Alicja (work)", "Alicja (#general)", "Alicja (#general, Friends"])
+    expect(discordConversation(title)).toEqual({ name: title });
+});
+
+it("opens the Discord island for Discord only, with a reply where one can be sent", () => {
+  const of = (item: Partial<Item>) => notificationNotice({ ...discord, ...item }).notification?.discord;
+  expect(of({})).toEqual({ name: "Alicja", place: "#general · Friends", canReply: true });
+  expect(of({ title: "Discord" })).toEqual({ name: "Discord", canReply: false });
+  expect(of({ aumid: "com.squirrel.DiscordCanary.DiscordCanary" })).toMatchObject({ canReply: false });
+  expect(of({ app: "Slack", aumid: "com.slack" })).toBeUndefined();
 });
 
 it("offers Reply for the stable Discord client only, which is all the backend types into", () => {

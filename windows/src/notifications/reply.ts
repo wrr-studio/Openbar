@@ -35,17 +35,20 @@ export function useDiscordReply(id: number) {
   const [busy, setBusy] = useState(false);
   const store = useNotifications.getState;
 
-  const send = async () => {
+  /** Whether the reply went out. */
+  const send = async (): Promise<boolean> => {
     const text = draft.trim();
-    if (!text || busy) return;
+    if (!text || busy) return false;
     setBusy(true);
     store().setReplyError(id, "");
     try {
       await bridge.notifications.sendDiscord(id, text);
       store().setReplyDraft(id, "");
       useNotifications.setState({ replyTo: null });
+      return true;
     } catch (reason) {
       store().setReplyError(id, String(reason));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -55,6 +58,7 @@ export function useDiscordReply(id: number) {
     replying,
     draft,
     busy,
+    failed: !!error,
     status: error ? replyErrorText(error) : t("windows.notifications.replyHint"),
     setDraft: (text: string) => store().setReplyDraft(id, text),
     toggle: () => useNotifications.setState({ replyTo: replying ? null : id }),

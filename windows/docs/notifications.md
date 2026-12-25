@@ -19,8 +19,16 @@ after restarting the app.
 Holding the pointer on a banner keeps it on screen, and after the hover delay it
 opens in place with the app, time and sender, Open, Dismiss and the inbox count.
 With opening set to click it only waits, and hidden until hover shows no banner to
-hold. Discord notifications also offer Reply (see Discord below). Leaving closes the
-preview; the notification stays in the inbox. Clear All on the Notifications page asks first.
+hold. Leaving closes the preview; the notification stays in the inbox. Clear All on
+the Notifications page asks first.
+
+A Discord banner opens the Discord island instead, with opening set to click as well:
+who wrote, the channel or thread, the message, and a field to answer in. Hovering
+takes no keyboard focus from the app in use; a click in the field does. While a reply
+is being written or sent the island stays when the pointer leaves, and no other notice
+replaces it. It closes once the reply is sent, with Escape, or with a click elsewhere,
+which keeps the draft for the Notifications page. A reply that could not be sent stays
+in the field with the reason under it.
 
 An incoming notification waits for a currently visible session/timer notice
 instead of being dropped by its higher priority. The pending queue is bounded to
@@ -121,7 +129,7 @@ Online, Idle, and Invisible retain Discord's normal desktop notification behavio
 The island does not log into Discord or read its account token or message history,
 and it does not independently query the account's presence.
 
-The Discord card uses a branded icon and a compact reply field, in the held preview
+Discord messages use a branded icon and a reply field, in the Discord island
 and on the Notifications page. Enter or Send brings the desktop Discord client
 forward, checks that its message box belongs to the conversation named by the
 notification and is empty, types the reply, and presses Enter. Shift+Enter inserts a
