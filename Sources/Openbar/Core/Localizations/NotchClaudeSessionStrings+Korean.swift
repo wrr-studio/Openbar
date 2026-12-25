@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Worktree 이름",
         worktreeNotRepo: "git 저장소가 아니므로 세션은 폴더에서 실행됩니다.",
         worktreeFromHead: "커밋하지 않은 변경 사항은 여기에 남습니다. worktree는 마지막 커밋에서 시작합니다.",
-        worktreeIgnoredFiles: ".env 같은 무시된 파일은 worktree에 복사되지 않습니다.",
         worktreeFailed: "worktree를 만들 수 없습니다",
         worktreeMark: "Worktree",
         openWorktree: "폴더 열기",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "건너뛰기"
         $0.scheduledSave = "저장"
         $0.scheduledCountFormat = "예약 %@개"
+        $0.worktreeCopyFiles = "복사할 파일"
+        $0.worktreeCopyFilesHelp = "이 저장소의 새 worktree마다 이 무시된 파일들의 사본이 들어갑니다."
+        $0.worktreeCopyFilesNone = ".env 같은 무시된 파일은 추가하지 않으면 worktree에 들어가지 않습니다."
+        $0.worktreeCopyFilesNoMatch = "이 패턴에 맞는 무시된 파일이 없습니다."
+        $0.worktreeCopyShared = "저장소의 .worktreeinclude에서"
+        $0.worktreeCopyAdd = "파일 또는 패턴 추가"
+        $0.worktreeCopyRemoveFormat = "%@ 복사 안 함"
+        $0.worktreeCopyRefused = "저장소 안의 경로나 패턴을 입력하세요."
+        $0.worktreeSetupCommand = "설정 명령"
+        $0.worktreeSetupCommandHelp = "에이전트가 시작되기 전에 새 worktree마다 실행됩니다."
+        $0.worktreeSetupFromFormat = "%@에서 제안"
+        $0.worktreeSetupClaudeHook = "여기서는 WorktreeCreate 훅이 Claude Code의 worktree를 만들기 때문에 이 설정이 적용되지 않습니다."
+        $0.worktreeSettingUpTitle = "설정 중"
+        $0.worktreeSettingUpFormat = "설정 중: %@"
+        $0.worktreeSetupFailedCodeFormat = "설정이 코드 %@(으)로 실패했습니다"
+        $0.worktreeSetupFailed = "설정이 도중에 멈췄습니다"
+        $0.worktreeSetupNotRun = "설정 명령을 시작할 수 없습니다"
+        $0.worktreeSetupInterrupted = "설정 중에 Openbar가 종료되었습니다"
+        $0.worktreeSetupCopyFailed = "일부 파일을 복사할 수 없습니다"
+        $0.worktreeSetupStartAnyway = "그래도 시작"
+        $0.worktreeSetupTryAgain = "다시 시도"
+        $0.worktreeSetupCopiedFormat = "복사됨: %@"
+        $0.worktreeSetupMissedFormat = "복사 안 됨: %@"
+        $0.worktreeSetupOutput = "설정 출력"
         $0.sendWhenDone = "끝나면 보내기"
         $0.queuedTitle = "끝나면 보냅니다"
         $0.queuedSending = "보내는 중…"

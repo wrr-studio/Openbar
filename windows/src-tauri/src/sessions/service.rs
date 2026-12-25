@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -316,6 +317,8 @@ struct Inner {
     resumer: super::limit_resume::Resumer,
     /// Sessions to start later and prompts queued for a turn's end (#512).
     schedule: super::scheduled::Schedule,
+    /// What stops each setup command running now, by its start's id (#639).
+    setups: HashMap<String, Arc<AtomicBool>>,
     inspection: super::inspection::Gate,
     /// What each ask looks like it does, for the queue's Allow all (#269).
     risks: super::risk::Cache,
@@ -473,6 +476,7 @@ impl Service {
                 stopped: HashMap::new(),
                 resumer: Default::default(),
                 schedule,
+                setups: HashMap::new(),
                 inspection: Default::default(),
                 risks: {
                     let home = hooks::installer::home_dir()
@@ -2461,7 +2465,7 @@ impl Service {
             .collect();
         thread::spawn(move || {
             for (id, request) in starts {
-                let failure = start_session(&service, request, &[]);
+                let failure = start_scheduled(&service, &id, request);
                 crate::diagnostics::log::info(
                     "sessions",
                     &format!(
@@ -2469,10 +2473,6 @@ impl Service {
                         failure.as_deref().unwrap_or("started")
                     ),
                 );
-                let mut inner = service.inner.lock().unwrap();
-                inner.schedule.started(&id, failure);
-                let t = now();
-                service.publish(&mut inner, t);
             }
             for (id, session, text) in due.prompts {
                 let refusal = service.reply(&session, &text, &[]);
@@ -7535,7 +7535,8 @@ fn new_session_models(config_home: Option<String>) -> NewSessionModels {
 /// effort or the model's default (Claude Code and Codex only, #289). With
 /// `worktree`, a folder in a git repository gets the session its own
 /// worktree: Claude Code makes it with `--worktree`, the island makes it for
-/// the rest. "notTrusted", "needsPrompt", "codexNotStarted", "unavailable",
+/// the rest. A setup command the person set for the repository runs in it
+/// first, on a row of the Scheduled list (#639). "notTrusted", "needsPrompt", "codexNotStarted", "unavailable",
 /// "worktreeFailed[: what git said]" or the agent's own words when it didn't
 /// start.
 #[tauri::command]
@@ -7566,9 +7567,14 @@ pub async fn sessions_start(
         worktree_name,
         safe_commands: safe_commands.unwrap_or_default(),
     };
-    tauri::async_runtime::spawn_blocking(move || start_session(&service, request, &[]))
-        .await
-        .map_err(|_| ())
+    tauri::async_runtime::spawn_blocking(move || {
+        match begin_session(&service, request, &[], None) {
+            Begun::Failed(why) => Some(why),
+            Begun::Started | Begun::SettingUp => None,
+        }
+    })
+    .await
+    .map_err(|_| ())
 }
 
 /// Starts a session from the phone, in a terminal, its first prompt with the
@@ -7595,16 +7601,268 @@ pub(crate) fn phone_start(
         worktree_name: None,
         safe_commands: Vec::new(),
     };
-    start_session(service, request, images)
+    // In the folder itself, never a worktree, so there is nothing to set up.
+    launch_session(service, request, images, None)
+}
+
+/// How starting a session went.
+enum Begun {
+    Started,
+    /// Its worktree is made and the setup command runs, or needs a look,
+    /// first: its row in the Scheduled list has the rest.
+    SettingUp,
+    Failed(String),
+}
+
+/// Openbar's folder for what the sessions keep.
+fn sessions_folder(service: &Shared) -> Option<std::path::PathBuf> {
+    let dir = service.app.path().app_config_dir().ok()?;
+    Some(dir.join("sessions"))
+}
+
+/// Starts the scheduled session `id`, in its worktree when a setup already
+/// made one (#639), and says on its row how that went. None once it started
+/// or is being set up, else why not.
+fn start_scheduled(
+    service: &Shared,
+    id: &str,
+    request: super::scheduled::StartRequest,
+) -> Option<String> {
+    let made = {
+        let inner = service.inner.lock().unwrap();
+        inner.schedule.start(id).and_then(|s| s.setup.clone())
+    };
+    let made = made.filter(|setup| Path::new(&setup.folder).is_dir());
+    let begun = match made {
+        Some(setup) => match launch_session(service, request, &[], Some(&setup)) {
+            None => Begun::Started,
+            Some(why) => Begun::Failed(why),
+        },
+        None => begin_session(service, request, &[], Some(id)),
+    };
+    let failure = match begun {
+        Begun::Started => None,
+        Begun::Failed(why) => Some(why),
+        Begun::SettingUp => return None,
+    };
+    let mut inner = service.inner.lock().unwrap();
+    inner.schedule.started(id, failure.clone());
+    service.publish(&mut inner, now());
+    failure
 }
 
 /// Starts a session as New session asked, now or at its scheduled time
-/// (#512), with the phone's pictures (#597): None once started, else why not.
-fn start_session(
+/// (#512, `row`): its own worktree first when it wants one, with the ignored
+/// files copied and the setup command run (#639).
+fn begin_session(
     service: &Shared,
     request: super::scheduled::StartRequest,
     images: &[String],
+    row: Option<&str>,
+) -> Begun {
+    use super::{worktree, worktree_setup};
+    let launched = |setup: Option<&super::scheduled::Setup>| match launch_session(
+        service,
+        request.clone(),
+        images,
+        setup,
+    ) {
+        None => Begun::Started,
+        Some(why) => Begun::Failed(why),
+    };
+    let root = request
+        .worktree
+        .then(|| worktree::state(&request.folder).root().map(str::to_owned))
+        .flatten();
+    let Some(root) = root else {
+        return launched(None);
+    };
+    // Said before a worktree is made for nothing.
+    if needs_prompt(&request, images) {
+        return Begun::Failed("needsPrompt".to_owned());
+    }
+    let set = sessions_folder(service)
+        .map(|folder| worktree_setup::settings(&folder, &root))
+        .unwrap_or_default();
+    let name = worktree::reserve_name(
+        request.worktree_name.as_deref(),
+        request.prompt.trim(),
+        &root,
+    );
+    let claude = !matches!(request.agent.as_deref(), Some(agent)
+        if agent == "codex"
+            || models::Provider::from_key(agent).is_some_and(|p| p.reports_through_hooks()));
+    let own = !set.copy.is_empty() || !set.command.is_empty();
+    let claudes = if claude {
+        worktree_setup::claude_worktrees(request.config_home.as_deref(), &root)
+    } else {
+        Default::default()
+    };
+    // Claude Code makes its own and copies `.worktreeinclude` into it.
+    if claude && (!own || claudes.hook) {
+        return launched(Some(&super::scheduled::Setup {
+            name,
+            folder: request.folder.clone(),
+            claude: true,
+            ..Default::default()
+        }));
+    }
+    let made = if claude {
+        let base = worktree_setup::claude_base(&root, claudes.from_head);
+        worktree::create_for_claude(&root, &name, &base)
+    } else {
+        worktree::create(&root, &name)
+    };
+    let path = match made {
+        Ok(path) => path,
+        Err(said) if said.is_empty() => return Begun::Failed("worktreeFailed".to_owned()),
+        Err(said) => return Begun::Failed(format!("worktreeFailed: {said}")),
+    };
+    let setup = super::scheduled::Setup {
+        name: worktree::worktree_name(&path).unwrap_or(name),
+        folder: worktree::inside(&path, &request.folder, &root),
+        base: worktree::head(&path).unwrap_or_default(),
+        worktree: path,
+        claude,
+        command: set.command.clone(),
+        began: now(),
+        ..Default::default()
+    };
+    let setup = with_files(setup, &root, &set.copy);
+    if setup.command.is_empty() && setup.missed.is_empty() {
+        let begun = launched(Some(&setup));
+        if claude && matches!(begun, Begun::Failed(_)) {
+            worktree::take_back(&setup.worktree, &setup.base);
+        }
+        return begun;
+    }
+    show_setup(service, row, request, setup);
+    Begun::SettingUp
+}
+
+/// Puts a worktree just made on its row, `row` or a new one, and runs its
+/// setup command, unless a file couldn't be copied: that asks first.
+fn show_setup(
+    service: &Shared,
+    row: Option<&str>,
+    request: super::scheduled::StartRequest,
+    setup: super::scheduled::Setup,
+) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let reason = (!setup.missed.is_empty()).then_some("copy");
+    let id = {
+        let mut inner = service.inner.lock().unwrap();
+        let t = now();
+        let id = inner
+            .schedule
+            .set_up(row, request.clone(), setup.clone(), reason, t);
+        if reason.is_none() {
+            inner.setups.insert(id.clone(), stop.clone());
+        }
+        service.publish(&mut inner, t);
+        id
+    };
+    if reason.is_none() {
+        run_setup(service, id, request, setup, stop);
+    }
+}
+
+/// Copies the repository's ignored files into a worktree just made, and
+/// notes what came along.
+fn with_files(
+    mut setup: super::scheduled::Setup,
+    root: &str,
+    own: &[String],
+) -> super::scheduled::Setup {
+    use super::worktree_setup;
+    /// How many names the row keeps: enough to read.
+    const NAMES: usize = 20;
+    let files = worktree_setup::to_copy(root, own);
+    let went = worktree_setup::copy(root, &setup.worktree, &files);
+    if !files.is_empty() {
+        crate::diagnostics::log::info(
+            "sessions",
+            &format!(
+                "worktree files: {} copied, {} not",
+                went.copied.len(),
+                went.missed.len()
+            ),
+        );
+    }
+    // A second try finds the first one's files there already.
+    setup.copied_count += went.copied.len();
+    setup.copied.extend(went.copied);
+    setup.copied.truncate(NAMES);
+    setup.missed = went.missed.into_iter().take(NAMES).collect();
+    setup
+}
+
+/// Runs the setup command of the start `id` on a thread of its own, its
+/// output on the row, then starts the session or leaves the row asking.
+fn run_setup(
+    service: &Shared,
+    id: String,
+    request: super::scheduled::StartRequest,
+    setup: super::scheduled::Setup,
+    stop: Arc<AtomicBool>,
+) {
+    use super::{worktree, worktree_setup};
+    let service = service.clone();
+    thread::spawn(move || {
+        let root = worktree::repository_of(&setup.worktree).to_owned();
+        let ending = if setup.command.is_empty() {
+            worktree_setup::Ending::Exited(Some(0))
+        } else {
+            worktree_setup::run(&setup.command, &root, &setup.worktree, &stop, |output| {
+                let mut inner = service.inner.lock().unwrap();
+                inner.schedule.setup_said(&id, output);
+                service.publish(&mut inner, now());
+            })
+        };
+        crate::diagnostics::log::info("sessions", &format!("worktree setup: {ending:?}"));
+        let (code, failure) = match ending {
+            worktree_setup::Ending::Exited(code) => (code, None),
+            worktree_setup::Ending::NotRun => (None, Some("notRun")),
+            worktree_setup::Ending::Stopped => (None, Some("interrupted")),
+        };
+        let listed = {
+            let mut inner = service.inner.lock().unwrap();
+            inner.setups.remove(&id);
+            let listed = inner.schedule.setup_ended(&id, code, failure);
+            service.publish(&mut inner, now());
+            listed
+        };
+        if !listed {
+            // Cancelled: nothing began in it.
+            worktree::take_back(&setup.worktree, &setup.base);
+        } else if ending.ok() {
+            start_scheduled(&service, &id, request);
+        }
+    });
+}
+
+/// A background session has nobody to type to it.
+fn needs_prompt(request: &super::scheduled::StartRequest, images: &[String]) -> bool {
+    let hook_agent = request
+        .agent
+        .as_deref()
+        .and_then(models::Provider::from_key)
+        .is_some_and(|p| p.reports_through_hooks());
+    request.background && !hook_agent && request.prompt.trim().is_empty() && images.is_empty()
+}
+
+/// Starts the agent in the request's folder, in the worktree `setup` names,
+/// or, for Claude Code, in the one it makes or opens by that name; with the
+/// phone's pictures (#597). None once started, else why not.
+fn launch_session(
+    service: &Shared,
+    request: super::scheduled::StartRequest,
+    images: &[String],
+    setup: Option<&super::scheduled::Setup>,
 ) -> Option<String> {
+    if needs_prompt(&request, images) {
+        return Some("needsPrompt".to_owned());
+    }
     let super::scheduled::StartRequest {
         folder,
         config_home,
@@ -7613,9 +7871,8 @@ fn start_session(
         agent,
         model,
         effort,
-        worktree,
-        worktree_name,
         safe_commands,
+        ..
     } = request;
     // Only agents with a session allow list take one (#270).
     let safe_commands: Vec<String> = safe_commands
@@ -7631,28 +7888,12 @@ fn start_session(
             .and_then(models::Provider::from_key)
             .filter(|p| p.reports_through_hooks());
         let codex = agent.as_deref() == Some("codex");
-        // A background session has nobody to type to it.
-        if background && hook_agent.is_none() && prompt.trim().is_empty() && images.is_empty() {
-            return Some("needsPrompt".to_owned());
-        }
-        let mut folder = folder;
-        let mut claude_worktree = None;
-        let root = worktree
-            .then(|| super::worktree::state(&folder).root().map(str::to_owned))
-            .flatten();
-        if let Some(root) = root {
-            let name =
-                super::worktree::reserve_name(worktree_name.as_deref(), prompt.trim(), &root);
-            if codex || hook_agent.is_some() {
-                match super::worktree::create(&root, &name) {
-                    Ok(path) => folder = super::worktree::inside(&path, &folder, &root),
-                    Err(said) if said.is_empty() => return Some("worktreeFailed".to_owned()),
-                    Err(said) => return Some(format!("worktreeFailed: {said}")),
-                }
-            } else {
-                claude_worktree = Some(name);
-            }
-        }
+        // Claude Code goes into its worktree itself, from the folder picked.
+        let claude_worktree = setup.filter(|s| s.claude).map(|s| s.name.clone());
+        let folder = match setup {
+            Some(setup) if !setup.claude => setup.folder.clone(),
+            _ => folder,
+        };
         if codex {
             return start_codex(
                 service,
@@ -7749,6 +7990,52 @@ pub async fn sessions_repo_state(folder: String) -> Result<super::worktree::Repo
     tauri::async_runtime::spawn_blocking(move || super::worktree::state(&folder))
         .await
         .map_err(|_| ())
+}
+
+/// What new worktrees of a folder's repository get (#639): the files copied
+/// and the setup command, with what the repository suggests. None outside one.
+#[tauri::command]
+pub async fn sessions_worktree_setup(
+    service: tauri::State<'_, Shared>,
+    folder: String,
+    config_home: Option<String>,
+) -> Result<Option<super::worktree_setup::Overview>, ()> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = super::worktree::state(&folder);
+        let sessions = sessions_folder(&service)?;
+        Some(super::worktree_setup::overview(
+            &sessions,
+            state.root()?,
+            config_home.as_deref(),
+        ))
+    })
+    .await
+    .map_err(|_| ())
+}
+
+/// Sets both for the repository at `root`, and answers as
+/// `sessions_worktree_setup` does.
+#[tauri::command]
+pub async fn sessions_worktree_setup_save(
+    service: tauri::State<'_, Shared>,
+    root: String,
+    copy: Vec<String>,
+    command: String,
+    config_home: Option<String>,
+) -> Result<Option<super::worktree_setup::Overview>, ()> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let sessions = sessions_folder(&service)?;
+        super::worktree_setup::save(&sessions, &root, &copy, &command, now());
+        Some(super::worktree_setup::overview(
+            &sessions,
+            &root,
+            config_home.as_deref(),
+        ))
+    })
+    .await
+    .map_err(|_| ())
 }
 
 /// The folder of the session's worktree, when it works in one.
@@ -8241,6 +8528,16 @@ pub(crate) fn resume_recent(
                         format!("worktreeFailed: {said}")
                     });
                 }
+                // It lost its ignored files too (#639).
+                let root = super::worktree::repository_of(&row.cwd);
+                if let (Some(sessions), Some(worktree)) = (
+                    sessions_folder(service),
+                    super::worktree::worktree_folder(&row.cwd),
+                ) {
+                    let set = super::worktree_setup::settings(&sessions, root);
+                    let files = super::worktree_setup::to_copy(root, &set.copy);
+                    super::worktree_setup::copy(root, &worktree, &files);
+                }
             }
             Some("root") => place = super::worktree::repository_of(&row.cwd).to_owned(),
             _ => {}
@@ -8523,15 +8820,60 @@ pub fn sessions_schedule_update(
     done
 }
 
-/// Cancel, or Skip on a missed start.
+/// Cancel, or Skip on a missed start. A setup command under way is stopped,
+/// and a worktree made for the start goes with it, unless it has changes (#639).
 #[tauri::command]
 pub fn sessions_schedule_cancel(service: tauri::State<'_, Shared>, id: String) -> bool {
     let mut inner = service.inner.lock().unwrap();
+    let setup = inner.schedule.start(&id).and_then(|s| s.setup.clone());
     let done = inner.schedule.cancel(&id);
     if done {
+        if let Some(stop) = inner.setups.remove(&id) {
+            // Its thread takes the worktree back once the command has ended.
+            stop.store(true, Ordering::Relaxed);
+        } else if let Some(setup) = setup {
+            thread::spawn(move || super::worktree::take_back(&setup.worktree, &setup.base));
+        }
         service.publish(&mut inner, now());
     }
     done
+}
+
+/// Try again: copies the files and runs the setup command once more for a
+/// start whose setup failed (#639), as they are set now.
+#[tauri::command]
+pub async fn sessions_schedule_set_up_again(
+    service: tauri::State<'_, Shared>,
+    id: String,
+) -> Result<bool, ()> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(start) = service
+            .inner
+            .lock()
+            .unwrap()
+            .schedule
+            .set_up_again(&id, now())
+        else {
+            return false;
+        };
+        let (request, Some(mut setup)) = (start.request, start.setup) else {
+            return false;
+        };
+        let root = super::worktree::repository_of(&setup.worktree).to_owned();
+        let set = sessions_folder(&service)
+            .map(|folder| super::worktree_setup::settings(&folder, &root))
+            .unwrap_or_default();
+        setup.command = set.command;
+        let setup = with_files(setup, &root, &set.copy);
+        let listed = service.inner.lock().unwrap().schedule.start(&id).is_some();
+        if listed {
+            show_setup(&service, Some(&id), request, setup);
+        }
+        listed
+    })
+    .await
+    .map_err(|_| ())
 }
 
 /// Start now: what `sessions_start` answers, or "missing" for a start no longer listed.
@@ -8551,11 +8893,7 @@ pub async fn sessions_schedule_start_now(
         let Some(request) = request else {
             return Some("missing".to_owned());
         };
-        let failure = start_session(&service, request, &[]);
-        let mut inner = service.inner.lock().unwrap();
-        inner.schedule.started(&id, failure.clone());
-        service.publish(&mut inner, now());
-        failure
+        start_scheduled(&service, &id, request)
     })
     .await
     .map_err(|_| ())

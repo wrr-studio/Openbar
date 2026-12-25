@@ -1654,7 +1654,6 @@
     "wardrobe": "ワードローブ",
     "worktreeFailed": "worktree を作成できませんでした",
     "worktreeFromHead": "コミットしていない変更はここに残ります。worktree は最後のコミットから始まります。",
-    "worktreeIgnoredFiles": ".env などの無視されたファイルは worktree にコピーされません。",
     "worktreeMark": "worktree",
     "worktreeNamePlaceholder": "worktree の名前",
     "worktreeNotRepo": "git リポジトリではないため、セッションはこのフォルダで実行されます。",

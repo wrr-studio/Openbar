@@ -398,6 +398,16 @@ export const bridge = {
     stopBackground: (sessionId: string) => call<string | null>("sessions_background_stop", { sessionId }),
     removeBackground: (sessionId: string, anyway = false) =>
       call<import("../sessions/types").WorktreeRemoval>("sessions_background_remove", { sessionId, anyway }),
+    /** What new worktrees of a folder's repository get (#639); null outside one. */
+    worktreeSetup: (folder: string, configHome: string | null) =>
+      call<import("../sessions/types").WorktreeSetupOverview | null>("sessions_worktree_setup", { folder, configHome }),
+    worktreeSetupSave: (root: string, copy: string[], command: string, configHome: string | null) =>
+      call<import("../sessions/types").WorktreeSetupOverview | null>("sessions_worktree_setup_save", {
+        root,
+        copy,
+        command,
+        configHome,
+      }),
     repoState: (folder: string) => call<import("../sessions/types").RepoState>("sessions_repo_state", { folder }),
     removeWorktree: (sessionId: string, anyway = false) =>
       call<import("../sessions/types").WorktreeRemoval>("sessions_worktree_remove", { sessionId, anyway }),
@@ -463,6 +473,8 @@ export const bridge = {
     scheduleCancel: (id: string) => call<boolean>("sessions_schedule_cancel", { id }),
     /** What went wrong, as `start` says, or null once started. */
     scheduleStartNow: (id: string) => call<string | null>("sessions_schedule_start_now", { id }),
+    /** Try again on a start whose setup failed (#639). */
+    scheduleSetUpAgain: (id: string) => call<boolean>("sessions_schedule_set_up_again", { id }),
     /** Send when done (#512): the id, or null when it couldn't be queued. */
     queuePrompt: (sessionId: string, text: string) => call<string | null>("sessions_queue_prompt", { sessionId, text }),
     queuedEdit: (id: string, text: string) => call<boolean>("sessions_queued_edit", { id, text }),

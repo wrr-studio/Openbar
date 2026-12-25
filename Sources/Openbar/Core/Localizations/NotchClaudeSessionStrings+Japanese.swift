@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "worktree の名前",
         worktreeNotRepo: "git リポジトリではないため、セッションはこのフォルダで実行されます。",
         worktreeFromHead: "コミットしていない変更はここに残ります。worktree は最後のコミットから始まります。",
-        worktreeIgnoredFiles: ".env などの無視されたファイルは worktree にコピーされません。",
         worktreeFailed: "worktree を作成できませんでした",
         worktreeMark: "worktree",
         openWorktree: "フォルダを開く",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "スキップ"
         $0.scheduledSave = "保存"
         $0.scheduledCountFormat = "%@ 件の予約"
+        $0.worktreeCopyFiles = "コピーするファイル"
+        $0.worktreeCopyFilesHelp = "このリポジトリの新しい worktree には、これらの無視ファイルのコピーが入ります。"
+        $0.worktreeCopyFilesNone = ".env などの無視ファイルは、追加しない限り worktree に入りません。"
+        $0.worktreeCopyFilesNoMatch = "これらのパターンに一致する無視ファイルはありません。"
+        $0.worktreeCopyShared = "リポジトリの .worktreeinclude から"
+        $0.worktreeCopyAdd = "ファイルまたはパターンを追加"
+        $0.worktreeCopyRemoveFormat = "%@ のコピーをやめる"
+        $0.worktreeCopyRefused = "リポジトリ内のパスまたはパターンを入力してください。"
+        $0.worktreeSetupCommand = "セットアップコマンド"
+        $0.worktreeSetupCommandHelp = "エージェントの開始前に、新しい worktree ごとに実行されます。"
+        $0.worktreeSetupFromFormat = "%@ からの提案"
+        $0.worktreeSetupClaudeHook = "ここでは WorktreeCreate フックが Claude Code の worktree を作るため、この設定は使われません。"
+        $0.worktreeSettingUpTitle = "セットアップ中"
+        $0.worktreeSettingUpFormat = "セットアップ中: %@"
+        $0.worktreeSetupFailedCodeFormat = "セットアップがコード %@ で失敗しました"
+        $0.worktreeSetupFailed = "セットアップが途中で止まりました"
+        $0.worktreeSetupNotRun = "セットアップコマンドを開始できませんでした"
+        $0.worktreeSetupInterrupted = "セットアップ中に Openbar が終了しました"
+        $0.worktreeSetupCopyFailed = "一部のファイルをコピーできませんでした"
+        $0.worktreeSetupStartAnyway = "このまま開始"
+        $0.worktreeSetupTryAgain = "再試行"
+        $0.worktreeSetupCopiedFormat = "コピー済み: %@"
+        $0.worktreeSetupMissedFormat = "コピーできず: %@"
+        $0.worktreeSetupOutput = "セットアップの出力"
         $0.sendWhenDone = "終わったら送信"
         $0.queuedTitle = "終わると送信されます"
         $0.queuedSending = "送信しています…"

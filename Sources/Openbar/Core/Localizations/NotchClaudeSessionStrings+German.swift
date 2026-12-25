@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Name des Worktrees",
         worktreeNotRepo: "Kein Git-Repo, daher läuft die Sitzung im Ordner.",
         worktreeFromHead: "Nicht committete Änderungen bleiben hier. Der Worktree startet beim letzten Commit.",
-        worktreeIgnoredFiles: "Ignorierte Dateien wie .env werden nicht in den Worktree kopiert.",
         worktreeFailed: "Der Worktree ließ sich nicht anlegen",
         worktreeMark: "Worktree",
         openWorktree: "Ordner öffnen",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "Überspringen"
         $0.scheduledSave = "Sichern"
         $0.scheduledCountFormat = "%@ geplant"
+        $0.worktreeCopyFiles = "Kopierte Dateien"
+        $0.worktreeCopyFilesHelp = "Jeder neue Worktree dieses Repositorys erhält eine Kopie dieser ignorierten Dateien."
+        $0.worktreeCopyFilesNone = "Ignorierte Dateien wie .env fehlen im Worktree, solange du sie nicht hinzufügst."
+        $0.worktreeCopyFilesNoMatch = "Keine ignorierten Dateien passen zu diesen Mustern."
+        $0.worktreeCopyShared = "Aus .worktreeinclude im Repository"
+        $0.worktreeCopyAdd = "Datei oder Muster hinzufügen"
+        $0.worktreeCopyRemoveFormat = "%@ nicht mehr kopieren"
+        $0.worktreeCopyRefused = "Verwende einen Pfad oder ein Muster innerhalb des Repositorys."
+        $0.worktreeSetupCommand = "Setup-Befehl"
+        $0.worktreeSetupCommandHelp = "Läuft in jedem neuen Worktree, bevor der Agent startet."
+        $0.worktreeSetupFromFormat = "Vorschlag aus %@"
+        $0.worktreeSetupClaudeHook = "Ein WorktreeCreate-Hook erstellt hier die Worktrees von Claude Code, daher gelten diese Einstellungen nicht."
+        $0.worktreeSettingUpTitle = "Wird eingerichtet"
+        $0.worktreeSettingUpFormat = "Einrichtung: %@"
+        $0.worktreeSetupFailedCodeFormat = "Setup mit Code %@ fehlgeschlagen"
+        $0.worktreeSetupFailed = "Setup vorzeitig beendet"
+        $0.worktreeSetupNotRun = "Der Setup-Befehl konnte nicht starten"
+        $0.worktreeSetupInterrupted = "Openbar wurde während des Setups beendet"
+        $0.worktreeSetupCopyFailed = "Einige Dateien konnten nicht kopiert werden"
+        $0.worktreeSetupStartAnyway = "Trotzdem starten"
+        $0.worktreeSetupTryAgain = "Erneut versuchen"
+        $0.worktreeSetupCopiedFormat = "Kopiert: %@"
+        $0.worktreeSetupMissedFormat = "Nicht kopiert: %@"
+        $0.worktreeSetupOutput = "Setup-Ausgabe"
         $0.sendWhenDone = "Senden, wenn fertig"
         $0.queuedTitle = "Geht rein, sobald sie fertig ist"
         $0.queuedSending = "Wird gesendet…"

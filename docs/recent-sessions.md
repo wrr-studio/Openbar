@@ -49,7 +49,7 @@ Left out on purpose: sessions still running, `claude -p` and `codex exec` runs (
 - `claude --resume <id>` works from any folder and the session moves to that folder. Recent always starts it in the folder the session last worked in.
 - `claude --bg --resume <id>` with no other flag wakes the same session in the background, idle until you reply. With any other flag, a session that ran in the background before starts as a copy with a new id, so Recent passes none.
 - `claude --resume <id> --fork-session --worktree <name>` makes the new worktree and keeps the whole history.
-- Claude Code removes a worktree with no changes when its session exits. Recent then shows **Worktree removed** with **Recreate** (`git worktree add` on the branch when it is still there, else a new one from `HEAD`) and **Main folder**.
+- Claude Code removes a worktree with no changes when its session exits. Recent then shows **Worktree removed** with **Recreate** (`git worktree add` on the branch when it is still there, else a new one from `HEAD`, with the repository's [ignored files](session-worktrees.md#copied-files) copied in again) and **Main folder**.
 - `codex resume <id>` from another folder asks which folder to use, so Recent opens it in the session's own folder.
 - Codex's app-server daemon needs its standalone install in `$CODEX_HOME/packages/standalone`.
 

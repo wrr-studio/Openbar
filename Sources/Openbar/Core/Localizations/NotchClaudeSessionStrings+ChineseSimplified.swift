@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Worktree 名称",
         worktreeNotRepo: "不是 git 仓库，因此会话将在该文件夹中运行。",
         worktreeFromHead: "未提交的更改会留在这里。worktree 从最近一次提交开始。",
-        worktreeIgnoredFiles: "被忽略的文件（如 .env）不会拷贝到 worktree 中。",
         worktreeFailed: "无法创建 worktree",
         worktreeMark: "Worktree",
         openWorktree: "打开文件夹",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "跳过"
         $0.scheduledSave = "保存"
         $0.scheduledCountFormat = "已安排 %@ 个"
+        $0.worktreeCopyFiles = "复制的文件"
+        $0.worktreeCopyFilesHelp = "此仓库的每个新 worktree 都会得到这些被忽略文件的副本。"
+        $0.worktreeCopyFilesNone = "像 .env 这样被忽略的文件，不添加就不会进入 worktree。"
+        $0.worktreeCopyFilesNoMatch = "没有被忽略的文件匹配这些模式。"
+        $0.worktreeCopyShared = "来自仓库中的 .worktreeinclude"
+        $0.worktreeCopyAdd = "添加文件或模式"
+        $0.worktreeCopyRemoveFormat = "不再复制 %@"
+        $0.worktreeCopyRefused = "请使用仓库内的路径或模式。"
+        $0.worktreeSetupCommand = "准备命令"
+        $0.worktreeSetupCommandHelp = "在代理启动前，于每个新 worktree 中运行。"
+        $0.worktreeSetupFromFormat = "来自 %@ 的建议"
+        $0.worktreeSetupClaudeHook = "这里由 WorktreeCreate 钩子创建 Claude Code 的 worktree，因此这些设置不适用。"
+        $0.worktreeSettingUpTitle = "正在准备"
+        $0.worktreeSettingUpFormat = "正在准备：%@"
+        $0.worktreeSetupFailedCodeFormat = "准备失败，代码 %@"
+        $0.worktreeSetupFailed = "准备提前停止"
+        $0.worktreeSetupNotRun = "无法启动准备命令"
+        $0.worktreeSetupInterrupted = "Openbar 在准备期间退出"
+        $0.worktreeSetupCopyFailed = "部分文件无法复制"
+        $0.worktreeSetupStartAnyway = "仍然启动"
+        $0.worktreeSetupTryAgain = "重试"
+        $0.worktreeSetupCopiedFormat = "已复制：%@"
+        $0.worktreeSetupMissedFormat = "未复制：%@"
+        $0.worktreeSetupOutput = "准备输出"
         $0.sendWhenDone = "完成后发送"
         $0.queuedTitle = "完成后发送出去"
         $0.queuedSending = "正在发送…"

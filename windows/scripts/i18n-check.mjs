@@ -39,6 +39,7 @@ const notUI = new Map(
     ["src/onboarding/main.tsx", "● Editing 3 files"],
     // An example command, and the word typed into the agent.
     ["src/sessions/NewSession.tsx", '"make check"'],
+    ["src/sessions/WorktreeSetup.tsx", '"config/*.local.json"'],
     ["src/settings/ContinueAfterLimit.tsx", '"continue"'],
     // Names: the token a provider's name replaces, and products.
     ["src/sessions/strings.ts", '"Codex"'],

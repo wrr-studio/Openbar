@@ -57,6 +57,7 @@ jobs:
               # Shared with the Windows and Linux app; the Mac tests read them too.
               - 'windows/src-tauri/src/sessions/safe_command_cases.json'
               - 'windows/src-tauri/src/sessions/risk_cases.json'
+              - 'windows/src-tauri/src/sessions/worktree_setup_cases.json'
               - 'windows/src-tauri/src/sessions/recent_cases/**'
               - 'windows/src-tauri/src/sessions/teams.rs'
               - 'windows/src-tauri/src/usage_stats/tests.rs'

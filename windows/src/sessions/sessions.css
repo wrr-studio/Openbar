@@ -5121,6 +5121,128 @@
   place-items: center;
 }
 
+/* A new worktree's setup (#639): its two cards on New session's options. */
+.s-setup-card {
+  min-width: 0;
+}
+
+.s-setup-card .s-safe-chip {
+  max-width: 100%;
+}
+
+.s-setup-card .s-safe-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Something found here that isn't used yet: a dashed offer to add it. */
+.s-safe-chip.is-offer {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed rgba(255, 255, 255, 0.22);
+  outline-offset: -1px;
+  color: rgba(255, 255, 255, 0.62);
+  text-decoration: none;
+}
+
+.s-safe-chip.is-offer:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.s-safe-chip.is-offer:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+}
+
+.s-safe-chip.is-shared {
+  cursor: default;
+}
+
+.s-safe-chip.is-shared:active {
+  transform: none;
+}
+
+.s-setup-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, 0.58);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.s-setup-note.is-problem {
+  color: rgb(255, 140, 128);
+}
+
+.s-setup-field {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+}
+
+.s-setup-hook {
+  padding: 0 7px;
+}
+
+/* The setup's row in the Scheduled list: files, output, and the answers. */
+.s-setup-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 10px 48px;
+}
+
+.s-setup-files {
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.s-setup-files.is-missed {
+  color: rgb(255, 170, 160);
+}
+
+.s-setup-log {
+  max-height: 58px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  color: rgba(255, 255, 255, 0.72);
+  font:
+    10.5px/1.45 ui-monospace,
+    "Cascadia Mono",
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+  animation: s-new-message-in 220ms ease-out;
+}
+
+.s-setup-panel.is-failed .s-setup-log {
+  max-height: 104px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.s-setup-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-setup-log {
+    animation: none;
+  }
+}
+
 /* Send when done, beside Send in the reply box, and what waits under it. */
 .s-reply-row.has-later .s-reply-field {
   padding-right: 64px;

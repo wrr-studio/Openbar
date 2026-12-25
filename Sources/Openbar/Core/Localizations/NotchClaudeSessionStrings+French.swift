@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Nom du worktree",
         worktreeNotRepo: "Ce n’est pas un dépôt git, la session s’exécute donc dans le dossier.",
         worktreeFromHead: "Les modifications non validées restent ici. Le worktree part du dernier commit.",
-        worktreeIgnoredFiles: "Les fichiers ignorés comme .env ne sont pas copiés dans le worktree.",
         worktreeFailed: "Impossible de créer un worktree",
         worktreeMark: "Worktree",
         openWorktree: "Ouvrir le dossier",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "Passer"
         $0.scheduledSave = "Enregistrer"
         $0.scheduledCountFormat = "%@ planifiées"
+        $0.worktreeCopyFiles = "Fichiers copiés"
+        $0.worktreeCopyFilesHelp = "Chaque nouveau worktree de ce dépôt reçoit une copie de ces fichiers ignorés."
+        $0.worktreeCopyFilesNone = "Les fichiers ignorés comme .env ne vont pas dans le worktree si vous ne les ajoutez pas."
+        $0.worktreeCopyFilesNoMatch = "Aucun fichier ignoré ne correspond à ces motifs."
+        $0.worktreeCopyShared = "Depuis .worktreeinclude dans le dépôt"
+        $0.worktreeCopyAdd = "Ajouter un fichier ou un motif"
+        $0.worktreeCopyRemoveFormat = "Ne plus copier %@"
+        $0.worktreeCopyRefused = "Utilisez un chemin ou un motif à l’intérieur du dépôt."
+        $0.worktreeSetupCommand = "Commande de préparation"
+        $0.worktreeSetupCommandHelp = "S’exécute dans chaque nouveau worktree avant le démarrage de l’agent."
+        $0.worktreeSetupFromFormat = "Suggéré par %@"
+        $0.worktreeSetupClaudeHook = "Un hook WorktreeCreate crée ici les worktrees de Claude Code, ces réglages ne s’appliquent donc pas."
+        $0.worktreeSettingUpTitle = "Préparation"
+        $0.worktreeSettingUpFormat = "Préparation : %@"
+        $0.worktreeSetupFailedCodeFormat = "Échec de la préparation, code %@"
+        $0.worktreeSetupFailed = "Préparation interrompue"
+        $0.worktreeSetupNotRun = "Impossible de lancer la commande de préparation"
+        $0.worktreeSetupInterrupted = "Openbar a quitté pendant la préparation"
+        $0.worktreeSetupCopyFailed = "Certains fichiers n’ont pas pu être copiés"
+        $0.worktreeSetupStartAnyway = "Démarrer quand même"
+        $0.worktreeSetupTryAgain = "Réessayer"
+        $0.worktreeSetupCopiedFormat = "Copiés : %@"
+        $0.worktreeSetupMissedFormat = "Non copiés : %@"
+        $0.worktreeSetupOutput = "Sortie de la préparation"
         $0.sendWhenDone = "Envoyer une fois fini"
         $0.queuedTitle = "Part quand elle a fini"
         $0.queuedSending = "Envoi…"

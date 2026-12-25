@@ -43,6 +43,7 @@
     "test:timer-seconds": "node scripts/check-island-layout.mjs --timer-seconds",
     "test:finish-strip": "node scripts/check-island-layout.mjs --finish-strip",
     "test:scheduled": "node scripts/check-island-layout.mjs --scheduled",
+    "test:worktree-setup": "node scripts/check-island-layout.mjs --worktree-setup",
     "test:section-gallery": "node scripts/check-island-layout.mjs --section-gallery",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.node.json",
     "format": "prettier --write .",

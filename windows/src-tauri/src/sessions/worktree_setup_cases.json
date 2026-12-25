@@ -1,0 +1,81 @@
+{
+  "comment": "Setting up new worktrees (#639): the Mac's WorktreeSetup.swift and worktree_setup.rs both run these.",
+  "patterns": [
+    { "text": "  .env ", "expect": ".env" },
+    { "text": "./config/*.local.json", "expect": "config/*.local.json" },
+    { "text": "certs\\dev.pem", "expect": "certs/dev.pem" },
+    { "text": "/.env", "expect": "/.env" },
+    { "text": "!.env.example", "expect": "!.env.example" },
+    { "text": "**/.env", "expect": "**/.env" },
+    { "text": "", "expect": null },
+    { "text": "/", "expect": null },
+    { "text": "# note", "expect": null },
+    { "text": "../secrets", "expect": null },
+    { "text": "a/../../b", "expect": null },
+    { "text": "~/.ssh/id_rsa", "expect": null },
+    { "text": "C:\\Users\\me\\.env", "expect": null },
+    { "text": ".git/config", "expect": null }
+  ],
+  "scripts": [
+    { "script": "npm ci", "expect": "npm ci" },
+    { "script": "# first\nnpm ci\n\nnpm run build\n", "expect": "npm ci && npm run build" },
+    { "script": "if [ -f .env ]; then\n  echo hi\nfi", "expect": null },
+    { "script": "npm ci \\\n  --silent", "expect": null },
+    { "script": "cat <<EOF\nx\nEOF", "expect": null },
+    { "script": "\n# nothing\n", "expect": null }
+  ],
+  "orca": [
+    { "text": "scripts:\n  setup: npm ci\n", "expect": "npm ci" },
+    { "text": "scripts:\n  archive: echo bye\n  setup: \"uv sync\" \n", "expect": "uv sync" },
+    { "text": "scripts:\n  setup: bun install # fast\n", "expect": "bun install" },
+    {
+      "text": "scripts:\n  setup: |\n    npm ci\n    npm run build\n  archive: |\n    rm -rf dist\n",
+      "expect": "    npm ci\n    npm run build"
+    },
+    { "text": "tabs:\n  setup: no\n", "expect": null },
+    { "text": "scripts:\n  archive: |\n    setup: no\nother:\n  setup: no\n", "expect": null },
+    { "text": "scripts:\n  setup: >\n    npm ci\n", "expect": null }
+  ],
+  "output": [
+    { "printed": "\u001b[32madded\u001b[0m 12 packages\r\n", "expect": "added 12 packages" },
+    { "printed": "10%\r50%\r100%\ndone\n", "expect": "100%\ndone" },
+    { "printed": "\u001b]0;title\u0007one\n\n\n", "expect": "one" },
+    { "printed": "", "expect": "" }
+  ],
+  "repository": {
+    "tracked": {
+      ".gitignore": ".env*\n!.env.example\nnode_modules/\ncerts/\n*.local.json\nbuild/\n",
+      ".env.example": "A=\n",
+      "app.txt": "app\n"
+    },
+    "ignored": [
+      ".env",
+      ".env.local",
+      "web/.env",
+      "config/dev.local.json",
+      "config/żółty plik.local.json",
+      "certs/dev.pem",
+      "certs/ca/root.pem",
+      "node_modules/a/.env",
+      "node_modules/a/index.js",
+      "build/out.txt"
+    ],
+    "untracked": ["notes.txt"],
+    "matches": [
+      { "patterns": [".env"], "expect": [".env", "web/.env"] },
+      { "patterns": ["/.env"], "expect": [".env"] },
+      { "patterns": [".env*", "!.env.local"], "expect": [".env", "web/.env"] },
+      {
+        "patterns": ["config/*.local.json"],
+        "expect": ["config/dev.local.json", "config/żółty plik.local.json"]
+      },
+      { "patterns": ["certs/"], "expect": ["certs/ca/root.pem", "certs/dev.pem"] },
+      { "patterns": ["certs/*.pem"], "expect": ["certs/dev.pem"] },
+      { "patterns": ["**/.env"], "expect": [".env", "web/.env"] },
+      { "patterns": ["node_modules/a/.env"], "expect": ["node_modules/a/.env"] },
+      { "patterns": ["notes.txt", "app.txt", ".env.example", "missing"], "expect": [] },
+      { "patterns": ["!.env"], "expect": [] },
+      { "patterns": [], "expect": [] }
+    ]
+  }
+}

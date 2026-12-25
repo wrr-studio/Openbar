@@ -370,6 +370,7 @@ if (( TEST )); then
         Sources/Openbar/Services/ClaudeSessions/ClaudeWarp.swift
         Sources/Openbar/Services/ClaudeSessions/ClaudeBackgroundSessions.swift
         Sources/Openbar/Services/ClaudeSessions/SessionWorktrees.swift
+        Sources/Openbar/Services/ClaudeSessions/WorktreeSetup.swift
         Sources/Openbar/Services/ClaudeSessions/SessionFinish.swift
         Sources/Openbar/Core/NotchSessionFinishStrings.swift
         Sources/Openbar/Services/PhoneApprovals/PhoneFinishing.swift

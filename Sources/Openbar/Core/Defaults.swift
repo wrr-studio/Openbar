@@ -1131,6 +1131,11 @@ enum DefaultsKey {
     /// as JSON (`NewSessionChoices`, #270). Paths belong to this Mac, so it
     /// stays out of settings backups.
     static let notchNewSessionByProject = "notchNewSessionByProject"
+    /// The files copied into each repository's new worktrees and the setup
+    /// command run there, by its path, as JSON (`WorktreeSetup.Settings`,
+    /// #639). Out of settings backups for the same reason, and so that a
+    /// backup can't bring a command along.
+    static let notchWorktreeSetup = "notchWorktreeSetup"
     /// Costumes the person dressed sessions in, by session, as
     /// `ClawdCostume.code`. Session ids belong to this Mac, so like the names
     /// they stay out of settings backups.

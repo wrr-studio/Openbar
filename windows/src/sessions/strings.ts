@@ -85,9 +85,6 @@ export const S = {
   get worktreeFromHead() {
     return t("notchClaudeSessions.worktreeFromHead");
   },
-  get worktreeIgnoredFiles() {
-    return t("notchClaudeSessions.worktreeIgnoredFiles");
-  },
   get worktreeFailed() {
     return t("notchClaudeSessions.worktreeFailed");
   },

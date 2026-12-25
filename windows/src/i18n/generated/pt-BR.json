@@ -1654,7 +1654,6 @@
     "wardrobe": "Guarda-roupa",
     "worktreeFailed": "Não foi possível criar uma worktree",
     "worktreeFromHead": "As mudanças sem commit ficam aqui. A worktree começa do último commit.",
-    "worktreeIgnoredFiles": "Arquivos ignorados, como .env, não são copiados para a worktree.",
     "worktreeMark": "Worktree",
     "worktreeNamePlaceholder": "Nome da worktree",
     "worktreeNotRepo": "Não é um repositório git, então a sessão roda na pasta.",

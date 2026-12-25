@@ -19,6 +19,8 @@ At its time, Openbar starts it through the same path Start takes, so it gets the
 
 A **Scheduled** list sits at the top of Sessions, above the running sessions. Each row shows the agent's mark with a small clock, the start of the prompt, the project, the time, and how long is left. Its buttons are **Start now**, **Edit** (the time and the first prompt) and **Cancel**. While anything is scheduled the closed island shows a small clock and how many are waiting, beside the counts or alone when nothing runs, also on the side edge.
 
+A start whose repository has a [setup command](session-worktrees.md#setting-up-a-new-worktree-639) runs it at its time, on the same row, and the agent starts once it succeeds. The row of a failed setup asks **Try again**, **Start anyway** or **Cancel**. New session's Start puts its setup in this list too.
+
 ### Missed starts
 
 A start goes by itself up to two minutes past its time. Later than that, Openbar was closed or the computer was asleep or off: the start is marked **Missed at 14:00** and its row asks **Start now** or **Skip** instead of starting by surprise. A start that was going through the start path when Openbar quit is marked missed too, so it is never started twice. A start the agent refused (a folder Claude Code doesn't trust yet, an agent that's gone) stays listed with why, and offers Start now or Cancel.

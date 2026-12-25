@@ -28,6 +28,7 @@ enum NotchSessionSchedule {
         case .missed: return text.scheduledMissed(time(start.date, now: now))
         case .failed: return text.scheduledFailed(start.reason ?? text.sendFailed)
         case .starting: return text.scheduledStarting
+        case .settingUp, .setupFailed: return setupNote(start, text: text)
         case .waiting:
             let left = text.scheduledIn(countdown(start.at - now.timeIntervalSince1970))
             return start.limitReset ? text.scheduledAtReset(left) : left
@@ -317,7 +318,10 @@ struct NotchScheduledSection: View {
         let unsent = SessionSchedule.unsent(service.queuedPrompts)
         VStack(alignment: .leading, spacing: 6) {
             if !starts.isEmpty {
-                header(text.scheduledTitle, symbol: NotchSessionSchedule.symbol)
+                // A setup of its own isn't scheduled for later (#639).
+                let setups = starts.allSatisfy(\.state.inSetup)
+                header(setups ? text.worktreeSettingUpTitle : text.scheduledTitle,
+                       symbol: setups ? "wrench.adjustable" : NotchSessionSchedule.symbol)
                 ForEach(starts) { start in
                     NotchScheduledRow(start: start, now: now, text: text)
                         .transition(NotchSessionSchedule.rowTransition)
@@ -361,20 +365,24 @@ struct NotchScheduledRow: View {
     @State private var busy = false
     @State private var problem: String?
 
-    private var asks: Bool { start.state == .missed || start.state == .failed }
+    private var asks: Bool { start.state.asks }
     private var accent: Color { asks ? ClaudeSessionPhase.waitingPermission.tint : NotchSessionSchedule.tint }
 
     var body: some View {
         let provider = start.request.provider
         let line = SessionSchedule.line(start.request.prompt)
-        let meta = [start.project, NotchSessionSchedule.time(start.date, now: now),
-                    NotchSessionSchedule.note(start, now: now, text: text)].joined(separator: " · ")
+        // A setup shows how long it has run.
+        let when = start.state == .settingUp
+            ? NotchSessionSchedule.countdown(now.timeIntervalSince1970 - (start.setup?.began ?? now.timeIntervalSince1970))
+            : start.state == .setupFailed ? nil : NotchSessionSchedule.time(start.date, now: now)
+        let meta = [start.project, when, NotchSessionSchedule.note(start, now: now, text: text)].compactMap { $0 }
+            .joined(separator: " · ")
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 ZStack(alignment: .bottomTrailing) {
                     NotchSessionAgentGlyph(provider: provider, size: 13, working: false)
                         .frame(width: 20, height: 20)
-                    Image(systemName: "clock.fill")
+                    Image(systemName: start.setup == nil ? "clock.fill" : "wrench.adjustable.fill")
                         .font(.system(size: 7.5, weight: .bold))
                         .foregroundStyle(accent)
                         .background(Circle().fill(.black).padding(-1.5))
@@ -397,6 +405,10 @@ struct NotchScheduledRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 actions
+            }
+            if start.state.inSetup {
+                NotchWorktreeSetupPanel(start: start, tint: accent, text: text, startAnyway: startNow)
+                    .transition(.opacity)
             }
             if editing {
                 editor
@@ -427,6 +439,11 @@ struct NotchScheduledRow: View {
     private var actions: some View {
         if start.state == .starting || busy {
             ProgressView().controlSize(.small).scaleEffect(0.7)
+        } else if start.state == .settingUp {
+            icon("xmark", label: text.laterCancel) { service.cancelScheduledStart(start.id) }
+        } else if start.state == .setupFailed {
+            // Answered under its output.
+            EmptyView()
         } else if asks {
             HStack(spacing: 4) {
                 pill(text.laterStartNow, prominent: true, action: startNow)

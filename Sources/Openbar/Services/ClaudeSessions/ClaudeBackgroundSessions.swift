@@ -278,7 +278,7 @@ enum ClaudeCLI {
     /// Waits for the command, and takes what it printed up to a moment after
     /// it ends: a service it left running may hold the pipes open.
     static func run(_ path: String, _ arguments: [String], environment: [String: String],
-                            folder: String? = nil, timeout: TimeInterval) -> Output? {
+                            folder: String? = nil, timeout: TimeInterval, input: Data? = nil) -> Output? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
@@ -287,10 +287,19 @@ enum ClaudeCLI {
         let out = Pipe(), error = Pipe()
         process.standardOutput = out
         process.standardError = error
-        process.standardInput = FileHandle.nullDevice
+        let fed = input.map { _ in Pipe() }
+        process.standardInput = fed ?? FileHandle.nullDevice
         let ended = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in ended.signal() }
         guard (try? process.run()) != nil else { return nil }
+        if let fed, let input {
+            // A command that ends early leaves a closed pipe: an error, not a signal.
+            _ = fcntl(fed.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+            DispatchQueue.global(qos: .utility).async {
+                try? fed.fileHandleForWriting.write(contentsOf: input)
+                try? fed.fileHandleForWriting.close()
+            }
+        }
         let collected = Collected()
         let reading = DispatchGroup()
         for (pipe, isError) in [(out, false), (error, true)] {

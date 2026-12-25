@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Názov worktree",
         worktreeNotRepo: "Nie je to git repozitár, preto relácia beží v priečinku.",
         worktreeFromHead: "Necommitnuté zmeny ostanú tu. Worktree začne od posledného commitu.",
-        worktreeIgnoredFiles: "Ignorované súbory, napríklad .env, sa do worktree nekopírujú.",
         worktreeFailed: "Worktree sa nepodarilo vytvoriť",
         worktreeMark: "Worktree",
         openWorktree: "Otvoriť priečinok",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "Preskočiť"
         $0.scheduledSave = "Uložiť"
         $0.scheduledCountFormat = "Naplánované: %@"
+        $0.worktreeCopyFiles = "Kopírované súbory"
+        $0.worktreeCopyFilesHelp = "Každý nový worktree tohto repozitára dostane kópiu týchto ignorovaných súborov."
+        $0.worktreeCopyFilesNone = "Ignorované súbory ako .env sa do worktree nedostanú, ak ich nepridáte."
+        $0.worktreeCopyFilesNoMatch = "Týmto vzorom nezodpovedajú žiadne ignorované súbory."
+        $0.worktreeCopyShared = "Zo súboru .worktreeinclude v repozitári"
+        $0.worktreeCopyAdd = "Pridať súbor alebo vzor"
+        $0.worktreeCopyRemoveFormat = "Nekopírovať %@"
+        $0.worktreeCopyRefused = "Použite cestu alebo vzor vnútri repozitára."
+        $0.worktreeSetupCommand = "Prípravný príkaz"
+        $0.worktreeSetupCommandHelp = "Spustí sa v každom novom worktree pred štartom agenta."
+        $0.worktreeSetupFromFormat = "Návrh z %@"
+        $0.worktreeSetupClaudeHook = "Worktree pre Claude Code tu vytvára hook WorktreeCreate, preto tieto nastavenia neplatia."
+        $0.worktreeSettingUpTitle = "Pripravuje sa"
+        $0.worktreeSettingUpFormat = "Pripravuje sa: %@"
+        $0.worktreeSetupFailedCodeFormat = "Príprava zlyhala s kódom %@"
+        $0.worktreeSetupFailed = "Príprava sa predčasne zastavila"
+        $0.worktreeSetupNotRun = "Prípravný príkaz sa nepodarilo spustiť"
+        $0.worktreeSetupInterrupted = "Openbar sa počas prípravy zavrel"
+        $0.worktreeSetupCopyFailed = "Niektoré súbory sa nepodarilo skopírovať"
+        $0.worktreeSetupStartAnyway = "Aj tak spustiť"
+        $0.worktreeSetupTryAgain = "Skúsiť znova"
+        $0.worktreeSetupCopiedFormat = "Skopírované: %@"
+        $0.worktreeSetupMissedFormat = "Neskopírované: %@"
+        $0.worktreeSetupOutput = "Výstup prípravy"
         $0.sendWhenDone = "Odoslať po dokončení"
         $0.queuedTitle = "Odíde, keď skončí"
         $0.queuedSending = "Odosiela sa…"
