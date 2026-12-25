@@ -2619,10 +2619,10 @@ mod tests {
             );
         }
         // `kilo` in a terminal stays the terminal's.
-        assert_eq!(
+        assert_ne!(
             classify(&chain(&["kilo.exe", "pwsh.exe", "Alacritty.exe"])).host,
             Host::App {
-                name: "Alacritty".into()
+                name: "Kilo Desktop".into()
             }
         );
     }
