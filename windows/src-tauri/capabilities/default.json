@@ -3,10 +3,5 @@
   "identifier": "default",
   "description": "Island and its mirrors, the sessions' tray panel, menu bar, settings, first-run and screen selection windows",
   "windows": ["island", "island-mirror-*", "sessions-panel", "bar", "settings", "onboarding", "capture"],
-  "permissions": [
-    "core:default",
-    "opener:default",
-    "global-shortcut:allow-register",
-    "global-shortcut:allow-unregister"
-  ]
+  "permissions": ["core:default", "opener:default", "global-shortcut:allow-unregister"]
 }

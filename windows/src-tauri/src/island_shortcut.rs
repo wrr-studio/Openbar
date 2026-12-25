@@ -4,13 +4,13 @@
 //! Owns the island's one global shortcut. Registration precedes replacement;
 //! a refused candidate never removes the working key or reaches settings.json.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, AtomicU32, Ordering},
 };
-use tauri::{AppHandle, Manager, Runtime};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
+use tauri::{AppHandle, Manager, Runtime, ipc::Channel};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Who keeps shortcuts for itself, in the messages a rejected one gets.
 #[cfg(not(target_os = "linux"))]
@@ -324,6 +324,31 @@ pub fn shortcut_registered<R: Runtime>(app: AppHandle<R>) -> bool {
     configured(&value).ok().flatten().is_some_and(|key| {
         !shared.recording.load(Ordering::SeqCst) && shared.id.load(Ordering::SeqCst) == key.id()
     })
+}
+
+/// One shortcut held for a page, which hears it go down and up.
+///
+/// The plugin's own `register` keeps its list locked until the key is held.
+/// On X11 the thread that holds keys is the one that tells of them, so any
+/// shortcut let go in that moment waited for the list, and the whole app
+/// with it, for good: Ctrl+Alt+Space opens the island on a request, whose
+/// page holds Ctrl+Y while Space comes up (#640).
+#[tauri::command]
+pub fn hold_shortcut<R: Runtime>(
+    app: AppHandle<R>,
+    accelerator: String,
+    handler: Channel<Value>,
+) -> Result<(), String> {
+    app.global_shortcut()
+        .on_shortcut(accelerator.as_str(), move |_, key, event| {
+            let state = match event.state() {
+                ShortcutState::Pressed => "Pressed",
+                ShortcutState::Released => "Released",
+            };
+            let _ = handler
+                .send(json!({ "shortcut": key.into_string(), "id": event.id(), "state": state }));
+        })
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

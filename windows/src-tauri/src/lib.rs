@@ -462,6 +462,7 @@ pub fn run() {
             sessions::service::sessions_containers_list,
             sessions::service::sessions_containers_change,
             island_shortcut::shortcut_registered,
+            island_shortcut::hold_shortcut,
             sessions::service::sessions_reply,
             sessions::service::sessions_stop,
             sessions::service::sessions_stop_running,
