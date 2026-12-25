@@ -1654,7 +1654,6 @@
     "wardrobe": "Гардероб",
     "worktreeFailed": "Не вдалося створити worktree",
     "worktreeFromHead": "Незакомічені зміни лишаються тут. Worktree починається з останнього коміту.",
-    "worktreeIgnoredFiles": "Ігноровані файли, як-от .env, не копіюються у worktree.",
     "worktreeMark": "Worktree",
     "worktreeNamePlaceholder": "Назва worktree",
     "worktreeNotRepo": "Це не git-репозиторій, тому сеанс працює в самій папці.",

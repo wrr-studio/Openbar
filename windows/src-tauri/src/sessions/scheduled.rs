@@ -69,6 +69,35 @@ pub enum StartState {
     Starting,
     /// The start path said no; `reason` says why, in its words.
     Failed,
+    /// Its worktree is being made ready by the setup command (#639).
+    SettingUp,
+    /// The setup didn't finish: `reason` is "copy", "notRun" or
+    /// "interrupted", or none for a command that ended with an error.
+    SetupFailed,
+}
+
+/// A worktree made for a session that hasn't started in it yet (#639).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Setup {
+    /// The worktree's folder and name, and the folder in it to start in.
+    pub worktree: String,
+    pub name: String,
+    pub folder: String,
+    /// The commit it was made from.
+    pub base: String,
+    /// The one `claude --worktree <name>` opens.
+    pub claude: bool,
+    pub command: String,
+    /// The first files copied into it, how many in all, and those that
+    /// couldn't be.
+    pub copied: Vec<String>,
+    pub copied_count: usize,
+    pub missed: Vec<String>,
+    /// When the command started, and the last of what it printed.
+    pub began: Time,
+    pub output: String,
+    pub code: Option<i32>,
 }
 
 /// A session to start later (`ScheduledStart` in types.ts).
@@ -89,6 +118,16 @@ pub struct ScheduledStart {
     pub state: StartState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The worktree it starts in, once made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<Setup>,
+}
+
+impl ScheduledStart {
+    /// On its way: not to be edited or started again until it answers.
+    fn under_way(&self) -> bool {
+        matches!(self.state, StartState::Starting | StartState::SettingUp)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,8 +259,14 @@ impl Schedule {
             ..Self::default()
         };
         for start in &mut schedule.starts {
-            if start.state == StartState::Starting {
-                start.state = StartState::Missed;
+            match start.state {
+                StartState::Starting => start.state = StartState::Missed,
+                // Its command ended with Openbar.
+                StartState::SettingUp => {
+                    start.state = StartState::SetupFailed;
+                    start.reason = Some("interrupted".into());
+                }
+                _ => {}
             }
         }
         for prompt in &mut schedule.prompts {
@@ -291,6 +336,7 @@ impl Schedule {
             created: now,
             state: StartState::Waiting,
             reason: None,
+            setup: None,
         });
         self.save();
         Some(id)
@@ -301,7 +347,7 @@ impl Schedule {
         let Some(start) = self
             .starts
             .iter_mut()
-            .find(|s| s.id == id && s.state != StartState::Starting)
+            .find(|s| s.id == id && !s.under_way() && s.setup.is_none())
         else {
             return false;
         };
@@ -326,12 +372,13 @@ impl Schedule {
         removed
     }
 
-    /// Start now: takes it out of the wait and hands back what to start.
+    /// Start now, or Start anyway after a setup that failed: takes it out of
+    /// the wait and hands back what to start.
     pub fn take_now(&mut self, id: &str) -> Option<StartRequest> {
         let start = self
             .starts
             .iter_mut()
-            .find(|s| s.id == id && s.state != StartState::Starting)?;
+            .find(|s| s.id == id && !s.under_way())?;
         start.state = StartState::Starting;
         start.reason = None;
         let request = start.request.clone();
@@ -351,6 +398,102 @@ impl Schedule {
             }
         }
         self.save();
+    }
+
+    // MARK: Setup (#639)
+
+    /// A start whose worktree is made and whose setup begins, or, with a
+    /// `reason`, didn't: the scheduled one `id` names, else a new row.
+    pub fn set_up(
+        &mut self,
+        id: Option<&str>,
+        mut request: StartRequest,
+        setup: Setup,
+        reason: Option<&str>,
+        now: Time,
+    ) -> String {
+        let state = match reason {
+            None => StartState::SettingUp,
+            Some(_) => StartState::SetupFailed,
+        };
+        let reason = reason.map(str::to_owned);
+        let known = id.and_then(|id| self.starts.iter_mut().find(|s| s.id == id));
+        let id = if let Some(start) = known {
+            start.state = state;
+            start.reason = reason;
+            start.setup = Some(setup);
+            start.id.clone()
+        } else {
+            request.prompt = clipped(&request.prompt);
+            let id = self.next_id(now);
+            self.starts.push(ScheduledStart {
+                id: id.clone(),
+                at: now,
+                limit_reset: false,
+                project: project_of(&request.folder),
+                request,
+                created: now,
+                state,
+                reason,
+                setup: Some(setup),
+            });
+            id
+        };
+        self.save();
+        id
+    }
+
+    /// What the setup command printed so far. Not saved: it comes often.
+    pub fn setup_said(&mut self, id: &str, output: String) {
+        if let Some(setup) = self
+            .starts
+            .iter_mut()
+            .find(|s| s.id == id && s.state == StartState::SettingUp)
+            .and_then(|s| s.setup.as_mut())
+        {
+            setup.output = output;
+        }
+    }
+
+    /// The setup command ended: with no `failure` the start is on its way.
+    /// False for one no longer listed.
+    pub fn setup_ended(&mut self, id: &str, code: Option<i32>, failure: Option<&str>) -> bool {
+        let Some(start) = self
+            .starts
+            .iter_mut()
+            .find(|s| s.id == id && s.state == StartState::SettingUp)
+        else {
+            return false;
+        };
+        if let Some(setup) = &mut start.setup {
+            setup.code = code;
+        }
+        let ok = failure.is_none() && code == Some(0);
+        start.state = if ok {
+            StartState::Starting
+        } else {
+            StartState::SetupFailed
+        };
+        start.reason = failure.map(str::to_owned);
+        self.save();
+        true
+    }
+
+    /// Try again: the setup of a start whose setup failed runs once more.
+    pub fn set_up_again(&mut self, id: &str, now: Time) -> Option<ScheduledStart> {
+        let start = self
+            .starts
+            .iter_mut()
+            .find(|s| s.id == id && s.state == StartState::SetupFailed)?;
+        let setup = start.setup.as_mut()?;
+        setup.output.clear();
+        setup.code = None;
+        setup.began = now;
+        start.state = StartState::SettingUp;
+        start.reason = None;
+        let start = start.clone();
+        self.save();
+        Some(start)
     }
 
     // MARK: Prompts
@@ -542,7 +685,7 @@ impl Schedule {
 }
 
 /// Writes next to the file and renames over it, so a crash mid-write keeps the old list.
-fn write_atomically(path: &Path, bytes: &[u8]) {
+pub fn write_atomically(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -618,6 +761,66 @@ mod tests {
         assert!(kept.worktree && kept.background);
         assert_eq!(kept.safe_commands, vec!["cargo test".to_owned()]);
         assert!(schedule.start(&id).unwrap().limit_reset);
+    }
+
+    fn made(command: &str) -> Setup {
+        Setup {
+            worktree: "/p/.openbar/worktrees/fix".into(),
+            command: command.into(),
+            ..Setup::default()
+        }
+    }
+
+    #[test]
+    fn a_setup_has_a_row_until_its_session_starts() {
+        let file = temp_file("setup");
+        let mut schedule = Schedule::load(file.clone());
+        let id = schedule.set_up(None, request("/p"), made("npm ci"), None, 5.0);
+        assert_eq!(schedule.starts()[0].state, StartState::SettingUp);
+        assert!(schedule.take_now(&id).is_none(), "not before it ended");
+        assert!(schedule.step(&[], 6.0).is_empty(), "its time isn't awaited");
+        schedule.setup_said(&id, "added 3".into());
+        assert!(schedule.setup_ended(&id, Some(1), None));
+        let row = &schedule.starts()[0];
+        assert_eq!(row.state, StartState::SetupFailed);
+        let setup = row.setup.as_ref().unwrap();
+        assert_eq!((setup.code, setup.output.as_str()), (Some(1), "added 3"));
+        assert!(!schedule.update(&id, 9.0, false, "x"), "nothing to edit");
+
+        let again = schedule.set_up_again(&id, 7.0).unwrap();
+        assert_eq!(again.setup.unwrap().output, "");
+        assert!(schedule.set_up_again(&id, 7.0).is_none(), "once at a time");
+        // Openbar quit meanwhile: it asks, with the worktree still known.
+        let mut schedule = Schedule::load(file.clone());
+        let row = &schedule.starts()[0];
+        assert_eq!(row.state, StartState::SetupFailed);
+        assert_eq!(row.reason.as_deref(), Some("interrupted"));
+        assert!(schedule.take_now(&id).is_some(), "Start anyway");
+        schedule.started(&id, Some("unavailable".into()));
+        assert!(schedule.start(&id).unwrap().setup.is_some());
+        assert!(schedule.cancel(&id));
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
+    }
+
+    #[test]
+    fn a_scheduled_start_is_set_up_on_its_own_row() {
+        let mut schedule = Schedule::default();
+        let id = schedule.add(request("/p"), 10.0, false, 0.0).unwrap();
+        schedule.step(&[], 10.0);
+        let same = schedule.set_up(Some(&id), request("/p"), made("npm ci"), None, 11.0);
+        assert_eq!((same.as_str(), schedule.starts().len()), (id.as_str(), 1));
+        assert!(schedule.setup_ended(&id, Some(0), None));
+        assert_eq!(schedule.starts()[0].state, StartState::Starting);
+        // A file that couldn't be copied asks before the command runs.
+        let other = schedule.set_up(None, request("/p"), made(""), Some("copy"), 12.0);
+        assert_eq!(
+            schedule.start(&other).unwrap().state,
+            StartState::SetupFailed
+        );
+        // Cancel while it runs: its end finds no row.
+        let third = schedule.set_up(None, request("/p"), made("npm ci"), None, 13.0);
+        assert!(schedule.cancel(&third));
+        assert!(!schedule.setup_ended(&third, Some(0), None));
     }
 
     #[test]

@@ -753,9 +753,45 @@ export interface ScheduledStart {
   request: StartRequest;
   project: string;
   created: number;
-  /** missed: its time passed while Openbar was closed or the computer slept. */
-  state: "waiting" | "missed" | "starting" | "failed";
+  /**
+   * missed: its time passed while Openbar was closed or the computer slept.
+   * settingUp, setupFailed: the setup command of its new worktree (#639).
+   */
+  state: "waiting" | "missed" | "starting" | "failed" | "settingUp" | "setupFailed";
   reason?: string;
+  setup?: WorktreeSetup;
+}
+
+/** A worktree made for a session that hasn't started in it yet (#639; scheduled.rs Setup). */
+export interface WorktreeSetup {
+  worktree: string;
+  name: string;
+  command: string;
+  /** The first files copied into it, and how many in all. */
+  copied: string[];
+  copiedCount: number;
+  missed: string[];
+  /** When the command started, in seconds, and the last of what it printed. */
+  began: number;
+  output: string;
+  code?: number | null;
+}
+
+/** What new worktrees of a repository get (#639; worktree_setup.rs Overview). */
+export interface WorktreeSetupOverview {
+  root: string;
+  /** The patterns in the repository's `.worktreeinclude`. */
+  shared: string[];
+  /** The person's own. */
+  copy: string[];
+  /** Ignored `.env` files found that nothing brings yet. */
+  suggested: string[];
+  /** What a worktree made now would get. */
+  files: string[];
+  command: string;
+  commands: { command: string; source: string }[];
+  /** A WorktreeCreate hook makes Claude Code's worktrees here. */
+  claudeHook: boolean;
 }
 
 /** A prompt queued for when a session's turn ends (#512; scheduled.rs QueuedPrompt). */

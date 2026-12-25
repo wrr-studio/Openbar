@@ -60,6 +60,8 @@ struct NotchClaudeNewSessionView: View {
     @State private var worktreeName = ""
     /// What the folder picked is to git; nil while it's being asked.
     @State private var repository: SessionWorktrees.RepoState?
+    /// What the repository's new worktrees get before the agent starts (#639).
+    @StateObject private var setup = NotchWorktreeSetupModel()
     @FocusState private var promptFocused: Bool
     @FocusState private var commandFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -176,6 +178,23 @@ struct NotchClaudeNewSessionView: View {
         worktreeChoice ?? !noWorktree.split(separator: ",").contains(Substring(agent.rawValue))
     }
     private var isRepository: Bool { repository?.root != nil }
+
+    private struct SetupSource: Equatable {
+        let folder: String?
+        let configHome: String?
+    }
+
+    /// Whose worktree setup shows: Claude Code's hooks depend on the account.
+    private var setupSource: SetupSource {
+        SetupSource(folder: chosen?.path, configHome: agent == .claude ? configHome : nil)
+    }
+
+    /// The setup command a session started now waits for.
+    private var setupCommand: String? {
+        let command = WorktreeSetup.cleanedCommand(setup.command)
+        let applies = usesWorktree && !(agent == .claude && setup.overview?.claudeHook == true)
+        return applies && !command.isEmpty ? command : nil
+    }
     private var usesWorktree: Bool { wantsWorktree && isRepository }
 
     private var worktreePlaceholder: String {
@@ -252,6 +271,7 @@ struct NotchClaudeNewSessionView: View {
             }
         }
         .onChange(of: configHome) { _, _ in loadModels() }
+        .onChange(of: setupSource, initial: true) { _, source in setup.load(source.folder, configHome: source.configHome) }
         .onExitCommand { if adding { cancelAdding() } }
         // Escape closes Start at…'s picker before New session (#512).
         .onChange(of: later) { _, open in
@@ -702,6 +722,10 @@ struct NotchClaudeNewSessionView: View {
                 runOption
             }
             .fixedSize(horizontal: false, vertical: true)
+            if usesWorktree {
+                NotchWorktreeSetupOptions(setup: setup, agent: agent, text: text)
+                    .transition(.opacity.combined(with: .offset(y: -4)))
+            }
             if offersSafeCommands { safeOption.transition(.opacity.combined(with: .offset(y: -4))) }
         }
     }
@@ -751,7 +775,7 @@ struct NotchClaudeNewSessionView: View {
     private var worktreeOption: some View {
         // When on, the name field takes the title's place on the same line.
         option("arrow.triangle.branch", usesWorktree ? nil : text.ownWorktree, on: usesWorktree,
-               help: "\(text.ownWorktreeHelp) \(text.worktreeIgnoredFiles)", fillsHeight: true) {
+               help: text.ownWorktreeHelp, fillsHeight: true) {
             HStack(spacing: 6) {
                 if usesWorktree {
                     TextField(worktreePlaceholder, text: $worktreeName)
@@ -1011,6 +1035,11 @@ struct NotchClaudeNewSessionView: View {
             .buttonStyle(NotchButtonStyle(cornerRadius: 11))
             .help(text.stepAgent)
             if usesWorktree { recipeChip(.options, symbol: "arrow.triangle.branch", title: text.worktreeMark) }
+            if let setupCommand {
+                recipeChip(.options, symbol: "wrench.adjustable",
+                           title: setupCommand.count > 34 ? "\(setupCommand.prefix(33))…" : setupCommand,
+                           help: "\(text.worktreeSetupCommand): \(setupCommand)")
+            }
             if !safeList.isEmpty { recipeChip(.options, symbol: "checkmark.shield", title: "\(safeList.count)", help: text.safeCount(safeList.count)) }
             recipeChip(.options, symbol: background ? "moon.zzz" : "terminal",
                        title: background ? text.runInBackground : text.runInTerminal)
@@ -1163,6 +1192,7 @@ struct NotchClaudeNewSessionView: View {
         guard let chosen, canStart else { return }
         starting = true
         problem = nil
+        setup.settle()
         let starts = starts
         let configHome = agent == .claude ? self.configHome : chosen.configHome
         let safe = safeList
@@ -1188,6 +1218,7 @@ struct NotchClaudeNewSessionView: View {
         }
         starting = true
         problem = nil
+        setup.settle()
         let starts = starts
         let request = SessionSchedule.StartRequest(
             folder: chosen.path, configHome: agent == .claude ? configHome : chosen.configHome, prompt: prompt,

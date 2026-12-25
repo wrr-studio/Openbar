@@ -9,7 +9,7 @@
 // NotchSessionScheduleViews.swift on the Mac.
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, Clock, Copy, CornerDownRight, ListEnd, Pencil, Play, RotateCw, X } from "lucide-react";
+import { Check, Clock, Copy, CornerDownRight, ListEnd, Pencil, Play, RotateCw, Wrench, X } from "lucide-react";
 import { type KeyboardEvent, type WheelEvent, useEffect, useRef, useState } from "react";
 import { t, tf, useLocale } from "../i18n";
 import { useAgents } from "../agents/store";
@@ -22,9 +22,11 @@ import { ProviderMark } from "./glyphs";
 import {
   accountReset,
   AFTER_RESET,
+  asksFor,
   atFor,
   type Clock as ClockTime,
   firstPick,
+  inSetup,
   type LaterDay,
   orderStarts,
   pickOf,
@@ -39,6 +41,7 @@ import { resetText } from "./limits";
 import { useSessions } from "./store";
 import { type ClaudeAccount, PROVIDERS, type Provider, type QueuedPrompt, type ScheduledStart } from "./types";
 import { useNow } from "./useNow";
+import { SetupPanel, setupNote } from "./WorktreeSetup";
 
 const QUICK_FADE = { duration: 0.12 };
 
@@ -299,8 +302,12 @@ export function LaterSection() {
         {listed.length > 0 ? (
           <motion.section key="scheduled" className="s-later-section" {...reveal}>
             <div className="s-section-title s-later-title">
-              <Clock size={9} strokeWidth={3} aria-hidden />
-              {t("windows.sessions.scheduledTitle")}
+              {listed.every(inSetup) ? (
+                <Wrench size={9} strokeWidth={3} aria-hidden />
+              ) : (
+                <Clock size={9} strokeWidth={3} aria-hidden />
+              )}
+              {listed.every(inSetup) ? t("windows.sessions.settingUpTitle") : t("windows.sessions.scheduledTitle")}
             </div>
             <AnimatePresence initial={false}>
               {listed.map((start) => (
@@ -343,6 +350,9 @@ export function startNote(start: ScheduledStart, now: number, locale: string): s
       return tf("windows.sessions.scheduledMissed", resetText(start.at, now, locale));
     case "failed":
       return tf("windows.sessions.scheduledFailed", problemText(start.reason) ?? "");
+    case "settingUp":
+    case "setupFailed":
+      return setupNote(start);
     case "starting":
       return t("windows.sessions.scheduledStarting");
     case "waiting":
@@ -366,11 +376,18 @@ function ScheduledRow({ start }: { start: ScheduledStart }) {
   const reveal = useReveal();
   const agent = providerOf(start.request.agent);
   const color = projectColor(start.project);
-  const asks = start.state === "missed" || start.state === "failed";
-  const tint = start.state === "missed" ? WAITING_TINT : start.state === "failed" ? LIMITED_TINT : undefined;
+  const setup = inSetup(start);
+  const asks = asksFor(start);
+  const tint = start.state === "missed" ? WAITING_TINT : asks ? LIMITED_TINT : undefined;
   const prompt = promptLine(start.request.prompt);
   const note = startNote(start, now, locale);
-  const when = resetText(start.at, now, locale);
+  // A setup shows how long it has run.
+  const when =
+    start.state === "settingUp"
+      ? countdownText(Math.max(0, now - (start.setup?.began ?? now)))
+      : setup
+        ? ""
+        : resetText(start.at, now, locale);
 
   const startNow = async () => {
     setBusy(true);
@@ -387,12 +404,14 @@ function ScheduledRow({ start }: { start: ScheduledStart }) {
     >
       <div
         className="s-row s-later-row"
-        aria-label={[prompt || t("windows.sessions.scheduledNoPrompt"), start.project, when, note].join(", ")}
+        aria-label={[prompt || t("windows.sessions.scheduledNoPrompt"), start.project, when, note]
+          .filter(Boolean)
+          .join(", ")}
       >
         <span className="s-later-face" aria-hidden>
           <ProviderMark provider={agent} size={agent === "claude" ? 17 : 15} />
           <span className="s-later-badge">
-            <Clock size={8} strokeWidth={3} />
+            {setup || start.setup ? <Wrench size={8} strokeWidth={3} /> : <Clock size={8} strokeWidth={3} />}
           </span>
         </span>
         <div className="s-row-text">
@@ -425,7 +444,20 @@ function ScheduledRow({ start }: { start: ScheduledStart }) {
           </div>
         </div>
         <span className="s-later-actions">
-          {asks ? (
+          {setup ? (
+            // A failed one is answered under its output.
+            asks ? null : (
+              <button
+                type="button"
+                className="n-icon-button s-later-icon"
+                aria-label={t("windows.sessions.laterCancel")}
+                title={t("windows.sessions.laterCancel")}
+                onClick={() => void bridge.sessions.scheduleCancel(start.id)}
+              >
+                <X size={12} />
+              </button>
+            )
+          ) : asks ? (
             <>
               <button
                 type="button"
@@ -482,6 +514,7 @@ function ScheduledRow({ start }: { start: ScheduledStart }) {
           )}
         </span>
       </div>
+      <SetupPanel start={start} />
       {problem ? (
         <div className="s-error s-later-error" role="alert">
           {problem}

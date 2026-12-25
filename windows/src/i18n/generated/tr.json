@@ -1654,7 +1654,6 @@
     "wardrobe": "Gardırop",
     "worktreeFailed": "Worktree oluşturulamadı",
     "worktreeFromHead": "Commit edilmemiş değişiklikler burada kalır. Worktree son commit’ten başlar.",
-    "worktreeIgnoredFiles": ".env gibi yok sayılan dosyalar worktree’ye kopyalanmaz.",
     "worktreeMark": "Worktree",
     "worktreeNamePlaceholder": "Worktree adı",
     "worktreeNotRepo": "Bir git deposu değil, bu yüzden oturum klasörde çalışır.",

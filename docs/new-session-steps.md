@@ -4,7 +4,7 @@
 
 1. **Project**: where the agent works.
 2. **Agent**: Claude Code, Codex or another agent, with its account, model and effort.
-3. **Options**: its own worktree, safe commands, and Background or Terminal.
+3. **Options**: its own worktree with [the files copied into it and a setup command](session-worktrees.md#setting-up-a-new-worktree-639), safe commands, and Background or Terminal.
 4. **Prompt**: the first thing to say.
 
 Start works from any step. A background session needs a first prompt, so Start goes to step 4 when the prompt is still empty.

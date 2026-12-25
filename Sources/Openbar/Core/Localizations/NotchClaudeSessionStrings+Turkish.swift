@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Worktree adı",
         worktreeNotRepo: "Bir git deposu değil, bu yüzden oturum klasörde çalışır.",
         worktreeFromHead: "Commit edilmemiş değişiklikler burada kalır. Worktree son commit’ten başlar.",
-        worktreeIgnoredFiles: ".env gibi yok sayılan dosyalar worktree’ye kopyalanmaz.",
         worktreeFailed: "Worktree oluşturulamadı",
         worktreeMark: "Worktree",
         openWorktree: "Klasörü aç",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "Atla"
         $0.scheduledSave = "Kaydet"
         $0.scheduledCountFormat = "%@ planlandı"
+        $0.worktreeCopyFiles = "Kopyalanan dosyalar"
+        $0.worktreeCopyFilesHelp = "Bu deponun her yeni worktree’si bu yok sayılan dosyaların bir kopyasını alır."
+        $0.worktreeCopyFilesNone = ".env gibi yok sayılan dosyalar siz eklemedikçe worktree’ye girmez."
+        $0.worktreeCopyFilesNoMatch = "Bu kalıplara uyan yok sayılan dosya yok."
+        $0.worktreeCopyShared = "Depodaki .worktreeinclude dosyasından"
+        $0.worktreeCopyAdd = "Dosya veya kalıp ekle"
+        $0.worktreeCopyRemoveFormat = "%@ kopyalanmasın"
+        $0.worktreeCopyRefused = "Deponun içinde bir yol veya kalıp kullanın."
+        $0.worktreeSetupCommand = "Kurulum komutu"
+        $0.worktreeSetupCommandHelp = "Aracı başlamadan önce her yeni worktree’de çalışır."
+        $0.worktreeSetupFromFormat = "Öneren: %@"
+        $0.worktreeSetupClaudeHook = "Claude Code’un worktree’lerini burada bir WorktreeCreate hook’u oluşturuyor, bu yüzden bu ayarlar geçerli değil."
+        $0.worktreeSettingUpTitle = "Hazırlanıyor"
+        $0.worktreeSettingUpFormat = "Hazırlanıyor: %@"
+        $0.worktreeSetupFailedCodeFormat = "Kurulum %@ koduyla başarısız oldu"
+        $0.worktreeSetupFailed = "Kurulum erken durdu"
+        $0.worktreeSetupNotRun = "Kurulum komutu başlatılamadı"
+        $0.worktreeSetupInterrupted = "Openbar kurulum sırasında kapandı"
+        $0.worktreeSetupCopyFailed = "Bazı dosyalar kopyalanamadı"
+        $0.worktreeSetupStartAnyway = "Yine de başlat"
+        $0.worktreeSetupTryAgain = "Yeniden dene"
+        $0.worktreeSetupCopiedFormat = "Kopyalandı: %@"
+        $0.worktreeSetupMissedFormat = "Kopyalanmadı: %@"
+        $0.worktreeSetupOutput = "Kurulum çıktısı"
         $0.sendWhenDone = "Bitince gönder"
         $0.queuedTitle = "Bitince gider"
         $0.queuedSending = "Gönderiliyor…"

@@ -28,6 +28,7 @@ import {
   SquareTerminal,
   Terminal,
   WandSparkles,
+  Wrench,
   X,
 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -72,6 +73,7 @@ import { useSessions } from "./store";
 import type { ClaudeAccount, NewSessionModels, Provider, RecentFolder, RepoState } from "./types";
 import { HOOK_AGENTS, isHookAgent, PROVIDER_NAMES, PROVIDERS, SHORT_NAMES } from "./types";
 import { worktreeSlug } from "./worktree";
+import { useWorktreeSetup, WorktreeSetupOptions } from "./WorktreeSetup";
 
 const STEPS = ["project", "agent", "options", "prompt"] as const;
 type Step = (typeof STEPS)[number];
@@ -261,6 +263,9 @@ export function NewSession() {
   const account =
     shownAccounts.find((a) => a.id === accountChoice) ?? preferredAccount(accounts, lastAccount, chosen?.configHome);
   const configHome = shownAccounts.length > 1 ? (account?.path ?? chosen?.configHome) : chosen?.configHome;
+  // What the repository's new worktrees get before the agent starts (#639).
+  const setup = useWorktreeSetup(chosen?.path ?? null, (agent === "claude" ? configHome : null) ?? null);
+  const setupApplies = usesWorktree && !(agent === "claude" && setup.overview?.claudeHook);
   const offersSafe = offersSafeCommands(agent);
   const visibleSuggested = shownSuggested(suggested, repository?.kind !== "notRepo");
   const safe = listOf(safeOn, agent, suggested, safeOff, safeCustom, repository?.kind !== "notRepo");
@@ -314,6 +319,10 @@ export function NewSession() {
       if (event.key !== "Escape") return;
       if (document.querySelector(".s-model-list.is-open")) return;
       event.stopImmediatePropagation();
+      if (setup.escape.current) {
+        setup.escape.current();
+        return;
+      }
       if (adding) {
         setAdding(false);
         setNewCommand("");
@@ -450,6 +459,7 @@ export function NewSession() {
     if (!chosen) return;
     setStarting(true);
     setProblem(null);
+    await setup.settle();
     const failure = await bridge.sessions.start(
       chosen.path,
       agent === "claude" ? configHome : chosen.configHome,
@@ -481,6 +491,7 @@ export function NewSession() {
     }
     setStarting(true);
     setProblem(null);
+    await setup.settle();
     const id = await bridge.sessions.schedule(
       {
         folder: chosen.path,
@@ -648,7 +659,7 @@ export function NewSession() {
       icon={<GitBranch size={13} />}
       title={usesWorktree ? undefined : S.ownWorktree}
       on={usesWorktree}
-      help={`${S.ownWorktreeHelp} ${S.worktreeIgnoredFiles}`}
+      help={S.ownWorktreeHelp}
       control={<Switch on={usesWorktree} label={S.ownWorktree} disabled={!isRepository} onChange={setWorktreeChoice} />}
       inline={
         usesWorktree ? (
@@ -799,6 +810,7 @@ export function NewSession() {
         {worktreeOption}
         {runOption}
       </div>
+      {usesWorktree ? <WorktreeSetupOptions setup={setup} claude={agent === "claude"} /> : null}
       {safeOption}
     </div>
   );
@@ -846,6 +858,14 @@ export function NewSession() {
           ),
         )}
         {usesWorktree ? recipeChip("options", <GitBranch size={11} />, S.worktreeMark) : null}
+        {setupApplies && setup.command.trim()
+          ? recipeChip(
+              "options",
+              <Wrench size={11} />,
+              setup.command.trim(),
+              `${t("windows.sessions.setupCommand")}: ${setup.command.trim()}`,
+            )
+          : null}
         {safe.length > 0
           ? recipeChip("options", <ShieldCheck size={11} />, String(safe.length), S.safeCount(safe.length))
           : null}

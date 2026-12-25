@@ -13,6 +13,7 @@ enum SessionWorktrees {
     /// so the agents' folder trust carries over, and left out of `git status`
     /// through the repository's own `info/exclude`.
     static let ownFolder = ".openbar/worktrees"
+    static let claudeFolder = ".claude/worktrees"
     static let branchPrefix = "openbar/"
     static let claudeBranchPrefix = "worktree-"
 
@@ -163,8 +164,9 @@ enum SessionWorktrees {
     }
 
     /// `extra`: more of the environment, such as another index to use.
+    /// `input`: what it reads on its standard input.
     static func git(_ arguments: [String], in folder: String, timeout: TimeInterval = 15,
-                    extra: [String: String] = [:]) -> ClaudeCLI.Output? {
+                    extra: [String: String] = [:], input: Data? = nil) -> ClaudeCLI.Output? {
         let shell = ClaudeCLI.shell()
         guard let git = gitExecutable(path: shell.environment["PATH"]) else { return nil }
         var environment = shell.environment
@@ -172,7 +174,7 @@ enum SessionWorktrees {
         environment["GIT_TERMINAL_PROMPT"] = "0"
         environment["GIT_OPTIONAL_LOCKS"] = "0"
         environment.merge(extra) { _, new in new }
-        return ClaudeCLI.run(git, ["-C", folder] + arguments, environment: environment, timeout: timeout)
+        return ClaudeCLI.run(git, ["-C", folder] + arguments, environment: environment, timeout: timeout, input: input)
     }
 
     /// Whether `git` can be run here at all.
@@ -201,7 +203,7 @@ enum SessionWorktrees {
 
     private static func existingNames(root: String) -> Set<String> {
         var taken = Set<String>()
-        for folder in [".claude/worktrees", ownFolder, ".gemini/worktrees"] {
+        for folder in [claudeFolder, ownFolder, ".gemini/worktrees"] {
             let url = URL(fileURLWithPath: root).appending(path: folder)
             taken.formUnion((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? [])
         }
@@ -227,11 +229,22 @@ enum SessionWorktrees {
     /// one is used. The worktree's path, or what git said went wrong.
     static func create(root: String, name: String) -> Result<String, CreateFailure> {
         excludeOwnFolder(root: root)
+        return add(root: root, folder: ownFolder, branchPrefix: branchPrefix, name: name, base: "HEAD")
+    }
+
+    /// The worktree `claude --worktree <name>` would make, from `base`, for
+    /// it to open once its setup is done (#639).
+    static func createForClaude(root: String, name: String, base: String) -> Result<String, CreateFailure> {
+        add(root: root, folder: claudeFolder, branchPrefix: claudeBranchPrefix, name: name, base: base)
+    }
+
+    private static func add(root: String, folder: String, branchPrefix: String, name: String,
+                            base: String) -> Result<String, CreateFailure> {
         var name = name
         var said = ""
         for _ in 0..<5 {
-            let path = URL(fileURLWithPath: root).appending(path: "\(ownFolder)/\(name)").path
-            let output = git(["worktree", "add", "-b", branchPrefix + name, path, "HEAD"], in: root, timeout: 300)
+            let path = URL(fileURLWithPath: root).appending(path: "\(folder)/\(name)").path
+            let output = git(["worktree", "add", "--no-track", "-b", branchPrefix + name, path, base], in: root, timeout: 300)
             if output?.status == 0 { return .success(path) }
             said = output.map { lastLine($0.error) } ?? ""
             guard FileManager.default.fileExists(atPath: path) || said.contains("already exists") else { break }
@@ -360,6 +373,24 @@ enum SessionWorktrees {
     /// for, once the person has said to lose them.
     static func discardChanges(_ folder: String) -> Bool {
         git(["reset", "--hard", "-q"], in: folder)?.status == 0 && git(["clean", "-fdq"], in: folder)?.status == 0
+    }
+
+    /// The commit a worktree is at.
+    static func head(_ folder: String) -> String? {
+        text(git(["rev-parse", "--verify", "HEAD"], in: folder)).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Takes back a worktree whose session never started (#639), and its
+    /// branch while that is still at `base`. One whose tracked files or new
+    /// files changed stays, as those are nowhere else.
+    @discardableResult
+    static func takeBack(_ path: String, base: String) -> Bool {
+        guard let folder = worktreeFolder(path), FileManager.default.fileExists(atPath: folder), let branch = branch(folder),
+              let changes = text(git(["status", "--porcelain"], in: folder)), changes.isEmpty else { return false }
+        let root = repository(of: folder)
+        guard git(["worktree", "remove", folder], in: root, timeout: 60)?.status == 0 else { return false }
+        if !base.isEmpty { _ = git(["update-ref", "-d", "refs/heads/\(branch)", base], in: root) }
+        return true
     }
 
     /// The branch a worktree is on; nil on a detached `HEAD`.

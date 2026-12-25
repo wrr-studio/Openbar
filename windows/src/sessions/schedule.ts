@@ -100,9 +100,23 @@ export function accountReset(
   return session.length ? Math.min(...session) : null;
 }
 
+/** The start waits for the person to decide. */
+export const asksFor = (start: ScheduledStart): boolean =>
+  start.state === "missed" || start.state === "failed" || start.state === "setupFailed";
+
+/** The setup of a start's worktree is on its row: it runs, or it failed (#639). */
+export const inSetup = (start: ScheduledStart): boolean => start.state === "settingUp" || start.state === "setupFailed";
+
+/** File names on one line: as many as `most`, then how many more. */
+export function namesLine(names: readonly string[], total: number, most = 3): string {
+  const shown = names.slice(0, most).join(", ");
+  const more = total - Math.min(names.length, most);
+  return more > 0 ? `${shown} +${more}` : shown;
+}
+
 /** The list's order: what needs an answer first, then by time. */
 export function orderStarts(starts: readonly ScheduledStart[]): ScheduledStart[] {
-  const rank = (s: ScheduledStart) => (s.state === "missed" || s.state === "failed" ? 0 : 1);
+  const rank = (s: ScheduledStart) => (asksFor(s) ? 0 : 1);
   return [...starts].sort((a, b) => rank(a) - rank(b) || a.at - b.at || a.created - b.created);
 }
 

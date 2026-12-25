@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Имя worktree",
         worktreeNotRepo: "Это не git-репозиторий, поэтому сессия работает в самой папке.",
         worktreeFromHead: "Незакоммиченные изменения останутся здесь. Worktree начинается с последнего коммита.",
-        worktreeIgnoredFiles: "Игнорируемые файлы, например .env, не копируются в worktree.",
         worktreeFailed: "Не удалось создать worktree",
         worktreeMark: "Worktree",
         openWorktree: "Открыть папку",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "Пропустить"
         $0.scheduledSave = "Сохранить"
         $0.scheduledCountFormat = "Запланировано: %@"
+        $0.worktreeCopyFiles = "Копируемые файлы"
+        $0.worktreeCopyFilesHelp = "Каждый новый worktree этого репозитория получает копию этих игнорируемых файлов."
+        $0.worktreeCopyFilesNone = "Игнорируемые файлы, такие как .env, не попадут в worktree, если их не добавить."
+        $0.worktreeCopyFilesNoMatch = "Нет игнорируемых файлов, подходящих под эти шаблоны."
+        $0.worktreeCopyShared = "Из .worktreeinclude в репозитории"
+        $0.worktreeCopyAdd = "Добавить файл или шаблон"
+        $0.worktreeCopyRemoveFormat = "Не копировать %@"
+        $0.worktreeCopyRefused = "Укажите путь или шаблон внутри репозитория."
+        $0.worktreeSetupCommand = "Команда подготовки"
+        $0.worktreeSetupCommandHelp = "Выполняется в каждом новом worktree перед запуском агента."
+        $0.worktreeSetupFromFormat = "Подсказка из %@"
+        $0.worktreeSetupClaudeHook = "Здесь worktree для Claude Code создаёт хук WorktreeCreate, поэтому эти настройки не действуют."
+        $0.worktreeSettingUpTitle = "Подготовка"
+        $0.worktreeSettingUpFormat = "Подготовка: %@"
+        $0.worktreeSetupFailedCodeFormat = "Подготовка завершилась с кодом %@"
+        $0.worktreeSetupFailed = "Подготовка прервана"
+        $0.worktreeSetupNotRun = "Не удалось запустить команду подготовки"
+        $0.worktreeSetupInterrupted = "Openbar закрылся во время подготовки"
+        $0.worktreeSetupCopyFailed = "Некоторые файлы не удалось скопировать"
+        $0.worktreeSetupStartAnyway = "Всё равно запустить"
+        $0.worktreeSetupTryAgain = "Повторить"
+        $0.worktreeSetupCopiedFormat = "Скопировано: %@"
+        $0.worktreeSetupMissedFormat = "Не скопировано: %@"
+        $0.worktreeSetupOutput = "Вывод подготовки"
         $0.sendWhenDone = "Отправить, когда закончит"
         $0.queuedTitle = "Уйдёт, когда она закончит"
         $0.queuedSending = "Отправка…"

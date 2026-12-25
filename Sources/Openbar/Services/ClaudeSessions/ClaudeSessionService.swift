@@ -304,6 +304,10 @@ final class ClaudeSessionService: ObservableObject {
     private var jobsListed: Date?
     /// `claude` runs take a moment and must not hold up the reading.
     private let commands = DispatchQueue(label: "com.openbar.claude-commands", qos: .utility)
+    /// Reads for New session's worktree setup, which a start needn't wait for.
+    private let setupLooks = DispatchQueue(label: "com.openbar.worktree-setup", qos: .userInitiated)
+    /// What stops each setup command running now, by its start's id (#639). Queue.
+    private var setups: [String: WorktreeSetup.Stop] = [:]
     /// How often Agent View is asked: more often while it has sessions.
     private static let jobsEvery: TimeInterval = 10
     private static let jobsEveryQuietly: TimeInterval = 60
@@ -2058,34 +2062,77 @@ final class ClaudeSessionService: ObservableObject {
     /// default, and an effort or the model's default (Claude Code, Codex and
     /// Grok CLI only). With `worktree`, a folder in a git repository gets the
     /// session its own worktree: Claude Code makes it with `--worktree`, the
-    /// island makes it for the rest. Calls back on the main thread with what
-    /// went wrong. `images` are pictures the phone sent with the prompt (#597).
+    /// island makes it for the rest. A setup command the person set for the
+    /// repository runs in it first, on a row of the Scheduled list (#639).
+    /// Calls back on the main thread with what went wrong. `images` are
+    /// pictures the phone sent with the prompt (#597).
     func startSession(in folder: String, configHome: String?, prompt: String, images: [URL] = [], background: Bool,
                       provider: ClaudeSessionProvider = .claude, model: String? = nil, effort: String? = nil,
                       worktree: Bool = false, worktreeName: String? = nil, safeCommands: [String] = [],
                       completion: @escaping (String?) -> Void) {
+        let request = SessionSchedule.StartRequest(
+            folder: folder, configHome: configHome, prompt: prompt, background: background, agent: provider.rawValue,
+            model: model, effort: effort, worktree: worktree, worktreeName: worktreeName, safeCommands: safeCommands)
+        begin(request, images: images) { begun in
+            if case .failed(let problem) = begun { completion(problem) } else { completion(nil) }
+        }
+    }
+
+    /// How starting a session went.
+    private enum Begun {
+        case started
+        /// Its worktree is made and the setup command runs, or needs a look,
+        /// first: its row in the Scheduled list has the rest.
+        case settingUp
+        case failed(String)
+    }
+
+    /// Starts a session as New session asked, now or at its scheduled time
+    /// (#512, `row`): in the worktree `made` names, or its own when it wants
+    /// one, with the ignored files copied and the setup command run first
+    /// (#639). From the main thread, and calls back there.
+    private func begin(_ request: SessionSchedule.StartRequest, images: [URL] = [], row: String? = nil,
+                       made: SessionSchedule.Setup? = nil, completion: @escaping (Begun) -> Void) {
         let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
-        let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let provider = request.provider, background = request.background, configHome = request.configHome
+        let model = request.model, effort = request.effort, safeCommands = request.safeCommands
+        let trimmed = request.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let terminal = ClaudeTerminalLauncher.preferred(from: sessions)
         // A background session has nobody to type to it.
         let inBackground = background && (provider == .claude || provider == .codex)
-        if inBackground, trimmed.isEmpty, images.isEmpty { completion(text.backgroundNeedsPrompt); return }
+        if inBackground, trimmed.isEmpty, images.isEmpty { completion(.failed(text.backgroundNeedsPrompt)); return }
         commands.async { [self] in
-            let finish: (String?) -> Void = { problem in DispatchQueue.main.async { completion(problem) } }
-            var folder = folder
+            var folder = request.folder
             var claudeWorktree: String?
-            if worktree, let root = SessionWorktrees.state(of: folder).root {
-                let name = SessionWorktrees.reserveName(custom: worktreeName, prompt: trimmed, root: root)
-                if provider == .claude {
-                    claudeWorktree = name
-                } else {
-                    switch SessionWorktrees.create(root: root, name: name) {
-                    case .success(let path):
-                        folder = SessionWorktrees.inside(path, for: folder, root: root)
-                    case .failure(let failure):
-                        return finish(failure.message.isEmpty ? text.worktreeFailed : "\(text.worktreeFailed): \(failure.message)")
+            /// A worktree made just now for Claude Code, taken back if it doesn't start.
+            var unused: SessionSchedule.Setup?
+            let answer: (String?) -> Void = { problem in
+                DispatchQueue.main.async { completion(problem.map(Begun.failed) ?? .started) }
+            }
+            if let made, FileManager.default.fileExists(atPath: made.folder) {
+                if made.claude { claudeWorktree = made.name } else { folder = made.folder }
+            } else if request.worktree, let root = SessionWorktrees.state(of: folder).root {
+                let name = SessionWorktrees.reserveName(custom: request.worktreeName, prompt: trimmed, root: root)
+                switch prepareWorktree(root: root, name: name, request: request) {
+                case .claudes: claudeWorktree = name
+                case .failure(let said):
+                    return answer(said.isEmpty ? text.worktreeFailed : "\(text.worktreeFailed): \(said)")
+                case .made(let setup):
+                    guard setup.command.isEmpty, setup.missed.isEmpty else {
+                        showSetup(setup, of: request, row: row)
+                        return DispatchQueue.main.async { completion(.settingUp) }
+                    }
+                    if setup.claude {
+                        claudeWorktree = setup.name
+                        unused = setup
+                    } else {
+                        folder = setup.folder
                     }
                 }
+            }
+            let finish: (String?) -> Void = { [unused] problem in
+                if problem != nil, let unused { SessionWorktrees.takeBack(unused.worktree, base: unused.base) }
+                answer(problem)
             }
             if provider.reportsThroughHooks {
                 // They take text only: the pictures' paths, to open themselves.
@@ -2112,7 +2159,9 @@ final class ClaudeSessionService: ObservableObject {
             if provider == .codex {
                 if background {
                     return startCodexThread(in: folder, prompt: trimmed, images: images, model: model, effort: effort,
-                                            safeCommands: safeCommands, text: text, completion: completion)
+                                            safeCommands: safeCommands, text: text) { problem in
+                        completion(problem.map(Begun.failed) ?? .started)
+                    }
                 }
                 guard let executable = CodexCLI.executable() else { return finish(text.codexFailed) }
                 // The terminal's thread is named only once it starts, in this folder.
@@ -2139,6 +2188,146 @@ final class ClaudeSessionService: ObservableObject {
             }
             queue.async { [self] in listBackgroundJobs(now: Date(), force: true) }
             finish(problem)
+        }
+    }
+
+    // MARK: A new worktree's setup (#639)
+
+    private enum PreparedWorktree {
+        /// Claude Code makes its own, and copies `.worktreeinclude` into it.
+        case claudes
+        case made(SessionSchedule.Setup)
+        /// What git said.
+        case failure(String)
+    }
+
+    /// Makes the session's worktree and copies the repository's ignored
+    /// files into it. On `commands`.
+    private func prepareWorktree(root: String, name: String, request: SessionSchedule.StartRequest) -> PreparedWorktree {
+        let set = WorktreeSetup.Store.load(root)
+        let claude = request.provider == .claude
+        let made: Result<String, SessionWorktrees.CreateFailure>
+        if claude {
+            let own = WorktreeSetup.claudeWorktrees(configHome: request.configHome, root: root)
+            if own.hook || (set.copy.isEmpty && set.command.isEmpty) { return .claudes }
+            made = SessionWorktrees.createForClaude(root: root, name: name,
+                                                    base: WorktreeSetup.claudeBase(root, fromHead: own.fromHead))
+        } else {
+            made = SessionWorktrees.create(root: root, name: name)
+        }
+        switch made {
+        case .failure(let failure): return .failure(failure.message)
+        case .success(let path):
+            let setup = SessionSchedule.Setup(
+                worktree: path, name: SessionWorktrees.worktreeName(path) ?? name,
+                folder: SessionWorktrees.inside(path, for: request.folder, root: root),
+                base: SessionWorktrees.head(path) ?? "", claude: claude, command: set.command,
+                began: Date().timeIntervalSince1970)
+            return .made(Self.withFiles(setup, root: root, own: set.copy))
+        }
+    }
+
+    /// Copies the repository's ignored files into a worktree, and notes what
+    /// came along.
+    private static func withFiles(_ setup: SessionSchedule.Setup, root: String, own: [String]) -> SessionSchedule.Setup {
+        /// How many names the row keeps: enough to read.
+        let names = 20
+        var setup = setup
+        let files = WorktreeSetup.toCopy(root, own: own)
+        let went = WorktreeSetup.copy(files, from: root, to: setup.worktree)
+        if !files.isEmpty {
+            DiagnosticsLog.info("sessions", "worktree files: \(went.copied.count) copied, \(went.missed.count) not")
+        }
+        // A second try finds the first one's files there already.
+        setup.copiedCount += went.copied.count
+        setup.copied = Array((setup.copied + went.copied).prefix(names))
+        setup.missed = Array(went.missed.prefix(names))
+        return setup
+    }
+
+    /// Puts a worktree just made on its row, `row` or a new one, and runs its
+    /// setup command, unless a file couldn't be copied: that asks first.
+    private func showSetup(_ setup: SessionSchedule.Setup, of request: SessionSchedule.StartRequest, row: String?) {
+        queue.async { [self] in
+            // Cancelled while its files were copied again.
+            if let row, later.start(row) == nil {
+                commands.async { SessionWorktrees.takeBack(setup.worktree, base: setup.base) }
+                return
+            }
+            let problem: SessionSchedule.SetupProblem? = setup.missed.isEmpty ? nil : .copy
+            let id = later.setUp(row, request, setup, problem: problem, now: Date().timeIntervalSince1970)
+            saveSchedule()
+            guard problem == nil else { return }
+            let stop = WorktreeSetup.Stop()
+            setups[id] = stop
+            DispatchQueue.global(qos: .utility).async { [self] in runSetup(id, setup, of: request, stop: stop) }
+        }
+    }
+
+    /// Runs the setup command of the start `id`, its output on the row, then
+    /// starts the session or leaves the row asking.
+    private func runSetup(_ id: String, _ setup: SessionSchedule.Setup, of request: SessionSchedule.StartRequest,
+                          stop: WorktreeSetup.Stop) {
+        let root = SessionWorktrees.repository(of: setup.worktree)
+        let ending = setup.command.isEmpty ? .exited(0)
+            : WorktreeSetup.run(setup.command, root: root, worktree: setup.worktree, stop: stop) { output in
+                queue.async { [self] in
+                    later.setupSaid(id, output)
+                    let starts = later.starts
+                    DispatchQueue.main.async { [self] in if scheduled != starts { scheduled = starts } }
+                }
+            }
+        DiagnosticsLog.info("sessions", "worktree setup: \(ending)")
+        queue.async { [self] in
+            setups[id] = nil
+            let listed: Bool
+            switch ending {
+            case .exited(let code): listed = later.setupEnded(id, code: code)
+            case .notRun: listed = later.setupEnded(id, code: nil, problem: .notRun)
+            case .stopped: listed = later.setupEnded(id, code: nil, problem: .interrupted)
+            }
+            saveSchedule()
+            if !listed {
+                // Cancelled: nothing began in it.
+                commands.async { SessionWorktrees.takeBack(setup.worktree, base: setup.base) }
+            } else if ending == .exited(0) {
+                launch(request, scheduled: id, completion: nil)
+            }
+        }
+    }
+
+    /// Try again: copies the files and runs the setup command once more for
+    /// a start whose setup failed, as they are set now.
+    func setUpAgain(_ id: String) {
+        queue.async { [self] in
+            guard let start = later.setUpAgain(id, now: Date().timeIntervalSince1970), var setup = start.setup else { return }
+            saveSchedule()
+            commands.async { [self] in
+                let root = SessionWorktrees.repository(of: setup.worktree)
+                let set = WorktreeSetup.Store.load(root)
+                setup.command = set.command
+                showSetup(Self.withFiles(setup, root: root, own: set.copy), of: start.request, row: id)
+            }
+        }
+    }
+
+    /// What new worktrees of a folder's repository get: the files copied and
+    /// the setup command, with what the repository suggests. Nil outside one.
+    func worktreeSetup(of folder: String, configHome: String?, completion: @escaping (WorktreeSetup.Overview?) -> Void) {
+        setupLooks.async {
+            let overview = SessionWorktrees.state(of: folder).root.map { WorktreeSetup.overview($0, configHome: configHome) }
+            DispatchQueue.main.async { completion(overview) }
+        }
+    }
+
+    /// Sets both for the repository at `root`, at once, and calls back with
+    /// what its new worktrees get now.
+    func saveWorktreeSetup(_ root: String, copy: [String], command: String, configHome: String?,
+                           completion: @escaping (WorktreeSetup.Overview) -> Void) {
+        WorktreeSetup.Store.save(root, copy: copy, command: command)
+        setupLooks.async {
+            let overview = WorktreeSetup.overview(root, configHome: configHome)
+            DispatchQueue.main.async { completion(overview) }
         }
     }
 
@@ -2217,6 +2406,12 @@ final class ClaudeSessionService: ObservableObject {
             case .recreate:
                 if case .failure(let failure) = SessionWorktrees.recreate(cwd: row.cwd, branch: row.branch) {
                     return finish(failure.message.isEmpty ? text.worktreeFailed : "\(text.worktreeFailed): \(failure.message)")
+                }
+                // It lost its ignored files too (#639).
+                let root = SessionWorktrees.repository(of: row.cwd)
+                if let worktree = SessionWorktrees.worktreeFolder(row.cwd) {
+                    let files = WorktreeSetup.toCopy(root, own: WorktreeSetup.Store.load(root).copy)
+                    _ = WorktreeSetup.copy(files, from: root, to: worktree)
                 }
             }
             var isFolder: ObjCBool = false
@@ -4586,14 +4781,21 @@ final class ClaudeSessionService: ObservableObject {
         saveSchedule()
     }
 
-    /// Starts a scheduled session as Start would have then. Queue.
+    /// Starts a scheduled session as Start would have then, in its worktree
+    /// when a setup already made one (#639). Queue.
     private func launch(_ request: SessionSchedule.StartRequest, scheduled id: String,
                         completion: ((String?) -> Void)?) {
+        let made = later.start(id)?.setup
         DispatchQueue.main.async { [self] in
-            startSession(in: request.folder, configHome: request.configHome, prompt: request.prompt,
-                         background: request.background, provider: request.provider, model: request.model,
-                         effort: request.effort, worktree: request.worktree, worktreeName: request.worktreeName,
-                         safeCommands: request.safeCommands) { [weak self] failure in
+            begin(request, row: id, made: made) { [weak self] begun in
+                let failure: String?
+                switch begun {
+                case .started: failure = nil
+                case .failed(let problem): failure = problem
+                case .settingUp:
+                    completion?(nil)
+                    return
+                }
                 DiagnosticsLog.info("sessions", "scheduled start: " + (failure == nil ? "started" : "failed"))
                 completion?(failure)
                 guard let self else { return }
@@ -4649,10 +4851,19 @@ final class ClaudeSessionService: ObservableObject {
         }
     }
 
-    /// Cancel, or Skip on a missed start.
+    /// Cancel, or Skip on a missed start. A setup command under way is
+    /// stopped, and a worktree made for the start goes with it, unless it
+    /// has changes (#639).
     func cancelScheduledStart(_ id: String) {
         queue.async { [self] in
-            later.cancel(id)
+            let setup = later.start(id)?.setup
+            guard later.cancel(id) else { return }
+            if let stop = setups.removeValue(forKey: id) {
+                // Its thread takes the worktree back once the command has ended.
+                stop.ask()
+            } else if let setup {
+                commands.async { SessionWorktrees.takeBack(setup.worktree, base: setup.base) }
+            }
             saveSchedule()
         }
     }

@@ -1654,7 +1654,6 @@
     "wardrobe": "Kleiderschrank",
     "worktreeFailed": "Der Worktree ließ sich nicht anlegen",
     "worktreeFromHead": "Nicht committete Änderungen bleiben hier. Der Worktree startet beim letzten Commit.",
-    "worktreeIgnoredFiles": "Ignorierte Dateien wie .env werden nicht in den Worktree kopiert.",
     "worktreeMark": "Worktree",
     "worktreeNamePlaceholder": "Name des Worktrees",
     "worktreeNotRepo": "Kein Git-Repo, daher läuft die Sitzung im Ordner.",

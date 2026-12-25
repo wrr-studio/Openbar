@@ -1654,7 +1654,6 @@
     "wardrobe": "Šatník",
     "worktreeFailed": "Worktree sa nepodarilo vytvoriť",
     "worktreeFromHead": "Necommitnuté zmeny ostanú tu. Worktree začne od posledného commitu.",
-    "worktreeIgnoredFiles": "Ignorované súbory, napríklad .env, sa do worktree nekopírujú.",
     "worktreeMark": "Worktree",
     "worktreeNamePlaceholder": "Názov worktree",
     "worktreeNotRepo": "Nie je to git repozitár, preto relácia beží v priečinku.",

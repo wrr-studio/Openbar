@@ -1654,7 +1654,6 @@
     "wardrobe": "Wardrobe",
     "worktreeFailed": "Couldn’t make a worktree",
     "worktreeFromHead": "Uncommitted changes stay here. The worktree starts from the last commit.",
-    "worktreeIgnoredFiles": "Ignored files like .env aren’t copied into the worktree.",
     "worktreeMark": "Worktree",
     "worktreeNamePlaceholder": "Worktree name",
     "worktreeNotRepo": "Not a git repo, so the session runs in the folder.",

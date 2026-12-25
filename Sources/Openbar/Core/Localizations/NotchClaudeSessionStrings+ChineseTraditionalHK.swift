@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Worktree 名稱",
         worktreeNotRepo: "不是 git 儲存庫，因此工作階段會在該資料夾中執行。",
         worktreeFromHead: "未提交的變更會留在這裡。worktree 會從最後一次提交開始。",
-        worktreeIgnoredFiles: ".env 等被忽略的檔案不會拷貝到 worktree。",
         worktreeFailed: "無法建立 worktree",
         worktreeMark: "Worktree",
         openWorktree: "打開資料夾",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "略過"
         $0.scheduledSave = "儲存"
         $0.scheduledCountFormat = "已安排 %@ 個"
+        $0.worktreeCopyFiles = "複製的檔案"
+        $0.worktreeCopyFilesHelp = "此儲存庫的每個新 worktree 都會得到這些被忽略檔案的副本。"
+        $0.worktreeCopyFilesNone = "像 .env 這類被忽略的檔案，不新增就不會進入 worktree。"
+        $0.worktreeCopyFilesNoMatch = "沒有被忽略的檔案符合這些模式。"
+        $0.worktreeCopyShared = "來自儲存庫中的 .worktreeinclude"
+        $0.worktreeCopyAdd = "新增檔案或模式"
+        $0.worktreeCopyRemoveFormat = "不再複製 %@"
+        $0.worktreeCopyRefused = "請使用儲存庫內的路徑或模式。"
+        $0.worktreeSetupCommand = "準備指令"
+        $0.worktreeSetupCommandHelp = "在代理程式啟動前，於每個新 worktree 中執行。"
+        $0.worktreeSetupFromFormat = "來自 %@ 的建議"
+        $0.worktreeSetupClaudeHook = "這裡由 WorktreeCreate 掛鈎建立 Claude Code 的 worktree，因此這些設定不適用。"
+        $0.worktreeSettingUpTitle = "正在準備"
+        $0.worktreeSettingUpFormat = "正在準備：%@"
+        $0.worktreeSetupFailedCodeFormat = "準備失敗，代碼 %@"
+        $0.worktreeSetupFailed = "準備提前停止"
+        $0.worktreeSetupNotRun = "無法啟動準備指令"
+        $0.worktreeSetupInterrupted = "Openbar 在準備期間結束"
+        $0.worktreeSetupCopyFailed = "部分檔案無法複製"
+        $0.worktreeSetupStartAnyway = "仍要開始"
+        $0.worktreeSetupTryAgain = "再試一次"
+        $0.worktreeSetupCopiedFormat = "已複製：%@"
+        $0.worktreeSetupMissedFormat = "未複製：%@"
+        $0.worktreeSetupOutput = "準備輸出"
         $0.sendWhenDone = "完成後傳送"
         $0.queuedTitle = "完成後就會傳送"
         $0.queuedSending = "正在傳送…"

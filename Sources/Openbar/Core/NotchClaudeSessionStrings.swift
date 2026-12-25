@@ -391,6 +391,31 @@ struct NotchClaudeSessionStrings {
     var scheduledSkip = "Skip"
     var scheduledSave = "Save"
     var scheduledCountFormat = "%@ scheduled"
+    // #639: files copied into a new worktree, and its setup command.
+    var worktreeCopyFiles = "Copied files"
+    var worktreeCopyFilesHelp = "Each new worktree of this repository gets a copy of these ignored files."
+    var worktreeCopyFilesNone = "Ignored files like .env stay out of the worktree unless you add them."
+    var worktreeCopyFilesNoMatch = "No ignored files match these patterns."
+    var worktreeCopyShared = "From .worktreeinclude in the repository"
+    var worktreeCopyAdd = "Add a file or pattern"
+    var worktreeCopyRemoveFormat = "Stop copying %@"
+    var worktreeCopyRefused = "Use a path or pattern inside the repository."
+    var worktreeSetupCommand = "Setup command"
+    var worktreeSetupCommandHelp = "Runs in each new worktree before the agent starts."
+    var worktreeSetupFromFormat = "Suggested by %@"
+    var worktreeSetupClaudeHook = "A WorktreeCreate hook makes Claude Code’s worktrees here, so these settings don’t apply."
+    var worktreeSettingUpTitle = "Setting up"
+    var worktreeSettingUpFormat = "Setting up: %@"
+    var worktreeSetupFailedCodeFormat = "Setup failed with code %@"
+    var worktreeSetupFailed = "Setup stopped early"
+    var worktreeSetupNotRun = "The setup command couldn’t start"
+    var worktreeSetupInterrupted = "Openbar quit during setup"
+    var worktreeSetupCopyFailed = "Some files couldn’t be copied"
+    var worktreeSetupStartAnyway = "Start anyway"
+    var worktreeSetupTryAgain = "Try again"
+    var worktreeSetupCopiedFormat = "Copied: %@"
+    var worktreeSetupMissedFormat = "Not copied: %@"
+    var worktreeSetupOutput = "Setup output"
     var sendWhenDone = "Send when done"
     var queuedTitle = "Goes in when it’s done"
     var queuedSending = "Sending…"
@@ -409,6 +434,12 @@ struct NotchClaudeSessionStrings {
     func scheduledAtReset(_ left: String) -> String { String(format: scheduledAtResetFormat, left) }
     func scheduledMissed(_ time: String) -> String { String(format: scheduledMissedFormat, time) }
     func scheduledFailed(_ why: String) -> String { String(format: scheduledFailedFormat, why) }
+    func worktreeCopyRemove(_ text: String) -> String { String(format: worktreeCopyRemoveFormat, text) }
+    func worktreeSetupFrom(_ text: String) -> String { String(format: worktreeSetupFromFormat, text) }
+    func worktreeSettingUp(_ text: String) -> String { String(format: worktreeSettingUpFormat, text) }
+    func worktreeSetupFailedCode(_ text: String) -> String { String(format: worktreeSetupFailedCodeFormat, text) }
+    func worktreeSetupCopied(_ text: String) -> String { String(format: worktreeSetupCopiedFormat, text) }
+    func worktreeSetupMissed(_ text: String) -> String { String(format: worktreeSetupMissedFormat, text) }
     func scheduledCount(_ count: Int) -> String { String(format: scheduledCountFormat, "\(count)") }
     func continueAfterLimitMode(_ mode: SessionLimitResume.Mode) -> String {
         switch mode {
@@ -621,7 +652,6 @@ struct NotchClaudeSessionStrings {
     let worktreeNamePlaceholder: String
     let worktreeNotRepo: String
     let worktreeFromHead: String
-    let worktreeIgnoredFiles: String
     let worktreeFailed: String
     let worktreeMark: String
     let openWorktree: String
@@ -1191,7 +1221,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Worktree name",
         worktreeNotRepo: "Not a git repo, so the session runs in the folder.",
         worktreeFromHead: "Uncommitted changes stay here. The worktree starts from the last commit.",
-        worktreeIgnoredFiles: "Ignored files like .env aren’t copied into the worktree.",
         worktreeFailed: "Couldn’t make a worktree",
         worktreeMark: "Worktree",
         openWorktree: "Open folder",

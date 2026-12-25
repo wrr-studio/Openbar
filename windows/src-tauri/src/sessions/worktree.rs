@@ -22,6 +22,7 @@ use super::background::Output;
 /// the agents' folder trust carries over, and left out of `git status`
 /// through the repository's own `info/exclude`.
 pub const OWN_FOLDER: &str = ".openbar/worktrees";
+pub const CLAUDE_FOLDER: &str = ".claude/worktrees";
 pub const BRANCH_PREFIX: &str = "openbar/";
 pub const CLAUDE_BRANCH_PREFIX: &str = "worktree-";
 
@@ -200,7 +201,7 @@ pub fn is_own(cwd: &str) -> bool {
 
 /// A path as compared: `/` separators, no `\\?\`, no trailing separator,
 /// and on Windows, any case.
-fn comparable(path: &str) -> String {
+pub fn comparable(path: &str) -> String {
     let path = path
         .strip_prefix(r"\\?\")
         .unwrap_or(path)
@@ -291,16 +292,30 @@ pub fn git_with(
     timeout: Duration,
     extra: &[(&str, &str)],
 ) -> Option<Output> {
-    let executable = git_executable()?;
-    let mut command = Command::new(executable);
+    let mut command = git_command(arguments, folder)?;
+    command.envs(extra.iter().copied());
+    output_of(command, timeout)
+}
+
+/// The same with `input` on its standard input.
+pub fn git_fed(
+    arguments: &[&str],
+    folder: &str,
+    timeout: Duration,
+    input: Vec<u8>,
+) -> Option<Output> {
+    output_fed(git_command(arguments, folder)?, timeout, Some(input))
+}
+
+fn git_command(arguments: &[&str], folder: &str) -> Option<Command> {
+    let mut command = Command::new(git_executable()?);
     command
         .arg("-C")
         .arg(folder)
         .args(arguments)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        .envs(extra.iter().copied());
-    output_of(command, timeout)
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    Some(command)
 }
 
 /// Ends a command that took too long: asked first where that can be done, as
@@ -322,9 +337,17 @@ fn stop(child: &mut std::process::Child) {
 
 /// Runs a command with no window and nothing to ask, and ends it when it
 /// takes longer than `timeout`.
-pub fn output_of(mut command: Command, timeout: Duration) -> Option<Output> {
+pub fn output_of(command: Command, timeout: Duration) -> Option<Output> {
+    output_fed(command, timeout, None)
+}
+
+fn output_fed(mut command: Command, timeout: Duration, input: Option<Vec<u8>>) -> Option<Output> {
     command
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -344,6 +367,12 @@ pub fn output_of(mut command: Command, timeout: Duration) -> Option<Output> {
     };
     let out = read(Box::new(child.stdout.take()?));
     let error = read(Box::new(child.stderr.take()?));
+    if let (Some(input), Some(mut pipe)) = (input, child.stdin.take()) {
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let _ = pipe.write_all(&input);
+        });
+    }
     let started = Instant::now();
     let status = loop {
         if let Ok(Some(status)) = child.try_wait() {
@@ -410,7 +439,7 @@ pub fn state(folder: &str) -> RepoState {
 
 fn existing_names(root: &str) -> std::collections::HashSet<String> {
     let mut taken = std::collections::HashSet::new();
-    for folder in [".claude/worktrees", OWN_FOLDER, ".gemini/worktrees"] {
+    for folder in [CLAUDE_FOLDER, OWN_FOLDER, ".gemini/worktrees"] {
         if let Ok(entries) = std::fs::read_dir(Path::new(root).join(folder)) {
             taken.extend(
                 entries
@@ -480,13 +509,29 @@ pub fn reserve_name(custom: Option<&str>, prompt: &str, root: &str) -> String {
 /// is used. The worktree's path, or what git said went wrong.
 pub fn create(root: &str, name: &str) -> Result<String, String> {
     exclude_own_folder(root);
+    add(root, OWN_FOLDER, BRANCH_PREFIX, name, "HEAD")
+}
+
+/// The worktree `claude --worktree <name>` would make, from `base`, for it to
+/// open once its setup is done (#639).
+pub fn create_for_claude(root: &str, name: &str, base: &str) -> Result<String, String> {
+    add(root, CLAUDE_FOLDER, CLAUDE_BRANCH_PREFIX, name, base)
+}
+
+fn add(
+    root: &str,
+    folder: &str,
+    branch_prefix: &str,
+    name: &str,
+    base: &str,
+) -> Result<String, String> {
     let mut name = name.to_owned();
     let mut said = String::new();
     for _ in 0..5 {
-        let path = format!("{}/{OWN_FOLDER}/{name}", root.trim_end_matches(['/', '\\']));
-        let branch = format!("{BRANCH_PREFIX}{name}");
+        let path = format!("{}/{folder}/{name}", root.trim_end_matches(['/', '\\']));
+        let branch = format!("{branch_prefix}{name}");
         let output = git(
-            &["worktree", "add", "-b", &branch, &path, "HEAD"],
+            &["worktree", "add", "--no-track", "-b", &branch, &path, base],
             root,
             Duration::from_secs(300),
         );
@@ -660,6 +705,33 @@ pub fn remove_made(path: &str, force: bool) -> Removal {
         Some(o) => failed(last_line(&o.error)),
         None => failed(String::new()),
     }
+}
+
+/// The commit a worktree is at.
+pub fn head(folder: &str) -> Option<String> {
+    text(git(&["rev-parse", "--verify", "HEAD"], folder, QUICK)).filter(|c| !c.is_empty())
+}
+
+/// Takes back a worktree whose session never started (#639), and its branch
+/// while that is still at `base`. One whose tracked files or new files
+/// changed stays, as those are nowhere else.
+pub fn take_back(path: &str, base: &str) -> bool {
+    let Some(branch) = Path::new(path).is_dir().then(|| branch(path)).flatten() else {
+        return false;
+    };
+    let root = repository_of(path).to_owned();
+    if remove_made(path, false) != Removal::Done {
+        return false;
+    }
+    if base.is_empty() {
+        return true;
+    }
+    let _ = git(
+        &["update-ref", "-d", &format!("refs/heads/{branch}"), base],
+        &root,
+        QUICK,
+    );
+    true
 }
 
 /// What `claude rm` said when it kept a session's worktree: the value its

@@ -1654,7 +1654,6 @@
     "wardrobe": "衣柜",
     "worktreeFailed": "无法创建 worktree",
     "worktreeFromHead": "未提交的更改会留在这里。worktree 从最近一次提交开始。",
-    "worktreeIgnoredFiles": "被忽略的文件（如 .env）不会拷贝到 worktree 中。",
     "worktreeMark": "Worktree",
     "worktreeNamePlaceholder": "Worktree 名称",
     "worktreeNotRepo": "不是 git 仓库，因此会话将在该文件夹中运行。",

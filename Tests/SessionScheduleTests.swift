@@ -85,6 +85,41 @@ enum SessionScheduleTests {
             suite.expect(S(data: Data("not json".utf8)).starts.isEmpty, "an unreadable file starts empty")
         }
 
+        suite.run("later: a setup has a row until its session starts") {
+            var s = S()
+            let made = S.Setup(worktree: "/x/shop/.openbar/worktrees/fix", name: "fix", folder: "/x/shop/.openbar/worktrees/fix",
+                               base: "abc", command: "npm ci", copied: [".env"], copiedCount: 1, began: 5)
+            let id = s.setUp(nil, request(), made, now: 5)
+            suite.expect(s.start(id)?.state == .settingUp, "it is set up first")
+            suite.expect(s.takeNow(id) == nil && s.step([], now: 6, takesReplies: replies).isEmpty, "not before it ended")
+            s.setupSaid(id, "added 3")
+            suite.expect(s.setupEnded(id, code: 1), "its row is there")
+            suite.expect(s.start(id)?.state == .setupFailed && s.start(id)?.setup?.code == 1
+                         && s.start(id)?.setup?.output == "added 3", "a failure asks, with its output")
+            suite.expect(!s.update(id, at: 9, limitReset: false, prompt: "x"), "nothing to edit")
+            suite.expect(s.setUpAgain(id, now: 7)?.setup?.output == "", "Try again starts clean")
+            suite.expect(s.setUpAgain(id, now: 7) == nil, "once at a time")
+            // Openbar quit meanwhile: it asks, with the worktree still known.
+            var back = S(data: s.encoded())
+            suite.expect(back.start(id)?.state == .setupFailed && back.start(id)?.reason == S.SetupProblem.interrupted.rawValue
+                         && back.start(id)?.setup?.worktree == made.worktree, "an interrupted setup asks")
+            suite.expect(back.takeNow(id) != nil, "Start anyway")
+            back.started(id, failure: "unavailable")
+            suite.expect(back.start(id)?.setup != nil && back.cancel(id), "and the worktree is still known")
+        }
+
+        suite.run("later: a scheduled start is set up on its own row") {
+            var s = S()
+            let id = s.add(request(), at: 10, limitReset: false, now: 0)!
+            _ = s.step([], now: 10, takesReplies: replies)
+            suite.expect(s.setUp(id, request(), S.Setup(command: "npm ci"), now: 11) == id && s.starts.count == 1, "the same row")
+            suite.expect(s.setupEnded(id, code: 0) && s.start(id)?.state == .starting, "then it starts")
+            let other = s.setUp(nil, request(), S.Setup(missed: [".env"]), problem: .copy, now: 12)
+            suite.expect(s.start(other)?.state == .setupFailed, "a file that couldn't be copied asks before the command")
+            let third = s.setUp(nil, request(), S.Setup(command: "npm ci"), now: 13)
+            suite.expect(s.cancel(third) && !s.setupEnded(third, code: 0), "cancelled while it runs: its end finds no row")
+        }
+
         suite.run("later: a queued prompt waits for the turn to end, past asks") {
             var s = S()
             var working = session("s1", .generating)

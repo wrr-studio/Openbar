@@ -169,7 +169,6 @@ extension NotchClaudeSessionStrings {
         worktreeNamePlaceholder: "Nome da worktree",
         worktreeNotRepo: "Não é um repositório git, então a sessão roda na pasta.",
         worktreeFromHead: "As mudanças sem commit ficam aqui. A worktree começa do último commit.",
-        worktreeIgnoredFiles: "Arquivos ignorados, como .env, não são copiados para a worktree.",
         worktreeFailed: "Não foi possível criar uma worktree",
         worktreeMark: "Worktree",
         openWorktree: "Abrir pasta",
@@ -572,6 +571,30 @@ extension NotchClaudeSessionStrings {
         $0.scheduledSkip = "Pular"
         $0.scheduledSave = "Salvar"
         $0.scheduledCountFormat = "%@ agendadas"
+        $0.worktreeCopyFiles = "Arquivos copiados"
+        $0.worktreeCopyFilesHelp = "Cada novo worktree deste repositório recebe uma cópia destes arquivos ignorados."
+        $0.worktreeCopyFilesNone = "Arquivos ignorados como .env ficam fora do worktree se você não os adicionar."
+        $0.worktreeCopyFilesNoMatch = "Nenhum arquivo ignorado corresponde a estes padrões."
+        $0.worktreeCopyShared = "Do .worktreeinclude no repositório"
+        $0.worktreeCopyAdd = "Adicionar um arquivo ou padrão"
+        $0.worktreeCopyRemoveFormat = "Parar de copiar %@"
+        $0.worktreeCopyRefused = "Use um caminho ou padrão dentro do repositório."
+        $0.worktreeSetupCommand = "Comando de preparação"
+        $0.worktreeSetupCommandHelp = "Roda em cada novo worktree antes de o agente começar."
+        $0.worktreeSetupFromFormat = "Sugerido por %@"
+        $0.worktreeSetupClaudeHook = "Um hook WorktreeCreate cria os worktrees do Claude Code aqui, então estes ajustes não se aplicam."
+        $0.worktreeSettingUpTitle = "Preparando"
+        $0.worktreeSettingUpFormat = "Preparando: %@"
+        $0.worktreeSetupFailedCodeFormat = "A preparação falhou com o código %@"
+        $0.worktreeSetupFailed = "A preparação parou antes do fim"
+        $0.worktreeSetupNotRun = "Não foi possível iniciar o comando de preparação"
+        $0.worktreeSetupInterrupted = "O Openbar foi fechado durante a preparação"
+        $0.worktreeSetupCopyFailed = "Alguns arquivos não puderam ser copiados"
+        $0.worktreeSetupStartAnyway = "Iniciar mesmo assim"
+        $0.worktreeSetupTryAgain = "Tentar de novo"
+        $0.worktreeSetupCopiedFormat = "Copiados: %@"
+        $0.worktreeSetupMissedFormat = "Não copiados: %@"
+        $0.worktreeSetupOutput = "Saída da preparação"
         $0.sendWhenDone = "Enviar ao terminar"
         $0.queuedTitle = "Entra quando terminar"
         $0.queuedSending = "Enviando…"

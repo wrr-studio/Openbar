@@ -97,6 +97,50 @@ struct SessionSchedule {
         case starting
         /// The start path said no; `reason` says why, in its words.
         case failed
+        /// Its worktree is being made ready by the setup command (#639).
+        case settingUp
+        /// The setup didn't finish: `reason` is `SetupProblem`'s, or none for
+        /// a command that ended with an error.
+        case setupFailed
+
+        /// On its way: not to be edited or started again until it answers.
+        var underWay: Bool { self == .starting || self == .settingUp }
+        /// The setup of its worktree is on its row.
+        var inSetup: Bool { self == .settingUp || self == .setupFailed }
+        /// It waits for the person to decide.
+        var asks: Bool { self == .missed || self == .failed || self == .setupFailed }
+    }
+
+    /// Why a setup didn't finish, other than the command's own error.
+    enum SetupProblem: String {
+        /// A file couldn't be copied.
+        case copy
+        /// The command couldn't be started.
+        case notRun
+        /// Openbar quit while it ran.
+        case interrupted
+    }
+
+    /// A worktree made for a session that hasn't started in it yet (#639).
+    struct Setup: Codable, Equatable {
+        /// The worktree's folder and name, and the folder in it to start in.
+        var worktree = ""
+        var name = ""
+        var folder = ""
+        /// The commit it was made from.
+        var base = ""
+        /// The one `claude --worktree <name>` opens.
+        var claude = false
+        var command = ""
+        /// The first files copied into it, how many in all, and those that
+        /// couldn't be.
+        var copied: [String] = []
+        var copiedCount = 0
+        var missed: [String] = []
+        /// When the command started, and the last of what it printed.
+        var began: TimeInterval = 0
+        var output = ""
+        var code: Int?
     }
 
     /// A session to start later.
@@ -112,11 +156,13 @@ struct SessionSchedule {
         let created: TimeInterval
         var state: StartState
         var reason: String?
+        /// The worktree it starts in, once made.
+        var setup: Setup?
 
         var date: Date { Date(timeIntervalSince1970: at) }
 
         init(id: String, at: TimeInterval, limitReset: Bool, request: StartRequest, project: String,
-             created: TimeInterval, state: StartState = .waiting, reason: String? = nil) {
+             created: TimeInterval, state: StartState = .waiting, reason: String? = nil, setup: Setup? = nil) {
             self.id = id
             self.at = at
             self.limitReset = limitReset
@@ -125,6 +171,7 @@ struct SessionSchedule {
             self.created = created
             self.state = state
             self.reason = reason
+            self.setup = setup
         }
 
         init(from decoder: Decoder) throws {
@@ -137,6 +184,7 @@ struct SessionSchedule {
             created = try c.decodeIfPresent(TimeInterval.self, forKey: .created) ?? at
             state = try c.decodeIfPresent(StartState.self, forKey: .state) ?? .waiting
             reason = try c.decodeIfPresent(String.self, forKey: .reason)
+            setup = try c.decodeIfPresent(Setup.self, forKey: .setup)
         }
     }
 
@@ -252,6 +300,11 @@ struct SessionSchedule {
         starts = saved.starts.map { start in
             var start = start
             if start.state == .starting { start.state = .missed }
+            // Its command ended with Openbar.
+            if start.state == .settingUp {
+                start.state = .setupFailed
+                start.reason = SetupProblem.interrupted.rawValue
+            }
             return start
         }
         prompts = saved.prompts.map { prompt in
@@ -324,7 +377,7 @@ struct SessionSchedule {
     /// Edit: a new time and first prompt. A missed or failed one waits again.
     @discardableResult
     mutating func update(_ id: String, at: TimeInterval, limitReset: Bool, prompt: String) -> Bool {
-        guard let index = starts.firstIndex(where: { $0.id == id && $0.state != .starting }) else { return false }
+        guard let index = starts.firstIndex(where: { $0.id == id && !$0.state.underWay && $0.setup == nil }) else { return false }
         starts[index].at = at
         starts[index].limitReset = limitReset
         starts[index].request.prompt = Self.clipped(prompt)
@@ -344,9 +397,10 @@ struct SessionSchedule {
         return true
     }
 
-    /// Start now: takes it out of the wait and hands back what to start.
+    /// Start now, or Start anyway after a setup that failed: takes it out of
+    /// the wait and hands back what to start.
     mutating func takeNow(_ id: String) -> StartRequest? {
-        guard let index = starts.firstIndex(where: { $0.id == id && $0.state != .starting }) else { return nil }
+        guard let index = starts.firstIndex(where: { $0.id == id && !$0.state.underWay }) else { return nil }
         starts[index].state = .starting
         starts[index].reason = nil
         changed()
@@ -363,6 +417,57 @@ struct SessionSchedule {
             starts.removeAll { $0.id == id }
         }
         changed()
+    }
+
+    // MARK: Setup (#639)
+
+    /// A start whose worktree is made and whose setup begins, or, with a
+    /// problem, didn't: the scheduled one `id` names, else a new row.
+    mutating func setUp(_ id: String?, _ request: StartRequest, _ setup: Setup, problem: SetupProblem? = nil,
+                        now: TimeInterval) -> String {
+        let state: StartState = problem == nil ? .settingUp : .setupFailed
+        defer { changed() }
+        if let id, let index = starts.firstIndex(where: { $0.id == id }) {
+            starts[index].state = state
+            starts[index].reason = problem?.rawValue
+            starts[index].setup = setup
+            return id
+        }
+        var request = request
+        request.prompt = Self.clipped(request.prompt)
+        let id = nextID(now)
+        starts.append(ScheduledStart(id: id, at: now, limitReset: false, request: request, project: Self.project(of: request.folder),
+                                     created: now, state: state, reason: problem?.rawValue, setup: setup))
+        return id
+    }
+
+    /// What the setup command printed so far. No change to save: it comes often.
+    mutating func setupSaid(_ id: String, _ output: String) {
+        guard let index = starts.firstIndex(where: { $0.id == id && $0.state == .settingUp }) else { return }
+        starts[index].setup?.output = output
+    }
+
+    /// The setup command ended: with code 0 and no problem the start is on
+    /// its way. False for one no longer listed.
+    mutating func setupEnded(_ id: String, code: Int?, problem: SetupProblem? = nil) -> Bool {
+        guard let index = starts.firstIndex(where: { $0.id == id && $0.state == .settingUp }) else { return false }
+        starts[index].setup?.code = code
+        starts[index].state = code == 0 && problem == nil ? .starting : .setupFailed
+        starts[index].reason = problem?.rawValue
+        changed()
+        return true
+    }
+
+    /// Try again: the setup of a start whose setup failed runs once more.
+    mutating func setUpAgain(_ id: String, now: TimeInterval) -> ScheduledStart? {
+        guard let index = starts.firstIndex(where: { $0.id == id && $0.state == .setupFailed && $0.setup != nil }) else { return nil }
+        starts[index].setup?.output = ""
+        starts[index].setup?.code = nil
+        starts[index].setup?.began = now
+        starts[index].state = .settingUp
+        starts[index].reason = nil
+        changed()
+        return starts[index]
     }
 
     // MARK: Prompts
@@ -504,11 +609,16 @@ struct SessionSchedule {
     /// Missed and failed first, as they ask something; then by time.
     static func ordered(_ starts: [ScheduledStart]) -> [ScheduledStart] {
         starts.sorted { a, b in
-            let asksA = a.state == .missed || a.state == .failed
-            let asksB = b.state == .missed || b.state == .failed
-            if asksA != asksB { return asksA }
+            if a.state.asks != b.state.asks { return a.state.asks }
             return a.at < b.at
         }
+    }
+
+    /// File names on one line: as many as `most`, then how many more (#639).
+    static func namesLine(_ names: [String], total: Int, most: Int = 3) -> String {
+        let shown = names.prefix(most).joined(separator: ", ")
+        let more = total - min(names.count, most)
+        return more > 0 ? "\(shown) +\(more)" : shown
     }
 
     /// How many the closed island's clock counts: all but the one starting.
