@@ -106,7 +106,7 @@ pub fn project(cwd: &str) -> String {
     if parts.ends_with(&["kilo.core", "agent", "runtime"]) {
         return DESKTOP_TASK.to_owned();
     }
-    super::transcript::project_name(cwd)
+    super::models::project_name(cwd)
 }
 
 /// Whether a session's engine outlives it: an editor's and Kilo Desktop's
