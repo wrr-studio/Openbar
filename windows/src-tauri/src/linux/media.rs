@@ -424,6 +424,7 @@ fn playback(connection: &Connection, seen: &Seen, previous: Option<&Playback>) -
 /// and the next reading has it.
 mod covers {
     use super::*;
+    use crate::linux::net::Client;
 
     #[derive(Default)]
     struct Cache {
@@ -435,6 +436,8 @@ mod covers {
     /// A cover that failed is tried again after this, for a server that was
     /// only briefly down.
     const RETRY: Duration = Duration::from_secs(10);
+    /// A server that trickles does not keep a cover's thread for ever.
+    const WHOLE: Duration = Duration::from_secs(30);
 
     pub fn get(url: &str) -> Option<String> {
         let mut guard = CACHE.lock().ok()?;
@@ -478,24 +481,19 @@ mod covers {
     }
 
     /// One GET with no cookies kept and no redirect followed, as the Windows
-    /// side asks of the covers it fetches; the page's own network stack
-    /// (libsoup) does the TLS.
+    /// side asks of the covers it fetches.
     fn from_https(url: &str) -> Option<String> {
-        use soup::prelude::*;
-        let session = soup::Session::builder()
-            .timeout(5)
-            .idle_timeout(5)
-            .user_agent(concat!("Openbar/", env!("CARGO_PKG_VERSION")))
-            .build();
+        let client = Client::new(5, concat!("Openbar/", env!("CARGO_PKG_VERSION")));
         let message = soup::Message::new("GET", url).ok()?;
         message.set_flags(soup::MessageFlags::NO_REDIRECT);
-        let stream = session.send(&message, gio::Cancellable::NONE).ok()?;
+        let until = Instant::now() + WHOLE;
+        let stream = client.send(&message, until).ok()?;
         if message.status() != soup::Status::Ok {
             return None;
         }
         let mut bytes = Vec::new();
         loop {
-            let chunk = stream.read_bytes(16 * 1024, gio::Cancellable::NONE).ok()?;
+            let chunk = client.read(&stream, 16 << 10, until).ok()?;
             if chunk.is_empty() {
                 break;
             }
@@ -947,6 +945,16 @@ mod tests {
             assert!(covers::fetch(url).is_none(), "{url}");
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    #[ignore = "uses the network: fetches the cover at OPENBAR_LIVE_COVER, as Spotify names one"]
+    fn live_a_cover_on_the_web_becomes_a_picture() {
+        let url = std::env::var("OPENBAR_LIVE_COVER").unwrap();
+        for _ in 0..5 {
+            let cover = covers::fetch(&url).unwrap();
+            assert!(cover.starts_with("data:image/"), "{:.40}", cover);
+        }
     }
 
     #[test]

@@ -137,12 +137,10 @@ mod imp {
 mod imp {
     use std::time::Instant;
 
-    use gtk::gio;
     use gtk::glib;
-    use soup::prelude::*;
 
     use super::*;
-    use crate::linux::net::Deadline;
+    use crate::linux::net::Client;
 
     pub fn send(
         method: &str,
@@ -158,11 +156,7 @@ mod imp {
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
             .map_or_else(agent, |(_, value)| (*value).to_owned());
-        let session = soup::Session::builder()
-            .timeout(seconds)
-            .idle_timeout(seconds)
-            .user_agent(user_agent.as_str())
-            .build();
+        let client = Client::new(seconds, &user_agent);
         let message = soup::Message::new(method, url).ok()?;
         message.set_flags(soup::MessageFlags::NO_REDIRECT);
         if let Some(request_headers) = message.request_headers() {
@@ -179,9 +173,8 @@ mod imp {
             message.set_request_body_from_bytes(Some(kind), Some(&bytes));
         }
         // The step limit is per read; this one is for the whole call.
-        let cancel = gio::Cancellable::new();
-        let _whole = Deadline::new(&cancel, Instant::now() + timeout);
-        let reply = session.send_and_read(&message, Some(&cancel)).ok()?;
+        let until = Instant::now() + timeout;
+        let reply = client.send_and_read(&message, until).ok()?;
         let status = u16::try_from(message.status_code())
             .ok()
             .filter(|s| *s > 0)?;
@@ -193,7 +186,7 @@ mod imp {
         }
         Some(Reply {
             status,
-            body: reply.to_vec(),
+            body: reply,
             headers,
         })
     }

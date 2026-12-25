@@ -209,21 +209,16 @@ mod imp {
 mod imp {
     use std::time::{Duration, Instant};
 
-    use gtk::gio::{self, prelude::*};
-    use soup::prelude::*;
+    use gtk::glib::translate::IntoGlib;
 
     use super::*;
-    use crate::linux::net::Deadline;
+    use crate::linux::net::Client;
 
     /// A server that trickles a byte every few seconds does not hold the check for ever.
     const WHOLE: Duration = Duration::from_secs(60);
 
     pub fn get(url: &str, etag: Option<&str>, last_modified: Option<&str>) -> Option<Answer> {
-        let session = soup::Session::builder()
-            .timeout(STEP_SECONDS)
-            .idle_timeout(STEP_SECONDS)
-            .user_agent(agent())
-            .build();
+        let client = Client::new(STEP_SECONDS, &agent());
         let message = soup::Message::new("GET", url).ok()?;
         if let Some(headers) = message.request_headers() {
             headers.append("Accept", ACCEPT);
@@ -234,9 +229,8 @@ mod imp {
                 headers.append("If-Modified-Since", last_modified);
             }
         }
-        let cancel = gio::Cancellable::new();
-        let _whole = Deadline::new(&cancel, Instant::now() + WHOLE);
-        let stream = session.send(&message, Some(&cancel)).ok()?;
+        let until = Instant::now() + WHOLE;
+        let stream = client.send(&message, until).ok()?;
         let status = u16::try_from(message.status().into_glib()).unwrap_or(0);
         let response = message.response_headers();
         let read = |name: &str| {
@@ -254,7 +248,7 @@ mod imp {
             .unwrap_or_else(|| url.to_string());
         let mut body = Vec::new();
         loop {
-            let chunk = stream.read_bytes(64 << 10, Some(&cancel)).ok()?;
+            let chunk = client.read(&stream, 64 << 10, until).ok()?;
             if chunk.is_empty() {
                 break;
             }
@@ -271,8 +265,6 @@ mod imp {
             url: final_url,
         })
     }
-
-    use gtk::glib::translate::IntoGlib;
 }
 
 /// A Mac build of the island is for its pages; feeds are read on Windows and Linux.
