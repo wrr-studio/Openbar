@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
-//! Kilo Code (#315): its CLI (`kilo`) and its VS Code and JetBrains
-//! extensions, which run that same CLI as their engine (`kilo serve`), as the
-//! Mac's AgentKilo.swift. Kilo is a fork of OpenCode and loads every plugin
+//! Kilo Code (#315): its CLI (`kilo`), its VS Code and JetBrains extensions
+//! and its own app, Kilo Desktop (#640), which run that same CLI as their
+//! engine (`kilo serve`), as the Mac's AgentKilo.swift. Kilo is a fork of OpenCode and loads every plugin
 //! file in the `plugins` folder of its config: `$XDG_CONFIG_HOME/kilo`, else
 //! `.config/kilo` in the home folder, on Windows too. The island writes its
 //! own file there, as it does for OpenCode.
@@ -28,7 +28,12 @@ const PLUGIN: &str = include_str!("kilo-plugin.js");
 /// JetBrains extensions; its terminal says `cli`.
 pub const EDITOR_CLIENTS: [&str; 2] = ["vscode", "jetbrains"];
 
+/// What the plugin says of Kilo Desktop's engine, which sets no
+/// `KILO_CLIENT` and names the app in `KILO_APP_NAME` (#640).
+pub const DESKTOP_CLIENT: &str = "desktop";
+
 /// Kilo's config folder, which `kilo` and the extensions' engine both read.
+/// So does Kilo Desktop's, beside a `KILO_CONFIG_DIR` of the app's own.
 pub fn folder(home: &Path) -> PathBuf {
     folder_with(home, |name| std::env::var_os(name))
 }
@@ -78,7 +83,26 @@ pub fn is_kilo(command: &Path) -> bool {
         })
 }
 
-/// Whether a session is one of an editor's, whose engine outlives it.
+/// Where Kilo Desktop is put: its per-user install on Windows, its .deb's and
+/// .rpm's folder on Linux.
+pub fn apps(home: &Path) -> Vec<PathBuf> {
+    if cfg!(windows) {
+        let local = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Local"));
+        vec![local.join("KiloDesktop").join("kilo-desktop.exe")]
+    } else {
+        vec![PathBuf::from("/usr/lib/kilo-desktop/kilo-desktop")]
+    }
+}
+
+/// Whether a session's engine outlives it: an editor's and Kilo Desktop's
+/// run for every session there, until the editor or the app quits.
+pub fn outlived(client: Option<&str>) -> bool {
+    in_editor(client) || client == Some(DESKTOP_CLIENT)
+}
+
+/// Whether a session is one of an editor's.
 pub fn in_editor(client: Option<&str>) -> bool {
     client.is_some_and(|c| EDITOR_CLIENTS.contains(&c))
 }
@@ -139,6 +163,11 @@ mod tests {
             file.contains(r#""plan.followup.question""#) && file.contains(r#""Continue here""#)
         );
         assert!(!file.contains("console."));
+        // Kilo Desktop's engine says so by the app's name, as the plugin tells the island (#640).
+        assert!(
+            file.contains(r#"KILO_APP_NAME === "kilo-desktop" ? "desktop""#)
+                && DESKTOP_CLIENT == "desktop"
+        );
     }
 
     #[test]
@@ -166,6 +195,9 @@ mod tests {
     fn the_editors_engine_says_where_its_sessions_are() {
         assert!(in_editor(Some("vscode")) && in_editor(Some("jetbrains")));
         assert!(!in_editor(Some("cli")) && !in_editor(None));
+        // Kilo Desktop is an app of its own, whose engine outlives its sessions too (#640).
+        assert!(!in_editor(Some(DESKTOP_CLIENT)) && outlived(Some(DESKTOP_CLIENT)));
+        assert!(outlived(Some("vscode")) && !outlived(Some("cli")) && !outlived(None));
     }
 
     #[test]

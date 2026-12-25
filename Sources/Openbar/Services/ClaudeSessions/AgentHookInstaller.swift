@@ -322,6 +322,8 @@ enum AgentHookInstaller {
         case .codebuddy: apps = ["CodeBuddy.app", "CodeBuddy CN.app"]
         // The Xiaomi MiMo app's engine is MiMo Code, which loads the same plugins.
         case .mimo: apps = AgentMiMo.apps
+        // Kilo Desktop reads its plugins as it starts: the app itself says Kilo is here before its first run (#640).
+        case .kilo: apps = AgentKilo.apps
         // The Qoder IDE's agent runs the same hooks as `qodercli`.
         // Since 1.43 the IDE installs as "Qoder IDE.app" (bundle id unchanged).
         case .qoder: apps = ["Qoder.app", "Qoder IDE.app"]

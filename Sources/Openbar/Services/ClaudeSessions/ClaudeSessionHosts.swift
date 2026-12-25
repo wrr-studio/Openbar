@@ -13,8 +13,10 @@ enum ClaudeSessionHosts {
     static let antigravity = "com.google.antigravity-ide"
     /// ZCode's desktop app, whose agent runs in processes of its own (#245).
     static let zcode = "dev.zcode.app"
+    /// Kilo Desktop, which runs `kilo serve` for all its sessions (#640).
+    static let kiloDesktop = "ai.kilo.desktop"
     /// The apps that run an agent themselves and show it in their own window.
-    static let agentApps: Set<String> = [zcode]
+    static let agentApps: Set<String> = [zcode, kiloDesktop]
 
     /// The app among a process's first few ancestors that runs agents
     /// itself: whatever terminal it was started from, its window shows them.

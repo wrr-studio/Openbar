@@ -57,9 +57,13 @@ fn stem(name: &str) -> String {
 }
 
 /// Apps that run an agent themselves and show it in their own window:
-/// ZCode's desktop app (#245). A session under one is the app's, whatever
-/// terminal the app was started from.
-const AGENT_APPS: &[(&str, &str)] = &[("zcode", "ZCode"), ("zcode-preview", "ZCode")];
+/// ZCode's desktop app (#245) and Kilo Desktop (#640). A session under one is
+/// the app's, whatever terminal the app was started from.
+const AGENT_APPS: &[(&str, &str)] = &[
+    ("zcode", "ZCode"),
+    ("zcode-preview", "ZCode"),
+    ("kilo-desktop", "Kilo Desktop"),
+];
 
 /// Classifies by the first ancestor whose image is a terminal or an IDE.
 pub fn classify(chain: &[Entry]) -> Located {

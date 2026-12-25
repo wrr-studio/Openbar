@@ -347,8 +347,8 @@ final class AgentHookSessions {
                 || (entry.provider == .codebuddy && entry.client != nil && entry.client != AgentCodeBuddy.cliClient)
                 // So does the Qoder IDE's language server (#318).
                 || (entry.provider == .qoder && entry.client == AgentQoder.ideClient)
-                // So does the engine Kilo Code's VS Code and JetBrains extensions run (#315).
-                || (entry.provider == .kilo && AgentKilo.inEditor(entry.client))
+                // So does the engine Kilo Code's VS Code and JetBrains extensions run (#315), and Kilo Desktop's (#640).
+                || (entry.provider == .kilo && AgentKilo.outlived(entry.client))
                 // So does the TRAE IDE's helper process, which runs every task's hooks (#317).
                 || entry.provider == .trae
                 || (entry.provider == .kimi && (entry.client == AgentKimi.kapClient || entry.client == AgentKimi.vscodeClient))

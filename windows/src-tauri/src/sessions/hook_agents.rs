@@ -3637,7 +3637,7 @@ fn plugin(
             add(Kind::Permission(permission));
         }
         // Where the person sees a DeepSeek Harness session: its Web UI's page, its app or a terminal;
-        // a Kilo Code one: its terminal, or its VS Code or JetBrains extension (#315).
+        // a Kilo Code one: its terminal, its VS Code or JetBrains extension (#315) or Kilo Desktop (#640).
         "client" if matches!(provider, Provider::Deepseek | Provider::Kilo) => {
             if let Some(client) = text(json, "client") {
                 add(Kind::Client(client));
@@ -4782,8 +4782,9 @@ impl Tracker {
                         // So does the Qoder IDE's language server (#318).
                         || (e.provider == Provider::Qoder
                             && e.client.as_deref() == Some(super::qoder::IDE_CLIENT))
-                        // So does the engine Kilo Code's VS Code and JetBrains extensions run (#315).
-                        || (e.provider == Provider::Kilo && super::kilo::in_editor(e.client.as_deref()))
+                        // So does the engine Kilo Code's VS Code and JetBrains extensions run (#315),
+                        // and Kilo Desktop's (#640).
+                        || (e.provider == Provider::Kilo && super::kilo::outlived(e.client.as_deref()))
                         // So does the TRAE IDE's helper process, which runs every task's hooks (#317).
                         || e.provider == Provider::Trae
                         // So does the CodeBuddy IDE's process (#319).
@@ -5920,12 +5921,13 @@ pub mod installer {
                         || super::super::mimo::apps(home).iter().any(|p| p.is_file())
                 }
                 // So has Kilo Code's (`kilo`, which antirez's editor is called too):
-                // where it really lives, or the folder it keeps, says it is Kilo's (#315).
+                // where it really lives, the folder it keeps, or its app says it is Kilo's (#315, #640).
                 Provider::Kilo => {
                     super::command_name(provider)
                         .and_then(crate::agent_usage::agent_executable)
                         .is_some_and(|p| super::super::kilo::is_kilo(&p))
                         || super::super::kilo::folder(home).is_dir()
+                        || super::super::kilo::apps(home).iter().any(|p| p.is_file())
                 }
                 _ => true,
             };
@@ -5990,8 +5992,10 @@ pub mod installer {
         }
         // Kilo Code's extensions carry their own `kilo`, and the CLI can sit where Node's
         // version manager put it; the config folder each makes on first run says it's here (#315).
+        // Kilo Desktop reads its plugins as it starts, so the app itself says so before its first run (#640).
         if provider == Provider::Kilo {
-            return super::super::kilo::folder(home).is_dir();
+            return super::super::kilo::folder(home).is_dir()
+                || super::super::kilo::apps(home).iter().any(|p| p.is_file());
         }
         // The CodeBuddy IDE's agent runs the same hooks as `codebuddy` (#319).
         if provider == Provider::Codebuddy {
@@ -11578,6 +11582,43 @@ mod tests {
         assert_eq!(snap(&mut cli, NOW, true).0.len(), 1);
         cli.prune(NOW, |_| false);
         assert!(snap(&mut cli, NOW, true).0.is_empty());
+    }
+
+    #[test]
+    fn a_kilo_desktop_session_is_the_apps_and_goes_once_quiet() {
+        // Kilo Desktop runs one `kilo serve` for all its sessions (#640).
+        let mut tracker = Tracker::default();
+        let send = |tracker: &mut Tracker, session: &str, event: Value| {
+            let mut event = event;
+            event["session"] = json!(session);
+            event["directory"] = json!("/home/a/relay-worker");
+            feed(tracker, &envelope("kilo", "", event), ON);
+        };
+        for session in ["ses_a", "ses_b"] {
+            send(&mut tracker, session, json!({ "kind": "created" }));
+            send(
+                &mut tracker,
+                session,
+                json!({ "kind": "client", "client": "desktop" }),
+            );
+            send(
+                &mut tracker,
+                session,
+                json!({ "kind": "status", "status": "busy" }),
+            );
+            send(
+                &mut tracker,
+                session,
+                json!({ "kind": "status", "status": "idle" }),
+            );
+        }
+        let (listed, _) = snap(&mut tracker, NOW, true);
+        assert_eq!(listed.len(), 2);
+        assert!(listed.iter().all(|s| s.editor.is_none()));
+        tracker.prune(NOW + 60.0, |_| true);
+        assert_eq!(snap(&mut tracker, NOW, true).0.len(), 2);
+        tracker.prune(NOW + QUIET_FOR * 2.0, |_| true);
+        assert!(snap(&mut tracker, NOW, true).0.is_empty());
     }
 
     #[test]

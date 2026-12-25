@@ -52,6 +52,8 @@ enum ClaudeTerminalApps {
         kitty: "kitty", warp: "Warp", alacritty: "Alacritty", cmux: "cmux", orca: "Orca",
         // Its app may be anywhere, as a copy LaunchServices doesn't name.
         ClaudeSessionHosts.zcode: "ZCode",
+        // Its bundle is "Kilo.app"; the person tells it from Kilo in a terminal or an editor by this name.
+        ClaudeSessionHosts.kiloDesktop: "Kilo Desktop",
         AgentCodeBuddy.ide.bundle: AgentCodeBuddy.ide.name,
         AgentQoder.ide.bundle: AgentQoder.ide.name,
         AgentTrae.ide.bundle: AgentTrae.ide.name,

@@ -3,9 +3,9 @@
 
 import Foundation
 
-/// Kilo Code (#315): its CLI (`kilo`) and its VS Code and JetBrains
-/// extensions, which run that same CLI as their engine (`kilo serve`). Kilo
-/// is a fork of OpenCode and loads every plugin file in the `plugins` folder
+/// Kilo Code (#315): its CLI (`kilo`), its VS Code and JetBrains extensions
+/// and its own app, Kilo Desktop (#640), which run that same CLI as their
+/// engine (`kilo serve`). Kilo is a fork of OpenCode and loads every plugin file in the `plugins` folder
 /// of its config: `$XDG_CONFIG_HOME/kilo`, else `~/.config/kilo`. The island
 /// writes its own file there, as it does for OpenCode. The plugin tells the
 /// island what each session does, answers Kilo's permission requests,
@@ -51,12 +51,21 @@ enum AgentKilo {
     // MARK: Where its sessions are
 
     /// What Kilo's engine tells it runs for (`KILO_CLIENT`): its terminal,
-    /// or its VS Code or JetBrains extension.
+    /// or its VS Code or JetBrains extension. Kilo Desktop's sets none and
+    /// names the app in `KILO_APP_NAME`, which the plugin tells as `desktop` (#640).
     static let cliClient = "cli"
     static let editorClients: Set<String> = ["vscode", "jetbrains"]
+    static let desktopClient = "desktop"
 
-    /// Whether a session is one of an editor's, whose engine outlives it.
+    /// Kilo Desktop, as installed: "Kilo.app".
+    static let apps = ["Kilo.app"]
+
+    /// Whether a session is one of an editor's.
     static func inEditor(_ client: String?) -> Bool { client.map(editorClients.contains) ?? false }
+
+    /// Whether a session's engine outlives it: an editor's and Kilo Desktop's
+    /// run for every session there, until the editor or the app quits.
+    static func outlived(_ client: String?) -> Bool { inEditor(client) || client == desktopClient }
 
     // MARK: Files
 
@@ -77,7 +86,7 @@ enum AgentKilo {
 
     static let source = #"""
 // Openbar Dynamic Island: shows Kilo Code's sessions in the island's Sessions list,
-// from `kilo` and from Kilo Code's VS Code and JetBrains extensions, whose engine is Kilo's CLI.
+// from `kilo`, from Kilo Desktop and from Kilo Code's VS Code and JetBrains extensions, whose engine is Kilo's CLI.
 // Installed and removed from the island's settings. __OPENBAR_MARKER__
 import { connect } from "node:net";
 import { createHash } from "node:crypto";
@@ -94,11 +103,15 @@ const PLAN_LIMIT = 64000;
 const PLAN_QUESTION = "plan.followup.question";
 const PLAN_GO = "Continue here";
 const PLAN_REFINE = "Keep refining";
+// Kilo runs a copy of this plugin for every project one process has open, as Kilo Desktop and the
+// editors do, and the island keeps one line for replies per process: the copies share it (#640).
+const SHARED = Symbol.for("openbar.island.kilo " + SOCKET);
 
 export const OpenbarIsland = async ({ client, directory, worktree }) => {
   const pid = process.pid;
-  // Where the person works with these sessions: Kilo's terminal ("cli"), or its VS Code or JetBrains extension.
-  const where = process.env.KILO_CLIENT || "cli";
+  // Where the person works with these sessions: Kilo's terminal ("cli"), its VS Code or JetBrains
+  // extension, or Kilo Desktop, which names itself only as the app (#640).
+  const where = process.env.KILO_CLIENT || (process.env.KILO_APP_NAME === "kilo-desktop" ? "desktop" : "cli");
   // Subagents' sessions, by the session they work for: their requests are asked in that one's name.
   const parents = new Map();
   const roles = new Map();
@@ -253,31 +266,50 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
     if (state) introduce(session, state);
   };
 
-  // Replies the person types in the island, for this Kilo's sessions.
+  const prompt = async (session, text) => {
+    replied.add(session);
+    try {
+      await client.session.promptAsync({ path: { id: session }, body: { parts: [{ type: "text", text }] } });
+    } catch {
+      replied.delete(session);
+    }
+  };
+
+  // Replies the person types in the island, for this Kilo's sessions, whichever copy has them.
   // Each time the island is reached anew, as after it restarts, it hears of them again.
+  const hub = (globalThis[SHARED] ??= { copies: new Set(), listening: false });
+  const copy = { announce, prompt, has: (session) => known.has(session) };
   const listen = async () => {
+    hub.listening = true;
     let fresh = true;
     for (;;) {
-      if (fresh) announce();
+      if (fresh) for (const each of hub.copies) each.announce();
       const answer = await send({ kind: "listen" }, true);
       fresh = !answer;
-      const prompt = answer && answer.prompt;
-      if (prompt && prompt.session && prompt.text) {
-        replied.add(prompt.session);
-        try {
-          await client.session.promptAsync({
-            path: { id: prompt.session },
-            body: { parts: [{ type: "text", text: prompt.text }] },
-          });
-        } catch {
-          replied.delete(prompt.session);
-        }
+      const asked = answer && answer.prompt;
+      if (asked && asked.session && asked.text) {
+        // A session of a project Kilo closed is reached all the same: Kilo opens its project again.
+        const holder = [...hub.copies].find((each) => each.has(asked.session)) ?? copy;
+        await holder.prompt(asked.session, asked.text);
         continue;
       }
       await sleep(answer ? 1000 : 5000);
     }
   };
-  void listen();
+  hub.copies.add(copy);
+  if (!hub.listening) void listen();
+
+  // Kilo closed this project, or opens it anew with another copy: this one has nothing more to
+  // tell, as what it knew of its sessions grows old, and what it asked is gone.
+  const dispose = async () => {
+    hub.copies.delete(copy);
+    for (const versions of [permissionVersions, questionVersions])
+      for (const [id, pending] of versions) {
+        versions.delete(id);
+        waiting.get(id)?.destroy();
+        post({ kind: "permissionReplied", session: pending.session, id });
+      }
+  };
 
   // Kilo's own HTTP routes, reached in process through the client it hands
   // its plugins: its newer routes have no method of their own there.
@@ -620,7 +652,7 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
     }
   };
 
-  return { event: onEvent };
+  return { event: onEvent, dispose };
 };
 
 // A title Kilo gave the session: not the "New session - <time>" it stands in with until one is made.

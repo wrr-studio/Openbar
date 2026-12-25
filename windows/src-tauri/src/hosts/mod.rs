@@ -313,10 +313,13 @@ const IDES: [(&str, &str); 6] = [
 ];
 
 /// Apps that run an agent themselves and show it in their own window:
-/// ZCode's desktop app (#245). A session under one is the app's, whatever
-/// terminal the app was started from.
+/// ZCode's desktop app (#245) and Kilo Desktop (#640). A session under one is
+/// the app's, whatever terminal the app was started from.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub const AGENT_APPS: [(&str, &str); 1] = [("zcode.exe", "ZCode")];
+pub const AGENT_APPS: [(&str, &str); 2] = [
+    ("zcode.exe", "ZCode"),
+    ("kilo-desktop.exe", "Kilo Desktop"),
+];
 
 /// Classifies by the first ancestor whose image is a terminal or an IDE.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -2601,6 +2604,29 @@ mod tests {
         assert_eq!(l.host, Host::Conhost);
         assert!(l.host.accepts_replies());
         assert_eq!(classify(&chain(&["claude.exe"])).host, Host::Unknown);
+    }
+
+    #[test]
+    fn kilo_desktops_engine_is_the_apps() {
+        // Kilo Desktop starts its `kilo serve` itself (#640), also when a terminal started the app.
+        for chain in [
+            chain(&["kilo.exe", "kilo-desktop.exe", "explorer.exe"]),
+            chain(&["kilo.exe", "kilo-desktop.exe", "pwsh.exe", "Alacritty.exe"]),
+        ] {
+            assert_eq!(
+                classify(&chain).host,
+                Host::App {
+                    name: "Kilo Desktop".into()
+                }
+            );
+        }
+        // `kilo` in a terminal stays the terminal's.
+        assert_eq!(
+            classify(&chain(&["kilo.exe", "pwsh.exe", "Alacritty.exe"])).host,
+            Host::App {
+                name: "Alacritty".into()
+            }
+        );
     }
 
     #[test]

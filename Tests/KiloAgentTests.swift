@@ -14,6 +14,7 @@ enum KiloAgentTests {
         suite.run("kilo: plugin events") { events(suite) }
         suite.run("kilo: permissions, questions and plans") { asks(suite) }
         suite.run("kilo: editors") { editors(suite) }
+        suite.run("kilo: Kilo Desktop") { desktop(suite) }
         suite.run("kilo: installer") { installer(suite) }
         suite.run("kilo: presence and names") { names(suite) }
     }
@@ -199,6 +200,36 @@ enum KiloAgentTests {
         send(cli, ["kind": "status", "status": "idle"])
         cli.prune(now: now.addingTimeInterval(AgentHookSessions.quietFor * 2)) { _ in true }
         suite.expect(T.snapshot(cli).sessions.count == 1, "a terminal's session stays as long as its kilo runs")
+    }
+
+    /// Kilo Desktop (#640): one `kilo serve` for all its sessions, under the app.
+    static func desktop(_ suite: TestSuite) {
+        let tracker = AgentHookSessions()
+        for id in ["ses_a", "ses_b"] {
+            send(tracker, ["kind": "created", "session": id], pid: 7002)
+            send(tracker, ["kind": "client", "client": "desktop", "session": id], pid: 7002)
+            send(tracker, ["kind": "status", "status": "busy", "session": id], pid: 7002)
+            send(tracker, ["kind": "status", "status": "idle", "session": id], pid: 7002)
+        }
+        let listed = T.snapshot(tracker, host: .app(ClaudeSessionHosts.kiloDesktop)).sessions
+        suite.expect(listed.count == 2 && listed.allSatisfy { $0.editor == nil && $0.host.displayName == "Kilo Desktop" },
+                     "its sessions are listed side by side, in Kilo Desktop: \(listed.map(\.host))")
+        tracker.prune(now: now.addingTimeInterval(60)) { _ in true }
+        suite.expect(T.snapshot(tracker).sessions.count == 2, "both stay while fresh")
+        tracker.prune(now: now.addingTimeInterval(AgentHookSessions.quietFor * 2)) { _ in true }
+        suite.expect(T.snapshot(tracker).sessions.isEmpty, "and go once long quiet, as the app's engine outlives them")
+        suite.expect(AgentKilo.outlived(AgentKilo.desktopClient) && !AgentKilo.inEditor(AgentKilo.desktopClient)
+                     && AgentKilo.outlived("vscode") && !AgentKilo.outlived("cli") && !AgentKilo.outlived(nil)
+                     && AgentKilo.source.contains(#"KILO_APP_NAME === "kilo-desktop" ? "desktop""#),
+                     "the plugin tells the app by the name its engine carries")
+        let tree: [Int32: Int32] = [900: 700, 700: 1, 500: 400, 400: 1]
+        let apps: [Int32: String] = [700: "ai.kilo.desktop", 400: "com.apple.Terminal"]
+        suite.expect(ClaudeSessionHosts.agentApp(of: 900, bundle: { apps[$0] }, parent: { tree[$0] }) == ClaudeSessionHosts.kiloDesktop
+                     && ClaudeSessionHosts.agentApp(of: 500, bundle: { apps[$0] }, parent: { tree[$0] }) == nil,
+                     "its engine is told by the app above it, a terminal's kilo isn't")
+        suite.expect(AgentHookInstaller.isPresent(.kilo, home: URL(fileURLWithPath: "/Users/someone"), path: nil,
+                                                  isExecutable: { _ in false }, exists: { $0 == "/Applications/Kilo.app" }),
+                     "the app says Kilo is here before its first run, as it reads its plugins when it starts")
     }
 
     static func installer(_ suite: TestSuite) {
