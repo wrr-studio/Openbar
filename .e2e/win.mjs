@@ -62,24 +62,39 @@ const edge = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe
 for (const [name, file] of [["before", "index.html"], ["after", "after.html"]])
   execFileSync(edge, ["--headless=new", `--user-data-dir=${join(tmpdir(), "edge-shots")}`, "--hide-scrollbars", "--window-size=760,400", `--screenshot=${join(out, `cart-${name}.png`)}`, `file:///${join(shop, file).replaceAll("\\", "/")}`], { stdio: "ignore" });
 
-const claude = join(work, "claude.exe");
-cpSync(process.execPath, claude);
-const agent = (folder, id, name, ...more) =>
-  spawn("conhost.exe", [claude, join(here, "claude.mjs"), homedir(), folder, id, name, out, ...more], { detached: true, stdio: "ignore" });
-agent(shop, "5d0c7a52-0000-4000-8000-000000000001", "checkout-fix", "serve");
-await pause(2500);
-// Newer at work, so only the captured page can pick the shop's session.
-agent(join(work, "api"), "5d0c7a52-0000-4000-8000-000000000002", "rate-limits");
-await pause(700);
-agent(join(work, "docs"), "5d0c7a52-0000-4000-8000-000000000003", "release-notes");
-await until(() => fetch("http://127.0.0.1:5173/").then((r) => r.ok), "the page is served");
+// A real Claude Code on a stand-in model serves the page.
+spawn("python", [join(here, "model.py"), process.cwd().replaceAll("\\", "/"), out], { stdio: "inherit" });
+const key = "sk-ant-openbar-mock-0000000000";
+const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
+mkdirSync(join(homedir(), ".claude"), { recursive: true });
+writeFileSync(join(homedir(), ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true, lastOnboardingVersion: "9.9.9", theme: "dark", customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: { [shop]: trusted, [shop.replaceAll("\\", "/")]: trusted } }));
+writeFileSync(join(homedir(), ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash"] } }));
+const env = { ...process.env, ANTHROPIC_BASE_URL: "http://127.0.0.1:18630", ANTHROPIC_API_KEY: key, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" };
+for (const name of ["CI", "GITHUB_ACTIONS"]) delete env[name];
+/** A console window of its own, as a double-click opens one. */
+const terminal = (folder, title, command) => {
+  const file = join(work, `${title}.cmd`);
+  writeFileSync(file, `@echo off\r\ntitle ${title}\r\ncd /d ${folder}\r\n${command}\r\n`);
+  spawn("cmd.exe", ["/d", "/c", "start", "", "conhost.exe", "cmd.exe", "/k", file], { env, stdio: "ignore", windowsVerbatimArguments: true });
+};
+await pause(1500);
+terminal(shop, "shop", 'claude "Start the page"');
+await until(() => fetch("http://127.0.0.1:5173/").then((r) => r.ok), "the page is served", 60000).catch(async (e) => { await shot("no-page"); console.log(e.message); process.exit(1); });
+// Two more, newer at work, so only the captured page can pick the shop's session.
+const standIn = join(work, "claude.exe");
+cpSync(process.execPath, standIn);
+for (const [folder, id, name] of [["api", 2, "rate-limits"], ["docs", 3, "release-notes"]]) {
+  terminal(join(work, folder), name, `"${standIn}" "${join(here, "claude.mjs")}" "${homedir()}" "${join(work, folder)}" 5d0c7a52-0000-4000-8000-00000000000${id} ${name} "${out}"`);
+  await pause(900);
+}
 spawn(edge, ["--no-first-run", "--no-default-browser-check", `--user-data-dir=${join(tmpdir(), "edge-page")}`, `--window-position=${Math.round(W * 0.2)},${Math.round(H * 0.21)}`, `--window-size=${Math.round(W * 0.57)},${Math.round(H * 0.67)}`, "http://localhost:5173/"], { detached: true, stdio: "ignore" });
 
 // The app, with a settings file of its own.
 const settings = join(process.env.APPDATA, "com.openbar.island");
 mkdirSync(settings, { recursive: true });
 writeFileSync(join(settings, "settings.json"), JSON.stringify({
-  island: { language: "en-US", shareUsageStats: false, checkUpdates: false, sections: { agents: true, sessions: true } },
+  onboarded: true,
+  island: { language: "en-US", shareUsageStats: false, checkUpdates: false, sections: { agents: true, sessions: true }, festive: "never" },
   sessions: { previews: true },
 }));
 const app = spawn(exe, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9234 --remote-allow-origins=*" }, stdio: "ignore" });
@@ -113,6 +128,7 @@ const press = async (selector) => click(...(await at(selector)));
 const film = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "gdigrab", "-framerate", "15", "-i", "desktop", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p", "-y", join(out, "film.mp4")], { stdio: ["pipe", "ignore", "inherit"] });
 film.on("error", () => console.log("no ffmpeg"));
 let failed = null;
+const heard = () => (existsSync(join(out, "heard.jsonl")) ? readFileSync(join(out, "heard.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []).filter((x) => x.pictures.length);
 try {
   await until(() => island.evaluate(`document.body.innerText.length > 0 || !!document.querySelector('[class*="island"]')`), "the island draws");
   await pause(6000);
@@ -138,7 +154,7 @@ try {
   const list = await island.evaluate(`[...document.querySelectorAll('.shot-send-session')].map((s) => (s.classList.contains('is-picked') ? '* ' : '  ') + s.innerText.replaceAll('\\n', ' / '))`);
   console.log("listed:", list);
   await shot("send-list");
-  assert(list.some((s) => s.startsWith("* ") && s.includes("checkout-fix")), "the captured server's session is picked in advance");
+  assert(list.some((s) => s.startsWith("* ") && s.includes("fern-shop")), "the captured server's session is picked in advance");
 
   // 3. An arrow at the button, a few words, Enter.
   const tools = await island.evaluate(`[...document.querySelectorAll('.shot-tool')].map((b, i) => (b.id = 'e2e-tool-' + i, b.ariaLabel || b.title))`);
@@ -159,14 +175,12 @@ try {
   await until(() => has(".is-sent, .is-lit, .shot-sent"), "it says it was sent");
   await pause(350);
   await shot("sent");
-  const typed = await until(() => { const log = readFileSync(join(out, "typed-checkout-fix.log"), "utf8"); return log.includes("SUBMIT") && log; }, "the agent got it");
-  console.log(typed);
-  const got = JSON.parse(typed.split("SUBMIT ")[1].split("\n")[0]);
-  assert(got.words.includes("The button lost its padding") && got.paths.length === 1, "the words and one picture");
-  assert(readdirSync(out).some((f) => f.startsWith("received-checkout-fix")), "and the picture is a file it can open");
+  const got = await until(() => heard()[0], "Claude Code hands the model the picture", 25000);
+  console.log("heard:", got);
+  assert(got.words.includes("The button lost its padding") && got.pictures.length === 1, "the words and one picture");
 
   // 4. The agent answers with pictures: the notice, then its page.
-  await until(async () => /cart-after/.test(readFileSync(join(out, "typed-checkout-fix.log"), "utf8")) || existsSync(join(shop, "cart-after.png")), "the agent answers", 15000);
+  await until(() => existsSync(join(shop, "cart-after.png")), "the agent makes its pictures", 20000);
   await until(() => has(".n-notice-image.is-agents"), "the notice has the picture", 8000).then(() => shot("notice"), (e) => { console.log("!", e.message); return shot("no-notice"); });
   await click(...(await at('[class*="notice"]')));
   await pause(900);
@@ -206,10 +220,9 @@ try {
   await pause(400);
   await shot("reply");
   await act("keys {ENTER}");
-  const second = await until(() => { const log = readFileSync(join(out, "typed-checkout-fix.log"), "utf8"); return log.split("SUBMIT").length > 2 && log; }, "the agent got the answer");
-  const answer = JSON.parse(second.split("SUBMIT ")[2].split("\n")[0]);
+  const answer = await until(() => heard()[1], "Claude Code gets the answer", 25000);
   console.log("answer:", answer);
-  assert(answer.words.includes("A little wider, please") && answer.paths.length === 1, "the marked picture and the words");
+  assert(answer.words.includes("A little wider, please") && answer.pictures.length === 1, "the marked picture and the words");
   await pause(1200);
   await shot("answered");
   console.log("ALL OF IT WORKED");
