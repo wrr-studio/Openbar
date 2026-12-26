@@ -173,6 +173,17 @@ enum PhoneApprovalTests {
                 suite.expect(PhoneTopic.color(item["session"] as? String ?? "") == item["expect"] as? Int, "topic color \(item)")
             }
             suite.expect((topics["names"] as? [Any])?.isEmpty == false, "topic cases present")
+            // What an agent that takes only words is sent with pictures, from
+            // the island and the phone (#655); service.rs reads the same texts.
+            let withPictures = cases["withPictures"] as? [[String: Any]] ?? []
+            suite.expect(!withPictures.isEmpty, "phone_cases.json has replies with pictures")
+            for item in withPictures {
+                let pictures = item["pictures"] as? [String] ?? []
+                let sent = AgentCLI.reply(item["text"] as? String ?? "", images: pictures)
+                suite.expect(sent == item["expect"] as? String, "a reply with \(pictures.count) pictures reads \(sent)")
+                suite.expect(pictures.allSatisfy { sent.contains($0) && !sent.hasPrefix($0) },
+                             "it names every picture and never starts with a path")
+            }
             let images = cases["images"] as? [[String: Any]] ?? []
             suite.expect(!images.isEmpty, "image cases present")
             for item in images {

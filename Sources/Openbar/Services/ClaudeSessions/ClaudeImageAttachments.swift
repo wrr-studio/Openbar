@@ -160,6 +160,16 @@ enum ClaudeImageAttachments {
         }
     }
 
+    /// Starts the saved copies' day again as they are sent by path: the agent
+    /// may open them only once a long turn ends (#655). The person's own
+    /// files keep their dates.
+    static func keepLonger(_ images: [URL], now: Date = Date()) {
+        let saved = folder.standardizedFileURL.path
+        for image in images where image.standardizedFileURL.deletingLastPathComponent().path == saved {
+            try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: image.path)
+        }
+    }
+
     /// Clears saved copies a day old, which Claude Code has long since read.
     static func sweep(now: Date = Date()) {
         let folder = folder

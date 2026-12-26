@@ -498,6 +498,29 @@
       }
     ]
   },
+  "withPictures": [
+    { "text": "look", "pictures": [], "expect": "look" },
+    { "text": "look", "pictures": ["/tmp/a.jpg"], "expect": "look\n\n/tmp/a.jpg" },
+    { "text": "", "pictures": ["/tmp/a.jpg"], "expect": "Look at this picture:\n\n/tmp/a.jpg" },
+    { "text": " \n", "pictures": ["/tmp/a.jpg"], "expect": "Look at this picture:\n\n/tmp/a.jpg" },
+    {
+      "text": "",
+      "pictures": ["/tmp/a.jpg", "/tmp/b.png"],
+      "expect": "Look at these pictures:\n\n/tmp/a.jpg\n/tmp/b.png"
+    },
+    {
+      "text": "make it look like these",
+      "pictures": [
+        "/tmp/a b.png",
+        "/tmp/it's \"one\".png",
+        "/tmp/zrzut ą 写真.png",
+        "C:\\Users\\Jan K\\Temp\\a.png",
+        "/tmp/e.webp"
+      ],
+      "expect": "make it look like these\n\n/tmp/a b.png\n/tmp/it's \"one\".png\n/tmp/zrzut ą 写真.png\nC:\\Users\\Jan K\\Temp\\a.png\n/tmp/e.webp"
+    },
+    { "text": "/review", "pictures": ["/tmp/a.png", "/tmp/b.png"], "expect": "/review /tmp/a.png /tmp/b.png" }
+  ],
   "images": [
     {
       "text": "Zrzut zapisany w /tmp/screen.png.",

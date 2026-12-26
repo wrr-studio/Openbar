@@ -3027,7 +3027,7 @@ impl Service {
         };
         // Claude Code's prompt hook tells it so; not typed, no hook comes for it.
         let noted = hinted && self.note_from_phone(session, &text);
-        let refusal = self.deliver_from_phone(session, &text, images, hinted);
+        let refusal = self.reply_from(session, &text, images, hinted);
         if noted && refusal.is_some() {
             self.inner
                 .lock()
@@ -3036,33 +3036,6 @@ impl Service {
                 .forget(session, &text);
         }
         refusal
-    }
-
-    fn deliver_from_phone(
-        &self,
-        session: &str,
-        text: &str,
-        images: &[String],
-        hinted: bool,
-    ) -> Option<&'static str> {
-        if images.is_empty() || self.codex_owner(session).is_some() {
-            return self.reply_from(session, text, images, hinted);
-        }
-        let (remote, words_only) = {
-            let inner = self.inner.lock().unwrap();
-            let remote = inner
-                .sessions
-                .iter()
-                .any(|s| s.id == session && s.remote.is_some());
-            (remote, inner.hook_agents.entry(session).is_some())
-        };
-        if remote {
-            return Some("unreachable");
-        }
-        if words_only {
-            return self.reply(session, &with_picture_paths(text, images), &[]);
-        }
-        self.reply_from(session, text, images, hinted)
     }
 
     /// Notes a prompt the phone sends a Claude Code session on this
@@ -4564,6 +4537,10 @@ impl Service {
             let inner = self.inner.lock().unwrap();
             return Some(codex_refusal(&inner.sessions, session));
         }
+        // A host can't open this computer's files: said, never left behind.
+        if !images.is_empty() && self.on_another_host(session) {
+            return Some("unreachable");
+        }
         if let Some(refusal) = self.reply_remote(session, text) {
             return refusal;
         }
@@ -4606,7 +4583,7 @@ impl Service {
                 };
             }
         }
-        if let Some(refusal) = self.reply_to_agent(session, text) {
+        if let Some(refusal) = self.reply_to_agent(session, text, images) {
             return refusal;
         }
         let job = self.background_of(session);
@@ -4698,6 +4675,14 @@ impl Service {
             // Nothing was typed into a tab that couldn't be told apart, and the island says why (#325).
             Err(error) => Some(error.code()),
         }
+    }
+
+    fn on_another_host(&self, session: &str) -> bool {
+        let inner = self.inner.lock().unwrap();
+        inner
+            .sessions
+            .iter()
+            .any(|s| s.id == session && s.remote.is_some())
     }
 
     /// Interrupts the session's turn with Escape, the way Claude Code's own
@@ -4794,9 +4779,17 @@ impl Service {
     /// CLI, Copilot CLI, `cursor-agent`, Mistral Vibe or Devin CLI is typed
     /// into its terminal and sent by
     /// a return of its own a moment later, as their prompts take a return
-    /// that comes with a paste as a line break. None when the session is
+    /// that comes with a paste as a line break. They take only words, so
+    /// pictures go as their files' paths (#655). None when the session is
     /// not one of theirs.
-    fn reply_to_agent(&self, session: &str, text: &str) -> Option<Option<&'static str>> {
+    fn reply_to_agent(
+        &self,
+        session: &str,
+        text: &str,
+        images: &[String],
+    ) -> Option<Option<&'static str>> {
+        let text = &with_picture_paths(text, images);
+        super::attachments::keep_longer(images);
         let mut inner = self.inner.lock().unwrap();
         let entry = inner.hook_agents.entry(session)?.clone();
         let current = inner.sessions.iter().find(|s| s.id == session)?.clone();
@@ -8785,13 +8778,30 @@ pub async fn sessions_image(
     .map_err(|_| "Image unavailable".to_string())?
 }
 
-/// Words for an agent that takes no pictures, with the pictures' paths after them.
+/// Words for an agent that takes no pictures, with the pictures' paths after
+/// them, from the island and the phone alike (#655). Never a path first: a
+/// message that starts with `/` is a command to Gemini CLI. A command keeps
+/// its paths on its own line, as what it is given.
 fn with_picture_paths(text: &str, images: &[String]) -> String {
-    let paths = images.join("\n");
-    if text.is_empty() {
-        paths
-    } else {
-        format!("{text}\n\n{paths}")
+    if images.is_empty() {
+        return text.to_owned();
+    }
+    if text.starts_with('/') {
+        return first_prompt_with_paths(text, images);
+    }
+    format!(
+        "{}\n\n{}",
+        words_for_pictures(text, images.len()),
+        images.join("\n")
+    )
+}
+
+/// What a message with pictures says: its own words, or some for it.
+fn words_for_pictures(text: &str, pictures: usize) -> &str {
+    match (text.trim(), pictures) {
+        ("", 1) => "Look at this picture:",
+        ("", 2..) => "Look at these pictures:",
+        (words, _) => words,
     }
 }
 
@@ -8799,12 +8809,7 @@ fn with_picture_paths(text: &str, images: &[String]) -> String {
 /// break in an argument, Rust refuses to start the `.cmd` npm installs on Windows.
 /// Never a path first: Gemini CLI takes a prompt that starts with `/` for a command.
 fn first_prompt_with_paths(prompt: &str, images: &[String]) -> String {
-    let words = match (prompt.trim(), images.len()) {
-        ("", 1) => "Look at this picture:",
-        ("", 2..) => "Look at these pictures:",
-        (words, _) => words,
-    };
-    std::iter::once(words)
+    std::iter::once(words_for_pictures(prompt, images.len()))
         .chain(images.iter().map(String::as_str))
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
@@ -9172,11 +9177,17 @@ mod tests {
     #[test]
     fn an_agent_that_takes_only_words_gets_the_pictures_paths() {
         let images = ["/tmp/a.jpg".to_owned(), "/tmp/b.png".to_owned()];
-        assert_eq!(
-            with_picture_paths("look", &images),
-            "look\n\n/tmp/a.jpg\n/tmp/b.png"
-        );
-        assert_eq!(with_picture_paths("", &images[..1]), "/tmp/a.jpg");
+        // The Mac's tests read the same texts (AgentCLI.reply).
+        let all: Value = serde_json::from_str(include_str!("../phone/phone_cases.json")).unwrap();
+        let cases = all["withPictures"].as_array().unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let pictures: Vec<String> = serde_json::from_value(case["pictures"].clone()).unwrap();
+            let sent = with_picture_paths(case["text"].as_str().unwrap(), &pictures);
+            assert_eq!(sent, case["expect"].as_str().unwrap());
+            assert!(pictures.iter().all(|p| sent.contains(p.as_str())));
+            assert!(!pictures.iter().any(|p| sent.starts_with(p.as_str())));
+        }
         assert_eq!(
             first_prompt_with_paths(" look ", &images),
             images

@@ -1157,12 +1157,20 @@ final class ClaudeSessionService: ObservableObject {
               completion: @escaping (SendFailure?) -> Void) {
         if session.id == ClaudeSessionSample.id { return completion(nil) }
         let keep = given != nil
-        let images = given ?? attachments[session.id] ?? []
-        let reply = NotchClaudeSessionsSupport.reply(text) ?? ""
-        guard !reply.isEmpty || !images.isEmpty, NotchClaudeSessionsSupport.canReply(session) else {
+        var images = given ?? attachments[session.id] ?? []
+        var reply = NotchClaudeSessionsSupport.reply(text) ?? ""
+        // A host can't open this Mac's files: said, never left behind.
+        let strands = !images.isEmpty && session.host.remoteAlias != nil && session.provider != .codex
+        guard !reply.isEmpty || !images.isEmpty, !strands, NotchClaudeSessionsSupport.canReply(session) else {
             let failure: SendFailure = session.phase.isWaiting || session.waitingFor != nil ? .waiting : .unreachable
             DiagnosticsLog.info("sessions", ClaudeReplyFailure.logLine(host: session.host, failure: failure) + " (before typing)")
             return completion(failure)
+        }
+        if !images.isEmpty, !session.takesPictures {
+            // Agents that take only words open the pictures by their paths (#655).
+            ClaudeImageAttachments.keepLonger(images)
+            reply = AgentCLI.reply(reply, images: images.map(\.path))
+            images = []
         }
         if let alias = session.host.remoteAlias, session.provider != .codex {
             // Typed into its tmux pane on the host, through the host's connection.
@@ -1242,8 +1250,7 @@ final class ClaudeSessionService: ObservableObject {
             return
         }
         if session.heardThroughHooks {
-            // Typed into the agent's terminal, as for Claude Code; images stay
-            // behind, since only Claude Code reads them from a paste.
+            // Typed into the agent's terminal, as for Claude Code.
             let bridge = ClaudeTerminalBridge.folder(home: home)
             actions.async { [self] in
                 let failure = reply.isEmpty ? .unreachable : ClaudeTerminalReply.send(reply, to: session, bridge: bridge)

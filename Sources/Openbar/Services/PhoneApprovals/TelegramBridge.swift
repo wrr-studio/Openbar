@@ -1022,22 +1022,12 @@ final class TelegramBridge: ObservableObject {
         let service = ClaudeSessionService.shared
         let name = service.displayName(session)
         let thread = hereThread
-        var text = text
-        var images: [URL]?
-        if !pictures.isEmpty {
-            if session.host.remoteAlias != nil {
-                // The pictures are on this computer; a session on another can't open them.
-                return say(PhoneMessages.replyFailed(.unreachable, name: name), to: link.chat)
-            }
-            if Self.takesPictures(session) {
-                images = Array(pictures.prefix(ClaudeImageAttachments.limit))
-            } else {
-                // Agents that take text only get the pictures' paths, to open themselves.
-                let paths = pictures.map(\.path).joined(separator: "\n")
-                text = text.isEmpty ? paths : text + "\n\n" + paths
-                images = []
-            }
+        if !pictures.isEmpty, session.host.remoteAlias != nil {
+            // The pictures are on this computer; a session on another can't open them.
+            return say(PhoneMessages.replyFailed(.unreachable, name: name), to: link.chat)
         }
+        // `send` hands an agent that takes text only the pictures' paths.
+        let images = pictures.isEmpty ? nil : Array(pictures.prefix(ClaudeImageAttachments.limit))
         // Written in the session's own thread: a 👍 on the person's message
         // says it arrived, as in any chat.
         let own = thread != nil && topics[session.id]?.thread == thread && !ids.isEmpty
@@ -1073,14 +1063,6 @@ final class TelegramBridge: ObservableObject {
             }
             if !reacted { _ = try? await call("sendMessage", message(chat: link.chat, text: text, buttons: [], thread: thread)) }
         }
-    }
-
-    /// Whether a reply can carry pictures: Claude Code and Codex on this
-    /// computer read them; agents heard through hooks or plugins, and Cline,
-    /// take text only.
-    private static func takesPictures(_ session: ClaudeSession) -> Bool {
-        !session.heardThroughHooks && !session.provider.reportsThroughPlugin && session.provider != .kimi
-            && session.provider != .cline
     }
 
     /// The sessions a typed message could reach, as the list shows them.

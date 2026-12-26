@@ -50,6 +50,16 @@ fn write(bytes: &[u8], private: bool) -> Result<(std::path::PathBuf, &'static st
     Err("Cannot save image".into())
 }
 
+/// Starts the pictures' day again as they are sent by path: the agent may
+/// open them only once a long turn ends (#655).
+pub(super) fn keep_longer(paths: &[String]) {
+    for path in paths {
+        if let Ok(file) = std::fs::File::options().append(true).open(path) {
+            let _ = file.set_modified(std::time::SystemTime::now());
+        }
+    }
+}
+
 /// Lets go of the pictures kept longer than a day.
 fn prune(folder: &std::path::Path) {
     let Ok(entries) = std::fs::read_dir(folder) else {

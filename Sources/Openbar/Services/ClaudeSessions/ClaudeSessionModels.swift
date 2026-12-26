@@ -930,6 +930,12 @@ struct ClaudeSession: Equatable, Identifiable {
     /// hooks the Hooks page wrote (#236).
     var heardThroughHooks: Bool { provider.reportsThroughHooks || via != nil }
 
+    /// Claude Code and Codex get a reply's pictures themselves; the agents
+    /// that take only words get their files' paths (#655).
+    var takesPictures: Bool {
+        !heardThroughHooks && !provider.reportsThroughPlugin && provider != .kimi && provider != .cline
+    }
+
     /// Every ask the island can answer for it, oldest first (#269).
     var asks: [ClaudePermission] { permission.map { [$0] + laterAsks } ?? [] }
 

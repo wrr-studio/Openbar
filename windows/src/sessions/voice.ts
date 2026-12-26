@@ -205,7 +205,9 @@ export const useVoice = create<VoiceState>()((set, get) => {
     if (!isActive(next)) tearDown();
     if (effects.send && live) {
       const text = effects.send;
-      void sessions.reply(live, text, []).then((failure) => {
+      // The pictures by the words go with them: a sent reply empties both.
+      const images = (sessions.attachments[live.id] ?? []).map((image) => image.path);
+      void sessions.reply(live, text, images).then((failure) => {
         if (failure) set({ problem: { sessionId: live.id, issue: { sendFailed: failure } } });
       });
     }

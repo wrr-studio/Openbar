@@ -1273,9 +1273,23 @@ enum AgentCLI {
     /// after the words, to open themselves. Never a path first: Gemini CLI
     /// takes a prompt that starts with `/` for a command.
     static func prompt(_ words: String, images: [String]) -> String {
-        var words = words
-        if words.isEmpty, !images.isEmpty { words = images.count == 1 ? "Look at this picture:" : "Look at these pictures:" }
-        return ([words] + images).filter { !$0.isEmpty }.joined(separator: " ")
+        ([wordsForPictures(words, count: images.count)] + images).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// The same for a reply, from the island and the phone alike (#655), the
+    /// paths on lines of their own. A command keeps them on its own line, as
+    /// what it is given. Kept in step with service.rs (phone_cases.json "withPictures").
+    static func reply(_ words: String, images: [String]) -> String {
+        if images.isEmpty { return words }
+        if words.hasPrefix("/") { return prompt(words, images: images) }
+        return wordsForPictures(words, count: images.count) + "\n\n" + images.joined(separator: "\n")
+    }
+
+    /// What a message with pictures says: its own words, or some for it.
+    private static func wordsForPictures(_ words: String, count: Int) -> String {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard words.isEmpty, count > 0 else { return words }
+        return count == 1 ? "Look at this picture:" : "Look at these pictures:"
     }
 
     /// Grok CLI's: its model, effort and the commands it may run for this
