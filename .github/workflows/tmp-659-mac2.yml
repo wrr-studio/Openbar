@@ -14,7 +14,7 @@ jobs:
         shell: zsh {0}
         run: |
           setopt pipefail
-          ./build.sh --test > tests.log 2>&1
+          sed -i "" "s/^TARGET=\"arm64-/TARGET=\"x86_64-/" build.sh; ./build.sh --test > tests.log 2>&1
           code=$?
           grep -A6 "error:" tests.log | head -300
           grep -v "^  *✓\|^✓" tests.log | tail -60
