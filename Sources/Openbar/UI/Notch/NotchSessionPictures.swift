@@ -167,11 +167,11 @@ struct NotchSessionPicturesRow: View {
                 .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 8, lifts: false))
+        .help(picture.image == nil ? "\(picture.name)\n\(text.gone)" : picture.name)
+        .accessibilityLabel(label)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(NotchSessionPicturesModel.space)) } action: {
             model.frames[picture.id] = $0
         }
-        .help(picture.image == nil ? "\(picture.name)\n\(text.gone)" : picture.name)
-        .accessibilityLabel(label)
     }
 }
 
