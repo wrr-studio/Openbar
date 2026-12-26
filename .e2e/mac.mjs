@@ -78,6 +78,11 @@ await pause(1200);
 execFileSync("tmux", ["new-session", "-d", "-s", "shop", "-x", "110", "-y", "34", "-c", shop, "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:18630", "-e", `ANTHROPIC_API_KEY=${key}`, "-e", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "-e", "DISABLE_AUTOUPDATER=1", "claude 'Start the page'"]);
 const terminal = () => execFileSync("tmux", ["capture-pane", "-p", "-t", "shop"], { encoding: "utf8" });
 await until(() => fetch("http://127.0.0.1:5173/").then((r) => r.ok), "the page is served", 60000).catch((e) => { console.log(terminal()); throw e; });
+await pause(6000);
+console.log(terminal());
+execFileSync("tmux", ["send-keys", "-t", "shop", "Escape"]);
+await pause(1000);
+console.log(terminal());
 // Two more, newer at work, so only the captured page can pick the shop's.
 for (const [name, id] of [["rate-limits", 2], ["release-notes", 3]]) {
   const folder = join(homedir(), "code", name);

@@ -14,7 +14,7 @@ jobs:
       - name: Developer build
         shell: zsh {0}
         run: |
-          ./build.sh --dev > dev.log 2>&1
+          sed -i "" "s/^TARGET=\"arm64-/TARGET=\"x86_64-/" build.sh; ./build.sh --dev > dev.log 2>&1
           code=$?
           grep -A6 "error:" dev.log | head -400
           tail -8 dev.log
