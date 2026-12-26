@@ -1407,8 +1407,13 @@ enum ScreenshotFeatureTests {
                "the island preview takes the keyboard and closes on collapse exactly as the presentation policy says")
         let makeKeyCount = quickPreviewCode.components(separatedBy: "makeKey").count - 1
         let panelMakeKeyCount = panelBody.components(separatedBy: "makeKey").count - 1
-        suite.expect(makeKeyCount == panelMakeKeyCount + 1 && panelMakeKeyCount >= 1,
-               "hover never takes key focus; only the preferred presentation and the panel's own click hand-off may")
+        // Send to session is pressed to write a few words, so its press may too (#659).
+        let sendBody = quickPreviewCode.components(separatedBy: "private func openSend()")
+            .dropFirst().first?.components(separatedBy: "private func").first ?? ""
+        let sendMakeKeyCount = sendBody.components(separatedBy: "makeKey").count - 1
+        suite.expect(sendMakeKeyCount == 1, "Send to session takes the keyboard for its words")
+        suite.expect(makeKeyCount == panelMakeKeyCount + sendMakeKeyCount + 1 && panelMakeKeyCount >= 1,
+               "hover never takes key focus; only the preferred presentation, the panel's own click hand-off and Send to session may")
         suite.expect(panelBody.contains("sendEvent") && panelBody.contains("leftMouseDown")
                 && panelBody.contains("makeKey") && panelBody.contains("super.sendEvent"),
                "clicking the screenshot preview takes key focus and still delivers every preview button")
