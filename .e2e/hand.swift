@@ -90,7 +90,7 @@ while let line = readLine() {
             usleep(15_000)
         }
     case "key":
-        let codes: [String: CGKeyCode] = ["return": 36, "escape": 53, "left": 123, "right": 124, "4": 21]
+        let codes: [String: CGKeyCode] = ["return": 36, "escape": 53, "left": 123, "right": 124, "4": 21, "v": 9]
         var flags: CGEventFlags = []
         let names = rest.split(separator: "+").map(String.init)
         if names.contains("cmd") { flags.insert(.maskCommand) }
