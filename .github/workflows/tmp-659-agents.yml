@@ -1,0 +1,59 @@
+name: TEMP agents get pictures (655)
+on:
+  push:
+    branches: ["tmp/ci-659-agents"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: What it needs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-0 libayatana-appindicator3-1 libxdo3 xvfb xterm tmux xdotool xclip x11-xserver-utils imagemagick ffmpeg dbus-x11 fonts-dejavu-core fonts-inter libasound2t64 xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings adwaita-icon-theme > /dev/null
+          npm i -g @google/gemini-cli opencode-ai 2>&1 | tail -1; gemini --version; opencode --version
+          gh run download 51964630712 -n openbar-linux -D app
+          chmod +x app/*; ls -l app
+      - name: Drive the app
+        run: |
+          export DISPLAY=:77 LANG=C.UTF-8 XDG_CURRENT_DESKTOP=XFCE
+          Xvfb :77 -screen 0 1920x1080x24 > /dev/null 2>&1 & sleep 2
+          dbus-run-session -- bash -c 'xfce4-session > /tmp/xfce.log 2>&1 & sleep 10; node .e2e/agents-linux.mjs app/openbar-windows shots'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots-linux
+          path: shots
+          retention-days: 7
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51963832590 -n openbar-windows -D app
+          npm i -g @google/gemini-cli opencode-ai 2>&1 | tail -1; gemini --version; opencode --version
+      - name: A screen of a usual size, and a recorder
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          choco install ffmpeg -y --no-progress | Select-Object -Last 2
+          exit 0
+      - name: Drive the app
+        shell: bash
+        run: node .e2e/agents-win.mjs app/Openbar.exe shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots-windows
+          path: shots
+          retention-days: 7
