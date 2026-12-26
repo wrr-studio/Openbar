@@ -1,0 +1,24 @@
+name: TEMP Mac check of 659
+on:
+  push:
+    branches: ["tmp/ci-659-mac"]
+permissions:
+  contents: read
+jobs:
+  types:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Types of the app
+        shell: zsh {0}
+        run: |
+          SDK="$(xcrun --show-sdk-path)"
+          swiftc --version
+          time swiftc -typecheck -enable-batch-mode -j "$(sysctl -n hw.logicalcpu)" -target arm64-apple-macosx14.0 -sdk "$SDK" \
+            -I Sources/VMStatisticsCompat -I Sources/HIDEventSystem -I Sources/CArchive -D OPENBAR_DEVELOPMENT \
+            Sources/Openbar/**/*.swift Sources/IslandProtocol/*.swift > types.log 2>&1
+          code=$?
+          grep -A6 "error:" types.log | head -400
+          echo "--- $(grep -c 'error:' types.log) errors"
+          exit $code
