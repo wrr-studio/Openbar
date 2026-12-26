@@ -68,7 +68,7 @@ const key = "sk-ant-openbar-mock-0000000000";
 const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
 mkdirSync(join(homedir(), ".claude"), { recursive: true });
 writeFileSync(join(homedir(), ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true, lastOnboardingVersion: "9.9.9", theme: "dark", customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: { [shop]: trusted, [shop.replaceAll("\\", "/")]: trusted } }));
-writeFileSync(join(homedir(), ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash"] } }));
+writeFileSync(join(homedir(), ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash"], defaultMode: "acceptEdits" } }));
 const env = { ...process.env, ANTHROPIC_BASE_URL: "http://127.0.0.1:18630", ANTHROPIC_API_KEY: key, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", DISABLE_AUTOUPDATER: "1" };
 for (const name of ["CI", "GITHUB_ACTIONS"]) delete env[name];
 /** A console window of its own, as a double-click opens one. */

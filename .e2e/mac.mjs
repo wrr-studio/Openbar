@@ -73,7 +73,7 @@ spawn("python3", [join(here, "model.py"), repo, out], { stdio: "inherit" });
 const key = "sk-ant-openbar-mock-0000000000";
 mkdirSync(join(homedir(), ".claude"), { recursive: true });
 writeFileSync(join(homedir(), ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true, lastOnboardingVersion: "9.9.9", theme: "dark", customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] }, projects: { [shop]: { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true } } }));
-writeFileSync(join(homedir(), ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash"] } }));
+writeFileSync(join(homedir(), ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash"], defaultMode: "acceptEdits" } }));
 await pause(1200);
 execFileSync("tmux", ["new-session", "-d", "-s", "shop", "-x", "110", "-y", "34", "-c", shop, "-e", "ANTHROPIC_BASE_URL=http://127.0.0.1:18630", "-e", `ANTHROPIC_API_KEY=${key}`, "-e", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "-e", "DISABLE_AUTOUPDATER=1", "claude 'Start the page'"]);
 const terminal = () => execFileSync("tmux", ["capture-pane", "-p", "-t", "shop"], { encoding: "utf8" });
