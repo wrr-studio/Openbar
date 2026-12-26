@@ -69,6 +69,7 @@ fn from_bgra(bgra: &[u8], width: u32, height: u32, pitch: usize) -> Frame {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoPicture {
     /// The desktop asks the person first (GNOME), and they said no.
+    #[cfg_attr(not(target_os = "linux"), expect(dead_code))]
     NotAllowed,
     Failed,
 }

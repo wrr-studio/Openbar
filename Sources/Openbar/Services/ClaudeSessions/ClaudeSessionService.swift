@@ -4491,7 +4491,7 @@ final class ClaudeSessionService: ObservableObject {
             if changed {
                 sessions = shown
                 // The pictures of a turn that just ended (#659).
-                SessionPictures.follow(shown, previews: defaults.bool(forKey: DefaultsKey.notchSessionsContentPreview))
+                SessionPictures.follow(shown, previews: UserDefaults.standard.bool(forKey: DefaultsKey.notchSessionsContentPreview))
                 // The AI page shows Grok's turns as its hooks tell them: its own
                 // files say only what a turn that ended used (#602).
                 AgentUsageService.shared.followTurns(shown)

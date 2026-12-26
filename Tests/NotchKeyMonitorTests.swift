@@ -72,6 +72,8 @@ enum NotchKeyMonitorTests {
         let panel: Panel? = Panel()
         var windowHost: Host? = Host()
         var captureControls: Int?
+        var captureID: UUID?
+        func isCaptureVisible(id: UUID) -> Bool { captureID == id }
         var modules = NotchModule.allCases
         var selected = NotchModule.controls
         var showingAppPanel = false
@@ -224,6 +226,11 @@ enum NotchKeyMonitorTests {
         actions = []
         suite.expect(NSEvent.handler?(escape) == nil && actions == ["stepBack"],
                      "without the bar, Escape steps back through the island again")
+        // A capture on the island reads its own Escape: a message under it closes first (#659).
+        service.captureID = UUID()
+        actions = []
+        suite.expect(NSEvent.handler?(escape) != nil && actions.isEmpty, "Escape goes to the capture shown on the island")
+        service.captureID = nil
         // With no settings button in the island, Command-Comma opens its page.
         actions = []
         let commandComma = NSEvent(window: service.panel, keyCode: 43, modifierFlags: .command,
