@@ -378,7 +378,7 @@ mod imp {
             let whole = match self.kind {
                 Kind::Window { hwnd, .. } => print_window(hwnd),
                 Kind::Display { monitor, .. } => {
-                    crate::capture::snapshot::capture(monitor_handle(monitor), monitor)
+                    crate::capture::snapshot::take(monitor_handle(monitor), monitor).ok()
                 }
             };
             let area = whole.and_then(|whole| {

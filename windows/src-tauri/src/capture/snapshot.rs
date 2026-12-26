@@ -73,20 +73,8 @@ pub enum NoPicture {
     Failed,
 }
 
-/// The display's picture, for what looks at it by itself; `monitor` is its
-/// rect in desktop pixels.
-pub fn capture(monitor: isize, rect: Rect) -> Option<Frame> {
-    #[cfg(target_os = "linux")]
-    {
-        let _ = monitor;
-        crate::linux::screen::grab(rect)
-    }
-    #[cfg(not(target_os = "linux"))]
-    take(monitor, rect).ok()
-}
-
 /// The display's picture for a person who asked for it: on GNOME's Wayland
-/// the desktop may ask them back.
+/// the desktop may ask them back. `rect` is the display in desktop pixels.
 pub fn take(monitor: isize, rect: Rect) -> Result<Frame, NoPicture> {
     #[cfg(windows)]
     {
