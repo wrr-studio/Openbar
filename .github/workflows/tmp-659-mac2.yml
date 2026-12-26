@@ -6,16 +6,18 @@ permissions:
   contents: read
 jobs:
   tests:
-    runs-on: macos-26-intel
-    timeout-minutes: 60
+    runs-on: macos-26
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Tests
         shell: zsh {0}
         run: |
           setopt pipefail
-          sed -i "" "s/^TARGET=\"arm64-/TARGET=\"x86_64-/" build.sh; ./build.sh --test > tests.log 2>&1
-          code=$?
+          (sleep 1500; echo "TOO LONG" >> tests.log; pkill -f metrics-tests; pkill -f "build.sh --test") &
+          date; ./build.sh --test > tests.log 2>&1
+          code=$?; date
           grep -A6 "error:" tests.log | head -300
-          grep -v "^  *✓\|^✓" tests.log | tail -60
+          grep -v "^  *✓\|^✓\|warning:\|note:" tests.log | tail -80
+          grep -c "✓" tests.log
           exit $code
