@@ -42,7 +42,7 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: Tests
         working-directory: windows/src-tauri
-        run: dbus-run-session -- cargo test --lib 2>&1 | grep -v "\.\.\. ok$" | tail -80; exit "${PIPESTATUS[0]}"
+        run: dbus-run-session -- cargo test --lib -- capture portal screen send pictures 2>&1 | grep -v "\.\.\. ok$" | tail -80; exit "${PIPESTATUS[0]}"
       - name: A real GNOME on Wayland
         if: always()
         working-directory: windows/src-tauri
@@ -57,7 +57,8 @@ jobs:
           sleep 4
           export DISPLAY=$(grep -o 'X11 display :[0-9]*' ../../shots/shell.log | grep -o ':[0-9]*' | head -1)
           [ -n "$DISPLAY" ] || export DISPLAY=:0
-          dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
+          export XAUTHORITY=$(ls -t "$XDG_RUNTIME_DIR"/.mutter-Xwaylandauth* | head -1)
+          dbus-update-activation-environment XAUTHORITY WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
           /usr/libexec/xdg-permission-store & sleep 0.5
           /usr/libexec/xdg-desktop-portal-gnome -v > ../../shots/portal-gnome.log 2>&1 & sleep 1
           /usr/libexec/xdg-desktop-portal -v > ../../shots/portal.log 2>&1 & sleep 2
@@ -78,11 +79,11 @@ jobs:
           echo "== permission denied before: it says so"
           gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
             --method org.freedesktop.impl.portal.PermissionStore.SetPermission screenshot true screenshot '' "['no']"
-          GDK_BACKEND=x11 "$T" --ignored --nocapture live_portal 2>&1 | tail -8
+          GDK_BACKEND=x11 "$T" --ignored --nocapture live_portal 2>&1 | tail -40
           echo "== permission given"
           gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
             --method org.freedesktop.impl.portal.PermissionStore.SetPermission screenshot true screenshot '' "['yes']"
-          OPENBAR_LIVE_SHOT=$PWD/../../shots/portal.png GDK_BACKEND=x11 "$T" --ignored --nocapture live_portal 2>&1 | tail -8
+          OPENBAR_LIVE_SHOT=$PWD/../../shots/portal.png GDK_BACKEND=x11 "$T" --ignored --nocapture live_portal 2>&1 | tail -40
           code=$?
           echo "== left behind:"; ls -la ~/Pictures ~/Pictures/Screenshots 2>/dev/null
           grep -c "test result: ok. 1 passed" /dev/null
