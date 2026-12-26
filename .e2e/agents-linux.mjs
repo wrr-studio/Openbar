@@ -87,7 +87,7 @@ const terminal = async (folder, title, command) => {
     spawn("cmd.exe", ["/d", "/c", "start", "", "conhost.exe", "cmd.exe", "/k", file], { env, stdio: "ignore", windowsVerbatimArguments: true });
     await pause(1500);
     console.log("placed:", await act(`place ${title}|360|400`));
-  } else spawn("xterm", ["-T", title, "-fa", "DejaVu Sans Mono", "-fs", "11", "-geometry", "110x30+400+400", "-e", "tmux", "new-session", "-s", title, "-c", folder, command], { env, cwd: folder, detached: true, stdio: "ignore" });
+  } else spawn("xterm", ["-T", title, "-fa", "DejaVu Sans Mono", "-fs", "11", "-bg", "#16161a", "-fg", "#d8d8de", "-geometry", "110x30+400+400", "-e", "tmux", "new-session", "-s", title, "-c", folder, command], { env, cwd: folder, detached: true, stdio: "ignore" });
 };
 const copy = () => win
   ? execFileSync("powershell.exe", ["-NoProfile", "-STA", "-Command", `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; [System.Windows.Forms.Clipboard]::SetImage([System.Drawing.Image]::FromFile('${picture}'))`], { stdio: "inherit" })
@@ -216,6 +216,21 @@ try {
       await until(() => has(".s-reply-field"), "its page is open now", 8000);
     });
     await pause(800);
+    if (process.env.ONLY_PASTE) {
+      await island.evaluate(`(() => { window.__p = [];
+        for (const kind of ['keydown', 'beforeinput', 'paste', 'input']) document.addEventListener(kind, (e) => { const d = e.clipboardData;
+          window.__p.push(kind + ' ' + (e.key ?? '') + (e.ctrlKey ? ' ctrl' : '') + (e.inputType ?? '') + (d ? ' types=' + [...d.types] + ' files=' + d.files.length + ' items=' + [...d.items].map((i) => i.kind + ':' + i.type) + ' text=' + JSON.stringify(d.getData('text/plain')) + ' html=' + d.getData('text/html').slice(0, 80) : '')); }, true); return 1; })()`);
+      const tell = async (what) => { await pause(1500); console.log(what, "=>", JSON.stringify(await island.evaluate("window.__p.splice(0)"), null, 1), "attached:", await attached()); };
+      await press(".s-reply-field"); await pause(300);
+      copy(); await pause(400); await chord("v", "ctrl"); await tell("a picture");
+      execFileSync("sh", ["-c", "printf 'some words' | xclip -selection clipboard -i"], { stdio: "ignore" });
+      await pause(400); await chord("v", "ctrl"); await tell("words");
+      execFileSync("sh", ["-c", "printf '' | xclip -selection clipboard -i"], { stdio: "ignore" });
+      await pause(400); await chord("v", "ctrl"); await tell("nothing");
+      execFileSync("sh", ["-c", `printf 'file://${picture}\\r\\n' | xclip -selection clipboard -t text/uri-list -i`], { stdio: "ignore" });
+      await pause(400); await chord("v", "ctrl"); await tell("a copied file");
+      break;
+    }
     await paste();
     await act("keys Make it look like this");
     await pause(500);
