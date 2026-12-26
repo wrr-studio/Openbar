@@ -129,6 +129,18 @@ enum NotchCaptureKeyboardTests {
         suite.expect(preview.closed && preview.actions.isEmpty, "Escape closes without dispatching a destructive action")
         check("a closed preview ignores late keyboard callbacks", accepts: false)
         preview.closed = false
+        // The list of sessions is open under the picture (#659).
+        preview.send.isOpen = true
+        preview.actions = []
+        preview.sendKeys = []
+        for key in [kVK_ANSI_E, kVK_Delete, kVK_Return] {
+            suite.expect(Event.handler?(Event(window: panel, keyCode: UInt16(key))) != nil && preview.actions.isEmpty,
+                         "while a message to a session is written, a letter or Delete is never a command")
+        }
+        suite.expect(Event.handler?(Event(window: panel, keyCode: UInt16(kVK_Escape))) == nil && !preview.closed,
+                     "Escape belongs to the message first, and leaves the preview open")
+        suite.expect(preview.sendKeys.count == 4, "the message is asked about every key before the preview")
+        preview.send.isOpen = false
         let unrelated = Contract.NSPanel()
         let unrelatedClose = Event(window: unrelated, keyCode: UInt16(kVK_ANSI_W), modifierFlags: .command,
                                    charactersIgnoringModifiers: "w")
