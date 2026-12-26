@@ -1,0 +1,104 @@
+name: TEMP Linux check of 659
+on:
+  push:
+    branches: ["tmp/ci-659-linux"]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: never
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@v2
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential cmake libclang-dev pkg-config xz-utils dbus dbus-x11 \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev \
+            gnome-shell xwayland xdg-desktop-portal xdg-desktop-portal-gnome pipewire wireplumber zenity python3-gi gir1.2-gtk-4.0 gnome-session-bin >/dev/null
+          gnome-shell --version
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            windows/src-tauri/target
+          key: tmp-659-linux-${{ hashFiles('windows/src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: tmp-659-linux-${{ hashFiles('windows/src-tauri/Cargo.lock') }}-
+      - name: Build
+        working-directory: windows
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal -c clippy -c rustfmt
+          rustup default 1.99.1
+          bun install --frozen-lockfile
+          bun run build
+          cd src-tauri
+          cargo test --lib --no-run 2>&1 | grep -v "Compiling\|Downloaded" | tail -60
+          exit "${PIPESTATUS[0]}"
+      - name: Tests
+        working-directory: windows/src-tauri
+        run: dbus-run-session -- cargo test --lib 2>&1 | grep -v "\.\.\. ok$" | tail -80; exit "${PIPESTATUS[0]}"
+      - name: A real GNOME on Wayland
+        if: always()
+        working-directory: windows/src-tauri
+        run: |
+          mkdir -p ../../shots
+          cat > gnome.sh <<'SH'
+          set -x
+          export XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_TYPE=wayland
+          gnome-shell --headless --wayland --virtual-monitor 1920x1080 > ../../shots/shell.log 2>&1 &
+          for i in $(seq 40); do ls "$XDG_RUNTIME_DIR"/wayland-0 2>/dev/null && break; sleep 0.5; done
+          export WAYLAND_DISPLAY=wayland-0
+          sleep 4
+          export DISPLAY=$(grep -o 'X11 display :[0-9]*' ../../shots/shell.log | grep -o ':[0-9]*' | head -1)
+          [ -n "$DISPLAY" ] || export DISPLAY=:0
+          dbus-update-activation-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
+          /usr/libexec/xdg-permission-store & sleep 0.5
+          /usr/libexec/xdg-desktop-portal-gnome -v > ../../shots/portal-gnome.log 2>&1 & sleep 1
+          /usr/libexec/xdg-desktop-portal -v > ../../shots/portal.log 2>&1 & sleep 2
+          # A Wayland window, which the X server knows nothing of.
+          cat > win.py <<'PY'
+          import gi
+          gi.require_version("Gtk", "4.0")
+          from gi.repository import Gtk
+          def up(app):
+              w = Gtk.ApplicationWindow(application=app, title="Wayland only")
+              w.set_default_size(900, 500)
+              w.set_child(Gtk.Label(label="A window on Wayland itself"))
+              w.present()
+          a = Gtk.Application(application_id="test.wayland"); a.connect("activate", up); a.run()
+          PY
+          GDK_BACKEND=wayland python3 win.py & sleep 4
+          T=$(ls -t target/debug/deps/openbar_windows_lib-* | grep -v '\.d$' | head -1)
+          echo "== permission denied before: it says so"
+          gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
+            --method org.freedesktop.impl.portal.PermissionStore.SetPermission screenshot true screenshot '' "['no']"
+          GDK_BACKEND=x11 "$T" --ignored --nocapture live_portal 2>&1 | tail -8
+          echo "== permission given"
+          gdbus call --session --dest org.freedesktop.impl.portal.PermissionStore --object-path /org/freedesktop/impl/portal/PermissionStore \
+            --method org.freedesktop.impl.portal.PermissionStore.SetPermission screenshot true screenshot '' "['yes']"
+          OPENBAR_LIVE_SHOT=$PWD/../../shots/portal.png GDK_BACKEND=x11 "$T" --ignored --nocapture live_portal 2>&1 | tail -8
+          code=$?
+          echo "== left behind:"; ls -la ~/Pictures ~/Pictures/Screenshots 2>/dev/null
+          grep -c "test result: ok. 1 passed" /dev/null
+          ls -la ../../shots
+          kill %1
+          SH
+          sudo mkdir -p /run/user/$(id -u) && sudo chown $(id -u) /run/user/$(id -u) && chmod 700 /run/user/$(id -u)
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          timeout 180 dbus-run-session -- bash gnome.sh
+          test -s ../../shots/portal.png
+      - name: Clippy
+        if: always()
+        working-directory: windows/src-tauri
+        run: cargo clippy --all-targets -- -D warnings 2>&1 | grep -v "Checking\|Compiling" | tail -60; exit "${PIPESTATUS[0]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots
+          path: shots
