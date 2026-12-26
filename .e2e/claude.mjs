@@ -19,7 +19,7 @@ const status = (status) =>
     join(claude, "sessions", `${process.pid}.json`),
     JSON.stringify({
       pid: process.pid, sessionId: id, cwd, startedAt: started, version: "2.1.330", kind: "interactive",
-      pidDomain: process.platform, name, nameSource: "user", status, updatedAt: Date.now(), statusUpdatedAt: Date.now(),
+      ...(process.platform === "win32" ? { pidDomain: "win32" } : {}), name, nameSource: "user", status, updatedAt: Date.now(), statusUpdatedAt: Date.now(),
     }),
   );
 const line = (entry) =>
@@ -34,6 +34,8 @@ const says = (content, stop) =>
   });
 const text = (words) => [{ type: "text", text: words }];
 
+// On Linux Node's main thread names the process after itself.
+process.title = "claude";
 console.clear();
 console.log(`${name}  (stand-in agent, ${basename(cwd)})\n`);
 if (serve) spawn(process.platform === "win32" ? "cmd.exe" : "/bin/sh", process.platform === "win32" ? ["/c", "node server.mjs"] : ["-c", "node server.mjs & wait"], { stdio: "ignore" });

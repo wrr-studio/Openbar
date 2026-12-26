@@ -77,6 +77,8 @@ const terminal = (folder, title, command) => {
   writeFileSync(file, `@echo off\r\ntitle ${title}\r\ncd /d ${folder}\r\n${command}\r\n`);
   spawn("cmd.exe", ["/d", "/c", "start", "", "conhost.exe", "cmd.exe", "/k", file], { env, stdio: "ignore", windowsVerbatimArguments: true });
 };
+// The runner's own window out of the picture.
+execFileSync("powershell.exe", ["-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).MinimizeAll()"], { stdio: "ignore" });
 await pause(1500);
 terminal(shop, "shop", 'claude "Start the page"');
 await until(() => fetch("http://127.0.0.1:5173/").then((r) => r.ok), "the page is served", 60000).catch(async (e) => { await shot("no-page"); console.log(e.message); process.exit(1); });
@@ -140,6 +142,7 @@ const press = async (selector) => click(...(await at(selector)));
 const film = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "gdigrab", "-framerate", "15", "-i", "desktop", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p", "-y", join(out, "film.mp4")], { stdio: ["pipe", "ignore", "inherit"] });
 film.on("error", () => console.log("no ffmpeg"));
 let failed = null;
+setTimeout(async () => { console.log("FAILED: it hangs"); await Promise.race([shot("hangs"), pause(5000)]); process.exit(1); }, 200000).unref();
 const heard = () => (existsSync(join(out, "heard.jsonl")) ? readFileSync(join(out, "heard.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []).filter((x) => x.pictures.length);
 try {
   await until(() => island.evaluate(`document.body.innerText.length > 0 || !!document.querySelector('[class*="island"]')`), "the island draws");
