@@ -107,7 +107,7 @@ writeFileSync(join(settings, "settings.json"), JSON.stringify({
   island: { language: "en-US", shareUsageStats: false, checkUpdates: false, sections: { agents: true, sessions: true }, festive: "never" },
   sessions: { previews: true },
 }));
-const app = spawn(exe, [], { env: { ...process.env, WEBKIT_INSPECTOR_HTTP_SERVER: "127.0.0.1:9333" }, stdio: ["ignore", openSync(join(out, "app.log"), "a"), openSync(join(out, "app.log"), "a")] });
+const app = spawn(exe, [], { env: { ...process.env, WEBKIT_INSPECTOR_HTTP_SERVER: "127.0.0.1:9333", WEBKIT_DISABLE_DMABUF_RENDERER: "1", NO_AT_BRIDGE: "1" }, stdio: ["ignore", openSync(join(out, "app.log"), "a"), openSync(join(out, "app.log"), "a")] });
 app.on("exit", (code) => console.log("the app left with", code));
 
 /** The island's page through WebKit's inspector, which wraps each message in one for its target. */
@@ -275,6 +275,11 @@ try {
   console.log("FAILED:", error.stack);
   await shot("failed");
   console.log(await island.evaluate(`(window.__log ?? []).join("\\n")`).catch(String));
+  if (!(await has(".shot-preview").catch(() => true))) {
+    await island.evaluate(`(window.__got = "waiting", window.__TAURI_INTERNALS__.invoke("capture_run", { purpose: "screenshot", name: "check", page: null }).then((r) => (window.__got = JSON.stringify(r)), (e) => (window.__got = "!! " + JSON.stringify(e))), 1)`);
+    for (let i = 0; i < 12; i++) { await pause(1000); if (i === 3) await shot("asked-directly"); }
+    console.log("capture_run:", await island.evaluate("window.__got"));
+  }
   console.log("app.log:", readFileSync(join(out, "app.log"), "utf8").slice(-3000));
   console.log(await island.evaluate(`document.body.innerText.slice(0, 1500)`).catch(() => ""));
 }
