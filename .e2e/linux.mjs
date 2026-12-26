@@ -177,6 +177,7 @@ const press = async (selector) => click(...(await at(selector)));
 const film = spawn("ffmpeg", ["-hide_banner", "-loglevel", "error", "-f", "x11grab", "-framerate", "15", "-video_size", `${W}x${H}`, "-i", process.env.DISPLAY, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p", "-y", join(out, "film.mp4")], { stdio: ["pipe", "ignore", "inherit"] });
 film.on("error", () => console.log("no ffmpeg"));
 let failed = null;
+setTimeout(async () => { console.log("FAILED: it hangs"); await Promise.race([shot("hangs"), pause(5000)]); process.exit(1); }, 200000).unref();
 const heard = () => (existsSync(join(out, "heard.jsonl")) ? readFileSync(join(out, "heard.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []).filter((x) => x.pictures.length);
 try {
   await until(() => island.evaluate(`document.body.innerText.length > 0 || !!document.querySelector('[class*="island"]')`), "the island draws");
@@ -191,12 +192,6 @@ try {
   await island.evaluate(`(() => { const t = window.__TAURI_INTERNALS__, was = t.invoke; window.__log = []; t.invoke = (name, ...rest) => { const p = was(name, ...rest); if (/capture|reply|attach|preview/.test(name)) p.then((r) => window.__log.push(name + ' -> ' + JSON.stringify(r)?.slice(0, 300)), (e) => window.__log.push(name + ' !! ' + JSON.stringify(e)?.slice(0, 300))); return p; }; return 1; })()`);
   await island.evaluate(`window.dispatchEvent(new Event("openbar:screenshot")), 1`);
   await pause(2500);
-  const overlay = await attach("capture.html", 6000).catch(() => null);
-  if (overlay) {
-    await overlay.evaluate("(window.__raf = 0, window.__t = 0, requestAnimationFrame(() => (window.__raf = 1)), setTimeout(() => (window.__t = 1), 0), 1)");
-    await pause(1000);
-    console.log("overlay:", await overlay.evaluate("JSON.stringify({ state: document.visibilityState, raf: window.__raf, timer: window.__t, text: document.body.innerText.slice(0, 80), canvas: document.querySelectorAll('canvas').length, w: innerWidth, h: innerHeight })"));
-  } else console.log("no overlay page");
   await shot("selecting");
   await drag([W * 0.215, H * 0.305], [W * 0.75, H * 0.83], 24);
   await until(() => has(".shot-preview img", "e.complete"), "the preview shows", 15000);
