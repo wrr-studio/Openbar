@@ -80,6 +80,12 @@ const terminal = (folder, title, command) => {
 await pause(1500);
 terminal(shop, "shop", 'claude "Start the page"');
 await until(() => fetch("http://127.0.0.1:5173/").then((r) => r.ok), "the page is served", 60000).catch(async (e) => { await shot("no-page"); console.log(e.message); process.exit(1); });
+// Whatever it asks as it starts is left unanswered.
+await pause(6000);
+await shot("claude-code");
+await act("keys {ESC}");
+await pause(1200);
+await shot("claude-code-ready");
 // Two more, newer at work, so only the captured page can pick the shop's session.
 const standIn = join(work, "claude.exe");
 cpSync(process.execPath, standIn);
@@ -178,13 +184,22 @@ try {
   await act("keys The button lost its padding");
   await pause(500);
   await shot("words");
+  // One more goes with it; the first waits with its arrow and the words.
+  await press(".shot-send-more");
+  await pause(3000);
+  await drag([W * 0.3, H * 0.36], [W * 0.66, H * 0.5], 16);
+  await until(() => has(".shot-send-picture img", "document.querySelector('.shot-send-field')?.value === 'The button lost its padding'"), "the first picture and the words are kept", 15000);
+  await pause(900);
+  await shot("two-pictures");
+  assert((await island.evaluate(`document.querySelector('.shot-send-session.is-picked')?.innerText ?? ''`)).includes("fern-shop"), "and the session picked");
+  await press(".shot-send-field");
   await act("keys {ENTER}");
   await until(() => has(".is-sent, .is-lit, .shot-sent"), "it says it was sent");
   await pause(350);
   await shot("sent");
   const got = await until(() => heard()[0], "Claude Code hands the model the picture", 25000);
   console.log("heard:", got);
-  assert(got.words.includes("The button lost its padding") && got.pictures.length === 1, "the words and one picture");
+  assert(got.words.includes("The button lost its padding") && got.pictures.length === 2, "the words and both pictures");
 
   // 4. The agent answers with pictures: the notice, then its page.
   await until(() => existsSync(join(shop, "cart-after.png")), "the agent makes its pictures", 20000);
