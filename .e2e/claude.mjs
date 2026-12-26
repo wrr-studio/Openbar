@@ -19,7 +19,7 @@ const status = (status) =>
     join(claude, "sessions", `${process.pid}.json`),
     JSON.stringify({
       pid: process.pid, sessionId: id, cwd, startedAt: started, version: "2.1.330", kind: "interactive",
-      pidDomain: process.platform, name, nameSource: "user", status, updatedAt: Date.now(), statusUpdatedAt: Date.now(),
+      ...(process.platform === "win32" ? { pidDomain: "win32" } : {}), name, nameSource: "user", status, updatedAt: Date.now(), statusUpdatedAt: Date.now(),
     }),
   );
 const line = (entry) =>
