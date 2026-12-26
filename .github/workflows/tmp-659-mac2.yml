@@ -19,34 +19,3 @@ jobs:
           grep -A6 "error:" tests.log | head -300
           grep -v "^  *✓\|^✓" tests.log | tail -60
           exit $code
-  dev:
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Developer build
-        shell: zsh {0}
-        run: |
-          ./build.sh --dev > dev.log 2>&1
-          code=$?
-          grep -A6 "error:" dev.log | head -400
-          echo "--- $(grep -c 'error:' dev.log) errors"
-          tail -15 dev.log
-          exit $code
-      - name: Pictures
-        shell: zsh {0}
-        run: |
-          app="$(ls -d build/*.app | head -1)"; bin="$app/Contents/MacOS/OpenbarDeveloper"
-          mkdir -p shots story
-          "$bin" --pictures-probe "$PWD/shots"; one=$?
-          "$bin" --pictures-story "$PWD/story"; two=$?
-          ls -l shots story | head -60
-          exit $(( one + two ))
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: mac-shots
-          path: |
-            shots
-            story
-          retention-days: 7
