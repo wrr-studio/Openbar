@@ -32,6 +32,11 @@ const TERMINALS: &[(&str, &str)] = &[
     ("tilix", "Tilix"),
     ("terminator", "Terminator"),
     ("foot", "foot"),
+    ("qterminal", "QTerminal"),
+    ("mate-terminal", "MATE Terminal"),
+    ("lxterminal", "LXTerminal"),
+    ("kgx", "Console"),
+    ("xterm", "XTerm"),
 ];
 
 const IDES: &[(&str, &str)] = &[
@@ -624,6 +629,16 @@ mod tests {
             std::fs::create_dir_all(&folder).unwrap();
             let program = folder.join(name);
             std::fs::copy("/bin/sh", &program).unwrap();
+            // Another test's fork can hold the file open for a moment ("text file busy").
+            for _ in 0..200 {
+                let run = std::process::Command::new(&program)
+                    .args(["-c", ":"])
+                    .status();
+                if run.is_ok() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
             program
         };
         let editor = program("antigravity-ide", "antigravity-ide");
@@ -646,6 +661,24 @@ mod tests {
             Host::Vscode { ide, .. } if ide == "antigravity"
         ));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// New session itself opens the first four of these (`background.rs`).
+    #[test]
+    fn a_terminal_new_session_opens_is_known() {
+        for (program, name) in [
+            ("mate-terminal", "MATE Terminal"),
+            ("lxterminal", "LXTerminal"),
+            ("terminator", "Terminator"),
+            ("xterm", "XTerm"),
+            ("qterminal", "QTerminal"),
+            ("kgx", "Console"),
+        ] {
+            assert_eq!(
+                classify(&chain(&["claude", "bash", program])).host,
+                Host::App { name: name.into() }
+            );
+        }
     }
 
     #[test]

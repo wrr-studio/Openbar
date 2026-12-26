@@ -159,32 +159,59 @@ fn product_files(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether the folder holds an editor built on VS Code.
+/// Whether the folder holds an editor built on VS Code. Google's agent app,
+/// packed in an `app.asar`, isn't one, whatever an older editor left there.
 pub fn is_editor_folder(root: &Path) -> bool {
-    !product_files(root).is_empty()
+    !product_files(root).is_empty() && !root.join("resources").join("app.asar").is_file()
 }
 
-/// `~/<dataFolderName>/extensions`, which is how the editors themselves work it out.
-fn extensions_folder(home: &Path, root: &Path, editor: &Editor) -> PathBuf {
-    let named = product_files(root)
+/// A folder of the home folder that the editor's product.json names under `key`.
+fn data_folder(root: &Path, key: &str) -> Option<String> {
+    product_files(root)
         .iter()
         .filter_map(|file| std::fs::read(file).ok())
         .filter_map(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .find_map(|product| product["dataFolderName"].as_str().map(str::to_owned))
+        .find_map(|product| product[key].as_str().map(str::to_owned))
         // Only ever a folder directly under the home folder.
         .filter(|name| {
             let mut parts = Path::new(name).components();
             matches!(parts.next(), Some(std::path::Component::Normal(_))) && parts.next().is_none()
-        });
+        })
+}
+
+/// Whether the editor took over from an older one and hasn't been opened yet.
+/// Devin copies Windsurf's settings and extensions at its first start, and
+/// never does once its command line has made its folders. So it is left alone
+/// until then, and gets the extension with the rest.
+fn awaits_first_start(home: &Path, root: &Path) -> bool {
+    let (Some(new), Some(old)) = (
+        data_folder(root, "dataFolderName"),
+        data_folder(root, "oldDataFolderName"),
+    ) else {
+        return false;
+    };
+    new != old && home.join(old).is_dir() && !home.join(new).join("extensions").is_dir()
+}
+
+/// `~/<dataFolderName>/extensions`, which is how the editors themselves work it out.
+fn extensions_folder(home: &Path, root: &Path, editor: &Editor) -> PathBuf {
+    let named = data_folder(root, "dataFolderName");
     home.join(named.as_deref().unwrap_or(editor.data_folder))
         .join("extensions")
 }
 
+/// The editor the extension goes in: the newest of its names installed here.
 fn find<'a>(editor: &'a Editor, places: &Places) -> Option<Found<'a>> {
+    find_all(editor, places).into_iter().next()
+}
+
+/// Every install of the editor, one for each extensions folder: Windsurf can
+/// still be there beside Devin.
+fn find_all<'a>(editor: &'a Editor, places: &Places) -> Vec<Found<'a>> {
     #[cfg(target_os = "linux")]
-    if let Some(found) = linux_ide::find_on_path(editor, places) {
-        return Some(found);
-    }
+    let mut all = linux_ide::all_on_path(editor, places);
+    #[cfg(not(target_os = "linux"))]
+    let mut all: Vec<Found> = Vec::new();
     let installed = places.roots.iter().flat_map(|root| {
         editor.folders.iter().flat_map(move |folder| {
             editor.clis.iter().flat_map(move |cli| {
@@ -201,17 +228,23 @@ fn find<'a>(editor: &'a Editor, places: &Places) -> Option<Found<'a>> {
         .iter()
         .filter(|dir| dir.is_absolute())
         .flat_map(|dir| editor.clis.iter().map(move |cli| dir.join(cli)));
-    installed
-        .chain(on_path)
-        .filter(|cli| cli.is_file())
-        .find_map(|cli| {
-            let root = install_root(&cli, editor)?;
-            Some(Found {
+    for cli in installed.chain(on_path).filter(|cli| cli.is_file()) {
+        let Some(root) = install_root(&cli, editor) else {
+            continue;
+        };
+        if awaits_first_start(&places.home, &root) {
+            continue;
+        }
+        let extensions = extensions_folder(&places.home, &root, editor);
+        if !all.iter().any(|other| other.extensions == extensions) {
+            all.push(Found {
                 editor,
-                extensions: extensions_folder(&places.home, &root, editor),
+                extensions,
                 cli,
-            })
-        })
+            });
+        }
+    }
+    all
 }
 
 /// The versions an editor lists as installed. `extensions.json` is its own
@@ -588,24 +621,32 @@ fn uninstall(found: &Found, id: &str, home: &Path) {
 /// (Settings' Remove), who then keeps it out.
 fn remove(id: &str, places: &Places) -> Result<(), Failure> {
     let _one_at_a_time = WORK.lock().unwrap_or_else(|poison| poison.into_inner());
-    let found = EDITORS
+    let all = EDITORS
         .iter()
         .find(|editor| editor.id == id)
-        .and_then(|editor| find(editor, places))
-        .ok_or(Failure::NotFound)?;
+        .map(|editor| find_all(editor, places))
+        .unwrap_or_default();
+    if all.is_empty() {
+        return Err(Failure::NotFound);
+    }
     // Kept out from now on, even if the editor's CLI fails half way.
     change_record(|record| record.removed_by_person(id));
-    for extension in [EXTENSION_ID, LEGACY_EXTENSION_ID] {
-        if !installed_versions_of(&found.extensions, extension).is_empty() {
-            run_cli(
-                &found.cli,
-                &["--uninstall-extension".as_ref(), extension.as_ref()],
-                &places.home,
-                UNINSTALL_TIMEOUT,
-            )?;
+    for found in &all {
+        for extension in [EXTENSION_ID, LEGACY_EXTENSION_ID] {
+            if !installed_versions_of(&found.extensions, extension).is_empty() {
+                run_cli(
+                    &found.cli,
+                    &["--uninstall-extension".as_ref(), extension.as_ref()],
+                    &places.home,
+                    UNINSTALL_TIMEOUT,
+                )?;
+            }
         }
     }
-    if installed_versions(&found.extensions).is_empty() {
+    if all
+        .iter()
+        .all(|found| installed_versions(&found.extensions).is_empty())
+    {
         Ok(())
     } else {
         Err(Failure::Refused)
@@ -673,7 +714,7 @@ pub fn remove_everywhere() {
     let Some(places) = Places::of_this_pc() else {
         return;
     };
-    for found in EDITORS.iter().filter_map(|editor| find(editor, &places)) {
+    for found in EDITORS.iter().flat_map(|editor| find_all(editor, &places)) {
         for extension in [EXTENSION_ID, LEGACY_EXTENSION_ID] {
             if !installed_versions_of(&found.extensions, extension).is_empty() {
                 uninstall(&found, extension, &places.home);
@@ -860,6 +901,54 @@ mod tests {
         let devin = find(editor("windsurf"), &places).unwrap();
         assert_eq!(devin.cli, root.join("bin/devin-desktop.cmd"));
         assert_eq!(devin.extensions, places.home.join(".devin/extensions"));
+    }
+
+    #[test]
+    fn devin_is_left_alone_until_it_has_copied_windsurf() {
+        let pc = Pc::new("devin-first");
+        let product = |root: &Path, product: &str| {
+            fs::create_dir_all(root.join("resources/app")).unwrap();
+            fs::write(root.join("resources/app/product.json"), product).unwrap();
+        };
+        let devin = pc.editor("Devin", "Devin.exe", "bin/devin-desktop.cmd");
+        product(
+            &devin,
+            r#"{"dataFolderName":".devin","oldDataFolderName":".windsurf"}"#,
+        );
+        let places = pc.places();
+        let cli = |found: Found| found.cli;
+        // Nobody had Windsurf here: nothing to copy.
+        assert!(find(editor("windsurf"), &places).is_some());
+        // Windsurf was used, and Devin hasn't been opened since the update.
+        pc.extension(".windsurf", "openbar.openbar-terminal-bridge-1.1.1");
+        assert!(find(editor("windsurf"), &places).is_none());
+        // Windsurf still installed is served meanwhile.
+        let windsurf = pc.editor("Windsurf", "Windsurf.exe", "bin/windsurf.cmd");
+        product(&windsurf, r#"{"dataFolderName":".windsurf"}"#);
+        assert_eq!(
+            find(editor("windsurf"), &places).map(cli),
+            Some(windsurf.join("bin/windsurf.cmd"))
+        );
+        // Once Devin has been opened it comes first, and Remove finds both.
+        pc.extension(".devin", "someone.else-1.0.0");
+        let all = find_all(editor("windsurf"), &places);
+        assert_eq!(
+            all.into_iter().map(cli).collect::<Vec<_>>(),
+            [
+                devin.join("bin/devin-desktop.cmd"),
+                windsurf.join("bin/windsurf.cmd")
+            ]
+        );
+    }
+
+    #[test]
+    fn the_agent_app_is_no_editor_even_in_the_old_editors_folder() {
+        let pc = Pc::new("agent-app");
+        let root = pc.editor("Antigravity", "Antigravity.exe", "bin/antigravity.cmd");
+        touch(&root.join("resources/app/product.json"));
+        assert!(is_editor_folder(&root));
+        touch(&root.join("resources/app.asar"));
+        assert!(!is_editor_folder(&root));
     }
 
     #[test]
@@ -1250,17 +1339,24 @@ mod tests {
         let bin = pc.base.join("usr/bin");
         let mut places = pc.places();
         places.path = vec![bin.clone()];
-        // Google's agent app alone: its `antigravity` is the app, not an editor's
-        // command, even with the editor in the folder next to it.
+        // Google's agent app alone: its `antigravity` is the app, not an editor's command.
         let app = pc.base.join("opt/Antigravity/antigravity");
         touch(&app);
-        touch(
-            &pc.base
-                .join("opt/antigravity-ide/resources/app/product.json"),
-        );
+        touch(&pc.base.join("opt/Antigravity/resources/app.asar"));
         fs::create_dir_all(&bin).unwrap();
         std::os::unix::fs::symlink(&app, bin.join("antigravity")).unwrap();
         assert!(find(editor("antigravity"), &places).is_none());
+        // The 1.x editor further down PATH is still found, and so is one a
+        // package starts through a script of its own, as Arch's did.
+        let old = pc.base.join("usr/local/bin");
+        touch(&old.join("antigravity"));
+        places.path.push(old.clone());
+        let found = find(editor("antigravity"), &places).unwrap();
+        assert_eq!(found.cli, old.join("antigravity"));
+        assert_eq!(
+            found.extensions,
+            places.home.join(".antigravity/extensions")
+        );
         // With the editor's own command there, that one is used.
         touch(&bin.join("antigravity-ide"));
         let found = find(editor("antigravity"), &places).unwrap();
@@ -1283,5 +1379,44 @@ mod tests {
         let found = find(editor("windsurf"), &places).unwrap();
         assert_eq!(found.cli, bin.join("devin-desktop"));
         assert_eq!(found.extensions, places.home.join(".devin/extensions"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_editors_own_command_line_is_used_when_its_program_is_linked() {
+        let pc = Pc::new("linked");
+        let bin = pc.base.join("usr/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let mut places = pc.places();
+        places.path = vec![bin.clone()];
+        // Arch's devin-desktop-bin links the program itself, not `bin/devin-desktop`.
+        let devin = pc.base.join("opt/devin-desktop");
+        touch(&devin.join("devin-desktop"));
+        touch(&devin.join("bin/devin-desktop"));
+        fs::create_dir_all(devin.join("resources/app")).unwrap();
+        fs::write(
+            devin.join("resources/app/product.json"),
+            r#"{"dataFolderName":".devin","oldDataFolderName":".windsurf"}"#,
+        )
+        .unwrap();
+        let link = |to: &str, name: &str| {
+            std::os::unix::fs::symlink(devin.join(to), bin.join(name)).unwrap();
+        };
+        link("devin-desktop", "devin-desktop");
+        let found = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(found.cli, devin.join("bin/devin-desktop"));
+        assert_eq!(found.extensions, places.home.join(".devin/extensions"));
+        // The `windsurf` its .deb keeps is Devin again, left alone as Devin is
+        // until its first start.
+        link("bin/devin-desktop", "windsurf");
+        assert_eq!(find_all(editor("windsurf"), &places).len(), 1);
+        fs::create_dir_all(places.home.join(".windsurf")).unwrap();
+        assert!(find(editor("windsurf"), &places).is_none());
+        pc.extension(".devin", "someone.else-1.0.0");
+        assert!(find(editor("windsurf"), &places).is_some());
+        // A package that keeps no `bin` starts the editor through its own script.
+        fs::remove_dir_all(devin.join("bin")).unwrap();
+        let found = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(found.cli, bin.join("devin-desktop"));
     }
 }

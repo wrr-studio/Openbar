@@ -9,10 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - Linux: Reply and Open work in Antigravity IDE. Its 2.x builds run as `antigravity-ide`, a name Openbar didn't know, so a session in its terminal said "Replies can't reach this session yet" and the editor extension couldn't be installed. Install the extension once under Settings › Agents › Sessions.
-- Windows and Linux: Windsurf is reached under its new name, Devin. Sessions in its terminal take replies and Open, and the editor extension installs into it.
+- Windows and Linux: Windsurf is reached under its new name, Devin. Sessions in its terminal take replies and Open, and the editor extension installs into it. After an update from Windsurf, open Devin once first: it brings your settings and extensions over then.
 - Linux: installing the editor extension no longer opens Google's Antigravity app, which took over the `antigravity` command the editor had. Open brings the app forward under its newer program name, `antigravity-app`, too.
-- Linux: a session in Terminator is named as such, and Open brings its window forward.
-- Linux: the Antigravity agent is found when only Arch's package of the IDE is installed.
+- Linux: sessions in QTerminal, Terminator, MATE Terminal, LXTerminal, GNOME Console and XTerm are named by their terminal, and Open brings its window forward. It did nothing before.
+- Linux: the Antigravity agent is found when only the AUR's package of the IDE is installed.
+- Windows and Linux: the reply field of Antigravity's own agent says "Reply in Google Antigravity", as on the Mac.
 
 ## [3.19.0] - 2026-12-25
 

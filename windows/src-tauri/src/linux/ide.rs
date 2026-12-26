@@ -5,9 +5,9 @@
 //! home folder. Included by `hosts/bridge_installer.rs`, which keeps the types
 //! it works with private; Windows looks under Programs instead.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use super::{Editor, Found, Places};
+use super::{Editor, Found, Places, awaits_first_start, data_folder, is_editor_folder};
 
 /// The command and the data folder of an editor as its Linux builds name
 /// them, the newest name first.
@@ -27,30 +27,73 @@ fn names(id: &str) -> &'static [(&'static str, &'static str)] {
     }
 }
 
-/// Whether the command belongs to an editor: `<editor>/bin/<command>`, with
-/// VS Code's product.json in the editor's folder. The agent app's
-/// `antigravity` is the app itself, which would open for an extension.
-fn is_editors(cli: &Path) -> bool {
-    std::fs::canonicalize(cli)
-        .ok()
-        .and_then(|cli| Some(cli.parent()?.parent()?.join("resources/app/product.json")))
-        .is_some_and(|product| product.is_file())
+/// Whether the command is Google's agent app, which took over the name
+/// `antigravity` and would open for an extension. Its `resources/app.asar`
+/// is beside the program the command links to.
+fn is_agent_app(program: &Path) -> bool {
+    program
+        .parent()
+        .is_some_and(|folder| folder.join("resources/app.asar").is_file())
 }
 
-/// An editor installed system-wide: its command on PATH, its data in the home folder.
-pub fn find_on_path<'a>(editor: &'a Editor, places: &Places) -> Option<Found<'a>> {
-    names(editor.id).iter().find_map(|(command, data_folder)| {
-        let cli = places
+/// The editor's folder, from the program its command links to: usually
+/// `<editor>/bin/<command>`, in some packages `<editor>/<command>`. None for
+/// a package's own script in another place, which runs the editor's.
+fn folder_of(program: &Path) -> Option<PathBuf> {
+    program
+        .ancestors()
+        .skip(1)
+        .take(2)
+        .find(|folder| folder.join("resources/app/product.json").is_file())
+        .map(Path::to_path_buf)
+}
+
+/// Every editor of this kind installed system-wide, the newest name first:
+/// its command on PATH, its data in the home folder.
+pub fn all_on_path<'a>(editor: &'a Editor, places: &Places) -> Vec<Found<'a>> {
+    let mut all: Vec<Found> = Vec::new();
+    for (command, folder_name) in names(editor.id) {
+        let found = places
             .path
             .iter()
             .filter(|dir| dir.is_absolute())
             .map(|dir| dir.join(command))
-            .find(|cli| cli.is_file())
-            .filter(|cli| *command != "antigravity" || is_editors(cli))?;
-        Some(Found {
-            editor,
-            extensions: places.home.join(data_folder).join("extensions"),
-            cli,
-        })
-    })
+            .filter(|cli| cli.is_file())
+            .find_map(|cli| {
+                let program = std::fs::canonicalize(&cli).unwrap_or_else(|_| cli.clone());
+                if is_agent_app(&program) {
+                    return None;
+                }
+                let root = folder_of(&program);
+                if root
+                    .as_deref()
+                    .is_some_and(|root| awaits_first_start(&places.home, root))
+                {
+                    return None;
+                }
+                let named = root
+                    .as_deref()
+                    .and_then(|root| data_folder(root, "dataFolderName"));
+                Some(Found {
+                    editor,
+                    extensions: places
+                        .home
+                        .join(named.as_deref().unwrap_or(folder_name))
+                        .join("extensions"),
+                    // Arch's devin-desktop-bin links the editor's program, which
+                    // opens a window whatever it is told: its command line is in `bin`.
+                    cli: root
+                        .map(|root| root.join("bin").join(command))
+                        .filter(|own| own.is_file())
+                        .unwrap_or(cli),
+                })
+            });
+        // Devin's package keeps `windsurf` as a link: the same editor again.
+        if let Some(found) = found
+            && !all.iter().any(|other| other.extensions == found.extensions)
+        {
+            all.push(found);
+        }
+    }
+    all
 }

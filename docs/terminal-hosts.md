@@ -215,9 +215,19 @@ from the packages of December 2026:
 Two of the names belong to other programs too. `antigravity` (`antigravity-app`
 since 2.42) is now Google's agent app, which has no terminal and takes no
 extension, and `devin.exe` is also the Devin CLI. An editor has VS Code's
-`resources/app/product.json` beside its program, and the others don't
-(`hosts::is_editor`). The Mac goes by bundle identifiers, and Devin kept
-Windsurf's (`com.exafunction.windsurf`).
+`resources/app/product.json` beside its program and no `resources/app.asar`,
+which is how the agent app is packed (`hosts::is_editor`). The Mac goes by
+bundle identifiers, and Devin kept Windsurf's (`com.exafunction.windsurf`).
+
+Devin copies Windsurf's settings and extensions the first time it opens, and
+never does if its folders are already there, which its command line makes. So
+while `~/.windsurf` exists and `~/.devin/extensions` doesn't, the installer
+leaves Devin alone (`bridge_installer::awaits_first_start`); the extension
+comes over with the others. With an old and a new editor side by side, the
+extension goes into the new one, and Remove takes it out of both.
+
+An editor run by a system-wide Electron, as Arch's `code` and the AUR's
+`devin-desktop` are, has `electron` for a program and isn't recognized.
 
 ## Which tab is in front (#210)
 
