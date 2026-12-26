@@ -3,7 +3,7 @@
 // the agent answers with are looked at, compared and answered.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -107,7 +107,7 @@ writeFileSync(join(settings, "settings.json"), JSON.stringify({
   island: { language: "en-US", shareUsageStats: false, checkUpdates: false, sections: { agents: true, sessions: true }, festive: "never" },
   sessions: { previews: true },
 }));
-const app = spawn(exe, [], { env: { ...process.env, WEBKIT_INSPECTOR_HTTP_SERVER: "127.0.0.1:9333" }, stdio: "ignore" });
+const app = spawn(exe, [], { env: { ...process.env, WEBKIT_INSPECTOR_HTTP_SERVER: "127.0.0.1:9333" }, stdio: ["ignore", openSync(join(out, "app.log"), "a"), openSync(join(out, "app.log"), "a")] });
 app.on("exit", (code) => console.log("the app left with", code));
 
 /** The island's page through WebKit's inspector, which wraps each message in one for its target. */
@@ -152,7 +152,13 @@ async function attach(part) {
     return null;
   }, `a page with ${part}`, 60000);
 }
-const island = await attach("island.html");
+const island = await attach("island").catch(async (error) => {
+  console.log(error.message, "| app:", app.pid, app.exitCode);
+  await shot("no-island");
+  console.log(await fetch("http://127.0.0.1:9333/").then((r) => r.text()).catch((e) => String(e.cause ?? e)));
+  console.log(readFileSync(join(out, "app.log"), "utf8").slice(-3000));
+  process.exit(1);
+});
 const has = (selector, extra = "true") => island.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); return !!e && (${extra}); })()`);
 /** The middle of an element, in pixels of the screen. */
 const at = (selector, dx = 0.5, dy = 0.5) => until(() => island.evaluate(`(() => {
