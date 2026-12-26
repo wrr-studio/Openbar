@@ -5891,6 +5891,8 @@ pub mod installer {
                 // The app's own package, apart from the IDE's (Antigravity 2.42.0).
                 PathBuf::from("/opt/Antigravity/antigravity-app"),
                 PathBuf::from("/opt/Antigravity IDE/antigravity-ide"),
+                // Arch's package of the IDE.
+                PathBuf::from("/opt/antigravity-ide/antigravity-ide"),
             ]
         }
     }
@@ -12380,6 +12382,7 @@ mod tests {
         for program in [
             "/opt/Antigravity/antigravity-app",
             "/opt/Antigravity IDE/antigravity-ide",
+            "/opt/antigravity-ide/antigravity-ide",
         ] {
             assert!(apps.iter().any(|p| p == Path::new(program)), "{program}");
         }

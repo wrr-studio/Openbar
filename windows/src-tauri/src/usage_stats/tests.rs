@@ -219,6 +219,11 @@ fn terminals_map_to_fixed_ids() {
     );
     assert_eq!(terminal_id(HostKind::App, Some("Ghostty")), Some("ghostty"));
     assert_eq!(
+        terminal_id(HostKind::App, Some("Antigravity")),
+        Some("antigravity"),
+        "Google's agent app counts as it did under its editor's name"
+    );
+    assert_eq!(
         terminal_id(HostKind::App, Some("GNOME Terminal")),
         Some("gnome-terminal")
     );

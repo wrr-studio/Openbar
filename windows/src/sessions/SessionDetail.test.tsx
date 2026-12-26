@@ -230,6 +230,14 @@ it("takes a reply in a terminal with tabs on Linux, and names it when its tab ca
   );
 });
 
+it("sends a reply for Antigravity's own agent to Antigravity (#247)", () => {
+  vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+  const base = { ...demoSnapshot().sessions[0]!, phase: "finished" as const, permission: undefined };
+  const editor = { host: "vscode" as const, hostName: "Antigravity", acceptsReplies: false };
+  const own = { ...base, ...editor, provider: "antigravity" as const };
+  expect(renderToStaticMarkup(<SessionDetail session={own} />)).toContain("Reply in Google Antigravity");
+});
+
 it("leads a JetBrains session without the bridge plugin to Settings (#329)", () => {
   const base = { ...demoSnapshot().sessions[2]!, phase: "finished" as const, waitingFor: undefined };
   const without = { ...base, host: "jetbrains" as const, hostName: "PyCharm", acceptsReplies: false };

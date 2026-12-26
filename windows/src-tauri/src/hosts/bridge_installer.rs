@@ -158,27 +158,39 @@ fn product_files(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// `~/<dataFolderName>/extensions`, which is how the editors themselves work it out.
-fn extensions_folder(home: &Path, root: &Path, editor: &Editor) -> PathBuf {
-    let named = product_files(root)
+/// A folder of the home folder that the editor's product.json names under `key`.
+fn data_folder(root: &Path, key: &str) -> Option<String> {
+    product_files(root)
         .iter()
         .filter_map(|file| std::fs::read(file).ok())
         .filter_map(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .find_map(|product| product["dataFolderName"].as_str().map(str::to_owned))
+        .find_map(|product| product[key].as_str().map(str::to_owned))
         // Only ever a folder directly under the home folder.
         .filter(|name| {
             let mut parts = Path::new(name).components();
             matches!(parts.next(), Some(std::path::Component::Normal(_))) && parts.next().is_none()
-        });
+        })
+}
+
+/// `~/<dataFolderName>/extensions`, which is how the editors themselves work it out.
+fn extensions_folder(home: &Path, root: &Path, editor: &Editor) -> PathBuf {
+    let named = data_folder(root, "dataFolderName");
     home.join(named.as_deref().unwrap_or(editor.data_folder))
         .join("extensions")
 }
 
+/// The editor the extension goes in: the newest of its names installed here.
 fn find<'a>(editor: &'a Editor, places: &Places) -> Option<Found<'a>> {
+    find_all(editor, places).into_iter().next()
+}
+
+/// Every install of the editor, one for each extensions folder: an old one
+/// can still be there beside the one that replaced it.
+fn find_all<'a>(editor: &'a Editor, places: &Places) -> Vec<Found<'a>> {
     #[cfg(target_os = "linux")]
-    if let Some(found) = linux_ide::find_on_path(editor, places) {
-        return Some(found);
-    }
+    let mut all = linux_ide::all_on_path(editor, places);
+    #[cfg(not(target_os = "linux"))]
+    let mut all: Vec<Found> = Vec::new();
     let installed = places.roots.iter().flat_map(|root| {
         editor.folders.iter().flat_map(move |folder| {
             editor.clis.iter().flat_map(move |cli| {
@@ -195,17 +207,20 @@ fn find<'a>(editor: &'a Editor, places: &Places) -> Option<Found<'a>> {
         .iter()
         .filter(|dir| dir.is_absolute())
         .flat_map(|dir| editor.clis.iter().map(move |cli| dir.join(cli)));
-    installed
-        .chain(on_path)
-        .filter(|cli| cli.is_file())
-        .find_map(|cli| {
-            let root = install_root(&cli, editor)?;
-            Some(Found {
+    for cli in installed.chain(on_path).filter(|cli| cli.is_file()) {
+        let Some(root) = install_root(&cli, editor) else {
+            continue;
+        };
+        let extensions = extensions_folder(&places.home, &root, editor);
+        if !all.iter().any(|other| other.extensions == extensions) {
+            all.push(Found {
                 editor,
-                extensions: extensions_folder(&places.home, &root, editor),
+                extensions,
                 cli,
-            })
-        })
+            });
+        }
+    }
+    all
 }
 
 /// The versions an editor lists as installed. `extensions.json` is its own
@@ -428,7 +443,7 @@ fn install_found(found: &Found, bundled: &str, timeout: Duration) -> Result<(), 
     let work = WorkFolder::new()?;
     let vsix = work.0.join("openbar-terminal-bridge.vsix");
     write_vsix(&vsix)?;
-    run_cli(
+    let ran = run_cli(
         &found.cli,
         &[
             "--install-extension".as_ref(),
@@ -437,12 +452,14 @@ fn install_found(found: &Found, bundled: &str, timeout: Duration) -> Result<(), 
         ],
         &work.0,
         timeout,
-    )?;
-    // Some CLIs exit 0 after only printing what went wrong.
+    );
+    // What is installed counts, not how the CLI ended: some exit 0 after only
+    // printing what went wrong, and Antigravity IDE's can crash as it quits,
+    // with the extension in place.
     if state_of(&found.extensions, bundled) == State::Current {
         Ok(())
     } else {
-        Err(Failure::Refused)
+        ran.and(Err(Failure::Refused))
     }
 }
 
@@ -582,27 +599,37 @@ fn uninstall(found: &Found, id: &str, home: &Path) {
 /// (Settings' Remove), who then keeps it out.
 fn remove(id: &str, places: &Places) -> Result<(), Failure> {
     let _one_at_a_time = WORK.lock().unwrap_or_else(|poison| poison.into_inner());
-    let found = EDITORS
+    let all = EDITORS
         .iter()
         .find(|editor| editor.id == id)
-        .and_then(|editor| find(editor, places))
-        .ok_or(Failure::NotFound)?;
+        .map(|editor| find_all(editor, places))
+        .unwrap_or_default();
+    if all.is_empty() {
+        return Err(Failure::NotFound);
+    }
     // Kept out from now on, even if the editor's CLI fails half way.
     change_record(|record| record.removed_by_person(id));
-    for extension in [EXTENSION_ID, LEGACY_EXTENSION_ID] {
-        if !installed_versions_of(&found.extensions, extension).is_empty() {
-            run_cli(
-                &found.cli,
-                &["--uninstall-extension".as_ref(), extension.as_ref()],
-                &places.home,
-                UNINSTALL_TIMEOUT,
-            )?;
+    let here = |found: &Found, id: &str| !installed_versions_of(&found.extensions, id).is_empty();
+    let mut ran = Ok(());
+    for found in &all {
+        for extension in [EXTENSION_ID, LEGACY_EXTENSION_ID] {
+            if here(found, extension) {
+                ran = ran.and(run_cli(
+                    &found.cli,
+                    &["--uninstall-extension".as_ref(), extension.as_ref()],
+                    &places.home,
+                    UNINSTALL_TIMEOUT,
+                ));
+            }
         }
     }
-    if installed_versions(&found.extensions).is_empty() {
-        Ok(())
+    let left = all
+        .iter()
+        .any(|found| here(found, EXTENSION_ID) || here(found, LEGACY_EXTENSION_ID));
+    if left {
+        ran.and(Err(Failure::Refused))
     } else {
-        Err(Failure::Refused)
+        Ok(())
     }
 }
 
@@ -667,7 +694,7 @@ pub fn remove_everywhere() {
     let Some(places) = Places::of_this_pc() else {
         return;
     };
-    for found in EDITORS.iter().filter_map(|editor| find(editor, &places)) {
+    for found in EDITORS.iter().flat_map(|editor| find_all(editor, &places)) {
         for extension in [EXTENSION_ID, LEGACY_EXTENSION_ID] {
             if !installed_versions_of(&found.extensions, extension).is_empty() {
                 uninstall(&found, extension, &places.home);
@@ -836,6 +863,29 @@ mod tests {
             .read_to_string(&mut package)
             .unwrap();
         assert!(package.contains("openbar-terminal-bridge"));
+    }
+
+    #[test]
+    fn remove_finds_an_old_editor_beside_the_new_one() {
+        let pc = Pc::new("both");
+        let install = |name: &str, command: &str, data: &str| {
+            let cli = format!("bin/{command}.cmd");
+            let root = pc.editor(name, &format!("{name}.exe"), &cli);
+            fs::create_dir_all(root.join("resources/app")).unwrap();
+            fs::write(
+                root.join("resources/app/product.json"),
+                format!(r#"{{"dataFolderName":"{data}"}}"#),
+            )
+            .unwrap();
+            root.join(cli)
+        };
+        let old = install("Antigravity", "antigravity", ".antigravity");
+        let new = install("Antigravity IDE", "antigravity-ide", ".antigravity-ide");
+        let places = pc.places();
+        let all = find_all(editor("antigravity"), &places);
+        let clis: Vec<_> = all.into_iter().map(|found| found.cli).collect();
+        assert_eq!(clis, [new.clone(), old]);
+        assert_eq!(find(editor("antigravity"), &places).unwrap().cli, new);
     }
 
     #[test]
@@ -1063,6 +1113,18 @@ mod tests {
             );
             assert_eq!(install("vscode", &pc.places(), "1.1.0"), Ok(()));
             assert!(done.is_dir());
+
+            // Installed, then crashed on its way out, as Antigravity IDE's can.
+            fs::remove_dir_all(&done).unwrap();
+            script(&pc, &format!("mkdir -p '{}'; exit 134", done.display()));
+            assert_eq!(install("vscode", &pc.places(), "1.1.0"), Ok(()));
+
+            // Taken out goes by the same.
+            script(&pc, "exit 0");
+            assert_eq!(remove("vscode", &pc.places()), Err(Failure::Refused));
+            script(&pc, &format!("rmdir '{}'; exit 134", done.display()));
+            assert_eq!(remove("vscode", &pc.places()), Ok(()));
+            assert!(!done.exists());
         }
 
         #[test]
@@ -1201,7 +1263,11 @@ mod tests {
         let pc = Pc::new("unix");
         let bin = pc.base.join("usr/bin");
         touch(&bin.join("code"));
-        touch(&bin.join("antigravity"));
+        // The 1.x editor's package: the command links into the editor's folder.
+        let old = pc.base.join("usr/share/antigravity");
+        touch(&old.join("bin/antigravity"));
+        touch(&old.join("resources/app/product.json"));
+        std::os::unix::fs::symlink(old.join("bin/antigravity"), bin.join("antigravity")).unwrap();
         let mut places = pc.places();
         places.path = vec![PathBuf::from("relative"), bin.clone()];
         let code = find(editor("vscode"), &places).unwrap();
@@ -1213,5 +1279,93 @@ mod tests {
             places.home.join(".antigravity/extensions")
         );
         assert!(find(editor("windsurf"), &places).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn renamed_editors_are_found_by_their_new_commands() {
+        let pc = Pc::new("renamed");
+        let bin = pc.base.join("usr/bin");
+        let mut places = pc.places();
+        places.path = vec![bin.clone()];
+        // Google's agent app alone: its `antigravity` is the app, not an editor's command.
+        let app = pc.base.join("opt/Antigravity/antigravity");
+        touch(&app);
+        touch(&pc.base.join("opt/Antigravity/resources/app.asar"));
+        fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink(&app, bin.join("antigravity")).unwrap();
+        assert!(find(editor("antigravity"), &places).is_none());
+        // The 1.x editor further down PATH is still found, and so is one a
+        // package starts through a script of its own, as Arch's did.
+        let old = pc.base.join("usr/local/bin");
+        touch(&old.join("antigravity"));
+        places.path.push(old.clone());
+        let found = find(editor("antigravity"), &places).unwrap();
+        assert_eq!(found.cli, old.join("antigravity"));
+        assert_eq!(
+            found.extensions,
+            places.home.join(".antigravity/extensions")
+        );
+        // With the editor's own command there, that one is used.
+        touch(&bin.join("antigravity-ide"));
+        let found = find(editor("antigravity"), &places).unwrap();
+        assert_eq!(found.cli, bin.join("antigravity-ide"));
+        assert_eq!(
+            found.extensions,
+            places.home.join(".antigravity-ide/extensions")
+        );
+        assert!(lacks_bridge_in("antigravity", &places));
+        pc.extension(
+            ".antigravity-ide",
+            "openbar.openbar-terminal-bridge-1.1.1-universal",
+        );
+        assert!(!lacks_bridge_in("antigravity", &places));
+        // Windsurf before its new name, then Devin, which keeps the old command too.
+        touch(&bin.join("windsurf"));
+        let found = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(found.extensions, places.home.join(".windsurf/extensions"));
+        touch(&bin.join("devin-desktop"));
+        let found = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(found.cli, bin.join("devin-desktop"));
+        assert_eq!(found.extensions, places.home.join(".devin/extensions"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_editors_own_command_line_is_used_when_its_program_is_linked() {
+        let pc = Pc::new("linked");
+        let bin = pc.base.join("usr/bin");
+        fs::create_dir_all(&bin).unwrap();
+        let mut places = pc.places();
+        places.path = vec![bin.clone()];
+        // Arch's devin-desktop-bin links the program itself, not `bin/devin-desktop`.
+        let devin = pc.base.join("opt/devin-desktop");
+        touch(&devin.join("devin-desktop"));
+        touch(&devin.join("bin/devin-desktop"));
+        fs::create_dir_all(devin.join("resources/app")).unwrap();
+        fs::write(
+            devin.join("resources/app/product.json"),
+            r#"{"dataFolderName":".devin","oldDataFolderName":".windsurf"}"#,
+        )
+        .unwrap();
+        let link = |to: &str, name: &str| {
+            std::os::unix::fs::symlink(devin.join(to), bin.join(name)).unwrap();
+        };
+        link("devin-desktop", "devin-desktop");
+        let found = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(found.cli, devin.join("bin/devin-desktop"));
+        assert_eq!(found.extensions, places.home.join(".devin/extensions"));
+        // The `windsurf` its .deb keeps is Devin again, left alone as Devin is
+        // until its first start.
+        link("bin/devin-desktop", "windsurf");
+        assert_eq!(find_all(editor("windsurf"), &places).len(), 1);
+        fs::create_dir_all(places.home.join(".windsurf")).unwrap();
+        assert!(find(editor("windsurf"), &places).is_none());
+        pc.extension(".devin", "someone.else-1.0.0");
+        assert!(find(editor("windsurf"), &places).is_some());
+        // A package that keeps no `bin` starts the editor through its own script.
+        fs::remove_dir_all(devin.join("bin")).unwrap();
+        let found = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(found.cli, bin.join("devin-desktop"));
     }
 }

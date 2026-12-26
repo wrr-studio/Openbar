@@ -775,7 +775,8 @@ function unavailable(session: Session): string | null {
   if (session.waitingFor) return S.replyWhileDialog;
   if (session.background?.ended) return S.replyEnded;
   if (!session.acceptsReplies) {
-    if (session.provider === "cursor") return S.replyIn(session.provider);
+    // Their own windows take a reply only there, as on the Mac (#247).
+    if (session.provider === "cursor" || session.provider === "antigravity") return S.replyIn(session.provider);
     // Cline's extension takes a reply only in its own panel (#241).
     if (session.editor) return S.replyIn(session.provider);
     // The Claude app has no terminal to type into (#246).

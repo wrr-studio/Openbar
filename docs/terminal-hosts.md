@@ -188,7 +188,7 @@ found for Open or Reply.
 | Host | Open | Reply | How |
 |---|---|---|---|
 | Windows Terminal, classic console | tab, window | yes | console attach (`hosts/console.rs`); the window is the one that owns the console's hidden window, and when that window has several tabs, Open names the console with a mark for a moment and selects, through UI Automation, the one tab bearing it (a tab is named after its console's title, which several can share); a tab renamed by hand, or a pane beside others in its tab, isn't found, and only the window comes forward |
-| VS Code, Cursor, Antigravity, Windsurf | terminal | yes | IDE bridge (`hosts/bridge.rs`) |
+| VS Code, Cursor, Antigravity, Windsurf | terminal | yes | IDE bridge (`hosts/bridge.rs`); the programs each goes by are [below](#editors-that-changed-their-names) |
 | JetBrains IDEs, with the bridge plugin | project window, then the terminal tab | yes | the plugin, registered in `%LOCALAPPDATA%\Openbar\terminals\<IDE pid>.json` with a loopback port and a key (`hosts/jetbrains.rs`, `hosts/bridge.rs`) |
 | JetBrains IDEs without it | project window | no, says so | the project Claude Code's lock file lists, given to the IDE's launcher (`bin\idea64.exe <folder>`), else the IDE's window whose title names the folder |
 | zellij 0.44+ (native; zellij runs on Windows since 0.44) | tab and pane, then the console its client runs in | yes | `zellij.exe --session <name> action`, as on the Mac (`hosts/zellij.rs`) |
@@ -198,6 +198,40 @@ found for Open or Reply.
 | Alacritty | window | yes | the session's console through Alacritty's ConPTY, as for Windows Terminal; the window by the console's title ([below](#alacritty-326)) |
 | Warp | window, tab and pane | yes | the session's console through Warp's ConPTY, as for Windows Terminal; Open gives the pane's focus link to `warp.exe` (without one, a Warp from before May 2026, it only raises the window), then raises the window bearing the console's title, marked for a moment ([below](#warp-325)) |
 | Git Bash (mintty), Tabby, Hyper, ConEmu, Rio | window | no, says so | named from the process tree |
+
+## Editors that changed their names
+
+On Windows and Linux an editor is told by its program's name, and the bridge
+extension goes in through its command, so a rename breaks both. The names, read
+from the packages of December 2026:
+
+| Editor | Linux program and command | Windows program | Extensions |
+|---|---|---|---|
+| Antigravity IDE 2.x | `antigravity-ide` | `Antigravity IDE.exe` | `~/.antigravity-ide` |
+| Antigravity 1.x, the editor | `antigravity` | `Antigravity.exe` | `~/.antigravity` |
+| Devin 3.x, which Windsurf became | `devin-desktop` (its .deb keeps `windsurf` as a link) | `Devin.exe` | `~/.devin` |
+| Windsurf 2.x | `windsurf` | `Windsurf.exe` | `~/.windsurf` |
+
+On Linux `antigravity` (`antigravity-app` since 2.42) is now Google's agent app
+too, which has no terminal and takes no extension. An editor has VS Code's
+`resources/app/product.json` beside its program; the agent app is packed in a
+`resources/app.asar` (`linux/hosts.rs`, `linux/ide.rs`).
+
+On Windows `Devin.exe` is left out of the editors on purpose. A session in it is
+reached through its console, and Open brings the window forward, both with no
+extension; as an editor it would need one. (`devin.exe` is also the Devin CLI.)
+The Mac goes by bundle identifiers, and Devin kept Windsurf's
+(`com.exafunction.windsurf`).
+
+Devin offers to copy Windsurf's settings and extensions the first time it opens,
+and never does if its folders are already there, which its command line makes. So
+on Linux the installer leaves Devin alone while `~/.windsurf` exists and
+`~/.devin/extensions` doesn't, or is still being copied (`awaits_first_start`).
+With an old and a new editor side by side, the extension goes into the new one,
+and Remove takes it out of both.
+
+An editor run by a system-wide Electron, as Arch's `code` and the AUR's
+`devin-desktop` are, has `electron` for a program and isn't recognized.
 
 ## Which tab is in front (#210)
 
