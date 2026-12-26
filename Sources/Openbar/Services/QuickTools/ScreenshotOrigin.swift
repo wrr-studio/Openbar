@@ -7,10 +7,10 @@ import Darwin
 
 /// Which session a captured window belongs to (#659), so that a screenshot's
 /// Send to session starts on it: the session that started the window's app,
-/// the one whose server the browser shows, or the one whose project or name
-/// the window's title carries. Read on this Mac as the screenshot is taken
-/// and kept with it; nothing is asked of the network, and no permission is
-/// asked for. Kept in step with capture/origin.rs (origin_cases.json).
+/// the one whose server the browser shows, the one whose project or name the
+/// window's title carries, or the one that runs in it. Read on this Mac as
+/// the screenshot is taken and kept with it; nothing is asked of the network,
+/// and no permission is asked for. Kept in step with capture/origin.rs (origin_cases.json).
 enum ScreenshotOrigin {
     /// What is known of the window a screenshot was taken of.
     struct Facts: Equatable, Sendable {
@@ -20,11 +20,15 @@ enum ScreenshotOrigin {
         var address: String?
         /// The local ports its app is connected to.
         var ports: [Int] = []
+        /// Its app and everything under it.
+        var app: [Int32] = []
     }
 
     /// A session as far as a window can point at it.
     struct Candidate: Equatable, Sendable {
         let id: String
+        /// The process showing it; 0 when it runs elsewhere.
+        var pid: Int32 = 0
         /// Its project, folder, title and name.
         var names: [String] = []
         /// The ports its commands listen on.
@@ -49,7 +53,10 @@ enum ScreenshotOrigin {
         }
         if !served.isEmpty { return served }
         let parts = titleParts(facts.title)
-        return those { $0.names.contains { parts.contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) } }
+        let named = those { $0.names.contains { parts.contains($0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) } }
+        if !named.isEmpty { return named }
+        // Its own terminal, or the editor it runs in, whatever the title says.
+        return those { $0.pid > 1 && facts.app.contains($0.pid) }
     }
 
     /// The port of an address on this Mac; nil for any other address.
@@ -157,9 +164,10 @@ enum ScreenshotOrigin {
 
     private static func facts(of window: Window) -> Facts {
         let bundle = NSRunningApplication(processIdentifier: window.pid)?.bundleIdentifier ?? ""
+        let app = window.pid > 1 ? SessionRunning.Platform.table().tree(window.pid) : []
         return Facts(title: window.title, pid: window.pid,
                      address: browsers.contains(bundle) ? address(of: window) : nil,
-                     ports: connectedPorts(of: window.pid))
+                     ports: connectedPorts(of: app), app: app)
     }
 
     /// What page a browser's window shows, where Openbar may read it already:
@@ -207,10 +215,8 @@ enum ScreenshotOrigin {
 
     /// The ports on this Mac an app and what it started are connected to: a
     /// browser reaches a local server from a helper of its own.
-    static func connectedPorts(of pid: Int32) -> [Int] {
-        guard pid > 1 else { return [] }
-        let table = SessionRunning.Platform.table()
-        return Array(Set(table.tree(pid).flatMap(SessionRunning.Platform.connected))).sorted()
+    private static func connectedPorts(of app: [Int32]) -> [Int] {
+        Array(Set(app.flatMap(SessionRunning.Platform.connected))).sorted()
     }
 
     /// The sessions the captured window belongs to, by what they left running
@@ -218,7 +224,7 @@ enum ScreenshotOrigin {
     static func sessions(of facts: Facts, in sessions: [ClaudeSession], name: (ClaudeSession) -> String) -> [String] {
         let processes = facts.pid > 1 ? SessionRunning.processes() : [:]
         return self.sessions(of: facts, among: sessions.map { session in
-            Candidate(id: session.id,
+            Candidate(id: session.id, pid: session.host.remoteAlias == nil ? session.pid : 0,
                       names: [session.project, (session.cwd as NSString).lastPathComponent, session.title ?? "", session.name,
                               name(session)].filter { !$0.isEmpty },
                       ports: session.running.flatMap(\.ports), processes: processes[session.id] ?? [])

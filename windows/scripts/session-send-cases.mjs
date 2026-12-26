@@ -60,6 +60,8 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
       window.kept = [];
       window.answer = null;
       bridge.sessions.attachImage = async (image) => { window.kept.push(image); return { path: 'C:/pictures/' + window.kept.length + '.png', preview: image }; };
+      window.keyboard = 0;
+      bridge.setFocusable = async (focusable, take) => { if (focusable && take) window.keyboard += 1; };
       bridge.sessions.reply = async (...reply) => { window.sent.push(reply); return window.answer; };
       const count = ${count};
       if (count) {
@@ -82,6 +84,31 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
     deviceScaleFactor: scale,
     mobile: false,
   });
+  // Three sessions: the island grows as far as they need, a reason under the words included.
+  await open(3);
+  await click(".shot-send-open");
+  await until(`!!document.querySelector('.shot-send-list')`, "the short list opens");
+  assert.equal(await evaluate("window.keyboard"), 1, "the island takes the keyboard for the words");
+  await click(".shot-send-field");
+  assert.equal(await evaluate("window.keyboard"), 2, "and again on a click, as on Linux that alone doesn't");
+  await pause(900);
+  await shot(`0-short-${scale}`);
+  const spare = () =>
+    evaluate(`(() => {
+      const list = document.querySelector('.shot-send-list');
+      const last = [...list.children].at(-1).getBoundingClientRect();
+      const root = document.querySelector('.n-capture-preview').getBoundingClientRect();
+      return { left: root.bottom - last.bottom, hidden: list.scrollHeight - list.clientHeight };
+    })()`);
+  const short = await spare();
+  assert(short.left >= 8 && short.left < 60 && short.hidden <= 1, `a short list: ${JSON.stringify(short)}`);
+  await evaluate(`window.answer = 'unreachable'`);
+  await click(".shot-send-go");
+  await until(`!!document.querySelector('.shot-send-problem')`, "the reason shows");
+  await pause(200);
+  const told = await spare();
+  assert(told.left >= 0 && told.hidden <= 1, `with a reason: ${JSON.stringify(told)}`);
+
   await open(20);
   assert.equal(
     await evaluate(`document.querySelector('.shot-toolbar button').className`),
@@ -172,7 +199,10 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
   await evaluate(`window.answer = null`);
   await key("Enter", 13);
   await until(`window.sent.length === 2`, "it is sent");
-  await until(`/Sent to Session 17/.test(document.querySelector('.shot-status')?.innerText ?? '')`, "it says where");
+  await until(
+    `(() => { const e = document.querySelector('.shot-sent span'); return !!e && /Sent to Session 17/.test(e.innerText) && e.checkVisibility() && +getComputedStyle(e).opacity === 1; })()`,
+    "it says where, for all to see",
+  );
   await shot(`6-sent-${scale}`);
   const result = await evaluate(`(async () => {
     const [id, words, paths] = window.sent[1];

@@ -1,9 +1,9 @@
 {
   "about": "Which session a captured window belongs to (#659): read by capture/origin.rs and Tests/ScreenshotOriginTests.swift.",
   "sessions": [
-    { "id": "shop", "names": ["shop", "checkout-fix"], "ports": [5173], "processes": [410, 411] },
-    { "id": "shop-2", "names": ["shop", "Cart totals"], "ports": [], "processes": [] },
-    { "id": "api", "names": ["api", "Rate limits"], "ports": [3000, 9229], "processes": [520] },
+    { "id": "shop", "pid": 400, "names": ["shop", "checkout-fix"], "ports": [5173], "processes": [410, 411] },
+    { "id": "shop-2", "pid": 500, "names": ["shop", "Cart totals"], "ports": [], "processes": [] },
+    { "id": "api", "pid": 510, "names": ["api", "Rate limits"], "ports": [3000, 9229], "processes": [520] },
     { "id": "docs", "names": ["my-app.docs"], "ports": [80], "processes": [] }
   ],
   "windows": [
@@ -29,6 +29,25 @@
     { "about": "unsaved, as the Mac joins it", "title": "● cart.ts — api — Cursor", "expect": ["api"] },
     { "about": "two sessions in one project", "title": "shop – cart.ts", "expect": ["shop", "shop-2"] },
     { "about": "the terminal showing the session", "title": "✳ Rate limits", "expect": ["api"] },
+    {
+      "about": "its terminal, whose title names nobody",
+      "title": "✳ Claude Code",
+      "pid": 390,
+      "app": [390, 395, 510],
+      "expect": ["api"]
+    },
+    {
+      "about": "a terminal of two, and the title tells which",
+      "title": "✳ Cart totals",
+      "app": [390, 400, 500],
+      "expect": ["shop-2"]
+    },
+    {
+      "about": "a terminal of two that doesn't tell",
+      "title": "zsh",
+      "app": [390, 400, 500],
+      "expect": ["shop", "shop-2"]
+    },
     { "about": "a dot in the name", "title": "index.md - my-app.docs (Workspace) - Zed", "expect": ["docs"] },
     { "about": "part of a word is no name", "title": "shopping list - Notes", "expect": [] },
     { "about": "nothing known", "title": "", "expect": [] }

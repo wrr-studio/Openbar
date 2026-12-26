@@ -5,7 +5,7 @@ import { useLocale, t, tf } from "../i18n";
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Grip, Move, Pin, QrCode, Save, Send, Share2, TextSelect, Trash2, X } from "lucide-react";
+import { Check, Copy, Grip, Move, Pin, QrCode, Save, Send, Share2, TextSelect, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { composeWith } from "../sessions/compose";
 import { usePlacement } from "../sessions/placement";
@@ -15,7 +15,7 @@ import { useVoice } from "../sessions/voice";
 import { bridge, inTauri } from "../shared/bridge";
 import { onLinux } from "../shared/platform";
 import { usePageLayer } from "../island/pageLayer";
-import { useIsland } from "../island/store";
+import { captureList, useIsland } from "../island/store";
 import { runCapture } from "../tools/capture";
 import type { Aside, Draft } from "./aside";
 import { PreviewCountdown } from "./countdown";
@@ -34,6 +34,14 @@ export interface Info {
   pinned: boolean;
   /** The message this screenshot was taken for (#659). */
   draft?: Draft | null;
+}
+
+/** The rows its list of sessions opens with: the field that filters them, New session, and the pictures already kept. */
+function listRows(pictures: number): number {
+  const { sessions, canStart, canStartCodex, startableAgents } = useSessions.getState().snapshot;
+  const listed = sendTargets(sessions).length;
+  const starts = canStart || canStartCodex || !!startableAgents?.length;
+  return listed + (listed > 1 ? 1 : 0) + (starts ? 1 : 0) + (pictures ? 1.5 : 0);
 }
 
 /** How long "Sent to …" stays before the preview closes. */
@@ -106,20 +114,26 @@ export function Preview({
   usePageLayer(embedded && sending, back);
   usePageLayer(embedded && tool !== null, back);
 
+  // The island opens a preview without the keyboard, and on Linux a click doesn't bring it.
+  const takeKeyboard = () => {
+    if (embedded) void bridge.setFocusable(true, true);
+  };
   const openSending = () => {
+    takeKeyboard();
     setError(false);
     setStatus("");
     setSending(true);
     void request("preview_sending", { sending: true }).catch(() => {});
-    if (embedded) useIsland.setState({ captureSending: true });
-    else void request("preview_grow", { grown: true }).catch(report);
+    const rows = listRows(info?.draft?.pictures.length ?? 0);
+    if (embedded) useIsland.setState({ captureSending: rows });
+    else void request("preview_grow", { added: captureList(rows) }).catch(report);
   };
   const leaveSending = () => {
     setSending(false);
     setTool(null);
     void request("preview_sending", { sending: false }).catch(() => {});
-    if (embedded) useIsland.setState({ captureSending: false });
-    else void request("preview_grow", { grown: false }).catch(report);
+    if (embedded) useIsland.setState({ captureSending: 0 });
+    else void request("preview_grow", { added: 0 }).catch(report);
   };
   // A screenshot taken to go with others opens on their message.
   useEffect(() => {
@@ -127,7 +141,6 @@ export function Preview({
     setDraft(info.draft);
     setMarks(info.draft.marks ?? []);
     openSending();
-    if (embedded) void bridge.setFocusable(true, true);
   }, [info]);
 
   const likely = () =>
@@ -317,6 +330,7 @@ export function Preview({
   return (
     <main
       className={`shot-preview${embedded ? " shot-preview--embedded" : ""}${sending ? " is-sending" : ""}${tool ? " is-drawing" : ""}${sentTo ? " is-sent" : ""}`}
+      onPointerDownCapture={sending ? takeKeyboard : undefined}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => {
         setHovered(false);
@@ -400,6 +414,16 @@ export function Preview({
               />
             ) : null}
           </div>
+          {sending ? (
+            <p className="shot-sent" role="status">
+              {sentTo ? (
+                <>
+                  <Check size={15} strokeWidth={2.5} aria-hidden />
+                  <span>{tf("windows.send.sentTo", sentTo)}</span>
+                </>
+              ) : null}
+            </p>
+          ) : null}
         </div>
       )}
       {sending ? (
@@ -530,11 +554,11 @@ export function Preview({
         )}
       </nav>
       <p
-        className={`shot-status${error ? " error" : ""}${embedded && !status && !sentTo ? " is-quiet" : ""}`}
+        className={`shot-status${error ? " error" : ""}${embedded && !status ? " is-quiet" : ""}`}
         role="status"
-        title={sentTo ? undefined : displayedStatus || info?.saved || undefined}
+        title={displayedStatus || info?.saved || undefined}
       >
-        {(sentTo ? tf("windows.send.sentTo", sentTo) : displayedStatus) ||
+        {displayedStatus ||
           (info
             ? `${info.saved ? t("notchFiles.saved") : t("windows.screenshot-preview.automaticSaveFailed")} · ${info.copied ? t("scratchpad.copied") : t("windows.screenshot-preview.clipboardCopyFailed")}`
             : t("windows.screenshot-preview.loadingScreenshot"))}

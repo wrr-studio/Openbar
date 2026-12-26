@@ -3,10 +3,10 @@
 
 //! Which session a captured window belongs to (#659), so that a screenshot's
 //! **Send to session** starts on it: the session that started the window's
-//! app, the one whose server the browser shows, or the one whose project or
-//! name the window's title carries. Read on this computer as the screenshot
-//! is taken and kept with it; nothing is asked of the network. Kept in step
-//! with ScreenshotOrigin.swift (origin_cases.json).
+//! app, the one whose server the browser shows, the one whose project or name
+//! the window's title carries, or the one that runs in it. Read on this
+//! computer as the screenshot is taken and kept with it; nothing is asked of
+//! the network. Kept in step with ScreenshotOrigin.swift (origin_cases.json).
 
 use std::sync::{Mutex, mpsc};
 use std::time::Duration;
@@ -20,12 +20,16 @@ pub struct Facts {
     pub address: Option<String>,
     /// The local ports its app is connected to.
     pub ports: Vec<u16>,
+    /// Its app and everything under it.
+    pub app: Vec<u32>,
 }
 
 /// A session as far as a window can point at it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Candidate {
     pub id: String,
+    /// The process showing it; 0 when it runs elsewhere.
+    pub pid: u32,
     /// Its project, folder, title and name.
     pub names: Vec<String>,
     /// The ports its commands listen on.
@@ -60,11 +64,16 @@ pub fn sessions_of(facts: &Facts, candidates: &[Candidate]) -> Vec<String> {
         return served;
     }
     let parts = title_parts(&facts.title);
-    those(&|c| {
+    let named = those(&|c| {
         c.names
             .iter()
             .any(|name| parts.contains(&name.trim().to_lowercase()))
-    })
+    });
+    if !named.is_empty() {
+        return named;
+    }
+    // Its own terminal, or the editor it runs in, whatever the title says.
+    those(&|c| c.pid > 1 && facts.app.contains(&c.pid))
 }
 
 /// The port of an address on this computer; None for any other address.
@@ -192,11 +201,13 @@ mod platform {
             )
         };
         let browser = class.starts_with("Chrome_WidgetWin") || class == "MozillaWindowClass";
+        let app = crate::sessions::running::reach_of(pid);
         Some(super::Facts {
             title,
             pid,
             address: browser.then(|| address(hwnd)).flatten(),
-            ports: crate::sessions::running::connected_ports(pid),
+            ports: app.ports,
+            app: app.processes,
         })
     }
 
@@ -245,11 +256,13 @@ mod platform {
             return None;
         }
         let (title, pid) = crate::linux::screen::window_facts(window)?;
+        let app = crate::sessions::running::reach_of(pid);
         Some(super::Facts {
             title,
             pid,
             address: None,
-            ports: crate::sessions::running::connected_ports(pid),
+            ports: app.ports,
+            app: app.processes,
         })
     }
 }
@@ -280,6 +293,7 @@ mod tests {
             .iter()
             .map(|s| Candidate {
                 id: s["id"].as_str().unwrap().to_owned(),
+                pid: s["pid"].as_u64().unwrap_or(0) as u32,
                 names: strings(&s["names"]),
                 ports: serde_json::from_value(s["ports"].clone()).unwrap_or_default(),
                 processes: serde_json::from_value(s["processes"].clone()).unwrap_or_default(),
@@ -293,6 +307,7 @@ mod tests {
                 pid: case["pid"].as_u64().unwrap_or(0) as u32,
                 address: case["address"].as_str().map(str::to_owned),
                 ports: serde_json::from_value(case["ports"].clone()).unwrap_or_default(),
+                app: serde_json::from_value(case["app"].clone()).unwrap_or_default(),
             };
             assert_eq!(
                 sessions_of(&facts, &candidates),
