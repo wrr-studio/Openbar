@@ -114,7 +114,12 @@ export function Preview({
   usePageLayer(embedded && sending, back);
   usePageLayer(embedded && tool !== null, back);
 
+  // The island opens a preview without the keyboard, and on Linux a click doesn't bring it.
+  const takeKeyboard = () => {
+    if (embedded) void bridge.setFocusable(true, true);
+  };
   const openSending = () => {
+    takeKeyboard();
     setError(false);
     setStatus("");
     setSending(true);
@@ -136,7 +141,6 @@ export function Preview({
     setDraft(info.draft);
     setMarks(info.draft.marks ?? []);
     openSending();
-    if (embedded) void bridge.setFocusable(true, true);
   }, [info]);
 
   const likely = () =>
@@ -326,6 +330,7 @@ export function Preview({
   return (
     <main
       className={`shot-preview${embedded ? " shot-preview--embedded" : ""}${sending ? " is-sending" : ""}${tool ? " is-drawing" : ""}${sentTo ? " is-sent" : ""}`}
+      onPointerDownCapture={sending ? takeKeyboard : undefined}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => {
         setHovered(false);
