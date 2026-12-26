@@ -111,7 +111,7 @@ const app = spawn(exe, [], { env: { ...process.env, WEBKIT_INSPECTOR_HTTP_SERVER
 app.on("exit", (code) => console.log("the app left with", code));
 
 /** The island's page through WebKit's inspector, which wraps each message in one for its target. */
-async function attach(part) {
+async function attach(part, ms = 60000) {
   const tryOne = (path) =>
     new Promise((done) => {
       const ws = new WebSocket("ws://127.0.0.1:9333" + path);
@@ -150,7 +150,7 @@ async function attach(part) {
       if (page) return page;
     }
     return null;
-  }, `a page with ${part}`, 60000);
+  }, `a page with ${part}`, ms);
 }
 const island = await attach("island").catch(async (error) => {
   console.log(error.message, "| app:", app.pid, app.exitCode);
@@ -182,6 +182,12 @@ try {
   await island.evaluate(`(() => { const t = window.__TAURI_INTERNALS__, was = t.invoke; window.__log = []; t.invoke = (name, ...rest) => { const p = was(name, ...rest); if (/capture|reply|attach|preview/.test(name)) p.then((r) => window.__log.push(name + ' -> ' + JSON.stringify(r)?.slice(0, 300)), (e) => window.__log.push(name + ' !! ' + JSON.stringify(e)?.slice(0, 300))); return p; }; return 1; })()`);
   await island.evaluate(`window.dispatchEvent(new Event("openbar:screenshot")), 1`);
   await pause(2500);
+  const overlay = await attach("capture.html", 6000).catch(() => null);
+  if (overlay) {
+    await overlay.evaluate("(window.__raf = 0, window.__t = 0, requestAnimationFrame(() => (window.__raf = 1)), setTimeout(() => (window.__t = 1), 0), 1)");
+    await pause(1000);
+    console.log("overlay:", await overlay.evaluate("JSON.stringify({ state: document.visibilityState, raf: window.__raf, timer: window.__t, text: document.body.innerText.slice(0, 80), canvas: document.querySelectorAll('canvas').length, w: innerWidth, h: innerHeight })"));
+  } else console.log("no overlay page");
   await shot("selecting");
   await drag([W * 0.215, H * 0.305], [W * 0.75, H * 0.83], 24);
   await until(() => has(".shot-preview img", "e.complete"), "the preview shows", 15000);
