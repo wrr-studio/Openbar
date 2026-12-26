@@ -239,6 +239,11 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     pub fn facts(window: isize) -> Option<super::Facts> {
+        // On GNOME's Wayland the X server knows only some of the windows: one
+        // it doesn't have may lie over this one, unless this is the one in use.
+        if crate::linux::wm::through_xwayland() && !crate::linux::screen::in_front(window) {
+            return None;
+        }
         let (title, pid) = crate::linux::screen::window_facts(window)?;
         Some(super::Facts {
             title,

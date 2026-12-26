@@ -65,23 +65,49 @@ fn from_bgra(bgra: &[u8], width: u32, height: u32, pitch: usize) -> Frame {
     }
 }
 
-/// The display's picture, `monitor` being its rect in desktop pixels.
+/// Why there is no picture of the display.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoPicture {
+    /// The desktop asks the person first (GNOME), and they said no.
+    NotAllowed,
+    Failed,
+}
+
+/// The display's picture, for what looks at it by itself; `monitor` is its
+/// rect in desktop pixels.
 pub fn capture(monitor: isize, rect: Rect) -> Option<Frame> {
-    #[cfg(windows)]
-    {
-        imp::duplicate(monitor, rect).or_else(|| imp::bitblt(rect))
-    }
     #[cfg(target_os = "linux")]
     {
         let _ = monitor;
         crate::linux::screen::grab(rect)
+    }
+    #[cfg(not(target_os = "linux"))]
+    take(monitor, rect).ok()
+}
+
+/// The display's picture for a person who asked for it: on GNOME's Wayland
+/// the desktop may ask them back.
+pub fn take(monitor: isize, rect: Rect) -> Result<Frame, NoPicture> {
+    #[cfg(windows)]
+    {
+        imp::duplicate(monitor, rect)
+            .or_else(|| imp::bitblt(rect))
+            .ok_or(NoPicture::Failed)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = monitor;
+        crate::linux::screen::take(rect).map_err(|refused| match refused {
+            crate::linux::portal::Refused::NotAllowed => NoPicture::NotAllowed,
+            _ => NoPicture::Failed,
+        })
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = monitor;
         // Designing on the Mac: a grey test card the size of the display.
         let (w, h) = (rect.width.max(1) as u32, rect.height.max(1) as u32);
-        Some(Frame {
+        Ok(Frame {
             width: w,
             height: h,
             rgba: [96, 96, 96, 255].repeat((w * h) as usize),

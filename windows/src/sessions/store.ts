@@ -86,6 +86,8 @@ interface SessionsState {
   allowAll(queue: PermissionQueue): Promise<number>;
   setDraft(id: string, text: string): void;
   addAttachments(id: string, images: ReplyAttachment[]): void;
+  /** Puts a picture where another one was, with the marks drawn on it (#659). */
+  replaceAttachment(id: string, path: string, image: ReplyAttachment): void;
   removeAttachment(id: string, path: string): void;
   rename(id: string, name: string): void;
   /** `batch` names an Allow all click, so the app lists the ask once it went through (#281). */
@@ -248,6 +250,14 @@ export const useSessions = create<SessionsState>()((set, get) => ({
       attachments: {
         ...s.attachments,
         [id]: [...(s.attachments[id] ?? []), ...images].slice(0, 5),
+      },
+    })),
+
+  replaceAttachment: (id, path, image) =>
+    set((s) => ({
+      attachments: {
+        ...s.attachments,
+        [id]: (s.attachments[id] ?? []).map((one) => (one.path === path ? image : one)),
       },
     })),
 

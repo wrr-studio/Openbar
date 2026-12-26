@@ -28,6 +28,7 @@ import { checkGestures } from "./gestures-cases.mjs";
 import { checkIslandShortcut } from "./island-shortcut-cases.mjs";
 import { checkScreenshotPreview } from "./screenshot-preview-cases.mjs";
 import { checkSessionSend } from "./session-send-cases.mjs";
+import { checkTurnPictures } from "./turn-pictures-cases.mjs";
 import { checkCaptures } from "./captures-cases.mjs";
 import { checkNotificationOpen } from "./notification-open-cases.mjs";
 import { checkMusicSources } from "./music-source-cases.mjs";
@@ -198,6 +199,9 @@ try {
     await checkNotificationOpen({ send, evaluate, base: server.resolvedUrls.local[0] });
   } else if (process.argv.includes("--captures")) {
     await checkCaptures({ send, evaluate, base: server.resolvedUrls.local[0] });
+  } else if (process.argv.includes("--turn-pictures")) {
+    const part = process.argv.find((arg) => arg.startsWith("--part="))?.slice(7);
+    await checkTurnPictures({ send, evaluate, base: server.resolvedUrls.local[0], part });
   } else if (process.argv.includes("--session-send")) {
     // --scale=1.5 runs one display scale alone, so several can go at once.
     const only = Number(process.argv.find((arg) => arg.startsWith("--scale="))?.slice(8));

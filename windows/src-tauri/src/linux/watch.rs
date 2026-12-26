@@ -227,7 +227,8 @@ impl Source {
     /// display in pixels).
     pub fn grab(&mut self, crop: Area, space: (f64, f64)) -> Grab {
         let frame = match self.kind {
-            // `screen::grab` asks the X server or, on Wayland, grim.
+            // `screen::grab` asks the X server or, on Wayland, grim: never the
+            // portal, whose every picture flashes the screen.
             Kind::Display { monitor, .. } => screen::grab(display_rect(monitor, crop)),
             Kind::Window { hwnd, .. } => {
                 let Some((connection, _)) = self.connection.as_ref() else {

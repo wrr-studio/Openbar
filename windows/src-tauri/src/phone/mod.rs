@@ -259,7 +259,7 @@ mod host {
     /// Nothing of it is kept on the computer.
     fn screenshot() -> Option<Vec<u8>> {
         let (monitor, rect) = crate::capture::monitor_under_cursor()?;
-        let frame = crate::capture::snapshot::capture(monitor, rect)?;
+        let frame = crate::capture::snapshot::take(monitor, rect).ok()?;
         let (rgba, width, height) = fit(frame.rgba, frame.width, frame.height, SCREEN_SIDE)?;
         crate::shell::encode_png(&rgba, width, height)
     }

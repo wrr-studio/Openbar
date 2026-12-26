@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "Porównaj przed i po",
   "windows.turnPictures.before": "Przed",
   "windows.turnPictures.after": "Po",
-  "windows.turnPictures.failed": "Nie udało się tego zrobić z tym obrazem."
+  "windows.turnPictures.failed": "Nie udało się tego zrobić z tym obrazem.",
+  "windows.tools.notAllowed": "Openbar nie ma zgody na robienie zrzutów ekranu. Zezwól na to w ustawieniach systemu, w uprawnieniach aplikacji."
 }

@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "前後を比較",
   "windows.turnPictures.before": "前",
   "windows.turnPictures.after": "後",
-  "windows.turnPictures.failed": "この画像ではできませんでした。"
+  "windows.turnPictures.failed": "この画像ではできませんでした。",
+  "windows.tools.notAllowed": "Openbarにはスクリーンショットの撮影が許可されていません。システム設定のアプリの権限で許可してください。"
 }

@@ -5411,6 +5411,7 @@ export type CatalogKey =
   | "windows.tools.micMuteCaption"
   | "windows.tools.noLanguage"
   | "windows.tools.noLanguageDetail"
+  | "windows.tools.notAllowed"
   | "windows.tools.recordingNoSound"
   | "windows.tools.recordingSaved"
   | "windows.tools.showItem"

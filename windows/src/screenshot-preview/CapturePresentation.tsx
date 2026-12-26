@@ -22,10 +22,7 @@ export function CapturePresentation({ id, geometry, size }: { id: string; geomet
   const plain = CAPTURE_CONTENT + header.pageTopInset - header.headerTopInset;
   const room = size.height - header.headerTopInset - insets.bottom;
   // Fitted as without the list, so the picture stays where it is; the list takes what was added.
-  const fit = fitContent(
-    { width: size.width - 2 * insets.horizontal, height: room - added },
-    { width, height: plain },
-  );
+  const fit = fitContent({ width: size.width - 2 * insets.horizontal, height: room - added }, { width, height: plain });
   const height = sending && fit.scale > 0 ? (room - fit.y) / fit.scale : plain;
   return (
     <div

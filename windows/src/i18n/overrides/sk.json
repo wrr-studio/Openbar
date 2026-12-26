@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "Porovnať pred a po",
   "windows.turnPictures.before": "Pred",
   "windows.turnPictures.after": "Po",
-  "windows.turnPictures.failed": "S týmto obrázkom sa to nepodarilo."
+  "windows.turnPictures.failed": "S týmto obrázkom sa to nepodarilo.",
+  "windows.tools.notAllowed": "Openbar nemá povolenie robiť snímky obrazovky. Povoľte to v nastaveniach systému v povoleniach aplikácie."
 }

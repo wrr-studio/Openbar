@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "Comparar antes y después",
   "windows.turnPictures.before": "Antes",
   "windows.turnPictures.after": "Después",
-  "windows.turnPictures.failed": "No se pudo hacer con esta imagen."
+  "windows.turnPictures.failed": "No se pudo hacer con esta imagen.",
+  "windows.tools.notAllowed": "Openbar no tiene permiso para hacer capturas de pantalla. Permítelo en los ajustes del sistema, en los permisos de la aplicación."
 }

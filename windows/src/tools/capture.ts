@@ -67,6 +67,8 @@ export function noticeFor(outcome: CaptureOutcome): Notice | null {
       return { ...base, title: outcome.value, detail: S.colorCopied, image: swatch(outcome.hex) };
     case "recording":
       return null;
+    case "notAllowed":
+      return { ...base, title: S.captureFailed, detail: S.notAllowed, duration: 7 };
     case "failed":
       return { ...base, title: S.captureFailed };
   }

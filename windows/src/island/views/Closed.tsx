@@ -234,7 +234,7 @@ export function NoticeView(props: { notice: Notice; geometry: Geometry; size: Si
         {notice.image && !mascot ? (
           <img
             key={notice.image}
-            className="n-notice-image"
+            className={`n-notice-image${notice.session ? " is-agents" : ""}`}
             src={notice.image}
             alt=""
             onError={(event) => {
@@ -428,7 +428,7 @@ export function NoticeTile(props: { notice: Notice; geometry: Geometry; size: Si
           {notice.image && !mascot ? (
             <img
               key={notice.image}
-              className="n-notice-image"
+              className={`n-notice-image${notice.session ? " is-agents" : ""}`}
               src={notice.image}
               alt=""
               onError={(event) => {
@@ -601,7 +601,7 @@ export function NoticeColumn(props: { notice: Notice; geometry: Geometry; size: 
           ) : notice.image ? (
             <img
               key={notice.image}
-              className="n-notice-image"
+              className={`n-notice-image${notice.session ? " is-agents" : ""}`}
               src={notice.image}
               alt=""
               onError={(event) => {

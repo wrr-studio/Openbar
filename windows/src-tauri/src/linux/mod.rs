@@ -37,6 +37,7 @@ pub mod net;
 pub mod net_process;
 pub mod ocr;
 pub mod paths;
+pub mod portal;
 pub mod process;
 pub mod pulse;
 pub mod recorder;

@@ -173,30 +173,54 @@ pub enum Outcome {
     },
     /// Recording now; `recorder://ended` tells how it finished.
     Recording,
+    /// The desktop asks before a picture is taken (GNOME), and the answer was no.
+    NotAllowed,
     Failed {
         message: String,
     },
+}
+
+/// Why no selection came of it.
+enum Unselected {
+    /// The person's own choice, or another selection under way.
+    Cancelled,
+    NoPicture(snapshot::NoPicture),
 }
 
 /// Waits for the person to choose an area (or a point when picking a
 /// colour) on the display under the pointer. See the module docs.
 pub async fn select_area<R: Runtime>(app: &AppHandle<R>, purpose: Purpose) -> Option<Selection> {
     let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || select(&app, purpose).map(|(s, _)| s))
+    tauri::async_runtime::spawn_blocking(move || select(&app, purpose).ok().map(|(s, _)| s))
         .await
         .ok()
         .flatten()
 }
 
 /// The selection and the frozen picture it was made on. Blocking.
-fn select<R: Runtime>(app: &AppHandle<R>, purpose: Purpose) -> Option<(Selection, Arc<Frame>)> {
+fn select<R: Runtime>(
+    app: &AppHandle<R>,
+    purpose: Purpose,
+) -> Result<(Selection, Arc<Frame>), Unselected> {
     let shared = app.state::<Shared>();
     if shared.busy.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        return None;
+        return Err(Unselected::Cancelled);
     }
     let _busy = Busy(&shared.busy);
-    let (handle, monitor) = platform::monitor_under_cursor()?;
-    let frame = Arc::new(snapshot::capture(handle, monitor)?);
+    let (handle, monitor) = platform::monitor_under_cursor()
+        .ok_or(Unselected::NoPicture(snapshot::NoPicture::Failed))?;
+    let frame = Arc::new(snapshot::take(handle, monitor).map_err(Unselected::NoPicture)?);
+    select_on(app, purpose, monitor, frame).ok_or(Unselected::Cancelled)
+}
+
+/// The selection on the picture of `monitor`.
+fn select_on<R: Runtime>(
+    app: &AppHandle<R>,
+    purpose: Purpose,
+    monitor: Rect,
+    frame: Arc<Frame>,
+) -> Option<(Selection, Arc<Frame>)> {
+    let shared = app.state::<Shared>();
     let (tx, rx) = mpsc::channel();
     let id = {
         let mut next = shared.next.lock().unwrap();
@@ -501,8 +525,15 @@ fn run<R: Runtime>(
     if purpose == Purpose::Watch {
         return Outcome::Cancelled;
     }
-    let Some((selection, frame)) = select(app, purpose) else {
-        return Outcome::Cancelled;
+    let (selection, frame) = match select(app, purpose) {
+        Ok(selected) => selected,
+        Err(Unselected::Cancelled) => return Outcome::Cancelled,
+        Err(Unselected::NoPicture(snapshot::NoPicture::NotAllowed)) => return Outcome::NotAllowed,
+        Err(Unselected::NoPicture(snapshot::NoPicture::Failed)) => {
+            return Outcome::Failed {
+                message: "no picture of the screen".into(),
+            };
+        }
     };
     let local = Rect {
         x: selection.rect.x - selection.monitor.x,

@@ -7,76 +7,21 @@ import { invoke } from "@tauri-apps/api/core";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { bridge } from "../shared/bridge";
-import { useIsland } from "../island/store";
-import { holdWindow, windowKeepsPixels } from "../island/surface/hits";
+import { useImageDialog } from "./imageDialog";
 
 export function ImagePreview({ image, label, onClose }: { image: string; label: string; onClose(): void }) {
   useLocale();
-  const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const [closing, setClosing] = useState(false);
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>();
-  const requestClose = useRef(() => setClosing(true)).current;
-  useEffect(() => {
-    if (!closing) return;
-    const still = windowKeepsPixels || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(onClose, still ? 0 : 180);
-    return () => window.clearTimeout(timer);
-  }, [closing, onClose]);
-  useEffect(() => {
-    const previousFocus = document.activeElement;
-    const popup = dialog.current;
-    const wasPinned = useIsland.getState().pinned;
-    useIsland.getState().setPinned(true);
-    const release = holdWindow(popup, requestClose);
-    // A click beside the last picture gave the keyboard to another window: Escape is this one's again.
-    if (windowKeepsPixels) void bridge.setFocusable(true, true);
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      requestClose();
-    };
-    window.addEventListener("keydown", key, true);
-    popup?.showModal();
-    closeButton.current?.focus();
-    return () => {
-      window.removeEventListener("keydown", key, true);
-      popup?.close();
-      useIsland.getState().setPinned(wasPinned);
-      release();
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
-    };
-  }, [requestClose]);
+  const { dialog, closing, requestClose, handlers } = useImageDialog(onClose, { first: closeButton });
   return (
-    <dialog
-      ref={dialog}
-      className={`s-image-preview${closing ? " is-closing" : ""}`}
-      aria-label={label}
-      onCancel={(event) => {
-        event.preventDefault();
-        requestClose();
-      }}
-      onClick={(event) => {
-        event.stopPropagation();
-        const rect = event.currentTarget.getBoundingClientRect();
-        if (
-          event.target === event.currentTarget &&
-          (event.clientX < rect.left ||
-            event.clientX > rect.right ||
-            event.clientY < rect.top ||
-            event.clientY > rect.bottom)
-        )
-          requestClose();
-      }}
-    >
+    <dialog ref={dialog} className={`s-image-preview${closing ? " is-closing" : ""}`} aria-label={label} {...handlers}>
       <button
         ref={closeButton}
         type="button"
         className="s-image-preview-close"
         aria-label={t("windows.sessions.closeImagePreview")}
-        onClick={requestClose}
+        onClick={() => void requestClose()}
       >
         <X size={18} />
       </button>

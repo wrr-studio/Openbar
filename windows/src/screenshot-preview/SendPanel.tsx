@@ -10,6 +10,7 @@ import { ArrowUp, Check, ImagePlus, Loader2, Plus, Search, TriangleAlert, X } fr
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type RefObject, useEffect, useId, useMemo, useRef, useState } from "react";
 import { t, tf, useLocale } from "../i18n";
+import { attachProblem } from "../sessions/attach";
 import { displayName } from "../sessions/format";
 import { ProviderMark } from "../sessions/glyphs";
 import { IMAGE_LIMIT } from "../sessions/paste";
@@ -125,16 +126,6 @@ export function SendPanel({
     return [...pictures, kept.current.picture];
   };
 
-  const reason = (error: unknown) => {
-    const text = error instanceof Error ? error.message : String(error);
-    // The attachments' own refusals are in English.
-    return text === "Image must be smaller than 20 MB"
-      ? t("windows.sessions.imageMustBeSmallerThan20MB")
-      : text.startsWith("Cannot save") || text === "Invalid image"
-        ? t("windows.sessions.cannotAttachImage")
-        : text;
-  };
-
   const act = async (work: () => Promise<void>) => {
     setWorking(true);
     setBusy(true);
@@ -142,7 +133,7 @@ export function SendPanel({
     try {
       await work();
     } catch (error) {
-      setProblem(reason(error));
+      setProblem(attachProblem(error));
     } finally {
       setWorking(false);
       setBusy(false);

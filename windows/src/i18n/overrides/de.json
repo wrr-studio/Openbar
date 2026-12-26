@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "Vorher und nachher vergleichen",
   "windows.turnPictures.before": "Vorher",
   "windows.turnPictures.after": "Nachher",
-  "windows.turnPictures.failed": "Das hat mit diesem Bild nicht geklappt."
+  "windows.turnPictures.failed": "Das hat mit diesem Bild nicht geklappt.",
+  "windows.tools.notAllowed": "Openbar darf keine Bildschirmfotos aufnehmen. Erlaube es in den Systemeinstellungen bei den App-Berechtigungen."
 }

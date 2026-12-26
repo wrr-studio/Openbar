@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "Порівняти до і після",
   "windows.turnPictures.before": "До",
   "windows.turnPictures.after": "Після",
-  "windows.turnPictures.failed": "З цим зображенням не вдалося."
+  "windows.turnPictures.failed": "З цим зображенням не вдалося.",
+  "windows.tools.notAllowed": "Openbar не дозволено робити знімки екрана. Дозвольте це в налаштуваннях системи, у дозволах застосунку."
 }

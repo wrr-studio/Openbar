@@ -99,6 +99,9 @@ export const S = {
   get captureFailed() {
     return t("screenshot.captureFailed");
   },
+  get notAllowed() {
+    return t("windows.tools.notAllowed");
+  },
   get textCopied() {
     return t("s.ocrCopied");
   },

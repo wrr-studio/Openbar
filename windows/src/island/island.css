@@ -1038,6 +1038,11 @@ input:focus-visible {
   object-fit: cover;
   flex: none;
 }
+/* The agent's picture (#659): a white one keeps an edge. */
+.n-notice-image.is-agents {
+  outline: 1px solid rgb(255 255 255 / 20%);
+  outline-offset: -1px;
+}
 
 /* Pages lay out against their usable body, rather than the full-screen webview. */
 .n-page {

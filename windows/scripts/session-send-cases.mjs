@@ -74,7 +74,14 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
     await pause(900);
   };
 
-  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, screenWidth: 1440, screenHeight: 900, deviceScaleFactor: scale, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 900,
+    screenWidth: 1440,
+    screenHeight: 900,
+    deviceScaleFactor: scale,
+    mobile: false,
+  });
   await open(20);
   assert.equal(
     await evaluate(`document.querySelector('.shot-toolbar button').className`),
@@ -89,7 +96,9 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
   const after = await box(".shot-picture img");
   await shot(`2-list-${scale}`);
   assert(
-    Math.abs(before.x - after.x) < 1.5 && Math.abs(before.y - after.y) < 1.5 && Math.abs(before.width - after.width) < 1.5,
+    Math.abs(before.x - after.x) < 1.5 &&
+      Math.abs(before.y - after.y) < 1.5 &&
+      Math.abs(before.width - after.width) < 1.5,
     `the picture stays where it is: ${JSON.stringify({ before, after })}`,
   );
 
@@ -130,7 +139,7 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
     const r = await box(".shot-picture img");
     return [r.x + r.width * x, r.y + r.height * y];
   };
-  await click('.shot-tool:nth-of-type(2)');
+  await click(".shot-tool:nth-of-type(2)");
   await pause(700);
   const large = await box(".shot-picture img");
   assert(large.width > after.width * 1.2, `drawn on, the picture is larger: ${after.width} to ${large.width}`);
@@ -139,7 +148,7 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
   await mouse("mouseMoved", (from[0] + to[0]) / 2, (from[1] + to[1]) / 2);
   await mouse("mouseMoved", ...to);
   await mouse("mouseReleased", ...to, 0);
-  await click('.shot-tool:nth-of-type(4)');
+  await click(".shot-tool:nth-of-type(4)");
   await mouse("mousePressed", ...(await place(0.1, 0.8)));
   await mouse("mouseReleased", ...(await place(0.1, 0.8)), 0);
   await pause(150);
@@ -211,7 +220,10 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
     await open(2);
     await click(".shot-send-open");
     await until(`!!document.querySelector('.shot-send')`, "the list opens without motion");
-    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.shot-send')).animationName`), "shot-send-fade");
+    assert.equal(
+      await evaluate(`getComputedStyle(document.querySelector('.shot-send')).animationName`),
+      "shot-send-fade",
+    );
     await motion("no-preference");
   }
   console.log(`Session send: ${scale * 100} % passed.`);

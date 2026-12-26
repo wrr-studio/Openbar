@@ -87,4 +87,5 @@ export type CaptureOutcome =
   | { kind: "noLanguage" }
   | { kind: "color"; value: string; hex: string }
   | { kind: "recording" }
+  | { kind: "notAllowed" }
   | { kind: "failed"; message: string };

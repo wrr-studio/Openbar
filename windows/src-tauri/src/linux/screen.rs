@@ -9,7 +9,8 @@
 //! On Wayland no app may read the screen by itself: the picture comes from
 //! `grim` (the screencopy protocol of sway, Hyprland and other wlroots
 //! compositors) or, on KDE, Spectacle, the display is the one the compositor has focused, and the
-//! selection overlay is a layer surface over it.
+//! selection overlay is a layer surface over it. GNOME, where Openbar runs through
+//! XWayland, gives it through the desktop portal (`portal.rs`).
 
 use tauri::{Runtime, WebviewWindow};
 use x11rb::connection::Connection;
@@ -17,6 +18,7 @@ use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{self, AtomEnum, ConnectionExt as _, ImageFormat, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
+use super::portal::{self, Refused};
 use crate::capture::Rect;
 use crate::capture::snapshot::Frame;
 
@@ -36,6 +38,30 @@ fn rgba_from_bgrx(data: &[u8], width: usize, rows: usize, stride: usize, out: &m
         for px in data[y * stride..y * stride + width * 4].as_chunks::<4>().0 {
             out.extend_from_slice(&[px[2], px[1], px[0], 255]);
         }
+    }
+}
+
+/// The picture of `rect` (desktop pixels) for a person who asked for one. The
+/// desktop may ask them first whether Openbar may take it (the portal), so
+/// what looks at the screen by itself uses `grab`.
+pub fn take(rect: Rect) -> Result<Frame, Refused> {
+    let tools = if crate::linux::wm::through_xwayland() {
+        None
+    } else {
+        grab(rect)
+    };
+    let x11 = !crate::linux::wm::native_wayland();
+    match tools {
+        Some(frame) => Ok(frame),
+        None if x11 && !crate::linux::wm::through_xwayland() => Err(Refused::Failed),
+        None => match portal::picture() {
+            Ok(picture) => desktop()
+                .and_then(|desktop| part(&picture, desktop, rect))
+                .ok_or(Refused::Failed),
+            // No portal: what XWayland shows is still a picture.
+            Err(Refused::Missing) if x11 => grab(rect).ok_or(Refused::Failed),
+            Err(refused) => Err(refused),
+        },
     }
 }
 
@@ -150,17 +176,89 @@ fn grab_wayland(rect: Rect) -> Option<Frame> {
     }
 }
 
-/// On Wayland without grim or Spectacle no picture of the screen can be
-/// taken: the phone's /screen says so.
+/// On Wayland without grim, Spectacle or a portal no picture of the screen
+/// can be taken: the phone's /screen says so.
 pub fn wayland_tool_missing() -> bool {
     tool_missing(
         crate::linux::wm::native_wayland(),
         crate::linux::wl_clipboard::installed,
+        portal::available,
     )
 }
 
-fn tool_missing(wayland: bool, installed: impl Fn(&str) -> bool) -> bool {
-    wayland && !installed("grim") && !installed("spectacle")
+fn tool_missing(
+    wayland: bool,
+    installed: impl Fn(&str) -> bool,
+    portal: impl FnOnce() -> bool,
+) -> bool {
+    wayland && !installed("grim") && !installed("spectacle") && !portal()
+}
+
+/// All of the desktop, over every display.
+fn desktop() -> Option<Rect> {
+    let displays = if crate::linux::wm::native_wayland() {
+        crate::linux::gtk_main::on_main(|| {
+            use gtk::gdk::prelude::MonitorExt;
+            let display = gtk::gdk::Display::default()?;
+            let monitors = (0..display.n_monitors()).filter_map(|i| display.monitor(i));
+            let places = monitors.map(|monitor| {
+                let place = monitor.geometry();
+                Rect {
+                    x: place.x(),
+                    y: place.y(),
+                    width: place.width(),
+                    height: place.height(),
+                }
+            });
+            Some(places.collect::<Vec<_>>())
+        })??
+    } else {
+        let (connection, root) = connect()?;
+        displays(&connection, root)?
+    };
+    around(&displays)
+}
+
+fn around(displays: &[Rect]) -> Option<Rect> {
+    let left = displays.iter().map(|d| d.x).min()?;
+    let top = displays.iter().map(|d| d.y).min()?;
+    Some(Rect {
+        x: left,
+        y: top,
+        width: displays.iter().map(|d| d.x + d.width).max()? - left,
+        height: displays.iter().map(|d| d.y + d.height).max()? - top,
+    })
+}
+
+/// `rect` of a picture of the whole `desktop`, in the desktop's own pixels: a
+/// scaled display makes the picture larger than the desktop says it is.
+fn part(picture: &gtk::gdk_pixbuf::Pixbuf, desktop: Rect, rect: Rect) -> Option<Frame> {
+    let across = f64::from(picture.width()) / f64::from(desktop.width.max(1));
+    let down = f64::from(picture.height()) / f64::from(desktop.height.max(1));
+    // Of other proportions it is a picture of something else.
+    if (across / down - 1.0).abs() > 0.02 {
+        return None;
+    }
+    let at = |value: i32, scale: f64| (f64::from(value) * scale).round() as i32;
+    let (left, top) = (at(rect.x - desktop.x, across), at(rect.y - desktop.y, down));
+    let whole = Rect {
+        x: left,
+        y: top,
+        width: at(rect.x - desktop.x + rect.width, across).min(picture.width()) - left,
+        height: at(rect.y - desktop.y + rect.height, down).min(picture.height()) - top,
+    };
+    let frame = crop_pixbuf(picture, whole)?;
+    let (width, height) = (rect.width as u32, rect.height as u32);
+    if (frame.width, frame.height) == (width, height) {
+        return Some(frame);
+    }
+    let large = image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba)?;
+    let filter = image::imageops::FilterType::Triangle;
+    Some(Frame {
+        width,
+        height,
+        rgba: image::imageops::resize(&large, width, height, filter).into_raw(),
+    })
 }
 
 /// The picture of `rect` cut from Spectacle's picture of the whole desktop (KDE).
@@ -223,23 +321,24 @@ pub fn monitor_under_cursor() -> Option<(isize, Rect)> {
     let (connection, root) = connect()?;
     let pointer = connection.query_pointer(root).ok()?.reply().ok()?;
     let (x, y) = (i32::from(pointer.root_x), i32::from(pointer.root_y));
+    let rects = displays(&connection, root)?;
+    let at = containing(&rects, x, y)?;
+    Some((at as isize, rects[at]))
+}
+
+fn displays(connection: &RustConnection, root: Window) -> Option<Vec<Rect>> {
     let monitors = connection
         .randr_get_monitors(root, true)
         .ok()?
         .reply()
         .ok()?;
-    let rects: Vec<Rect> = monitors
-        .monitors
-        .iter()
-        .map(|m| Rect {
-            x: i32::from(m.x),
-            y: i32::from(m.y),
-            width: i32::from(m.width),
-            height: i32::from(m.height),
-        })
-        .collect();
-    let at = containing(&rects, x, y)?;
-    Some((at as isize, rects[at]))
+    let rects = monitors.monitors.iter().map(|m| Rect {
+        x: i32::from(m.x),
+        y: i32::from(m.y),
+        width: i32::from(m.width),
+        height: i32::from(m.height),
+    });
+    Some(rects.collect())
 }
 
 /// Which rect holds the point; the nearest one when none does.
@@ -375,6 +474,23 @@ fn window_at_inner(x: i32, y: i32) -> Option<isize> {
     Some(0)
 }
 
+/// Whether the window has the keyboard, as the window manager says.
+pub fn in_front(window: isize) -> bool {
+    let active = || {
+        let (connection, root) = connect()?;
+        let asked = connection.intern_atom(false, b"_NET_ACTIVE_WINDOW").ok()?;
+        let active = asked.reply().ok()?.atom;
+        connection
+            .get_property(false, root, active, AtomEnum::WINDOW, 0, 1)
+            .ok()?
+            .reply()
+            .ok()?
+            .value32()?
+            .next()
+    };
+    window != 0 && active().is_some_and(|active| active as isize == window)
+}
+
 /// A window's title and its app's process, for the session it belongs to (#659).
 pub fn window_facts(window: isize) -> Option<(String, u32)> {
     let (connection, _) = connect()?;
@@ -410,12 +526,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_screenshot_on_wayland_needs_grim_or_spectacle() {
-        assert!(tool_missing(true, |_| false));
-        assert!(!tool_missing(true, |tool| tool == "grim"));
-        assert!(!tool_missing(true, |tool| tool == "spectacle"));
+    fn a_screenshot_on_wayland_needs_grim_spectacle_or_a_portal() {
+        assert!(tool_missing(true, |_| false, || false));
+        assert!(!tool_missing(true, |tool| tool == "grim", || false));
+        assert!(!tool_missing(true, |tool| tool == "spectacle", || false));
+        assert!(!tool_missing(true, |_| false, || true), "the portal");
         assert!(
-            !tool_missing(false, |_| false),
+            !tool_missing(false, |_| false, || false),
             "X11 reads the screen itself"
         );
     }
@@ -440,6 +557,44 @@ mod tests {
         assert_eq!(&frame.rgba[..4], &[rgb[1], rgb[2], rgb[3], 255]);
         let (_, display) = monitor_under_cursor().expect("a display");
         assert_eq!((display.width, display.height), (1920, 1080));
+    }
+
+    #[test]
+    fn a_part_of_the_desktop_is_the_same_at_any_scale() {
+        let rect = |x, y, width, height| Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        // Two displays, the second one lower: 300 x 120 in the desktop's pixels.
+        let desktop = around(&[rect(0, 0, 100, 80), rect(100, 20, 200, 100)]).unwrap();
+        assert_eq!(desktop, rect(0, 0, 300, 120));
+        assert!(around(&[]).is_none());
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let at = |v: i32| (f64::from(v) * scale).round() as i32;
+            let picture = gtk::gdk_pixbuf::Pixbuf::new(
+                gtk::gdk_pixbuf::Colorspace::Rgb,
+                false,
+                8,
+                at(300),
+                at(120),
+            )
+            .unwrap();
+            picture.fill(0x11223300);
+            // A window at 140, 40, 20 x 20.
+            for y in at(40)..at(60) {
+                for x in at(140)..at(160) {
+                    picture.put_pixel(x as u32, y as u32, 0xaa, 0xbb, 0xcc, 0);
+                }
+            }
+            let second = part(&picture, desktop, rect(100, 20, 200, 100)).unwrap();
+            assert_eq!((second.width, second.height), (200, 100), "at {scale}");
+            assert_eq!(second.pixel(50, 30), Some([0xaa, 0xbb, 0xcc]), "at {scale}");
+            assert_eq!(second.pixel(35, 30), Some([0x11, 0x22, 0x33]), "at {scale}");
+            assert_eq!(second.pixel(65, 30), Some([0x11, 0x22, 0x33]), "at {scale}");
+            assert!(part(&picture, rect(0, 0, 300, 200), rect(0, 0, 9, 9)).is_none());
+        }
     }
 
     #[test]

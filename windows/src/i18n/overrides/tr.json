@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "Öncesi ve sonrasını karşılaştır",
   "windows.turnPictures.before": "Önce",
   "windows.turnPictures.after": "Sonra",
-  "windows.turnPictures.failed": "Bu resimle yapılamadı."
+  "windows.turnPictures.failed": "Bu resimle yapılamadı.",
+  "windows.tools.notAllowed": "Openbar’ın ekran görüntüsü alma izni yok. Sistem ayarlarında, uygulamanın izinlerinden izin verin."
 }

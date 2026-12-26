@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "比較前後",
   "windows.turnPictures.before": "之前",
   "windows.turnPictures.after": "之後",
-  "windows.turnPictures.failed": "無法對這張圖片執行此操作。"
+  "windows.turnPictures.failed": "無法對這張圖片執行此操作。",
+  "windows.tools.notAllowed": "Openbar 未獲准擷取螢幕截圖。請在系統設定的應用程式權限中允許。"
 }

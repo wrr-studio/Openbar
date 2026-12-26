@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "对比前后",
   "windows.turnPictures.before": "之前",
   "windows.turnPictures.after": "之后",
-  "windows.turnPictures.failed": "无法对这张图片执行此操作。"
+  "windows.turnPictures.failed": "无法对这张图片执行此操作。",
+  "windows.tools.notAllowed": "Openbar 未获准截屏。请在系统设置的应用权限中允许。"
 }

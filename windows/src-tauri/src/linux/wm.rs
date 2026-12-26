@@ -47,6 +47,12 @@ pub fn native_wayland() -> bool {
     session_is_wayland(env("WAYLAND_DISPLAY"), env("GDK_BACKEND"))
 }
 
+/// Whether GTK runs through XWayland on a Wayland desktop, as on GNOME: the X
+/// server then has only the windows that do the same.
+pub fn through_xwayland() -> bool {
+    std::env::var("WAYLAND_DISPLAY").is_ok_and(|v| !v.is_empty()) && !native_wayland()
+}
+
 fn session_is_wayland(display: Option<String>, backend: Option<String>) -> bool {
     display.is_some()
         && backend.is_none_or(|b| {

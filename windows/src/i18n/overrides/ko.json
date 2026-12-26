@@ -1767,5 +1767,6 @@
   "windows.turnPictures.compare": "전후 비교",
   "windows.turnPictures.before": "전",
   "windows.turnPictures.after": "후",
-  "windows.turnPictures.failed": "이 그림으로는 할 수 없었습니다."
+  "windows.turnPictures.failed": "이 그림으로는 할 수 없었습니다.",
+  "windows.tools.notAllowed": "Openbar에 스크린샷 촬영 권한이 없습니다. 시스템 설정의 앱 권한에서 허용해 주세요."
 }

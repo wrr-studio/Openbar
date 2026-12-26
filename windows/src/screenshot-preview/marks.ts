@@ -6,6 +6,8 @@
 // so they land on the same place whatever size and display scale it is shown
 // at, and one routine draws them on the screen and into the picture sent.
 
+import { t } from "../i18n";
+
 export type Tool = "pen" | "arrow" | "box" | "number";
 export const TOOLS: Tool[] = ["pen", "arrow", "box", "number"];
 
@@ -197,6 +199,19 @@ export function sentSize(size: Size): Size {
   return { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
 }
 
+/** The picture at its own size with its marks, as PNG: what the clipboard takes. */
+export function picturePng(image: HTMLImageElement, marks: Mark[]): string {
+  const size = { width: image.naturalWidth, height: image.naturalHeight };
+  const canvas = document.createElement("canvas");
+  canvas.width = size.width;
+  canvas.height = size.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error(t("windows.sessions.cannotReadImage"));
+  ctx.drawImage(image, 0, 0);
+  drawMarks(ctx, marks, size);
+  return canvas.toDataURL("image/png");
+}
+
 const bytesOf = (dataUrl: string) => Math.floor((dataUrl.length - dataUrl.indexOf(",") - 1) * 0.75);
 
 /**
@@ -219,7 +234,7 @@ export function pictureToSend(image: HTMLImageElement, marks: Mark[]): string {
   canvas.width = sent.width;
   canvas.height = sent.height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("no canvas");
+  if (!ctx) throw new Error(t("windows.sessions.cannotReadImage"));
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(image, 0, 0, sent.width, sent.height);
   ctx.scale(sent.width / size.width, sent.height / size.height);

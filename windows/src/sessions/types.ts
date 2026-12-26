@@ -7,6 +7,8 @@
 // `chat` comes only while a page (the island or the panel) has that session
 // open (sessions_focus).
 
+import type { Mark } from "../screenshot-preview/marks";
+
 export type Phase =
   "generating" | "runningTool" | "waitingPermission" | "waitingInput" | "background" | "limited" | "finished" | "idle";
 
@@ -816,6 +818,8 @@ export const leftTyped = (failure: ReplyFailure | null): boolean => failure === 
 export interface ReplyAttachment {
   path: string;
   preview: string;
+  /** What it was before the marks on it, so they can be changed (#659). */
+  drawn?: { source: string; marks: Mark[] };
 }
 
 /** A picture the agent made in a turn (#659). */
