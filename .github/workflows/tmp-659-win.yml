@@ -1,0 +1,57 @@
+name: TEMP Windows check of 659
+on:
+  push:
+    branches: ["tmp/ci-659-win"]
+permissions:
+  contents: read
+env:
+  RUST_TOOLCHAIN: "1.99.1"
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Build
+        shell: bash
+        working-directory: windows
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+          bun install --frozen-lockfile
+          bunx tauri build --debug --no-bundle
+          ls -l src-tauri/target/debug/*.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openbar-windows
+          path: windows/src-tauri/target/debug/Openbar.exe
+          if-no-files-found: error
+          retention-days: 3
+  drive:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: openbar-windows
+          path: app
+      - name: A screen of a usual size, and a recorder
+        shell: powershell
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          choco install ffmpeg -y --no-progress | Select-Object -Last 2
+          exit 0
+      - name: Drive the app
+        shell: bash
+        run: node .e2e/win.mjs app/Openbar.exe shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 7
