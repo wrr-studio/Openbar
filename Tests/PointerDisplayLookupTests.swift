@@ -63,6 +63,8 @@ enum PointerDisplayLookupContract {
         let hideOpenbarWindows = false
         let protectedWindowIDs: Set<CGWindowID> = []
         func route(_ capture: ScreenshotSelectionController.Capture) {}
+        func captureWillBegin() {}
+        func captureDidEnd() {}
     }
 
     /// `SpaceWindowBridge` over a fixed Space topology.
