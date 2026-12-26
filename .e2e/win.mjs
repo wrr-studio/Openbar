@@ -144,6 +144,9 @@ const heard = () => (existsSync(join(out, "heard.jsonl")) ? readFileSync(join(ou
 try {
   await until(() => island.evaluate(`document.body.innerText.length > 0 || !!document.querySelector('[class*="island"]')`), "the island draws");
   await pause(6000);
+  // The page in front, by a click on it, past the terminals.
+  await click(W * 0.68, H * 0.8);
+  await pause(700);
   console.log("in front:", await act("front"));
   await shot("desktop");
 
