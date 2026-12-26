@@ -17,14 +17,15 @@ enum ScreenshotOriginTests {
                 return suite.expect(false, "origin_cases.json is readable")
             }
             let candidates = sessions.map {
-                ScreenshotOrigin.Candidate(id: $0["id"] as? String ?? "", names: $0["names"] as? [String] ?? [],
-                                           ports: $0["ports"] as? [Int] ?? [],
+                ScreenshotOrigin.Candidate(id: $0["id"] as? String ?? "", pid: Int32($0["pid"] as? Int ?? 0),
+                                           names: $0["names"] as? [String] ?? [], ports: $0["ports"] as? [Int] ?? [],
                                            processes: ($0["processes"] as? [Int] ?? []).map(Int32.init))
             }
             for window in windows {
                 let facts = ScreenshotOrigin.Facts(title: window["title"] as? String ?? "",
                                                    pid: Int32(window["pid"] as? Int ?? 0),
-                                                   address: window["address"] as? String, ports: window["ports"] as? [Int] ?? [])
+                                                   address: window["address"] as? String, ports: window["ports"] as? [Int] ?? [],
+                                                   app: (window["app"] as? [Int] ?? []).map(Int32.init))
                 let found = ScreenshotOrigin.sessions(of: facts, among: candidates)
                 suite.expect(found == window["expect"] as? [String], "\(window["about"] ?? ""): \(found)")
             }

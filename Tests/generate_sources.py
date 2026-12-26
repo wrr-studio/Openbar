@@ -1656,6 +1656,8 @@ def main():
           + "}\nfinal class Preview {\n"
           + declaration(preview, "    enum Action {")
           + "var keyMonitor: Any?\nvar closed = false\nvar shownInNotch = true\nlet presentationID = UUID()\n"
+          + "struct Send { var isOpen = false }\nvar send = Send()\nvar sendKeys: [UInt16] = []\n"
+          + "func handleSendKey(_ event: NSEvent, in panel: NSPanel) -> Bool { sendKeys.append(event.keyCode); return event.keyCode == UInt16(kVK_Escape) }\n"
           + "var actions: [Action] = []\nfunc perform(_ action: Action) { actions.append(action) }\n"
           + "func close() { closed = true }\nfunc attach(_ panel: NSPanel) { installKeyMonitor(for: panel) }\n"
           + declaration(preview, "    private func installKeyMonitor(for panel:")

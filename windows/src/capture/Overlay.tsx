@@ -15,6 +15,7 @@ import { CaptureControls } from "./CaptureControls";
 import { offersRepeat, switchesTools, toolForKey } from "./tools";
 import { bridge, inTauri } from "../shared/bridge";
 import { formatColor } from "./color";
+import { whenDrawn } from "./drawn";
 import { S } from "./strings";
 import type { CaptureSession, CaptureTool, Pick } from "./types";
 
@@ -178,12 +179,13 @@ export function Overlay() {
 
 /** Shows the window once the picture is drawn, so nothing flashes. */
 function useReady(session: CaptureSession) {
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (inTauri) void bridge.capture.ready(session.id);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [session.id]);
+  useEffect(
+    () =>
+      whenDrawn(() => {
+        if (inTauri) void bridge.capture.ready(session.id);
+      }),
+    [session.id],
+  );
 }
 
 /**

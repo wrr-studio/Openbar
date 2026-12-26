@@ -21,7 +21,8 @@ Openbar looks at the captured window once, as the screenshot is taken:
 
 1. the session that started the window's app;
 2. the session whose server the window shows. The [Running section](session-running.md) knows which session listens on which port. The page's address comes from the browser's address bar where Openbar may read it, else from the local ports the app is connected to;
-3. the session whose project, folder or name is in the window's title, as editors and terminals write it.
+3. the session whose project, folder or name is in the window's title, as editors and terminals write it;
+4. the session that runs in the window's app: its own terminal, or the editor whose terminal it is in.
 
 When two sessions fit equally, the one last at work is picked. Nothing is asked of the network and no permission is asked for: on the Mac the address bar is read only when Openbar already has Accessibility.
 

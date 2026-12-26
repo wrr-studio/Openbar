@@ -627,17 +627,18 @@ pub fn reaches() -> HashMap<String, Reach> {
     out
 }
 
-/// The ports on this computer an app's processes are connected to: which
-/// server a browser shows when it doesn't tell its address.
-pub fn connected_ports(pid: u32) -> Vec<u16> {
+/// An app's processes and the ports on this computer they are connected to:
+/// which server a browser shows when it doesn't tell its address, and which
+/// sessions run in a terminal or an editor.
+pub fn reach_of(pid: u32) -> Reach {
     if pid <= 1 {
-        return Vec::new();
+        return Reach::default();
     }
-    let pids = platform::table(&[pid]).map_or(vec![pid], |table| table.tree(pid));
-    let mut ports = platform::connected(&pids);
+    let processes = platform::table(&[pid]).map_or(vec![pid], |table| table.tree(pid));
+    let mut ports = platform::connected(&processes);
     ports.sort_unstable();
     ports.dedup();
-    ports
+    Reach { ports, processes }
 }
 
 /// Reads the next snapshot at once, as after a Stop.

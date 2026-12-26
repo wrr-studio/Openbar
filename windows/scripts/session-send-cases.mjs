@@ -82,6 +82,28 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
     deviceScaleFactor: scale,
     mobile: false,
   });
+  // Three sessions: the island grows as far as they need, a reason under the words included.
+  await open(3);
+  await click(".shot-send-open");
+  await until(`!!document.querySelector('.shot-send-list')`, "the short list opens");
+  await pause(900);
+  await shot(`0-short-${scale}`);
+  const spare = () =>
+    evaluate(`(() => {
+      const list = document.querySelector('.shot-send-list');
+      const last = [...list.children].at(-1).getBoundingClientRect();
+      const root = document.querySelector('.n-capture-preview').getBoundingClientRect();
+      return { left: root.bottom - last.bottom, hidden: list.scrollHeight - list.clientHeight };
+    })()`);
+  const short = await spare();
+  assert(short.left >= 8 && short.left < 60 && short.hidden <= 1, `a short list: ${JSON.stringify(short)}`);
+  await evaluate(`window.answer = 'unreachable'`);
+  await click(".shot-send-go");
+  await until(`!!document.querySelector('.shot-send-problem')`, "the reason shows");
+  await pause(200);
+  const told = await spare();
+  assert(told.left >= 0 && told.hidden <= 1, `with a reason: ${JSON.stringify(told)}`);
+
   await open(20);
   assert.equal(
     await evaluate(`document.querySelector('.shot-toolbar button').className`),
