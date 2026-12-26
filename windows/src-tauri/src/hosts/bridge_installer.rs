@@ -443,7 +443,7 @@ fn install_found(found: &Found, bundled: &str, timeout: Duration) -> Result<(), 
     let work = WorkFolder::new()?;
     let vsix = work.0.join("openbar-terminal-bridge.vsix");
     write_vsix(&vsix)?;
-    run_cli(
+    let ran = run_cli(
         &found.cli,
         &[
             "--install-extension".as_ref(),
@@ -452,12 +452,14 @@ fn install_found(found: &Found, bundled: &str, timeout: Duration) -> Result<(), 
         ],
         &work.0,
         timeout,
-    )?;
-    // Some CLIs exit 0 after only printing what went wrong.
+    );
+    // What is installed counts, not how the CLI ended: some exit 0 after only
+    // printing what went wrong, and Antigravity IDE's can crash as it quits,
+    // with the extension in place.
     if state_of(&found.extensions, bundled) == State::Current {
         Ok(())
     } else {
-        Err(Failure::Refused)
+        ran.and(Err(Failure::Refused))
     }
 }
 
@@ -607,25 +609,27 @@ fn remove(id: &str, places: &Places) -> Result<(), Failure> {
     }
     // Kept out from now on, even if the editor's CLI fails half way.
     change_record(|record| record.removed_by_person(id));
+    let here = |found: &Found, id: &str| !installed_versions_of(&found.extensions, id).is_empty();
+    let mut ran = Ok(());
     for found in &all {
         for extension in [EXTENSION_ID, LEGACY_EXTENSION_ID] {
-            if !installed_versions_of(&found.extensions, extension).is_empty() {
-                run_cli(
+            if here(found, extension) {
+                ran = ran.and(run_cli(
                     &found.cli,
                     &["--uninstall-extension".as_ref(), extension.as_ref()],
                     &places.home,
                     UNINSTALL_TIMEOUT,
-                )?;
+                ));
             }
         }
     }
-    if all
+    let left = all
         .iter()
-        .all(|found| installed_versions(&found.extensions).is_empty())
-    {
-        Ok(())
+        .any(|found| here(found, EXTENSION_ID) || here(found, LEGACY_EXTENSION_ID));
+    if left {
+        ran.and(Err(Failure::Refused))
     } else {
-        Err(Failure::Refused)
+        Ok(())
     }
 }
 
@@ -1109,6 +1113,18 @@ mod tests {
             );
             assert_eq!(install("vscode", &pc.places(), "1.1.0"), Ok(()));
             assert!(done.is_dir());
+
+            // Installed, then crashed on its way out, as Antigravity IDE's can.
+            fs::remove_dir_all(&done).unwrap();
+            script(&pc, &format!("mkdir -p '{}'; exit 134", done.display()));
+            assert_eq!(install("vscode", &pc.places(), "1.1.0"), Ok(()));
+
+            // Taken out goes by the same.
+            script(&pc, "exit 0");
+            assert_eq!(remove("vscode", &pc.places()), Err(Failure::Refused));
+            script(&pc, &format!("rmdir '{}'; exit 134", done.display()));
+            assert_eq!(remove("vscode", &pc.places()), Ok(()));
+            assert!(!done.exists());
         }
 
         #[test]

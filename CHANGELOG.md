@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows
 - Linux: the Antigravity agent is found when only the AUR's package of the IDE is installed.
 - Windows and Linux: the reply field of Antigravity's own agent says "Reply in Google Antigravity", as on the Mac.
 - Windows and Linux: Remove takes the editor extension out of an older Antigravity beside the new one, too.
+- Windows and Linux: installing the editor extension no longer reports a failure when the editor's command crashes after installing it, as Antigravity IDE's sometimes does.
 
 ## [3.19.0] - 2026-12-25
 
