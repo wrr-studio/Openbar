@@ -22,7 +22,7 @@ vi.mock("../shared/bridge", async (original) => {
 import { bridge } from "../shared/bridge";
 import { demoSnapshot } from "./demo";
 import { useSessions } from "./store";
-import { useVoice } from "./voice";
+import { useVoice, type VoiceField } from "./voice";
 
 const picture = (name: string): ReplyAttachment => ({ path: `/tmp/${name}.png`, preview: "data:image/png;base64," });
 const session = { ...demoSnapshot().sessions[2]!, acceptsReplies: true, phase: "idle" as const, waitingFor: undefined };
@@ -74,4 +74,30 @@ it("a spoken reply takes the pictures by the words along", async () => {
   heard.final!({ id: 7, text: "like this one" });
   await vi.waitFor(() => expect(sent).toHaveBeenCalled());
   expect(sent).toHaveBeenCalledWith(session.id, "like this one", ["/tmp/a.png", "/tmp/b.png"]);
+});
+
+it("words spoken under a screenshot go into its own field, and to no session by themselves", async () => {
+  const reply = vi.spyOn(bridge.sessions, "reply").mockResolvedValue(null);
+  const { prefs } = useSessions.getState();
+  for (const sendOnStop of [false, true]) {
+    useSessions.setState({ prefs: { ...prefs, voiceReplies: true, voiceSendOnStop: sendOnStop } });
+    let words = "The button";
+    const sent: string[] = [];
+    const field: VoiceField = {
+      id: "a screenshot",
+      get: () => words,
+      set: (text) => (words = text),
+      send: (text) => sent.push(text),
+    };
+    useVoice.getState().toggle(field);
+    await vi.waitFor(() => expect(useVoice.getState().machine.phase.kind).toBe("recording"));
+    useVoice.getState().toggle(field);
+    heard.final!({ id: 7, text: "is off" });
+    await vi.waitFor(() => expect(words).toContain("is off"));
+    expect(words).toMatch(/^The button/);
+    expect(sent).toEqual(sendOnStop ? [words] : []);
+    useVoice.getState().cancel();
+  }
+  expect(reply).not.toHaveBeenCalled();
+  expect(useSessions.getState().drafts[session.id], "the reply box is left alone").toBe("make it look like this");
 });
