@@ -24,6 +24,8 @@ Openbar looks at the captured window once, as the screenshot is taken:
 3. the session whose project, folder or name is in the window's title, as editors and terminals write it;
 4. the session that runs in the window's app: its own terminal, or the editor whose terminal it is in.
 
+On Linux the address is never read, so only an open connection shows whose page it is. A dev server that reloads its page by itself (Vite, Next.js) keeps one; a plain file server closes it a few seconds after the page has loaded, and then only the title is left to go by.
+
 When two sessions fit equally, the one last at work is picked. Nothing is asked of the network and no permission is asked for: on the Mac the address bar is read only when Openbar already has Accessibility.
 
 ### Drawing
