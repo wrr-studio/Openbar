@@ -2,7 +2,7 @@
 
 "Start the page" runs the page's server and leaves it running. Words with a
 picture are noted, picture and all, and answered with two pictures of the cart."""
-import base64, json, pathlib, sys, time
+import base64, json, pathlib, re, sys, time
 
 repo, out = sys.argv[1], pathlib.Path(sys.argv[2])
 sys.path.insert(0, repo + "/.github/agent-compat")
@@ -12,7 +12,8 @@ source = pathlib.Path(m.__file__).read_text(encoding="utf-8")
 exec(compile(source.replace('"id": "msg_mock"', '"id": f"msg_{time.time_ns()}"'), m.__file__, "exec"), m.__dict__)
 heard = out / "heard.jsonl"
 seen = set()
-SKIP = ("<system-reminder>", "<command-", "<local-command", "[Image")
+SKIP = ("<system-reminder>", "<command-", "<local-command", "[Image: source")
+MARKS = re.compile(r"\[Image #\d+\]\s*")
 
 
 def last(body):
@@ -29,7 +30,7 @@ def last(body):
         texts = [p["text"] for p in parts if p.get("type") == "text" and not p["text"].startswith(SKIP)]
         images = [p for p in parts if p.get("type") == "image"]
         if texts or images:
-            words, pictures, ran = " ".join(texts).strip(), images, 0
+            words, pictures, ran = MARKS.sub("", " ".join(texts)).strip(), images, 0
     return words, pictures, ran
 
 

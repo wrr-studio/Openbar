@@ -19,7 +19,7 @@ jobs:
           grep -A6 "error:" dev.log | head -400
           tail -8 dev.log
           swiftc -O .e2e/hand.swift -o hand 2>&1 | grep -A5 "error:"
-          tar -czf app.tgz hand -C build $(cd build && ls -d *.app)
+          tar -czf app.tgz hand -C build/stage.noindex "$(cd build/stage.noindex && ls -d *.app)"
           exit $code
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
