@@ -58,7 +58,7 @@ With **Show previews** off, the page shows none and nothing is read. Sessions on
 | | Mac | Windows and Linux |
 |---|---|---|
 | The list under the preview | `ScreenshotSendModel.swift`, `ScreenshotSendPanel.swift` | `screenshot-preview/SendPanel.tsx` |
-| Who is listed and picked | `SessionSendTargets.swift` | `screenshot-preview/sendTargets.ts` |
+| Who is listed and picked | `SessionSendTargets.swift` | `sessions/sendTargets.ts` |
 | Which session a window belongs to | `ScreenshotOrigin.swift` | `capture/origin.rs` |
 | Drawing | `ScreenshotEditorController.swift` | `screenshot-preview/Drawing.tsx`, `marks.ts` |
 | The agent's pictures | `SessionPictures.swift`, `NotchSessionPictures.swift` | `sessions/pictures.rs`, `sessions/TurnPictures.tsx`, `PictureView.tsx` |

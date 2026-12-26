@@ -5,7 +5,7 @@ import { useLocale, t, tf } from "../i18n";
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Copy, Grip, Move, Pin, QrCode, Save, Send, Share2, TextSelect, Trash2, X } from "lucide-react";
+import { Check, Copy, Grip, Move, Pin, QrCode, Save, Send, Share2, TextSelect, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { composeWith } from "../sessions/compose";
 import { usePlacement } from "../sessions/placement";
@@ -409,6 +409,16 @@ export function Preview({
               />
             ) : null}
           </div>
+          {sending ? (
+            <p className="shot-sent" role="status">
+              {sentTo ? (
+                <>
+                  <Check size={15} strokeWidth={2.5} aria-hidden />
+                  <span>{tf("windows.send.sentTo", sentTo)}</span>
+                </>
+              ) : null}
+            </p>
+          ) : null}
         </div>
       )}
       {sending ? (
@@ -539,11 +549,11 @@ export function Preview({
         )}
       </nav>
       <p
-        className={`shot-status${error ? " error" : ""}${embedded && !status && !sentTo ? " is-quiet" : ""}`}
+        className={`shot-status${error ? " error" : ""}${embedded && !status ? " is-quiet" : ""}`}
         role="status"
-        title={sentTo ? undefined : displayedStatus || info?.saved || undefined}
+        title={displayedStatus || info?.saved || undefined}
       >
-        {(sentTo ? tf("windows.send.sentTo", sentTo) : displayedStatus) ||
+        {displayedStatus ||
           (info
             ? `${info.saved ? t("notchFiles.saved") : t("windows.screenshot-preview.automaticSaveFailed")} · ${info.copied ? t("scratchpad.copied") : t("windows.screenshot-preview.clipboardCopyFailed")}`
             : t("windows.screenshot-preview.loadingScreenshot"))}

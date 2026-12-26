@@ -218,12 +218,39 @@
 .shot-preview.is-sending .shot-status:not(.error) {
   display: none;
 }
-.shot-preview.is-sent .shot-status {
-  display: block;
-  min-height: 14px;
-  text-align: center;
-  font-size: 12px;
+/* Where it went, in the place the picture leaves. */
+.shot-preview.is-sending .shot-canvas {
+  position: relative;
+}
+.shot-sent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 600;
   color: #fff;
+  pointer-events: none;
+}
+.shot-sent > * {
+  flex-shrink: 0;
+  animation: shot-sent-in 0.2s ease-out 0.24s backwards;
+}
+.shot-sent > span {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes shot-sent-in {
+  from {
+    opacity: 0;
+  }
 }
 /* Drawn on, the picture takes the room of the list. */
 .shot-preview.is-drawing .shot-canvas {

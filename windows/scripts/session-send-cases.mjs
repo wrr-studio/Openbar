@@ -194,7 +194,10 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
   await evaluate(`window.answer = null`);
   await key("Enter", 13);
   await until(`window.sent.length === 2`, "it is sent");
-  await until(`/Sent to Session 17/.test(document.querySelector('.shot-status')?.innerText ?? '')`, "it says where");
+  await until(
+    `(() => { const e = document.querySelector('.shot-sent span'); return !!e && /Sent to Session 17/.test(e.innerText) && e.checkVisibility() && +getComputedStyle(e).opacity === 1; })()`,
+    "it says where, for all to see",
+  );
   await shot(`6-sent-${scale}`);
   const result = await evaluate(`(async () => {
     const [id, words, paths] = window.sent[1];
