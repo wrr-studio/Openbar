@@ -288,13 +288,19 @@ enum ScreenshotSupport {
             showsDismissButton: persistent)
     }
 
+    /// `writing`: it comes up with a message to a session already begun
+    /// (#659), whose words are typed next.
     static func confirmationPreviewPresentationPolicy(
         dismissInterval: TimeInterval?,
+        writing: Bool = false,
         defaults: UserDefaults
     ) -> ConfirmationPreviewPresentationPolicy {
-        confirmationPreviewPresentationPolicy(
+        let policy = confirmationPreviewPresentationPolicy(
             dismissInterval: dismissInterval,
             prefersFocus: defaults.bool(forKey: DefaultsKey.screenshotPreviewTakesFocus))
+        guard writing else { return policy }
+        return ConfirmationPreviewPresentationPolicy(takesFocus: true, closesOnCollapse: policy.closesOnCollapse,
+                                                     showsDismissButton: policy.showsDismissButton)
     }
 
     static func automaticActionSucceeded(_ action: ScreenshotDefaultAction,
@@ -332,10 +338,14 @@ enum ScreenshotSupport {
     /// successful action shows the confirmation for its chosen duration or
     /// nothing at all, while a failed or partial action, or no action, gets
     /// the recovery preview with its longer timer.
+    /// `awaited`: a message to a session waits for the picture (#659), so the
+    /// preview shows whatever else is done with it.
     static func quickPreviewPresentation(defaultAction: ScreenshotDefaultAction,
                                          saved: Bool,
                                          copied: Bool,
+                                         awaited: Bool = false,
                                          defaults: UserDefaults) -> QuickPreviewPresentation {
+        if awaited { return .shown(dismissInterval: recoveryPreviewDismissInterval) }
         guard shouldShowQuickPreview(
             defaultAction: defaultAction, saved: saved, copied: copied,
             confirmationEnabled: defaults.bool(forKey: DefaultsKey.screenshotPreviewEnabled))
@@ -1003,6 +1013,15 @@ enum ScreenshotSupport {
 
         x = min(max(x, usable.minX), max(usable.minX, usable.maxX - size.width))
         y = min(max(y, usable.minY), max(usable.minY, usable.maxY - size.height))
+        return CGRect(origin: CGPoint(x: x, y: y), size: size)
+    }
+
+    /// The preview as it grows for Send to session, and back (#659): its top
+    /// edge stays where it is, and with it the picture, while there is room
+    /// below; else it moves up by what is missing.
+    static func grownPreviewFrame(_ resting: CGRect, to size: CGSize, visibleFrame: CGRect) -> CGRect {
+        let x = min(max(resting.minX, visibleFrame.minX), max(visibleFrame.minX, visibleFrame.maxX - size.width))
+        let y = min(max(resting.maxY - size.height, visibleFrame.minY), max(visibleFrame.minY, visibleFrame.maxY - size.height))
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
 

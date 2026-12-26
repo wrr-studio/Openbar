@@ -939,12 +939,41 @@ struct ScreenshotEditorView: View {
             .fixedSize()
             .screenshotSafeHelp("⌘S")
 
-            Button(strings.copyButton) {
-                commitEditingTextIfNeeded()
-                controller.copyToClipboard()
+            if let destination = model.destination, !destination.isPurpose {
+                Button {
+                    commitEditingTextIfNeeded()
+                    controller.giveBack()
+                } label: {
+                    Image(systemName: destination.symbol).frame(width: 24, height: 24)
+                }
+                .buttonStyle(.borderless)
+                .screenshotSafeHelp(destination.title)
+                .accessibilityLabel(destination.title)
             }
-            .buttonStyle(.borderedProminent)
-            .screenshotSafeHelp("⏎")
+
+            // Drawn on for a session, the picture goes back to it by Return.
+            if let destination = model.destination, destination.isPurpose {
+                Button(strings.copyButton) {
+                    commitEditingTextIfNeeded()
+                    controller.copyToClipboard()
+                }
+                .screenshotSafeHelp("⌘C")
+                Button {
+                    commitEditingTextIfNeeded()
+                    controller.giveBack()
+                } label: {
+                    Label(destination.title, systemImage: destination.symbol)
+                }
+                .buttonStyle(.borderedProminent)
+                .screenshotSafeHelp(destination.title + "  (⏎)")
+            } else {
+                Button(strings.copyButton) {
+                    commitEditingTextIfNeeded()
+                    controller.copyToClipboard()
+                }
+                .buttonStyle(.borderedProminent)
+                .screenshotSafeHelp("⏎")
+            }
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)

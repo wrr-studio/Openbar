@@ -19,6 +19,15 @@ final class VoiceReplyRecorder: ObservableObject {
         let kind: VoiceReplyProblem
     }
 
+    /// A field of words that is no session's reply: what goes with a
+    /// screenshot (#659). Closing it ends the recording.
+    struct Field {
+        let id: String
+        let get: () -> String
+        let set: (String) -> Void
+        let send: (String) -> Void
+    }
+
     @Published private(set) var machine = VoiceReplyMachine()
     /// The microphone's level, 0…1, ten times a second while recording.
     @Published private(set) var level: Float = 0
@@ -39,6 +48,8 @@ final class VoiceReplyRecorder: ObservableObject {
     /// Whether the shortcut started the recording on screen, so its release
     /// stops that one only.
     private var heldByShortcut = false
+    /// The field recorded into, when it is no session's.
+    private var field: Field?
 
     /// `--voice-reply-file <audio>` feeds a file in place of the microphone,
     /// through the same recognizer, for end-to-end runs without a voice.
@@ -53,7 +64,7 @@ final class VoiceReplyRecorder: ObservableObject {
         service.$sessions
             .receive(on: DispatchQueue.main)
             .sink { [weak self] sessions in
-                guard let self, let id = self.machine.sessionID else { return }
+                guard let self, self.field == nil, let id = self.machine.sessionID else { return }
                 if !sessions.contains(where: { $0.id == id }) { self.end(.sessionGone) }
             }
             .store(in: &watchers)
@@ -61,7 +72,7 @@ final class VoiceReplyRecorder: ObservableObject {
         service.$focusedID
             .receive(on: DispatchQueue.main)
             .sink { [weak self] focused in
-                guard let self, let id = self.machine.sessionID, focused != id else { return }
+                guard let self, self.field == nil, let id = self.machine.sessionID, focused != id else { return }
                 self.end(.islandClosed)
             }
             .store(in: &watchers)
@@ -70,30 +81,39 @@ final class VoiceReplyRecorder: ObservableObject {
         NotchService.shared.$expanded
             .receive(on: DispatchQueue.main)
             .sink { [weak self] expanded in
-                if !expanded, !SessionsMenuBar.shared.panelShown { self?.end(.islandClosed) }
+                guard let self, self.field == nil else { return }
+                if !expanded, !SessionsMenuBar.shared.panelShown { self.end(.islandClosed) }
             }
             .store(in: &watchers)
         SessionsMenuBar.shared.$panelShown
             .receive(on: DispatchQueue.main)
             .sink { [weak self] shown in
-                if !shown, !SessionsSurface.isShown { self?.end(.islandClosed) }
+                guard let self, self.field == nil else { return }
+                if !shown, !SessionsSurface.isShown { self.end(.islandClosed) }
             }
             .store(in: &watchers)
     }
 
     static var isOn: Bool { UserDefaults.standard.bool(forKey: DefaultsKey.notchSessionsVoiceReplies) }
 
-    func isRecording(_ session: ClaudeSession) -> Bool { machine.sessionID == session.id && machine.isActive }
+    /// Whether it records into the field of this id: a session's, or a `Field`'s.
+    func isRecording(_ id: String) -> Bool { machine.sessionID == id && machine.isActive }
 
-    func problem(for session: ClaudeSession) -> VoiceReplyProblem? {
-        problem?.sessionID == session.id ? problem?.kind : nil
+    func problem(for id: String) -> VoiceReplyProblem? {
+        problem?.sessionID == id ? problem?.kind : nil
     }
 
     func clearProblem() { problem = nil }
 
     /// The microphone button.
     func toggle(_ session: ClaudeSession) {
-        if machine.sessionID == session.id, machine.isActive { end(.stopped) } else { start(session) }
+        if isRecording(session.id) { end(.stopped) } else { start(session) }
+    }
+
+    func toggle(_ field: Field) {
+        if isRecording(field.id) { return end(.stopped) }
+        guard Self.isOn else { return }
+        start(field.id, draft: field.get(), field: field)
     }
 
     /// Escape while recording; false when there was nothing to cancel.
@@ -128,15 +148,19 @@ final class VoiceReplyRecorder: ObservableObject {
 
     func start(_ session: ClaudeSession) {
         guard Self.isOn, VoiceReplySupport.canSpeak(to: session) else { return }
-        let draft = ClaudeSessionService.shared.drafts[session.id] ?? ""
-        guard machine.start(session: session.id, draft: draft) else { return }
+        start(session.id, draft: ClaudeSessionService.shared.drafts[session.id] ?? "", field: nil)
+    }
+
+    private func start(_ id: String, draft: String, field: Field?) {
+        guard machine.start(session: id, draft: draft) else { return }
+        self.field = field
         machine.sendOnStop = defaults.bool(forKey: DefaultsKey.notchSessionsVoiceSendOnStop)
         problem = nil
         generation += 1
         let token = generation
         authorize { [weak self] failure in
             guard let self, self.generation == token else { return }
-            if let failure { self.fail(failure, session: session.id) } else { self.begin(session: session.id, token: token) }
+            if let failure { self.fail(failure, session: id) } else { self.begin(session: id, token: token) }
         }
     }
 
@@ -180,7 +204,7 @@ final class VoiceReplyRecorder: ObservableObject {
     private func begin(session id: String, token: Int) {
         // The permission prompt closed the island or the panel; it opens
         // again where the press was.
-        if !SessionsSurface.isShown || ClaudeSessionService.shared.focusedID != id {
+        if field == nil, !SessionsSurface.isShown || ClaudeSessionService.shared.focusedID != id {
             ClaudeSessionService.shared.focus(id)
             SessionsSurface.open()
         }
@@ -274,7 +298,11 @@ final class VoiceReplyRecorder: ObservableObject {
 
     private func apply(_ effects: VoiceReplyMachine.Effects, session id: String?) {
         let service = ClaudeSessionService.shared
-        if let draft = effects.draft, let id, service.sessions.contains(where: { $0.id == id }) {
+        // Kept for the words that go out once the recording is torn down.
+        let field = field
+        if let draft = effects.draft, let field {
+            field.set(draft)
+        } else if let draft = effects.draft, let id, service.sessions.contains(where: { $0.id == id }) {
             service.drafts[id] = draft.isEmpty ? nil : draft
         }
         if effects.finishAudio {
@@ -294,7 +322,9 @@ final class VoiceReplyRecorder: ObservableObject {
             task?.cancel()
         }
         if !machine.isActive { tearDown() }
-        if let text = effects.send, let id, let session = service.sessions.first(where: { $0.id == id }) {
+        if let text = effects.send, let field {
+            field.send(text)
+        } else if let text = effects.send, let id, let session = service.sessions.first(where: { $0.id == id }) {
             service.send(text, to: session) { [weak self] failure in
                 guard let failure else { return }
                 self?.problem = Problem(sessionID: id, kind: .sendFailed(failure))
@@ -325,6 +355,7 @@ final class VoiceReplyRecorder: ObservableObject {
         request = nil
         generation += 1
         heldByShortcut = false
+        field = nil
     }
 }
 

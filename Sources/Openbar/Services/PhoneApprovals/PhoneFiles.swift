@@ -222,6 +222,18 @@ enum PhoneFiles {
         return parts.contains { $0.hasPrefix(".") || secretName($0) }
     }
 
+    /// Whether a picture is hidden or named like a secret, as written or
+    /// where it really is. The folders the project itself is in don't count:
+    /// a checkout under `.claude/worktrees` shows its pictures (#659).
+    static func pictureIsPrivate(_ path: String, cwd: String, home: String) -> Bool {
+        let resolve = { (path: String) in URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
+        let hides = { (path: String, roots: [String]) in
+            isPrivate(relative(path, roots: roots, caseInsensitive: true)?.joined(separator: "/") ?? path)
+        }
+        let roots = [cwd, NSTemporaryDirectory(), home]
+        return hides(URL(fileURLWithPath: path).standardizedFileURL.path, roots) || hides(resolve(path), roots.map(resolve))
+    }
+
     /// The parts of `path` under the first of `roots` it is in; nil when in none.
     static func relative(_ path: String, roots: [String], caseInsensitive: Bool) -> [String]? {
         let path = normalized(path)

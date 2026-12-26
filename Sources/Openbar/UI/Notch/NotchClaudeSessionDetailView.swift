@@ -31,6 +31,8 @@ struct NotchClaudeSessionDetailView: View {
     @State private var turnDiffOf: Date?
     /// Everything uncommitted in its checkout, over the page (#618).
     @State private var showingCheckout = false
+    /// The pictures the agent made in the last turn (#659).
+    @StateObject private var pictures = NotchSessionPicturesModel()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var text: NotchClaudeSessionStrings { FeatureStrings.notchClaudeSessions(l10n.language) }
@@ -58,7 +60,8 @@ struct NotchClaudeSessionDetailView: View {
                 NotchClaudeBackgroundLogsView(session: session, text: text)
             } else if enlarged {
                 NotchClaudeSessionLargeView(session: session, text: text, open: open, detached: detachedLine != nil,
-                                            showDiff: { showTurnDiff(true) }, showChanges: { showCheckout(true) })
+                                            showDiff: { showTurnDiff(true) }, showChanges: { showCheckout(true) },
+                                            pictures: pictures)
             } else {
                 VStack(spacing: 8) {
                     work
@@ -72,6 +75,7 @@ struct NotchClaudeSessionDetailView: View {
                 }
             }
         }
+        .sessionPictures(pictures, of: session, previews: previews, large: enlarged)
         .onChange(of: session.id) { _, _ in closeDiffs() }
         .onChange(of: session.turnEndedAt) { _, _ in closeDiffs() }
         .onChange(of: session.phase.isWorking) { _, working in if working { closeDiffs() } }
@@ -130,6 +134,8 @@ struct NotchClaudeSessionDetailView: View {
                                                  onDiff: handoff.diffs.isEmpty ? nil : { showTurnDiff(true) })
                             .id("handoff.\(session.id).\(session.turnEndedAt?.timeIntervalSince1970 ?? 0)")
                     }
+                    // The pictures it made (#659).
+                    NotchSessionPicturesRow(session: session, model: pictures)
                     // From those changes to a merged pull request (#618), over what it said.
                     VStack(alignment: .leading, spacing: 0) {
                         NotchSessionFinishStrip(session: session, text: text, gap: 10) { showCheckout(true) }
@@ -1029,7 +1035,7 @@ struct NotchClaudeSessionReplyField: View {
         Binding(get: { service.drafts[session.id] ?? "" }, set: { service.drafts[session.id] = $0 })
     }
 
-    private var recording: Bool { voice.isRecording(session) }
+    private var recording: Bool { voice.isRecording(session.id) }
 
     private var placeholder: String {
         if recording { return NotchVoiceReplyStrings.forLanguage(l10n.language).listening }
@@ -1113,11 +1119,16 @@ struct NotchClaudeSessionReplyField: View {
                     .foregroundStyle(.orange)
                     .transition(.opacity)
             }
-            NotchVoiceReplyProblemLabel(session: session, text: text, fontSize: 10)
+            NotchVoiceReplyProblemLabel(id: session.id, text: text, fontSize: 10)
             NotchJetBrainsBridgeLink(session: session, text: text, fontSize: 10)
             NotchQueuedPrompts(session: session, text: text, size: 11)
         }
         .onChange(of: session.id) { _, _ in problem = nil; stopFailed = false }
+        .onChange(of: service.replyFocus, initial: true) { _, id in
+            guard id == session.id else { return }
+            // Past the picture closing over it.
+            DispatchQueue.main.async { focused = true; service.replyFocus = nil }
+        }
     }
 
     /// Send when done is offered (#512).

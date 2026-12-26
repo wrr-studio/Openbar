@@ -6,18 +6,22 @@ import SwiftUI
 /// The microphone beside a reply field. Pressed, it listens and grows into
 /// a level meter with a stop button; pressed again, it stops.
 struct NotchVoiceReplyButton: View {
-    let session: ClaudeSession
+    let id: String
+    let tint: Color
     let side: CGFloat
+    /// What its mark is drawn in: the preview's own window can be light.
+    var ink = Color.white
+    let toggle: () -> Void
     @ObservedObject private var voice = VoiceReplyRecorder.shared
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var strings: NotchVoiceReplyStrings { .forLanguage(l10n.language) }
-    private var active: Bool { voice.isRecording(session) }
+    private var active: Bool { voice.isRecording(id) }
     private var listening: Bool { active && voice.machine.isRecording }
 
     var body: some View {
-        Button { voice.toggle(session) } label: {
+        Button(action: toggle) {
             HStack(spacing: side * 0.16) {
                 if listening {
                     NotchVoiceLevelMeter(level: voice.level, height: side * 0.46, reduceMotion: reduceMotion)
@@ -31,10 +35,10 @@ struct NotchVoiceReplyButton: View {
                         .font(.system(size: side * (listening ? 0.34 : 0.44), weight: .semibold))
                 }
             }
-            .foregroundStyle(active ? Color.black.opacity(0.85) : .white.opacity(0.6))
+            .foregroundStyle(active ? Color.black.opacity(0.85) : ink.opacity(0.6))
             .padding(.horizontal, listening ? side * 0.32 : 0)
             .frame(minWidth: side, minHeight: side, maxHeight: side)
-            .background(active ? session.provider.tint : .white.opacity(0.08), in: Capsule())
+            .background(active ? tint : ink.opacity(0.08), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: side / 2))
@@ -42,6 +46,12 @@ struct NotchVoiceReplyButton: View {
         .accessibilityLabel(listening ? strings.stop : strings.start)
         .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.2), value: listening)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: active)
+    }
+}
+
+extension NotchVoiceReplyButton {
+    init(session: ClaudeSession, side: CGFloat) {
+        self.init(id: session.id, tint: session.provider.tint, side: side) { VoiceReplyRecorder.shared.toggle(session) }
     }
 }
 
@@ -76,7 +86,8 @@ struct NotchVoiceLevelMeter: View {
 /// Why a voice reply could not happen, under the field, with the settings
 /// page that fixes it.
 struct NotchVoiceReplyProblemLabel: View {
-    let session: ClaudeSession
+    let id: String
+    var ink = Color.white
     let text: NotchClaudeSessionStrings
     let fontSize: CGFloat
     @ObservedObject private var voice = VoiceReplyRecorder.shared
@@ -85,7 +96,7 @@ struct NotchVoiceReplyProblemLabel: View {
     private var strings: NotchVoiceReplyStrings { .forLanguage(l10n.language) }
 
     var body: some View {
-        if let problem = voice.problem(for: session) {
+        if let problem = voice.problem(for: id) {
             HStack(spacing: 6) {
                 Label(message(problem), systemImage: "mic.slash.fill")
                     .foregroundStyle(.orange)
@@ -97,7 +108,7 @@ struct NotchVoiceReplyProblemLabel: View {
                         action()
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.white.opacity(0.85))
+                    .foregroundStyle(ink.opacity(0.85))
                     .underline()
                     .fixedSize()
                 }

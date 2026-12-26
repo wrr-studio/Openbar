@@ -87,7 +87,9 @@ struct NotchNoticeView: View {
                 Group {
                     // A notice about the agent itself wears its mark, and a
                     // warning keeps a symbol that says what happened.
-                    if let reaction = companionReaction {
+                    if let picture = notice.picture {
+                        NotchNoticePicture(image: picture, side: 18)
+                    } else if let reaction = companionReaction {
                         let slot = NotchMascotSupport.noticeSize
                         let face = NotchMascotSupport.noticeFace(stripHeight: geometry.stripHeight, scale: geometry.scale)
                         NotchMascotView(look: NotchMascotSupport.look(), mood: NotchService.shared.mascotRestingMood,
@@ -156,6 +158,19 @@ struct NotchNoticeView: View {
                 .truncationMode(notice.event == .accessory ? .middle : .tail)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
+    }
+}
+
+/// The agent's picture (#659) where the notice's mark stands; a white one keeps an edge.
+struct NotchNoticePicture: View {
+    let image: NSImage
+    let side: CGFloat
+
+    var body: some View {
+        Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * 0.24, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: side * 0.24, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 1) }
     }
 }
 

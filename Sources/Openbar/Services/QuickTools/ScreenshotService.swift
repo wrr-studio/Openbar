@@ -36,6 +36,13 @@ final class ScreenshotService: ObservableObject {
     private var session: ScreenshotSelectionController?
     private var preview: ScreenshotQuickPreviewController?
     private var editors: [ScreenshotEditorController] = []
+    /// Shows the preview on screen again as it came up, with a message (#659).
+    private var bringBack: ((ScreenshotSendDraft) -> Void)?
+    /// The message of the preview another capture was begun over: what the
+    /// next preview goes on with, and how this one comes back without it.
+    private var message: (next: ScreenshotSendDraft, back: () -> Void)?
+    /// The session whose page was open as the capture began.
+    private var pageAtCapture: String?
     private var countdown: DispatchWorkItem?
     private var countdownRemaining = 0
     private var countdownMode: CaptureMode = .standard
@@ -290,6 +297,7 @@ final class ScreenshotService: ObservableObject {
 
     private func beginSelection(_ mode: CaptureMode) {
         guard session == nil, !ScreenshotSelectionController.isSessionOnScreen else { return }
+        captureWillBegin()
         preview?.close()
         preview = nil
         let defaults = UserDefaults.standard
@@ -312,15 +320,14 @@ final class ScreenshotService: ObservableObject {
             case .captured(let capture):
                 self.route(capture)
             case .region(let region):
-                guard mode == .scrolling else { break }
+                guard mode == .scrolling else { return self.captureDidEnd() }
                 self.captureScrolling(region)
             case .scrollingRegion(let region):
                 self.captureScrolling(region)
-            case .color:
-                break
-            case .cancelled:
-                break
+            case .color, .cancelled:
+                self.captureDidEnd()
             case .failed:
+                self.captureDidEnd()
                 QuickToolHUD.show(icon: "camera.viewfinder", message: self.strings.captureFailed)
             }
         }
@@ -338,12 +345,14 @@ final class ScreenshotService: ObservableObject {
         guard directCaptureTask == nil, !ScreenshotSelectionController.isSessionOnScreen else {
             return
         }
+        captureWillBegin()
         preview?.close()
         preview = nil
         let pointer = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) })
                 ?? NSScreen.main,
               screen.displayID != 0 else {
+            captureDidEnd()
             QuickToolHUD.show(icon: "camera.viewfinder", message: strings.captureFailed)
             return
         }
@@ -362,6 +371,7 @@ final class ScreenshotService: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             self.directCaptureTask = nil
             guard let image else {
+                self.captureDidEnd()
                 QuickToolHUD.show(icon: "camera.viewfinder", message: self.strings.captureFailed)
                 return
             }
@@ -416,8 +426,10 @@ final class ScreenshotService: ObservableObject {
                 QuickToolHUD.show(icon: "rectangle.stack",
                                   message: self.strings.scrollingCaptureTooLongHUD)
             case .cancelled:
+                self.captureDidEnd()
                 QuickToolHUD.show(icon: "xmark", message: L10n.shared.s.mediaCancelled)
             case .failed:
+                self.captureDidEnd()
                 QuickToolHUD.show(icon: "camera.viewfinder", message: self.strings.captureFailed)
             }
         }
@@ -456,7 +468,8 @@ final class ScreenshotService: ObservableObject {
             autoCopy(capture)
         }
         let defaultAction = ScreenshotDefaultAction.current
-        if defaultAction == .edit {
+        // A message waiting for this picture (#659) goes on in the preview.
+        if defaultAction == .edit, self.message == nil {
             // The editor decides what is kept. Its Add to Shelf puts the
             // finished picture there, so the raw capture is not shelved too.
             openEditor(with: capture)
@@ -464,10 +477,12 @@ final class ScreenshotService: ObservableObject {
         }
         let result = runDefaultAction(defaultAction, capture: capture)
         autoShelve(capture, saved: result.saved?.url)
+        let message = takeMessage()
         guard case .shown(let dismissInterval) = ScreenshotSupport.quickPreviewPresentation(
             defaultAction: defaultAction,
             saved: result.saved != nil,
             copied: result.performed.contains(.copy),
+            awaited: message != nil,
             defaults: defaults)
         else { return }
         presentPreview(capture,
@@ -475,7 +490,108 @@ final class ScreenshotService: ObservableObject {
                        initialSaved: result.saved,
                        completedActions: result.performed,
                        dismissInterval: dismissInterval,
+                       draft: message,
+                       likely: likelySessions(for: capture),
                        latestCapture: latestCaptureToken)
+    }
+
+    // MARK: Send to session (#659)
+
+    /// A capture begins. The page open now says which session is meant, and
+    /// a message being written goes on with the next picture.
+    func captureWillBegin() {
+        pageAtCapture = SessionsSurface.showingSession
+        message = nil
+        guard let preview, let bringBack, preview.send.isOpen, !preview.send.working, preview.send.sent == nil else { return }
+        let back = preview.send.setAside(withOwn: false)
+        message = (preview.send.setAside(withOwn: true), { bringBack(back) })
+    }
+
+    /// The capture gave no picture: the message is back as it was.
+    func captureDidEnd() {
+        guard let message else { return }
+        self.message = nil
+        DispatchQueue.main.async { [weak self] in
+            guard let self, AppFeature.screenshot.isAvailable else { return }
+            if let preview = self.preview { preview.comeBack() } else { message.back() }
+        }
+    }
+
+    private func takeMessage() -> ScreenshotSendDraft? {
+        defer { message = nil }
+        return message?.next
+    }
+
+    /// Which sessions the capture points at, found while its preview comes up.
+    private func likelySessions(for capture: ScreenshotSelectionController.Capture)
+        -> Task<ScreenshotSendModel.Likely, Never>? {
+        guard ScreenshotSendModel.isOffered else { return nil }
+        let service = ClaudeSessionService.shared
+        let sessions = service.sessions.filter { $0.host.remoteAlias == nil }
+        let names = Dictionary(sessions.map { ($0.id, service.displayName($0)) }, uniquingKeysWith: { first, _ in first })
+        let open = pageAtCapture
+        let watching = sessions.isEmpty ? nil : ScreenshotOrigin.watch(capture.anchorRect)
+        return Task.detached(priority: .userInitiated) {
+            guard let facts = await watching?.value else { return ScreenshotSendModel.Likely(open: open) }
+            return ScreenshotSendModel.Likely(open: open, captured: ScreenshotOrigin.sessions(of: facts, in: sessions) { names[$0.id] ?? "" })
+        }
+    }
+
+    /// The picture being sent opens in the editor. It comes back with the
+    /// marks, or as it was when the editor is closed without them.
+    private func drawOnMessage(_ capture: ScreenshotSelectionController.Capture) {
+        guard let preview, let bringBack, preview.send.isOpen, !preview.send.working else { return }
+        let draft = preview.send.setAside(withOwn: false)
+        preview.close()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.openEditor(with: capture)
+            self.editors.last?.model.destination = ScreenshotEditorDestination(
+                title: SessionPictureStrings.forLanguage(L10n.shared.language).sendToSession, symbol: "paperplane", isPurpose: true,
+                take: { [weak self] export in self?.presentMarked(export, of: capture, draft: draft) },
+                left: { bringBack(draft) })
+        }
+    }
+
+    /// A picture with its marks, in a preview that asks where to send it.
+    func presentMarked(_ export: ScreenshotRenderer.Export, of capture: ScreenshotSelectionController.Capture,
+                       draft: ScreenshotSendDraft = ScreenshotSendDraft()) {
+        let marked = ScreenshotSelectionController.Capture(image: export.image, scale: export.scale, anchorRect: capture.anchorRect)
+        preview?.close()
+        presentPreview(marked, defaultAction: .none, initialSaved: nil, completedActions: [],
+                       dismissInterval: ScreenshotSupport.recoveryPreviewDismissInterval, draft: draft,
+                       likely: nil, latestCapture: nil)
+    }
+
+    /// A picture in a session's reply opens in the editor and takes its own
+    /// place there again, marked.
+    func drawOnReply(_ url: URL, of id: String) {
+        guard AppFeature.screenshot.isAvailable else { return }
+        let back = {
+            ClaudeSessionService.shared.focus(id)
+            SessionsSurface.open()
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let capture = autoreleasepool { NSImage(contentsOf: url).flatMap { Self.imageCapture(from: $0) } }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, AppFeature.screenshot.isAvailable, let capture else { return NSSound.beep() }
+                self.openEditor(with: capture)
+                self.editors.last?.model.destination = ScreenshotEditorDestination(
+                    title: SessionPictureStrings.forLanguage(L10n.shared.language).useInReply, symbol: "arrowshape.turn.up.left",
+                    isPurpose: true,
+                    take: { export in
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            let marked = ScreenshotRenderer.pngData(from: export.image, scale: export.scale)
+                                .flatMap(ClaudeImageAttachments.save(data:))
+                            DispatchQueue.main.async {
+                                if let marked { ClaudeSessionService.shared.replace(url, with: marked, in: id) } else { NSSound.beep() }
+                                back()
+                            }
+                        }
+                    },
+                    left: back)
+            }
+        }
     }
 
     /// Thrown away, the latest capture is no longer one the upload shortcut
@@ -547,14 +663,25 @@ final class ScreenshotService: ObservableObject {
                                 initialSaved: SaveOutcome?,
                                 completedActions: Set<ScreenshotQuickPreviewController.Action>,
                                 dismissInterval: TimeInterval?,
+                                draft: ScreenshotSendDraft? = nil,
+                                likely: Task<ScreenshotSendModel.Likely, Never>? = nil,
                                 latestCapture: UUID?) {
         var saved = initialSaved
+        let send = ScreenshotSendModel(capture: capture, likely: likely, draft: draft)
+        send.onNew = { [weak self] urls, thumbs, words in
+            self?.preview?.close()
+            ClaudeSessionService.shared.composeNew(pictures: urls, thumbs: thumbs, words: words)
+            SessionsSurface.open()
+        }
         let controller = ScreenshotQuickPreviewController(
             capture: capture,
             strings: strings,
             defaultAction: defaultAction,
             completedActions: completedActions,
             dismissInterval: dismissInterval,
+            send: send,
+            addAnother: { [weak self] in self?.capture() },
+            draw: { [weak self] in self?.drawOnMessage(capture) },
             action: { [weak self] action in
                 guard let self else { return [] }
                 switch action {
@@ -604,8 +731,17 @@ final class ScreenshotService: ObservableObject {
                 return Self.temporaryExportFile(image: export.image, scale: export.scale,
                                                 strings: self.strings)
             },
-            onClose: { [weak self] in self?.preview = nil })
+            onClose: { [weak self] in
+                self?.preview = nil
+                self?.bringBack = nil
+            })
         preview = controller
+        bringBack = { [weak self] draft in
+            guard let self else { return }
+            self.preview?.close()
+            self.presentPreview(capture, defaultAction: defaultAction, initialSaved: saved, completedActions: completedActions,
+                                dismissInterval: dismissInterval, draft: draft, likely: likely, latestCapture: latestCapture)
+        }
         controller.show()
     }
 
@@ -1011,7 +1147,7 @@ final class ScreenshotService: ObservableObject {
             downscaleTo1x: UserDefaults.standard.bool(forKey: DefaultsKey.screenshotDownscale))
     }
 
-    private static func flatten(_ capture: ScreenshotSelectionController.Capture,
+    static func flatten(_ capture: ScreenshotSelectionController.Capture,
                                 downscaleTo1x: Bool) -> ScreenshotRenderer.Export? {
         ScreenshotRenderer.renderExport(
             baseImage: capture.image,

@@ -35,6 +35,8 @@ struct NotchNotice: Equatable {
     var accent: String? = nil
     /// A mark's own color, for a notice from outside the agents (#410).
     var tint: NotchArtworkTint? = nil
+    /// The first picture a finished turn made, in its mark's place (#659).
+    var picture: NSImage? = nil
 
     /// Each side as wide as what it shows, so neither ends in a band of
     /// empty black: the island reaches further toward its wider side.
@@ -4063,6 +4065,10 @@ final class NotchService: ObservableObject {
             if event.type == .keyDown, event.window === self.panel, self.showingCommandBar { return event }
             if event.type == .keyDown, event.window === self.panel, event.keyCode == 53,
                self.cancelVoiceReply() { return nil }
+            // The capture on the island reads its own, with a message to a
+            // session open under it (#659).
+            if event.type == .keyDown, event.window === self.panel, event.keyCode == 53,
+               let id = self.captureID, self.isCaptureVisible(id: id) { return event }
             if event.type == .keyDown, event.window === self.panel, self.captureControls == nil {
                 let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
                 if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "k" {
@@ -4860,8 +4866,11 @@ final class NotchService: ObservableObject {
             return true
         }
         if case .finished = event {
-            // A request's notice still up asks for the person; the turn's end can be read later.
-            if stillAsked(notice).isEmpty { show(sessionNotice(event, of: session)) }
+            // With the first picture the agent made, when it is read in time (#659).
+            SessionPictures.forNotice(of: session) { [self] picture in
+                // A request's notice still up asks for the person; the turn's end can be read later.
+                if stillAsked(notice).isEmpty { show(sessionNotice(event, of: session, picture: picture)) }
+            }
             return true
         }
         // Behind the page that shows it, a notice would come back once it
@@ -4871,7 +4880,7 @@ final class NotchService: ObservableObject {
     }
 
     /// A session's notice: its name and what it asks for, or how its turn ended.
-    private func sessionNotice(_ event: ClaudeSessionEvent, of session: ClaudeSession) -> NotchNotice {
+    private func sessionNotice(_ event: ClaudeSessionEvent, of session: ClaudeSession, picture: NSImage? = nil) -> NotchNotice {
         let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
         let title = ClaudeSessionService.shared.displayName(session)
         switch event {
@@ -4895,7 +4904,7 @@ final class NotchService: ObservableObject {
             let notice = NotchClaudeSessionsSupport.finishedNotice(done, session: session, text: text)
             return NotchNotice(event: .sessions, title: title, detail: notice.detail,
                                symbol: NotchClaudeSessionsSupport.symbol(.finished), agent: session.provider.agent,
-                               sessionID: session.id, accent: notice.accent)
+                               sessionID: session.id, accent: notice.accent, picture: picture)
         }
     }
 

@@ -334,6 +334,21 @@ enum SessionRunning {
         return origins(of: pids, table: Platform.table(), roots: roots)
     }
 
+    /// The processes under what each session left running, for the window one
+    /// of them opened (#659). A guess is not known.
+    static func processes() -> [String: [Int32]] {
+        lock.lock()
+        let roots = items.filter { !$0.task.guess }.map { (session: $0.session, shell: $0.shell, started: $0.started) }
+        lock.unlock()
+        guard !roots.isEmpty else { return [:] }
+        let table = Platform.table()
+        var out: [String: [Int32]] = [:]
+        for root in roots where table.procs[root.shell].map({ abs($0.started - root.started) < 1 }) == true {
+            out[root.session, default: []] += table.tree(root.shell)
+        }
+        return out
+    }
+
     private static let lock = NSLock()
     private static var last: Double = 0
     private static var items: [Item] = []
@@ -628,23 +643,50 @@ enum SessionRunning {
 
         /// The TCP ports a process listens on, from its open sockets.
         static func listening(_ pid: Int32) -> [Int] {
+            sockets(pid).compactMap { $0.tcpsi_state == Int32(TSI_S_LISTEN) ? port($0.tcpsi_ini.insi_lport) : nil }
+        }
+
+        /// The ports on this Mac a process is connected to (#659).
+        static func connected(_ pid: Int32) -> [Int] {
+            sockets(pid).compactMap { socket in
+                guard socket.tcpsi_state == Int32(TSI_S_ESTABLISHED), isLocal(socket.tcpsi_ini) else { return nil }
+                return port(socket.tcpsi_ini.insi_fport)
+            }
+        }
+
+        private static func port(_ raw: Int32) -> Int? {
+            let port = Int(UInt16(bigEndian: UInt16(truncatingIfNeeded: raw)))
+            return port > 0 ? port : nil
+        }
+
+        /// Whether the far end is this Mac: 127.x.x.x, ::1, or the first written as the second.
+        private static func isLocal(_ info: in_sockinfo) -> Bool {
+            if info.insi_vflag & UInt8(INI_IPV4) != 0 {
+                return UInt32(bigEndian: info.insi_faddr.ina_46.i46a_addr4.s_addr) >> 24 == 127
+            }
+            return withUnsafeBytes(of: info.insi_faddr.ina_6) { raw in
+                let bytes = Array(raw)
+                let one = Array(repeating: UInt8(0), count: 15) + [1]
+                return bytes == one || (bytes.prefix(12) == Array(one.prefix(10)) + [0xFF, 0xFF] && bytes[12] == 127)
+            }
+        }
+
+        private static func sockets(_ pid: Int32) -> [tcp_sockinfo] {
             let bytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
             guard bytes > 0 else { return [] }
             let stride = MemoryLayout<proc_fdinfo>.stride
             var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bytes) / stride + 16)
             let filled = fds.withUnsafeMutableBytes { proc_pidinfo(pid, PROC_PIDLISTFDS, 0, $0.baseAddress, Int32($0.count)) }
             guard filled > 0 else { return [] }
-            var ports: [Int] = []
+            var found: [tcp_sockinfo] = []
             let size = Int32(MemoryLayout<socket_fdinfo>.size)
             for fd in fds.prefix(Int(filled) / stride) where fd.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
                 var info = socket_fdinfo()
                 guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &info, size) == size,
-                      info.psi.soi_kind == Int32(SOCKINFO_TCP),
-                      info.psi.soi_proto.pri_tcp.tcpsi_state == Int32(TSI_S_LISTEN) else { continue }
-                let port = Int(UInt16(bigEndian: UInt16(truncatingIfNeeded: info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_lport)))
-                if port > 0 { ports.append(port) }
+                      info.psi.soi_kind == Int32(SOCKINFO_TCP) else { continue }
+                found.append(info.psi.soi_proto.pri_tcp)
             }
-            return ports
+            return found
         }
 
         /// Asks each process to end (SIGTERM), or ends it (SIGKILL), children

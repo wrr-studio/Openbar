@@ -170,7 +170,10 @@ struct NotchClaudeNewSessionView: View {
     private var trimmedPrompt: String { prompt.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// A session in the background has nobody to type to it, so it starts with a prompt.
-    private var needsPrompt: Bool { background && trimmedPrompt.isEmpty }
+    private var needsPrompt: Bool { background && trimmedPrompt.isEmpty && pictures.isEmpty }
+
+    /// The screenshots it was begun with (#659), which go with the first prompt.
+    private var pictures: [URL] { service.newStart?.pictures ?? [] }
 
     private var wantsWorktree: Bool {
         worktreeChoice ?? !noWorktree.split(separator: ",").contains(Substring(agent.rawValue))
@@ -243,6 +246,11 @@ struct NotchClaudeNewSessionView: View {
             NotchBandBackButton(title: text.newSession) { service.composingSession = false }
         })
         .onAppear {
+            // Begun from a screenshot (#659): its words, on the last step.
+            if let start = service.newStart {
+                prompt = start.words
+                step = .prompt
+            }
             // An account added since the island opened is offered too.
             service.checkHooks()
             service.recentFolders { found in
@@ -949,7 +957,7 @@ struct NotchClaudeNewSessionView: View {
 
     private var promptPage: some View {
         VStack(spacing: 10) {
-            promptMark
+            if let start = service.newStart { startPictures(start.thumbs) } else { promptMark }
             TextField(background ? text.firstPromptRequired : text.firstPrompt, text: $prompt, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
@@ -968,6 +976,21 @@ struct NotchClaudeNewSessionView: View {
             recipe
         }
         .onAppear { promptFocused = true }
+    }
+
+    /// The screenshots it starts with, in the place of its mark (#659).
+    private func startPictures(_ thumbs: [NSImage]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(Array(thumbs.enumerated()), id: \.offset) { index, thumb in
+                Image(nsImage: thumb)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: min(104, max(38, thumb.size.width / max(1, thumb.size.height) * 52)), height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                    .accessibilityLabel(SessionPictureStrings.forLanguage(L10n.shared.language).attached + " \(index + 1)")
+            }
+        }
     }
 
     /// The agent about to start, in a soft glow of its colour, with the
@@ -1071,7 +1094,8 @@ struct NotchClaudeNewSessionView: View {
                     .disabled(chosen == nil)
                     .transition(.opacity.combined(with: .scale(scale: 0.7)))
             }
-            if step == .prompt {
+            // Scheduled, a session keeps its words only: one with pictures starts now.
+            if step == .prompt, pictures.isEmpty {
                 laterButton
                     .transition(.opacity.combined(with: .scale(scale: 0.7)))
             }
@@ -1167,7 +1191,7 @@ struct NotchClaudeNewSessionView: View {
         let configHome = agent == .claude ? self.configHome : chosen.configHome
         let safe = safeList
         let keep = choiceKeeper(for: chosen)
-        service.startSession(in: chosen.path, configHome: configHome, prompt: prompt, background: background,
+        service.startSession(in: chosen.path, configHome: configHome, prompt: prompt, images: pictures, background: background,
                              provider: agent, model: starts.model, effort: starts.effort, worktree: usesWorktree,
                              worktreeName: worktreeName, safeCommands: safe) { failure in
             starting = false

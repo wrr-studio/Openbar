@@ -28,7 +28,16 @@ final class ScreenshotQuickPreviewController {
         case discard
     }
 
-    private let capture: ScreenshotSelectionController.Capture
+    let capture: ScreenshotSelectionController.Capture
+    /// Send to session (#659), and what it has so far.
+    let send: ScreenshotSendModel
+    /// Takes another screenshot to go with this one.
+    private let addAnother: () -> Void
+    /// Opens the editor for the picture being sent; it comes back here.
+    private let draw: () -> Void
+    /// Measured as it is drawn; the preview grows by it.
+    private var sendHeight: CGFloat = 0
+    private var restingFrame: CGRect?
     private let strings: ScreenshotFeatureStrings
     private let defaultAction: ScreenshotDefaultAction
     /// Runs one action and reports which sub-actions actually happened —
@@ -65,6 +74,9 @@ final class ScreenshotQuickPreviewController {
          defaultAction: ScreenshotDefaultAction,
          completedActions: Set<Action>,
          dismissInterval: TimeInterval?,
+         send: ScreenshotSendModel,
+         addAnother: @escaping () -> Void,
+         draw: @escaping () -> Void,
          action: @escaping (Action) -> Set<Action>,
          share: @escaping (ScreenshotShareDuration,
                            @escaping @MainActor (ScreenshotShareRecord?) -> Void) -> Void,
@@ -79,6 +91,9 @@ final class ScreenshotQuickPreviewController {
         self.share = share
         self.shareFile = shareFile
         self.onClose = onClose
+        self.send = send
+        self.addAnother = addAnother
+        self.draw = draw
         model.disabledActions = completedActions.intersection([.save, .copy])
     }
 
@@ -88,11 +103,16 @@ final class ScreenshotQuickPreviewController {
             && NotchService.shared.acceptsSystemFeedback
         let presentationPolicy = ScreenshotSupport.confirmationPreviewPresentationPolicy(
             dismissInterval: baseDismissDuration,
+            writing: send.isOpen,
             defaults: .standard)
         let content = ScreenshotQuickPreviewView(
             image: Self.thumbnail(for: capture.image),
             strings: strings,
             model: model,
+            send: send,
+            openSend: { [weak self] in self?.openSend() },
+            addAnother: { [weak self] in self?.addAnother() },
+            sendHeightChanged: { [weak self] height in self?.sendHeightChanged(height) },
             perform: { [weak self] action in self?.perform(action) },
             dragItem: { [weak self] in
                 guard let self else { return NSItemProvider() }
@@ -111,9 +131,12 @@ final class ScreenshotQuickPreviewController {
             dismiss: { [weak self] in self?.close() },
             hoverChanged: { [weak self] inside in self?.hoverChanged(inside) },
             showsDismissButton: presentationPolicy.showsDismissButton,
+            offersSend: ScreenshotSendModel.isOffered,
             embedded: wantsNotch)
+        send.onChange = { [weak self] in self?.sendChanged() }
+        send.onSent = { [weak self] name in self?.sentTo(name) }
         if wantsNotch, NotchService.shared.presentCapture(
-            id: presentationID, content: AnyView(content), actions: AnyView(content.toolbar), height: Self.size(showingLink: model.sharedRecord != nil).height,
+            id: presentationID, content: AnyView(content), actions: AnyView(content.toolbar), height: currentSize.height,
             takeFocus: presentationPolicy.takesFocus,
             closeOnCollapse: presentationPolicy.closesOnCollapse,
             fallback: { [weak self] in
@@ -132,7 +155,10 @@ final class ScreenshotQuickPreviewController {
             return
         }
         let host = NSHostingController(rootView: content.brandControlTint())
-        let size = Self.size(showingLink: model.sharedRecord != nil)
+        // The window is sized here: growing with its content at once, it
+        // couldn't grow downward from under the picture (#659).
+        host.sizingOptions = []
+        let size = currentSize
         let panel = ScreenshotQuickPreviewPanel(
             contentRect: CGRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -148,8 +174,7 @@ final class ScreenshotQuickPreviewController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary,
                                     .transient, .ignoresCycle]
 
-        let frame = previewFrame(for: size)
-        panel.setFrame(frame, display: false)
+        panel.setFrame(targetFrame, display: false)
         self.panel = panel
         installKeyMonitor(for: panel)
         panel.orderFrontRegardless()
@@ -170,6 +195,74 @@ final class ScreenshotQuickPreviewController {
             scanForQR()
         }
         scheduleAutoDismiss()
+    }
+
+    // MARK: Send to session (#659)
+
+    private var keyWindow: NSWindow? { panel ?? (shownInNotch ? NotchService.shared.presentationWindow : nil) }
+
+    /// The words are typed at once, so the press hands the keyboard over even
+    /// where the preview came up without it.
+    private func openSend() {
+        guard !closed else { return }
+        if send.isOpen {
+            _ = send.stepBack()
+            return
+        }
+        keyWindow?.makeKey()
+        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.12) : .easeOut(duration: 0.22)) {
+            send.open()
+        }
+    }
+
+    /// Open, the preview stays until it is sent or closed.
+    private func sendChanged() {
+        guard !closed else { return }
+        if send.isOpen {
+            dismissWork?.cancel()
+            dismissWork = nil
+        } else {
+            sendHeight = 0
+            fit()
+            scheduleAutoDismiss()
+        }
+    }
+
+    private func sendHeightChanged(_ height: CGFloat) {
+        guard !closed, send.isOpen, height > 0, abs(sendHeight - height) >= 0.5 else { return }
+        sendHeight = height
+        fit()
+    }
+
+    /// A capture called off leaves the island closed over a message being
+    /// written: it opens again on it.
+    func comeBack() {
+        guard !closed, shownInNotch, !NotchService.shared.isCaptureVisible(id: presentationID) else { return }
+        NotchService.shared.open(.captures, takeFocus: true)
+    }
+
+    /// The preview says where it went, long enough to be read, and closes.
+    private func sentTo(_ name: String) {
+        guard !closed else { return }
+        AccessibilityNotification.Announcement(SessionPictureStrings.forLanguage(L10n.shared.language).sentTo(name)).post()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in self?.close() }
+    }
+
+    /// The keys of the panel: arrows through the list, Return sends, Escape
+    /// steps back. Everything else is typed.
+    private func handleSendKey(_ event: NSEvent, in window: NSWindow) -> Bool {
+        // Candidates of an input method are picked with the same keys.
+        if (window.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return false }
+        switch Int(event.keyCode) {
+        case kVK_DownArrow: send.move(by: 1)
+        case kVK_UpArrow: send.move(by: -1)
+        case kVK_Return, kVK_ANSI_KeypadEnter: send.send()
+        case kVK_Escape:
+            return withAnimation(.easeOut(duration: 0.18)) { send.stepBack() }
+        default: return false
+        }
+        return true
     }
 
     private func hoverChanged(_ inside: Bool) {
@@ -240,6 +333,7 @@ final class ScreenshotQuickPreviewController {
     func close() {
         guard !closed else { return }
         closed = true
+        send.previewClosed()
         dismissWork?.cancel()
         dismissWork = nil
         if let keyMonitor {
@@ -259,7 +353,9 @@ final class ScreenshotQuickPreviewController {
         guard !closed else { return }
         // Keyboard shortcuts honor the grayed-out buttons: what the
         // after-capture action already did is not done twice.
-        guard !model.disabledActions.contains(requested) else { return }
+        guard !model.disabledActions.contains(requested), !send.working, send.sent == nil else { return }
+        // Edited while it is being sent, it comes back to be sent.
+        if requested == .edit, send.isOpen { return draw() }
         dismissWork?.cancel()
         dismissWork = nil
         if requested == .edit {
@@ -398,8 +494,27 @@ final class ScreenshotQuickPreviewController {
         }
     }
 
-    fileprivate static func size(showingLink: Bool) -> CGSize {
-        CGSize(width: 350, height: showingLink ? 268 : 210)
+    /// Wider with one more button in its row, which longer languages already fill.
+    fileprivate static func size(showingLink: Bool, offersSend: Bool) -> CGSize {
+        CGSize(width: offersSend ? 394 : 350, height: showingLink ? 268 : 210)
+    }
+
+    private var currentSize: CGSize {
+        var size = Self.size(showingLink: model.sharedRecord != nil, offersSend: ScreenshotSendModel.isOffered)
+        if send.isOpen, sendHeight > 0 { size.height += sendHeight + 10 }
+        return size
+    }
+
+    /// Where the window goes: its usual place, grown downward from there for Send to session.
+    private var targetFrame: CGRect {
+        let base = Self.size(showingLink: model.sharedRecord != nil, offersSend: ScreenshotSendModel.isOffered)
+        let resting = restingFrame ?? previewFrame(for: base)
+        restingFrame = resting
+        let size = currentSize
+        guard size.height > resting.height else { return resting }
+        let screen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: resting.midX, y: resting.midY)) }
+        return ScreenshotSupport.grownPreviewFrame(resting, to: size,
+                                                   visibleFrame: (screen?.visibleFrame ?? NSScreen.pointerVisibleFrame).insetBy(dx: 10, dy: 10))
     }
 
     private func previewFrame(for size: CGSize) -> CGRect {
@@ -429,18 +544,23 @@ final class ScreenshotQuickPreviewController {
             position: effectivePosition)
     }
 
+    /// A link has its own row, and the window finds its place anew with it.
     private func resizePanel(showingLink: Bool) {
+        restingFrame = nil
+        fit()
+    }
+
+    private func fit() {
         if shownInNotch {
-            NotchService.shared.updateCaptureHeight(id: presentationID, height: Self.size(showingLink: showingLink).height)
+            NotchService.shared.updateCaptureHeight(id: presentationID, height: currentSize.height)
             return
         }
-        panel?.setFrame(previewFrame(for: Self.size(showingLink: showingLink)),
-                        display: true,
-                        animate: true)
+        panel?.setFrame(targetFrame, display: true,
+                        animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     private func scheduleAutoDismiss() {
-        guard !closed, !pointerInside, !systemSharing, !model.sharing, !model.deletingShare,
+        guard !closed, !pointerInside, !systemSharing, !model.sharing, !model.deletingShare, !send.isOpen,
               let dismissDuration = autoDismissDuration
         else { return }
         dismissWork?.cancel()
@@ -453,8 +573,9 @@ final class ScreenshotQuickPreviewController {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak panel] event in
             guard let self, !self.closed, let panel, panel.isVisible, event.window === panel,
                   !self.shownInNotch || NotchService.shared.isCaptureVisible(id: self.presentationID),
-                  panel.attachedSheet == nil, !(panel.firstResponder is NSText),
-                  !ShortcutCapture.isCapturing else { return event }
+                  panel.attachedSheet == nil, !ShortcutCapture.isCapturing else { return event }
+            if self.send.isOpen, self.handleSendKey(event, in: panel) { return nil }
+            guard !(panel.firstResponder is NSText) else { return event }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             let key = Int(event.keyCode)
             if flags.intersection([.command, .option, .shift, .control]) == .command {
@@ -482,7 +603,8 @@ final class ScreenshotQuickPreviewController {
                     return event
                 }
             }
-            guard flags.isDisjoint(with: [.command, .control, .option]) else { return event }
+            // While a message is written, a letter or Delete is never a command.
+            guard flags.isDisjoint(with: [.command, .control, .option]), !self.send.isOpen else { return event }
             switch key {
             case kVK_Return, kVK_ANSI_KeypadEnter, kVK_ANSI_E:
                 self.perform(.edit)
@@ -526,7 +648,12 @@ private struct ScreenshotQuickPreviewView: View {
     let image: CGImage
     let strings: ScreenshotFeatureStrings
     @ObservedObject var model: ScreenshotQuickPreviewModel
+    @ObservedObject var send: ScreenshotSendModel
+    let openSend: () -> Void
+    let addAnother: () -> Void
+    let sendHeightChanged: (CGFloat) -> Void
     @ObservedObject private var featureRuntime = FeatureRuntime.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let perform: (ScreenshotQuickPreviewController.Action) -> Void
     let dragItem: () -> NSItemProvider
     let share: (ScreenshotShareDuration) -> Void
@@ -539,6 +666,7 @@ private struct ScreenshotQuickPreviewView: View {
     let dismiss: () -> Void
     let hoverChanged: (Bool) -> Void
     let showsDismissButton: Bool
+    let offersSend: Bool
     var embedded = false
     var actionsOnly = false
     var toolbar: Self {
@@ -555,6 +683,7 @@ private struct ScreenshotQuickPreviewView: View {
 
     private var actionBar: some View {
         HStack(spacing: embedded ? 2 : 5) {
+            if offersSend { sendButton }
             Button {
                 perform(.discard)
             } label: {
@@ -614,11 +743,45 @@ private struct ScreenshotQuickPreviewView: View {
                 if embedded { Image(systemName: "pencil").frame(width: 28, height: 28) }
                 else { Text(strings.editButton) }
             }
-            .accessibilityLabel(strings.editButton)
+            .accessibilityLabel(editTitle)
             .modifier(ScreenshotPreviewActionStyle(embedded: embedded, prominent: true))
             .controlSize(.small)
-            .screenshotSafeHelp("\(strings.editButton)  (⏎)")
+            .screenshotSafeHelp(send.isOpen ? editTitle : "\(strings.editButton)  (⏎)")
         }
+    }
+
+    /// Send to session (#659), the first of the row.
+    private var sendButton: some View {
+        let title = SessionPictureStrings.forLanguage(L10n.shared.language).sendToSession
+        return Button(action: openSend) {
+            Image(systemName: send.isOpen ? "paperplane.fill" : "paperplane")
+                .frame(width: embedded ? 28 : 22, height: embedded ? 28 : 18)
+        }
+        .modifier(ScreenshotPreviewActionStyle(embedded: embedded))
+        .controlSize(.small)
+        .disabled(send.working || send.sent != nil)
+        .screenshotSafeHelp(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(send.isOpen ? .isSelected : [])
+    }
+
+    /// The width inside the window's padding.
+    private var contentWidth: CGFloat {
+        ScreenshotQuickPreviewController.size(showingLink: false, offersSend: offersSend).width - 30
+    }
+
+    /// Where the picture was, once it is on its way.
+    private func sentNote(_ name: String) -> some View {
+        Label(SessionPictureStrings.forLanguage(L10n.shared.language).sentTo(name), systemImage: "checkmark.circle.fill")
+            .font(.system(size: 13, weight: .semibold))
+            .lineLimit(2)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .transition(.opacity)
+    }
+
+    private var editTitle: String {
+        send.isOpen ? SessionPictureStrings.forLanguage(L10n.shared.language).drawOn : strings.editButton
     }
 
     private var thumbnailDismissButton: some View {
@@ -675,8 +838,8 @@ private struct ScreenshotQuickPreviewView: View {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .frame(maxWidth: 320, maxHeight: 138)
-                    .frame(width: embedded ? nil : 320, height: 138)
+                    .frame(maxWidth: contentWidth, maxHeight: 138)
+                    .frame(width: embedded ? nil : contentWidth, height: 138)
                     .background(Color.black.opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(
@@ -686,8 +849,19 @@ private struct ScreenshotQuickPreviewView: View {
             }
             .buttonStyle(.plain)
             .onDrag(dragItem)
-            .screenshotSafeHelp(strings.editButton)
-            .accessibilityLabel(strings.editButton)
+            .screenshotSafeHelp(editTitle)
+            .accessibilityLabel(editTitle)
+            // Sent, it leaves toward the island, at the top of the screen (#659).
+            .scaleEffect(send.sent != nil && !reduceMotion ? 0.15 : 1, anchor: .top)
+            .offset(y: send.sent != nil && !reduceMotion ? -60 : 0)
+            .opacity(send.sent == nil ? 1 : 0)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .easeIn(duration: 0.4), value: send.sent?.id)
+            .overlay {
+                if let sent = send.sent {
+                    sentNote(sent.name)
+                }
+            }
+            .animation(.easeOut(duration: 0.2).delay(reduceMotion ? 0 : 0.25), value: send.sent?.id)
             .overlay(alignment: .topLeading) {
                 if showsDismissButton { thumbnailDismissButton }
             }
@@ -704,11 +878,19 @@ private struct ScreenshotQuickPreviewView: View {
             }
 
             if !embedded { actionBar }
+
+            // Under everything else, so that nothing moves as it opens.
+            if send.isOpen {
+                ScreenshotSendPanel(model: send, embedded: embedded, addAnother: addAnother)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sendHeightChanged($0) }
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
+            }
         }
         .padding(10)
-        .frame(width: embedded ? nil : ScreenshotQuickPreviewController.size(showingLink: false).width,
-               height: embedded ? nil : ScreenshotQuickPreviewController.size(
-                   showingLink: model.sharedRecord != nil).height)
+        .frame(width: embedded ? nil : contentWidth + 30)
+        // The window may still be on its way to this height.
+        .frame(maxHeight: embedded ? nil : .infinity, alignment: .top)
+        .clipShape(RoundedRectangle(cornerRadius: embedded ? 0 : 16, style: .continuous))
         .background {
             if !embedded {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.regularMaterial)
@@ -773,7 +955,7 @@ private struct ScreenshotQuickPreviewView: View {
             .accessibilityLabel(strings.deleteLink)
         }
         .padding(.horizontal, 9)
-        .frame(width: embedded ? nil : 320, height: 48)
+        .frame(width: embedded ? nil : contentWidth, height: 48)
         .background(Color.primary.opacity(0.055),
                     in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(

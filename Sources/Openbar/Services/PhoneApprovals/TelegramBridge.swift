@@ -2827,10 +2827,7 @@ final class TelegramBridge: ObservableObject {
             // The turn before's words name its own pictures, sent with it.
             texts = PhoneImages.turnTexts(lastText: session.turnText, chat: session.chat, since: session.turnStarted)
             since = session.turnStarted
-            let shells: Set<String> = ["Bash", "Command", "PowerShell"]
-            commands = hideCode ? [] : session.turnStarted.map { started in
-                session.timeline.filter { shells.contains($0.name) && $0.started >= started }.compactMap(\.summary)
-            } ?? []
+            commands = hideCode ? [] : PhoneImages.turnCommands(session.timeline, since: session.turnStarted)
             self.hideCode = hideCode
         }
 
@@ -2874,21 +2871,15 @@ final class TelegramBridge: ObservableObject {
         guard !source.hideCode else { return [] }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var found: [URL] = []
-        func add(_ paths: [String], since: Date?) {
-            for path in paths where found.count < most {
-                let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-                guard !found.contains(url), !sent.contains(url.path),
-                      let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]),
-                      values.isRegularFile == true, let size = values.fileSize, size > 0, size <= PhoneImages.maxBytes else { continue }
-                if let since, let modified = values.contentModificationDate, modified < since { continue }
-                found.append(url)
-            }
-        }
-        for text in source.texts { add(PhoneImages.paths(in: text, cwd: source.cwd, home: home), since: nil) }
-        if let started = source.since {
-            for command in source.commands {
-                add(PhoneImages.paths(in: command, cwd: source.cwd, home: home), since: started.addingTimeInterval(-5))
-            }
+        let named = PhoneImages.turnFiles(texts: source.texts, commands: source.commands, since: source.since,
+                                          cwd: source.cwd, home: home)
+        for (path, since) in named where found.count < most {
+            let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+            guard !found.contains(url), !sent.contains(url.path),
+                  let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]),
+                  values.isRegularFile == true, let size = values.fileSize, size > 0, size <= PhoneImages.maxBytes else { continue }
+            if let since, let modified = values.contentModificationDate, modified < since { continue }
+            found.append(url)
         }
         return found
     }

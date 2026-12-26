@@ -154,6 +154,9 @@ final class ScreenCaptureService: ObservableObject {
             return
         }
 
+        // The page open now, and a message a picture is taken for (#659).
+        ScreenshotService.shared.captureWillBegin()
+
         let showsCaptureMenu = selected.showsCaptureMenu(fromShortcut: fromShortcut)
         let delay = selected == .screenshot
             ? ScreenshotSupport.sanitizedDelay(
@@ -250,6 +253,12 @@ final class ScreenCaptureService: ObservableObject {
             self.options = nil
             self.route(outcome, selected: options.selectedTool,
                        recorderAudio: options.recorderAudio)
+            // Anything but a screenshot leaves the message without its picture.
+            switch outcome {
+            case .captured where options.selectedTool == .screenshot: break
+            case .scrollingRegion where options.selectedTool == .screenshot: break
+            default: ScreenshotService.shared.captureDidEnd()
+            }
         }
     }
 
@@ -325,5 +334,6 @@ final class ScreenCaptureService: ObservableObject {
         selection?.cancel()
         selection = nil
         options = nil
+        ScreenshotService.shared.captureDidEnd()
     }
 }

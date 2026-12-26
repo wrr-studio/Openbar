@@ -10,6 +10,8 @@ import Vision
 /// document (image, annotations, undo history) and the export paths. The
 /// SwiftUI editor view observes this model; geometry is in image pixels.
 final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
+    /// Where the finished picture can go back to (#659).
+    @Published var destination: ScreenshotEditorDestination?
     @Published private(set) var baseImage: CGImage
     @Published var annotations: [ScreenshotSupport.Annotation] = []
     /// How dark a spotlight turns everything outside its regions,
@@ -1356,6 +1358,18 @@ final class ScreenshotEditorModel: ObservableObject, BackdropEditing {
 
 /// Hosts one editor window per capture and owns everything with a side
 /// effect: clipboard, files, pins, text recognition and the close-confirm.
+/// Where the editor hands its picture (#659): the message to a session it is
+/// drawn on for, or Send to session's preview.
+struct ScreenshotEditorDestination {
+    let title: String
+    let symbol: String
+    /// The editor was opened for it: Return gives the picture there.
+    let isPurpose: Bool
+    let take: (ScreenshotRenderer.Export) -> Void
+    /// Closed without giving it.
+    var left: () -> Void = {}
+}
+
 final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     let model: ScreenshotEditorModel
     private var window: NSWindow?
@@ -1374,6 +1388,21 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
     init(capture: ScreenshotSelectionController.Capture) {
         model = ScreenshotEditorModel(image: capture.image, scale: capture.scale)
         super.init()
+        guard ScreenshotSendModel.isOffered else { return }
+        model.destination = ScreenshotEditorDestination(
+            title: SessionPictureStrings.forLanguage(L10n.shared.language).sendToSession, symbol: "paperplane", isPurpose: false,
+            take: { ScreenshotService.shared.presentMarked($0, of: capture) })
+    }
+
+    /// The picture with its marks goes where it was asked for, without a
+    /// backdrop: the agent is to see the screen and the marks.
+    func giveBack() {
+        guard let destination = model.destination, let export = model.exportImage(withBackdrop: false) else { return NSSound.beep() }
+        model.destination = nil
+        model.markExported()
+        window?.close()
+        // Past the window's own closing, which lets the app step back.
+        DispatchQueue.main.async { destination.take(export) }
     }
 
     func show() {
@@ -1559,6 +1588,8 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         case kVK_Return, kVK_ANSI_KeypadEnter:
             if model.tool == .crop, model.cropDraft != nil {
                 model.applyCrop()
+            } else if model.destination?.isPurpose == true {
+                giveBack()
             } else {
                 copyToClipboard()
             }
@@ -1837,5 +1868,9 @@ final class ScreenshotEditorController: NSObject, NSWindowDelegate {
         window?.delegate = nil
         window = nil
         ScreenshotService.shared.editorDidClose(self)
+        if let destination = model.destination {
+            model.destination = nil
+            DispatchQueue.main.async(execute: destination.left)
+        }
     }
 }

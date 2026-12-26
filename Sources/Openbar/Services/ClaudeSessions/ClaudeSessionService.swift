@@ -133,7 +133,16 @@ final class ClaudeSessionService: ObservableObject {
     /// The agents' hook states as last logged. Main thread.
     private var agentHookSummary: String?
     /// The page that starts a new session is open.
-    @Published var composingSession = false
+    @Published var composingSession = false {
+        didSet { if !composingSession, newStart != nil { newStart = nil } }
+    }
+    /// What New session begins with when a screenshot started it (#659).
+    struct NewStart {
+        let pictures: [URL]
+        let thumbs: [NSImage]
+        let words: String
+    }
+    @Published private(set) var newStart: NewStart?
     /// Hidden sessions (#310) show in the list for now.
     @Published var showHidden = false
 
@@ -497,6 +506,23 @@ final class ClaudeSessionService: ObservableObject {
         var list = attachments[id] ?? []
         for image in images where !list.contains(image) { list.append(image) }
         attachments[id] = Array(list.prefix(ClaudeImageAttachments.limit))
+    }
+
+    /// A picture in the draft, drawn on, in the place it had (#659).
+    func replace(_ image: URL, with marked: URL, in id: String) {
+        guard let at = attachments[id]?.firstIndex(of: image) else { return attach([marked], to: id) }
+        attachments[id]?[at] = marked
+    }
+
+    /// The session whose reply field takes the keyboard next: a picture was just put there (#659).
+    @Published var replyFocus: String?
+    func focusReply(_ id: String) { replyFocus = id }
+
+    /// Opens New session on its last step with a screenshot's pictures and words (#659).
+    func composeNew(pictures: [URL], thumbs: [NSImage], words: String) {
+        focus(nil)
+        newStart = NewStart(pictures: pictures, thumbs: thumbs, words: words)
+        composingSession = true
     }
 
     /// A host's session takes text only: it can't open this Mac's files.
@@ -4464,6 +4490,8 @@ final class ClaudeSessionService: ObservableObject {
             guard running else { return }
             if changed {
                 sessions = shown
+                // The pictures of a turn that just ended (#659).
+                SessionPictures.follow(shown, previews: defaults.bool(forKey: DefaultsKey.notchSessionsContentPreview))
                 // The AI page shows Grok's turns as its hooks tell them: its own
                 // files say only what a turn that ended used (#602).
                 AgentUsageService.shared.followTurns(shown)

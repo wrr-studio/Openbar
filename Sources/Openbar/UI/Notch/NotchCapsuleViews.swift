@@ -150,7 +150,10 @@ struct NotchCapsuleNoticeView: View {
         // its reactions are off. A
         // notice about the agent itself wears its mark; warnings and renewals
         // keep a symbol that says what happened.
-        if NotchMascotSupport.isEnabled(), let reaction = notice.mascot {
+        if let picture = notice.picture {
+            NotchNoticePicture(image: picture, side: min(CapsuleLayout.symbolWidth, CapsuleLayout.artworkSide(geometry)))
+                .frame(width: CapsuleLayout.symbolWidth)
+        } else if NotchMascotSupport.isEnabled(), let reaction = notice.mascot {
             let side = min(CapsuleLayout.symbolWidth, CapsuleLayout.artworkSide(geometry))
             // Its figure stands clear of the capsule's top and bottom, and its hops too.
             let face = NotchMascotSupport.capsuleNoticeFace(slot: side, geometry: geometry)
