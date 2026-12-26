@@ -340,6 +340,10 @@ if (( TEST )); then
         Sources/Openbar/Services/PhoneApprovals/PhoneControlSupport.swift
         Sources/Openbar/Services/PhoneApprovals/PhoneFiles.swift
         Sources/Openbar/Services/PhoneApprovals/AwayChannels.swift
+        Sources/Openbar/Services/ClaudeSessions/SessionPictures.swift
+        Sources/Openbar/Services/ClaudeSessions/SessionSendTargets.swift
+        Sources/Openbar/Services/QuickTools/ScreenshotOrigin.swift
+        Sources/Openbar/Core/SessionPictureStrings.swift
         Sources/Openbar/Services/ClaudeSessions/SessionAutoMode.swift
         Sources/Openbar/Services/ClaudeSessions/SessionQuiet.swift
         Sources/Openbar/Services/Notch/NotchFocusStatus.swift

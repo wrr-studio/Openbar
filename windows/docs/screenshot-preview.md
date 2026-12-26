@@ -14,6 +14,13 @@ three seconds; a floating WebView that cannot show the image within ten seconds
 falls back to the original notice with an error. New captures replace idle
 transient previews; pinned or busy previews retain their own image.
 
+- **Send to session** (#659), the first button while a session can take a reply
+  or an agent can be started, opens the list of sessions with a field for a few
+  words under the picture. See [Pictures](../../docs/session-pictures.md).
+- **Draw** offers a pen, an arrow, a box and a number that counts up, once
+  the list is open. The marks are drawn into the picture that is sent; the
+  screenshot itself, and what Copy and Save give, stay as they were. Ctrl+Z
+  undoes, Escape leaves the drawing.
 - **Discard** moves the automatically saved screenshot to the Recycle Bin,
   then closes the preview. It refuses to recycle a file changed by another
   app. Clipboard contents and additional copies made with Save As are kept.
@@ -42,7 +49,8 @@ without resetting its remaining time. Pinning overrides expiry/focus loss.
 Window destruction removes listeners, timers and its temporary PNG. In-flight
 native actions retain ownership until completion.
 
-Upload links and an image editor are outside this implementation's scope.
+Upload links are outside this implementation's scope, and so are the rest of the
+Mac editor's tools (text, blur, highlight, spotlight).
 
 ## Validation
 
@@ -62,6 +70,8 @@ in other files. Browser automation also validates the embedded preview across
 isolation from the scratchpad. Run it with
 `node scripts/check-island-layout.mjs --screenshot-preview`; the visual artifact
 is `build/screenshot-preview-macos.png` at the repository root.
+`--session-send` checks the list, the words and the drawing at 100, 150 and
+200 % scale, and `--turn-pictures` the agent's pictures on a session's page.
 
 A live WebView2 smoke test against the original installed feature build also
 passed: real capture/selection, automatic PNG save, clipboard copy, embedded

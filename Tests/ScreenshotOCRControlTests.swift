@@ -19,6 +19,18 @@ enum ScreenshotOCRControlTests {
         static let shared = Self()
         struct Strings { let qrResultTitle = "QR code" }
         let s = Strings()
+        let language = AppLanguage.enUS
+    }
+    /// Send to session (#659), as far as the preview reads it.
+    final class ScreenshotSendModel: ObservableObject {
+        var isOpen = false, working = false
+        var sent: (id: String, name: String)?
+    }
+    struct ScreenshotSendPanel: View {
+        let model: ScreenshotSendModel
+        let embedded: Bool
+        let addAnother: () -> Void
+        var body: some View { Color.clear }
     }
     struct ShelfSharePickerAnchor: View {
         final class Anchor {}
@@ -74,13 +86,17 @@ enum ScreenshotOCRControlTests {
                 let model = ScreenshotQuickPreviewModel()
                 model.qr = "test QR"
                 var presses = 0
-                let view = ScreenshotQuickPreviewView(
-                    image: image, strings: strings, model: model, perform: { _ in },
+                func preview(offersSend: Bool, openSend: @escaping () -> Void) -> ScreenshotQuickPreviewView {
+                    ScreenshotQuickPreviewView(
+                    image: image, strings: strings, model: model, send: ScreenshotSendModel(), openSend: openSend,
+                    addAnother: {}, sendHeightChanged: { _ in }, perform: { _ in },
                     dragItem: { NSItemProvider() }, share: { _ in }, systemShare: {},
                     shareAnchor: ShelfSharePickerAnchor.Anchor(), copySharedLink: {},
                     deleteSharedLink: {}, showQR: {}, copyText: { presses += 1 },
                     dismiss: {}, hoverChanged: { _ in }, showsDismissButton: true,
-                    embedded: embedded)
+                    offersSend: offersSend, embedded: embedded)
+                }
+                let view = preview(offersSend: false, openSend: {})
                 let host = NSHostingView(rootView: (embedded ? view.toolbar : view)
                     .defaultAppStorage(defaults))
                 let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 350, height: 210),
@@ -122,6 +138,19 @@ enum ScreenshotOCRControlTests {
                 FeatureRuntime.shared.available = false
                 suite.expect(embedded ? withOCR > withoutOCR : withOCR == withoutOCR,
                              "\(language.rawValue) embedded=\(embedded): only the island toolbar makes room for the OCR button")
+                // Send to session (#659) shows only where there is one to send to.
+                let sendTitle = SessionPictureStrings.enUS.sendToSession
+                suite.expect(buttons(host, label: sendTitle).isEmpty,
+                             "\(language.rawValue) embedded=\(embedded): without sessions there is no Send to session")
+                var sends = 0
+                let offered = NSHostingView(rootView: preview(offersSend: true, openSend: { sends += 1 }).toolbar
+                    .defaultAppStorage(defaults))
+                window.contentView = offered
+                offered.frame = NSRect(x: 0, y: 0, width: 420, height: 40)
+                settle(offered)
+                let send = buttons(offered, label: sendTitle)
+                suite.expect(send.count == 1 && send.first?.accessibilityPerformPress?() == true && sends == 1,
+                             "\(language.rawValue) embedded=\(embedded): with one, Send to session is there and opens")
             }
         }
     }

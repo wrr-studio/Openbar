@@ -16,7 +16,16 @@ enum ScreenshotPreviewHoverTests {
         var deletingShare = false
     }
 
+    /// A message to a session (#659), written or not.
+    struct Send {
+        var isOpen = false, working = false
+        var sent: String?
+    }
+
     class State {
+        var send = Send()
+        var drawn = 0
+        func draw() { drawn += 1 }
         var pointerInside = false
         var systemSharing = false
         var dismissWork: DispatchWorkItem?
@@ -48,6 +57,18 @@ enum ScreenshotPreviewHoverTests {
         failedCopy.action = { _ in [] }
         failedCopy.perform(.copy)
         suite.expect(!failedCopy.closed, "failed Copy still leaves the preview available for retry")
+        DispatchQueue.main = NotchScreenRefreshContract.Scheduler()
+
+        // A message to a session (#659) holds the preview, and what edits it.
+        let writing = Controller()
+        writing.send.isOpen = true
+        writing.scheduleAutoDismiss()
+        suite.expect(DispatchQueue.main.pending == 0, "a message being written keeps the preview from leaving")
+        writing.perform(.edit)
+        suite.expect(writing.drawn == 1 && !writing.closed, "Edit then draws on the picture being sent")
+        writing.send.working = true
+        writing.perform(.copy)
+        suite.expect(!writing.closed, "and nothing else happens to it on its way")
         DispatchQueue.main = NotchScreenRefreshContract.Scheduler()
 
         for duration in [3.0, 12.0] {

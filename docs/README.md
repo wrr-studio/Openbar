@@ -166,6 +166,7 @@ Then turn on Sessions as the [README](../README.md#install) describes.
 | [Background sessions](background-sessions.md) | `claude --bg`, Agent View and New session |
 | [Session worktrees](session-worktrees.md) | A git worktree for each session started from New session |
 | [Handoff](session-handoff.md) | What a turn changed, checked and left open, and Done · N open |
+| [Pictures](session-pictures.md) | A screenshot sent to a session with your marks on it, and the pictures an agent made on its page |
 | [Terminals](terminal-hosts.md) | Every terminal and editor replies reach |
 | [Remote hosts](remote-hosts.md) | Sessions on machines reached over SSH |
 | [Containers](containers.md) | Sessions in Docker containers and devcontainers |

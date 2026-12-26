@@ -119,7 +119,15 @@ final class ScreenshotSendModel: ObservableObject {
     /// The button shows: Sessions is on, and there is a session to send to or one to start.
     static var isOffered: Bool {
         guard NotchClaudeSessionsSupport.isEnabled() else { return false }
-        return canStart || !SessionSendTargets.targets(ClaudeSessionService.shared.sessions).isEmpty
+        return canStart || !SessionSendTargets.targets(running).isEmpty
+    }
+
+    /// The sessions now; the probe lists its own.
+    private static var running: [ClaudeSession] {
+        #if OPENBAR_DEVELOPMENT
+        if let sessions = SessionPicturesProbe.sessions { return sessions }
+        #endif
+        return ClaudeSessionService.shared.sessions
     }
 
     static var canStart: Bool {
@@ -128,7 +136,7 @@ final class ScreenshotSendModel: ObservableObject {
             || !service.startableAgents.isDisjoint(with: NotchClaudeSessionsSupport.shownAgents())
     }
 
-    var targets: [SessionSendTargets.Target] { SessionSendTargets.targets(service.sessions) }
+    var targets: [SessionSendTargets.Target] { SessionSendTargets.targets(Self.running) }
 
     /// Those what is typed leaves.
     var shown: [SessionSendTargets.Target] {

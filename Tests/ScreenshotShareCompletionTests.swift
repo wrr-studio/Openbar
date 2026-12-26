@@ -106,8 +106,12 @@ enum ScreenshotShareCompletionTests {
         func scheduleExpiryRefresh() {}
     }
 
+    /// No message to a session is being written.
+    struct Send { var isOpen = false }
+
     class State {
         typealias UserDefaults = SharingDefaults
+        let send = Send()
         var systemSharing = false
         var pointerInside = false
         var onClose: () -> Void = {}

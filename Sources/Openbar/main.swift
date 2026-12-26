@@ -22,6 +22,10 @@ if NotchSessionHandoffProbe.isRequested(by: CommandLine.arguments) {
 if NotchSessionFinishProbe.isRequested(by: CommandLine.arguments) {
     NotchSessionFinishProbe.runAndExit()
 }
+// Pictures between a session and the person, drawn to PNGs (#659).
+if SessionPicturesProbe.isRequested(by: CommandLine.arguments) {
+    SessionPicturesProbe.runAndExit()
+}
 // What the island and Settings show of Grok, drawn to PNGs (#602).
 if NotchGrokProbe.isRequested(by: CommandLine.arguments) {
     NotchGrokProbe.runAndExit()

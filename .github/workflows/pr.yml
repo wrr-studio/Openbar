@@ -62,6 +62,7 @@ jobs:
               - 'windows/src-tauri/src/usage_stats/tests.rs'
               - 'windows/src-tauri/src/discord_reply.rs'
               - 'windows/src-tauri/src/phone/phone_cases.json'
+              - 'windows/src-tauri/src/capture/origin_cases.json'
               - 'windows/src-tauri/src/phone/discord_cases.json'
               - 'windows/src-tauri/src/phone/control_cases.json'
               - 'windows/src-tauri/src/phone/voice_fixtures/**'
