@@ -90,9 +90,10 @@ const EDITORS: [Editor; 5] = [
     Editor {
         id: "windsurf",
         name: "Windsurf",
-        folders: &["Windsurf"],
-        clis: &["windsurf.cmd"],
-        exes: &["Windsurf.exe"],
+        // Now called Devin.
+        folders: &["Devin", "Windsurf"],
+        clis: &["devin-desktop.cmd", "windsurf.cmd"],
+        exes: &["Devin.exe", "Windsurf.exe"],
         data_folder: ".windsurf",
     },
 ];
@@ -156,6 +157,11 @@ fn product_files(root: &Path) -> Vec<PathBuf> {
         .map(|folder| folder.join("resources").join("app").join("product.json"))
         .filter(|file| file.is_file())
         .collect()
+}
+
+/// Whether the folder holds an editor built on VS Code.
+pub fn is_editor_folder(root: &Path) -> bool {
+    !product_files(root).is_empty()
 }
 
 /// `~/<dataFolderName>/extensions`, which is how the editors themselves work it out.
@@ -839,6 +845,24 @@ mod tests {
     }
 
     #[test]
+    fn windsurf_is_found_under_its_new_name() {
+        let pc = Pc::new("devin");
+        let root = pc.editor("Devin", "Devin.exe", "bin/devin-desktop.cmd");
+        assert!(!is_editor_folder(&root));
+        fs::create_dir_all(root.join("resources/app")).unwrap();
+        fs::write(
+            root.join("resources/app/product.json"),
+            r#"{"applicationName":"devin-desktop","dataFolderName":".devin"}"#,
+        )
+        .unwrap();
+        assert!(is_editor_folder(&root));
+        let places = pc.places();
+        let devin = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(devin.cli, root.join("bin/devin-desktop.cmd"));
+        assert_eq!(devin.extensions, places.home.join(".devin/extensions"));
+    }
+
+    #[test]
     fn nothing_listed_when_no_editor_is_here() {
         let pc = Pc::new("empty");
         // Data left behind by an editor since removed isn't an editor.
@@ -1201,7 +1225,11 @@ mod tests {
         let pc = Pc::new("unix");
         let bin = pc.base.join("usr/bin");
         touch(&bin.join("code"));
-        touch(&bin.join("antigravity"));
+        // The 1.x editor's package: the command links into the editor's folder.
+        let old = pc.base.join("usr/share/antigravity");
+        touch(&old.join("bin/antigravity"));
+        touch(&old.join("resources/app/product.json"));
+        std::os::unix::fs::symlink(old.join("bin/antigravity"), bin.join("antigravity")).unwrap();
         let mut places = pc.places();
         places.path = vec![PathBuf::from("relative"), bin.clone()];
         let code = find(editor("vscode"), &places).unwrap();
@@ -1213,5 +1241,47 @@ mod tests {
             places.home.join(".antigravity/extensions")
         );
         assert!(find(editor("windsurf"), &places).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn renamed_editors_are_found_by_their_new_commands() {
+        let pc = Pc::new("renamed");
+        let bin = pc.base.join("usr/bin");
+        let mut places = pc.places();
+        places.path = vec![bin.clone()];
+        // Google's agent app alone: its `antigravity` is the app, not an editor's
+        // command, even with the editor in the folder next to it.
+        let app = pc.base.join("opt/Antigravity/antigravity");
+        touch(&app);
+        touch(
+            &pc.base
+                .join("opt/antigravity-ide/resources/app/product.json"),
+        );
+        fs::create_dir_all(&bin).unwrap();
+        std::os::unix::fs::symlink(&app, bin.join("antigravity")).unwrap();
+        assert!(find(editor("antigravity"), &places).is_none());
+        // With the editor's own command there, that one is used.
+        touch(&bin.join("antigravity-ide"));
+        let found = find(editor("antigravity"), &places).unwrap();
+        assert_eq!(found.cli, bin.join("antigravity-ide"));
+        assert_eq!(
+            found.extensions,
+            places.home.join(".antigravity-ide/extensions")
+        );
+        assert!(lacks_bridge_in("antigravity", &places));
+        pc.extension(
+            ".antigravity-ide",
+            "openbar.openbar-terminal-bridge-1.1.1-universal",
+        );
+        assert!(!lacks_bridge_in("antigravity", &places));
+        // Windsurf before its new name, then Devin, which keeps the old command too.
+        touch(&bin.join("windsurf"));
+        let found = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(found.extensions, places.home.join(".windsurf/extensions"));
+        touch(&bin.join("devin-desktop"));
+        let found = find(editor("windsurf"), &places).unwrap();
+        assert_eq!(found.cli, bin.join("devin-desktop"));
+        assert_eq!(found.extensions, places.home.join(".devin/extensions"));
     }
 }

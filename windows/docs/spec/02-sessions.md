@@ -818,7 +818,7 @@ Goals: the same UX for (a) Windows Terminal, (b) VS Code / Cursor / Antigravity 
 2. Walk the ancestors with `CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS)` → `th32ParentProcessID`. Guard against pid reuse: a parent's creation time (`GetProcessTimes`) must be ≤ the child's.
 3. Classify by the first ancestor whose image name matches:
    - `WindowsTerminal.exe` → `windowsTerminal { wtPid, shellPid }`
-   - `Code.exe`, `Code - Insiders.exe`, `Cursor.exe`, `Antigravity.exe`, `Windsurf.exe` → `vscodeFamily { ideKind, idePid, shellPid, ssePort? }` **[VERIFY: the Antigravity exe name on Windows]**
+   - `Code.exe`, `Code - Insiders.exe`, `Cursor.exe`, `Antigravity IDE.exe`, `Antigravity.exe` (1.x), `Devin.exe` (Windsurf's new name), `Windsurf.exe` → `vscodeFamily { ideKind, idePid, shellPid, ssePort? }`; `Antigravity.exe` and `Devin.exe` only with an editor's `product.json` beside them
    - `conhost.exe` / no terminal ancestor but the process has a console → `conhost`
    - `explorer.exe` reached → `unknown`
 4. `shellPid` = the ancestor directly under the terminal/IDE process (pwsh.exe, powershell.exe, cmd.exe, bash.exe from Git Bash, nu.exe…). Keep the **whole ancestor chain** too: with the npm install, `claude` is `claude.cmd → node.exe`, so the direct parent is a `cmd.exe` shim, not the user's shell.

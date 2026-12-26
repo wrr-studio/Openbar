@@ -48,8 +48,37 @@ pub fn comm(pid: u32) -> Option<String> {
     Some(text.trim_end().to_owned())
 }
 
+/// Terminals that are Python scripts: their program is the interpreter, so the
+/// script says what they are.
+const SCRIPTS: &[&str] = &["terminator"];
+
+/// Which of `SCRIPTS` a Python interpreter with these arguments runs.
+fn script_of(arguments: &[u8]) -> Option<&'static str> {
+    let script = arguments
+        .split(|&b| b == 0)
+        .skip(1)
+        .find(|argument| !argument.starts_with(b"-"))?;
+    let name = script.rsplit(|&b| b == b'/').next()?;
+    SCRIPTS
+        .iter()
+        .find(|known| known.as_bytes() == name)
+        .copied()
+}
+
 /// The program's file name; `comm` (cut at 15 characters) when the link is unreadable.
 fn name(pid: u32) -> String {
+    let program = program(pid);
+    if program.starts_with("python")
+        && let Some(script) = std::fs::read(proc(pid, "cmdline"))
+            .ok()
+            .and_then(|arguments| script_of(&arguments))
+    {
+        return script.to_owned();
+    }
+    program
+}
+
+fn program(pid: u32) -> String {
     image_path(pid)
         .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().into_owned()))
         .map(|n| n.trim_end_matches(" (deleted)").to_owned())
@@ -267,6 +296,51 @@ mod tests {
     use super::*;
     use std::process::{Child, Command, Stdio};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn a_terminal_python_runs_goes_by_its_script() {
+        let of = |arguments: &[&str]| script_of(arguments.join("\0").as_bytes());
+        assert_eq!(
+            of(&["/usr/bin/python3", "/usr/bin/terminator", ""]),
+            Some("terminator")
+        );
+        assert_eq!(
+            of(&["python3", "-I", "/usr/bin/terminator", "-x", "htop"]),
+            Some("terminator")
+        );
+        assert_eq!(of(&["python3", "/home/me/job.py", "terminator"]), None);
+        assert_eq!(of(&["python3", "-c", "import terminator"]), None);
+        assert_eq!(of(&["python3"]), None);
+    }
+
+    #[test]
+    fn a_running_script_gives_its_process_the_terminals_name() {
+        let dir = std::env::temp_dir().join(format!("openbar-script-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("terminator");
+        std::fs::write(
+            &script,
+            "import sys\nprint(1, flush=True)\nsys.stdin.read()\n",
+        )
+        .unwrap();
+        let Ok(mut child) = Command::new("python3")
+            .arg(&script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+        else {
+            eprintln!("no python3 here");
+            return;
+        };
+        let mut ready = [0];
+        std::io::Read::read_exact(child.stdout.as_mut().unwrap(), &mut ready).unwrap();
+        let (exe, shown) = (program(child.id()), name(child.id()));
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(exe.starts_with("python"), "{exe}");
+        assert_eq!(shown, "terminator");
+    }
 
     struct Sleeper(Child);
 

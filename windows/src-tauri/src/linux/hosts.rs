@@ -42,8 +42,11 @@ const IDES: &[(&str, &str)] = &[
     // Cursor 3.33's program, with `cursor` only a link to it; /proc names
     // the process by what the link points at.
     ("grokbuild", "cursor"),
+    ("antigravity-ide", "antigravity"),
+    // The editor up to 1.x, now Google's agent app: `is_editor` tells.
     ("antigravity", "antigravity"),
-    ("antigravity ide", "antigravity"),
+    // Windsurf, under its new name.
+    ("devin-desktop", "windsurf"),
     ("windsurf", "windsurf"),
 ];
 
@@ -57,12 +60,21 @@ fn stem(name: &str) -> String {
 }
 
 /// Apps that run an agent themselves and show it in their own window:
-/// ZCode's desktop app (#245). A session under one is the app's, whatever
-/// terminal the app was started from.
-const AGENT_APPS: &[(&str, &str)] = &[("zcode", "ZCode"), ("zcode-preview", "ZCode")];
+/// ZCode's desktop app (#245) and Google Antigravity's. A session under one
+/// is the app's, whatever terminal the app was started from.
+const AGENT_APPS: &[(&str, &str)] = &[
+    ("zcode", "ZCode"),
+    ("zcode-preview", "ZCode"),
+    ("antigravity-app", "Antigravity"),
+];
 
 /// Classifies by the first ancestor whose image is a terminal or an IDE.
 pub fn classify(chain: &[Entry]) -> Located {
+    classify_with(chain, &crate::hosts::is_editor)
+}
+
+/// `classify`, with what tells an editor from an app of the same name given.
+fn classify_with(chain: &[Entry], is_editor: &dyn Fn(u32) -> bool) -> Located {
     let ancestors: Vec<u32> = chain.iter().map(|e| e.pid).collect();
     for entry in chain.iter().skip(1) {
         let name = stem(&entry.name);
@@ -70,6 +82,14 @@ pub fn classify(chain: &[Entry]) -> Located {
             return Located {
                 host: Host::App {
                     name: (*app).into(),
+                },
+                ancestors,
+            };
+        }
+        if name == "antigravity" && !is_editor(entry.pid) {
+            return Located {
+                host: Host::App {
+                    name: "Antigravity".into(),
                 },
                 ancestors,
             };
@@ -521,6 +541,111 @@ mod tests {
             !l.host.accepts_replies(),
             "not without the plugin registered for it"
         );
+    }
+
+    #[test]
+    fn renamed_editors_are_known_by_their_new_programs() {
+        for (program, ide) in [
+            ("antigravity-ide", "antigravity"),
+            ("devin-desktop", "windsurf"),
+            ("windsurf", "windsurf"),
+        ] {
+            let l = classify(&chain(&["claude", "zsh", program, program, "systemd"]));
+            assert_eq!(
+                l.host,
+                Host::Vscode {
+                    ide: ide.into(),
+                    ide_pid: 102
+                },
+                "{program}"
+            );
+            assert!(l.host.accepts_replies());
+        }
+    }
+
+    #[test]
+    fn antigravitys_agent_app_is_not_its_editor() {
+        let app = Host::App {
+            name: "Antigravity".into(),
+        };
+        let found = chain(&["agy", "language_server", "antigravity", "systemd"]);
+        assert_eq!(classify_with(&found, &|_| false).host, app);
+        assert!(!app.accepts_replies());
+        assert_eq!(
+            classify_with(&found, &|pid| pid == 102).host,
+            Host::Vscode {
+                ide: "antigravity".into(),
+                ide_pid: 102
+            }
+        );
+        let found = chain(&["agy", "language_server", "antigravity-app"]);
+        assert_eq!(classify_with(&found, &|_| false).host, app);
+    }
+
+    /// A shell under the name `<folder>/<program>` with a `sleep` below it:
+    /// the shell, for its end, and the sleep's pid.
+    struct Around(std::process::Child, u32);
+
+    impl Around {
+        fn start(program: &std::path::Path) -> Around {
+            use std::io::BufRead;
+            let mut shell = std::process::Command::new(program)
+                .args(["-c", "sleep 30 & echo $!; wait"])
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(shell.stdout.take().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            Around(shell, line.trim().parse().unwrap())
+        }
+
+        fn host(&self) -> Host {
+            locate_with(self.1, "no-tmux", "no-kitten").unwrap().host
+        }
+    }
+
+    impl Drop for Around {
+        fn drop(&mut self) {
+            unsafe { libc::kill(self.1 as i32, libc::SIGKILL) };
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    fn a_running_editor_is_told_from_the_app_of_its_name() {
+        let dir = std::env::temp_dir().join(format!("openbar-host-named-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let program = |folder: &str, name: &str| {
+            let folder = dir.join(folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            let program = folder.join(name);
+            std::fs::copy("/bin/sh", &program).unwrap();
+            program
+        };
+        let editor = program("antigravity-ide", "antigravity-ide");
+        assert!(matches!(
+            Around::start(&editor).host(),
+            Host::Vscode { ide, .. } if ide == "antigravity"
+        ));
+        let app = program("Antigravity", "antigravity");
+        assert_eq!(
+            Around::start(&app).host(),
+            Host::App {
+                name: "Antigravity".into()
+            }
+        );
+        let old = program("old", "antigravity");
+        std::fs::create_dir_all(dir.join("old/resources/app")).unwrap();
+        std::fs::write(dir.join("old/resources/app/product.json"), "{}").unwrap();
+        assert!(matches!(
+            Around::start(&old).host(),
+            Host::Vscode { ide, .. } if ide == "antigravity"
+        ));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

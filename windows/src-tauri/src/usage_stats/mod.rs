@@ -425,6 +425,7 @@ pub fn terminal_id(host: HostKind, name: Option<&str>) -> Option<&'static str> {
             Some("Terminator") => "terminator",
             Some("foot") => "foot",
             Some("ZCode") => "zcode",
+            Some("Antigravity") => "antigravity",
             _ => "other",
         },
         HostKind::Unknown => return None,
