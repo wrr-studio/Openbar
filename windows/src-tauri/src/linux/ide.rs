@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Editor, Found, Places, awaits_first_start, data_folder, is_editor_folder};
+use super::{Editor, Found, Places, data_folder};
 
 /// The command and the data folder of an editor as its Linux builds name
 /// them, the newest name first.
@@ -46,6 +46,22 @@ fn folder_of(program: &Path) -> Option<PathBuf> {
         .take(2)
         .find(|folder| folder.join("resources/app/product.json").is_file())
         .map(Path::to_path_buf)
+}
+
+/// Whether Devin has yet to copy Windsurf. It offers that at its first start,
+/// and never does once its command line has made its folders. So it is left
+/// alone until then, and gets the extension with the rest.
+fn awaits_first_start(home: &Path, root: &Path) -> bool {
+    let (Some(new), Some(old)) = (
+        data_folder(root, "dataFolderName"),
+        data_folder(root, "oldDataFolderName"),
+    ) else {
+        return false;
+    };
+    let extensions = home.join(&new).join("extensions");
+    new != old
+        && home.join(old).is_dir()
+        && (!extensions.is_dir() || extensions.join(".devin-migration-in-progress").exists())
 }
 
 /// Every editor of this kind installed system-wide, the newest name first:

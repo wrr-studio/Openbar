@@ -75,7 +75,20 @@ const AGENT_APPS: &[(&str, &str)] = &[
 
 /// Classifies by the first ancestor whose image is a terminal or an IDE.
 pub fn classify(chain: &[Entry]) -> Located {
-    classify_with(chain, &crate::hosts::is_editor)
+    classify_with(chain, &is_editor)
+}
+
+/// Whether the process runs an editor built on VS Code: product.json is
+/// beside its program. Google's agent app, once `antigravity` too, is packed
+/// in an `app.asar`.
+fn is_editor(pid: u32) -> bool {
+    process::image_path(pid)
+        .as_deref()
+        .and_then(std::path::Path::parent)
+        .map(|folder| folder.join("resources"))
+        .is_some_and(|resources| {
+            resources.join("app/product.json").is_file() && !resources.join("app.asar").is_file()
+        })
 }
 
 /// `classify`, with what tells an editor from an app of the same name given.

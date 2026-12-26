@@ -303,26 +303,14 @@ pub struct Located {
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-const IDES: [(&str, &str); 7] = [
+const IDES: [(&str, &str); 6] = [
     ("code.exe", "vscode"),
     ("code - insiders.exe", "vscode"),
     ("cursor.exe", "cursor"),
-    // The editor up to 1.x, now Google's agent app: `is_editor` tells.
     ("antigravity.exe", "antigravity"),
     ("antigravity ide.exe", "antigravity"),
-    // Windsurf, under its new name, and the Devin CLI: `is_editor` tells.
-    ("devin.exe", "windsurf"),
     ("windsurf.exe", "windsurf"),
 ];
-
-/// Whether the process runs an editor built on VS Code, told by the
-/// product.json beside its program, where another program has its name too.
-pub fn is_editor(pid: u32) -> bool {
-    process::image_path(pid)
-        .as_deref()
-        .and_then(std::path::Path::parent)
-        .is_some_and(bridge_installer::is_editor_folder)
-}
 
 /// Apps that run an agent themselves and show it in their own window:
 /// ZCode's desktop app (#245). A session under one is the app's, whatever
@@ -333,12 +321,6 @@ pub const AGENT_APPS: [(&str, &str); 1] = [("zcode.exe", "ZCode")];
 /// Classifies by the first ancestor whose image is a terminal or an IDE.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn classify(chain: &[process::Entry]) -> Located {
-    classify_with(chain, &is_editor)
-}
-
-/// `classify`, with what tells an editor from a program of the same name given.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn classify_with(chain: &[process::Entry], is_editor: &dyn Fn(u32) -> bool) -> Located {
     let ancestors: Vec<u32> = chain
         .iter()
         .take_while(|e| {
@@ -366,18 +348,6 @@ fn classify_with(chain: &[process::Entry], is_editor: &dyn Fn(u32) -> bool) -> L
                 },
                 ancestors,
             };
-        }
-        if name == "antigravity.exe" && !is_editor(entry.pid) {
-            return Located {
-                host: Host::App {
-                    name: "Antigravity".into(),
-                },
-                ancestors,
-            };
-        }
-        // The Devin CLI is no place of its own: the terminal around it is.
-        if name == "devin.exe" && !is_editor(entry.pid) {
-            continue;
         }
         if let Some((_, ide)) = IDES.iter().find(|(exe, _)| *exe == name) {
             return Located {
@@ -2520,49 +2490,6 @@ mod tests {
                 ide_pid: 102
             }
         );
-    }
-
-    #[test]
-    fn an_editor_is_told_from_another_program_of_its_name() {
-        let editor = |ide: &str, ide_pid| Host::Vscode {
-            ide: ide.into(),
-            ide_pid,
-        };
-        // Devin, which Windsurf became, and the Devin CLI are both devin.exe.
-        let in_devin = chain(&["claude.exe", "pwsh.exe", "Devin.exe", "Devin.exe"]);
-        let l = classify_with(&in_devin, &|_| true);
-        assert_eq!(l.host, editor("windsurf", 102));
-        assert!(l.host.accepts_replies());
-        let cli = chain(&[
-            "devin.exe",
-            "devin.exe",
-            "pwsh.exe",
-            "OpenConsole.exe",
-            "WindowsTerminal.exe",
-        ]);
-        assert_eq!(
-            classify_with(&cli, &|_| false).host,
-            Host::WindowsTerminal { terminal_pid: 104 }
-        );
-        let cli = chain(&["devin.exe", "devin.exe", "pwsh.exe", "Devin.exe"]);
-        assert_eq!(
-            classify_with(&cli, &|pid| pid == 103).host,
-            editor("windsurf", 103)
-        );
-        // Google's agent app has the name its editor had.
-        let app = chain(&["agy.exe", "language_server.exe", "Antigravity.exe"]);
-        assert_eq!(
-            classify_with(&app, &|_| false).host,
-            Host::App {
-                name: "Antigravity".into()
-            }
-        );
-        assert_eq!(
-            classify_with(&app, &|_| true).host,
-            editor("antigravity", 102)
-        );
-        let l = classify(&chain(&["claude.exe", "pwsh.exe", "Antigravity IDE.exe"]));
-        assert_eq!(l.host, editor("antigravity", 102));
     }
 
     #[test]
