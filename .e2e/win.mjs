@@ -142,6 +142,7 @@ try {
   await shot("desktop");
 
   // 1. A screenshot of the page, from the app's own tool.
+  await island.evaluate(`(() => { const t = window.__TAURI_INTERNALS__, was = t.invoke; window.__log = []; t.invoke = (name, ...rest) => { const p = was(name, ...rest); if (/capture|reply|attach|preview/.test(name)) p.then((r) => window.__log.push(name + ' -> ' + JSON.stringify(r)?.slice(0, 300)), (e) => window.__log.push(name + ' !! ' + JSON.stringify(e)?.slice(0, 300))); return p; }; return 1; })()`);
   await island.evaluate(`window.dispatchEvent(new Event("openbar:screenshot")), 1`);
   await pause(2500);
   await shot("selecting");
@@ -236,6 +237,8 @@ try {
   failed = error;
   console.log("FAILED:", error.stack);
   await shot("failed");
+  console.log(await island.evaluate(`(window.__log ?? []).join("\\n")`).catch(String));
+  console.log("app.log:", readFileSync(join(out, "app.log"), "utf8").slice(-3000));
   console.log(await island.evaluate(`document.body.innerText.slice(0, 1500)`).catch(() => ""));
 }
 film.stdin?.write("q");

@@ -402,7 +402,8 @@ struct PointerEvent {
 }
 
 pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
-    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("island.html".into()));
+    let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("island.html".into()))
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
     #[cfg(target_os = "linux")]
     let window = window.initialization_script(format!(
         "window.__openbarKeepsPixels = {};",
@@ -680,6 +681,7 @@ fn open_mirror<R: Runtime>(
         state.next_mirror.fetch_add(1, Ordering::Relaxed)
     );
     let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("mirror.html".into()))
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
         .title("Openbar Island")
         .inner_size(
             display.width as f64 / display.scale,

@@ -297,6 +297,7 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
         return Some(window);
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("panel.html".into()))
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
         .title("Openbar Sessions")
         .inner_size(SIZE.0, SIZE.1)
         .decorations(false)

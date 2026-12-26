@@ -23,6 +23,7 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
         .title(format!(
             "Openbar — {}",
             crate::locale::text(app, "settings").trim_end_matches('…')
@@ -83,6 +84,7 @@ fn show_page<R: Runtime>(app: &AppHandle<R>, page: &str, section: Option<&str>) 
         return;
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
         .initialization_script(format!(
             "if (!location.hash) location.hash = '#{page}'; {}",
             section

@@ -331,6 +331,7 @@ fn open_overlay<R: Runtime>(app: &AppHandle<R>, monitor: Rect, id: u64) -> tauri
         let _ = stale.destroy();
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("capture.html".into()))
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
         .title("Openbar Capture")
         .decorations(false)
         .transparent(true)

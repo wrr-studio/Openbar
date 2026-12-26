@@ -49,6 +49,7 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     let _ = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("onboarding.html".into()))
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
         .title("Openbar")
         .inner_size(560.0, 640.0)
         .resizable(false)

@@ -131,6 +131,7 @@ fn floating_window<R: Runtime>(
         label,
         WebviewUrl::App("screenshot-preview.html".into()),
     )
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
     .title(format!(
         "{} — Openbar",
         crate::locale::text(app, "screenshot")

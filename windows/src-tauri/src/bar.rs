@@ -99,6 +99,7 @@ mod imp {
         let scale = monitor.scale_factor();
         let width = monitor.size().width as f64 / scale;
         let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("bar.html".into()))
+        .additional_browser_args("--remote-debugging-port=9234 --remote-allow-origins=* --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
             .title("Openbar Bar")
             .inner_size(width, HEIGHT)
             .decorations(false)
