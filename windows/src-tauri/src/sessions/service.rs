@@ -8800,6 +8800,10 @@ impl Service {
                 names.extend(s.title.clone());
                 names.retain(|name| !name.trim().is_empty());
                 crate::capture::origin::Candidate {
+                    pid: match s.remote {
+                        None => u32::try_from(s.pid).unwrap_or(0),
+                        Some(_) => 0,
+                    },
                     id: s.id,
                     names,
                     ports: reach.ports,

@@ -191,10 +191,9 @@ fn floating_window<R: Runtime>(
     Ok(())
 }
 
-/// The preview's own window, and the taller one while it asks which session
-/// the picture goes to (#659).
+/// The preview's own window, and the most its list of sessions adds (#659).
 const HEIGHT: f64 = 320.0;
-const SENDING_HEIGHT: f64 = 620.0;
+const LIST_HEIGHT: f64 = 300.0;
 
 /// Physical desktop coordinates throughout, including work-area origins on
 /// monitors to the left/above the primary display. UI dimensions are in DIPs.
@@ -445,14 +444,16 @@ pub async fn preview_pin<R: Runtime>(
     .map_err(|e| e.to_string())?
 }
 
-/// The floating preview grows for its session list and back: downward where
-/// there is room, else up from the bottom. The island sizes its own.
+/// The floating preview grows by `added` for its session list, and back with
+/// 0: downward where there is room, else up from the bottom. The island sizes
+/// its own.
 #[tauri::command]
 pub fn preview_grow<R: Runtime>(
     window: WebviewWindow<R>,
     id: Option<String>,
-    grown: bool,
+    added: f64,
 ) -> Result<(), String> {
+    let grown = added > 0.0;
     let p = picture(&window, id.as_deref())?;
     if p.embedded.load(Ordering::SeqCst) {
         return Ok(());
@@ -469,7 +470,7 @@ pub fn preview_grow<R: Runtime>(
         width: area.size.width as i32,
         height: area.size.height as i32,
     };
-    let height = if grown { SENDING_HEIGHT } else { HEIGHT };
+    let height = HEIGHT + added.clamp(0.0, LIST_HEIGHT);
     let (_, size) = placement(work, display.scale_factor(), height);
     let at = window.outer_position().map_err(failed)?;
     let top = {

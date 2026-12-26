@@ -15,7 +15,7 @@ import { useVoice } from "../sessions/voice";
 import { bridge, inTauri } from "../shared/bridge";
 import { onLinux } from "../shared/platform";
 import { usePageLayer } from "../island/pageLayer";
-import { useIsland } from "../island/store";
+import { captureList, useIsland } from "../island/store";
 import { runCapture } from "../tools/capture";
 import type { Aside, Draft } from "./aside";
 import { PreviewCountdown } from "./countdown";
@@ -34,6 +34,14 @@ export interface Info {
   pinned: boolean;
   /** The message this screenshot was taken for (#659). */
   draft?: Draft | null;
+}
+
+/** The rows its list of sessions opens with: the field that filters them, New session, and the pictures already kept. */
+function listRows(pictures: number): number {
+  const { sessions, canStart, canStartCodex, startableAgents } = useSessions.getState().snapshot;
+  const listed = sendTargets(sessions).length;
+  const starts = canStart || canStartCodex || !!startableAgents?.length;
+  return listed + (listed > 1 ? 1 : 0) + (starts ? 1 : 0) + (pictures ? 1.5 : 0);
 }
 
 /** How long "Sent to …" stays before the preview closes. */
@@ -111,15 +119,16 @@ export function Preview({
     setStatus("");
     setSending(true);
     void request("preview_sending", { sending: true }).catch(() => {});
-    if (embedded) useIsland.setState({ captureSending: true });
-    else void request("preview_grow", { grown: true }).catch(report);
+    const rows = listRows(info?.draft?.pictures.length ?? 0);
+    if (embedded) useIsland.setState({ captureSending: rows });
+    else void request("preview_grow", { added: captureList(rows) }).catch(report);
   };
   const leaveSending = () => {
     setSending(false);
     setTool(null);
     void request("preview_sending", { sending: false }).catch(() => {});
-    if (embedded) useIsland.setState({ captureSending: false });
-    else void request("preview_grow", { grown: false }).catch(report);
+    if (embedded) useIsland.setState({ captureSending: 0 });
+    else void request("preview_grow", { added: 0 }).catch(report);
   };
   // A screenshot taken to go with others opens on their message.
   useEffect(() => {
