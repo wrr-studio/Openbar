@@ -32,6 +32,7 @@ enum SessionPicturesProbe {
         UserDefaults.standard.register(defaults: Defaults.registeredDefaults.merging([
             DefaultsKey.notchSessionsContentPreview: true, DefaultsKey.notchEnabled: true,
             DefaultsKey.notchSessionsEnabled: true]) { $1 })
+        UserDefaults.standard.register(defaults: AppFeature.availabilityDefaults)
         // SwiftUI makes the elements the buttons are pressed through only for one that asks.
         NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true, with: "AXEnhancedUserInterface")
         let missing = MainActor.assumeIsolated { story ? tell(to: folder) : draw(to: folder) }

@@ -60,6 +60,8 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
       window.kept = [];
       window.answer = null;
       bridge.sessions.attachImage = async (image) => { window.kept.push(image); return { path: 'C:/pictures/' + window.kept.length + '.png', preview: image }; };
+      window.keyboard = 0;
+      bridge.setFocusable = async (focusable, take) => { if (focusable && take) window.keyboard += 1; };
       bridge.sessions.reply = async (...reply) => { window.sent.push(reply); return window.answer; };
       const count = ${count};
       if (count) {
@@ -86,6 +88,9 @@ export async function checkSessionSend({ send, evaluate, base, scale }) {
   await open(3);
   await click(".shot-send-open");
   await until(`!!document.querySelector('.shot-send-list')`, "the short list opens");
+  assert.equal(await evaluate("window.keyboard"), 1, "the island takes the keyboard for the words");
+  await click(".shot-send-field");
+  assert.equal(await evaluate("window.keyboard"), 2, "and again on a click, as on Linux that alone doesn't");
   await pause(900);
   await shot(`0-short-${scale}`);
   const spare = () =>
