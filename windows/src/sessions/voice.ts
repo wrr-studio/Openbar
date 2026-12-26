@@ -161,6 +161,16 @@ const activity = (s: Session) => s.lastActive ?? s.phaseSince ?? 0;
 
 // MARK: The store
 
+/** A field words are spoken into that isn't a session's reply box, as under a screenshot (#659). */
+export interface VoiceField {
+  /** Stands where the session's id does. */
+  id: string;
+  get(): string;
+  set(text: string): void;
+  /** Sends the words, for "Send when I stop talking". */
+  send(text: string): void;
+}
+
 export type VoiceIssue = VoiceProblem | { sendFailed: ReplyFailure };
 
 interface VoiceState {
@@ -168,13 +178,18 @@ interface VoiceState {
   level: number;
   /** Why the last try failed, for that session's field. */
   problem: { sessionId: string; issue: VoiceIssue } | null;
-  toggle(session: Session): void;
-  start(session: Session): void;
+  /** `into` a session's reply box, or a field of its own. */
+  toggle(into: Session | VoiceField): void;
+  start(into: Session | VoiceField): void;
   end(ending: VoiceEnding): void;
   /** Escape; false when nothing was recording. */
   cancel(): boolean;
   clearProblem(): void;
 }
+
+const isField = (into: Session | VoiceField): into is VoiceField => "set" in into;
+/** The field being spoken into, when it is no session's. */
+let field: VoiceField | null = null;
 
 const seconds = () => performance.now() / 1000;
 let recording: number | null = null;
@@ -188,8 +203,12 @@ export const useVoice = create<VoiceState>()((set, get) => {
   const apply = (next: Machine, effects: Effects, sessionId: string | null) => {
     set({ machine: next });
     const sessions = useSessions.getState();
-    const live = sessionId ? sessions.snapshot.sessions.find((s) => s.id === sessionId) : undefined;
-    if (effects.draft !== undefined && live) sessions.setDraft(live.id, effects.draft);
+    const own = field?.id === sessionId ? field : null;
+    const live = sessionId && !own ? sessions.snapshot.sessions.find((s) => s.id === sessionId) : undefined;
+    if (effects.draft !== undefined) {
+      if (own) own.set(effects.draft);
+      else if (live) sessions.setDraft(live.id, effects.draft);
+    }
     if (effects.finish) {
       stopTicker();
       if (recording !== null) void bridge.voice.stop(recording);
@@ -203,6 +222,7 @@ export const useVoice = create<VoiceState>()((set, get) => {
     }
     if (effects.abort && recording !== null) void bridge.voice.cancel(recording);
     if (!isActive(next)) tearDown();
+    if (effects.send && own) own.send(effects.send);
     if (effects.send && live) {
       const text = effects.send;
       // The pictures by the words go with them: a sent reply empties both.
@@ -259,16 +279,19 @@ export const useVoice = create<VoiceState>()((set, get) => {
     machine: IDLE,
     level: 0,
     problem: null,
-    toggle(session) {
+    toggle(into) {
       const m = get().machine;
-      if (m.sessionId === session.id && isActive(m)) get().end("stopped");
-      else get().start(session);
+      if (m.sessionId === into.id && isActive(m)) get().end("stopped");
+      else get().start(into);
     },
     start(session) {
       const sessions = useSessions.getState();
-      if (!voiceWanted(sessions.prefs) || !canSpeak(session)) return;
-      const next = start(get().machine, session.id, sessions.drafts[session.id] ?? "", sessions.prefs.voiceSendOnStop);
+      const own = isField(session) ? session : null;
+      if (!voiceWanted(sessions.prefs) || (!isField(session) && !canSpeak(session))) return;
+      const before = own ? own.get() : (sessions.drafts[session.id] ?? "");
+      const next = start(get().machine, session.id, before, sessions.prefs.voiceSendOnStop);
       if (!next) return;
+      field = own;
       generation += 1;
       const token = generation;
       set({ machine: next, problem: null });
@@ -317,7 +340,8 @@ export function watchVoice(isOpenOnSessions: () => boolean, subscribe: (fn: () =
   const check = () => {
     const voice = useVoice.getState();
     const id = voice.machine.sessionId;
-    if (!id || !isActive(voice.machine)) return;
+    // A field of its own ends with what it is in.
+    if (!id || !isActive(voice.machine) || field?.id === id) return;
     const sessions = useSessions.getState();
     if (!sessions.snapshot.sessions.some((s) => s.id === id)) voice.end("sessionGone");
     else if (sessions.focused !== id || !isOpenOnSessions()) voice.end("islandClosed");

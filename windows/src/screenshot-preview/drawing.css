@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Drawing on a picture (#659): in the screenshot preview and on the sessions page. */
+.shot-drawing {
+  position: absolute;
+  pointer-events: none;
+}
+.shot-drawing.is-active {
+  pointer-events: auto;
+  touch-action: none;
+}
+.shot-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.shot-tools-gap {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgb(255 255 255 / 14%);
+}
+.shot-tools button.shot-tool {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: #ddd;
+  background: transparent;
+  cursor: pointer;
+}
+.shot-tools button.shot-tool:hover:not(:disabled) {
+  color: #fff;
+  background: rgb(255 255 255 / 9%);
+}
+.shot-tools button.shot-tool:focus-visible {
+  outline: 2px solid #9caaff;
+  outline-offset: -2px;
+}
+.shot-tools button.shot-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.shot-tools button.shot-tool.is-chosen {
+  color: #fff;
+  background: rgb(255 255 255 / 16%);
+}
+/* Told by shape too: a line under the chosen tool. */
+.shot-tools button.shot-tool.is-chosen::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentcolor;
+}
+.shot-tool-number {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border: 1.8px solid currentcolor;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}

@@ -2370,6 +2370,7 @@ impl Service {
         if let Some(usage) = self.app.try_state::<crate::agent_usage::State>() {
             crate::agent_usage::follow_grok_turns(&usage, &sessions);
         }
+        super::pictures::follow(&sessions, inner.engine.policy().previews);
         inner.sessions = sessions;
         busy
     }
@@ -7545,6 +7546,7 @@ pub async fn sessions_start(
     worktree: Option<bool>,
     worktree_name: Option<String>,
     safe_commands: Option<Vec<String>>,
+    images: Option<Vec<String>>,
 ) -> Result<Option<String>, ()> {
     let service = service.inner().clone();
     let request = super::scheduled::StartRequest {
@@ -7559,9 +7561,13 @@ pub async fn sessions_start(
         worktree_name,
         safe_commands: safe_commands.unwrap_or_default(),
     };
-    tauri::async_runtime::spawn_blocking(move || start_session(&service, request, &[]))
-        .await
-        .map_err(|_| ())
+    let images = images.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        super::attachments::keep_longer(&images);
+        start_session(&service, request, &images)
+    })
+    .await
+    .map_err(|_| ())
 }
 
 /// Starts a session from the phone, in a terminal, its first prompt with the
@@ -8776,6 +8782,93 @@ pub async fn sessions_image(
     })
     .await
     .map_err(|_| "Image unavailable".to_string())?
+}
+
+impl Service {
+    /// What a captured window can point at each session by (#659): its names
+    /// and what its commands run.
+    pub(crate) fn window_candidates(&self) -> Vec<crate::capture::origin::Candidate> {
+        let sessions = self.inner.lock().unwrap().sessions.clone();
+        let mut reaches = super::running::reaches();
+        sessions
+            .into_iter()
+            .filter(|s| s.ended.is_none())
+            .map(|s| {
+                let reach = reaches.remove(&s.id).unwrap_or_default();
+                let folder = s.cwd.rsplit(['/', '\\']).next().unwrap_or_default();
+                let mut names = vec![s.project.clone(), folder.to_owned(), s.name.clone()];
+                names.extend(s.title.clone());
+                names.retain(|name| !name.trim().is_empty());
+                crate::capture::origin::Candidate {
+                    id: s.id,
+                    names,
+                    ports: reach.ports,
+                    processes: reach.processes,
+                }
+            })
+            .collect()
+    }
+}
+
+/// The session as the island shows it, when its pictures may be shown: with
+/// previews on and on this computer.
+fn pictured(service: &Shared, session: &str) -> Option<Session> {
+    let inner = service.inner.lock().unwrap();
+    if !inner.engine.policy().previews {
+        return None;
+    }
+    inner.sessions.iter().find(|s| s.id == session).cloned()
+}
+
+/// The pictures the agent made in the session's last turn (#659).
+#[tauri::command]
+pub async fn sessions_turn_pictures(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+) -> Result<Vec<super::pictures::Listed>, ()> {
+    let Some(session) = pictured(service.inner(), &session_id) else {
+        return Ok(Vec::new());
+    };
+    tauri::async_runtime::spawn_blocking(move || super::pictures::list(&session))
+        .await
+        .map_err(|_| ())
+}
+
+/// One of them, read as it is shown; None when it can't be any more.
+#[tauri::command]
+pub async fn sessions_turn_picture(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    path: String,
+) -> Result<Option<super::pictures::Shown>, ()> {
+    if pictured(service.inner(), &session_id).is_none() {
+        return Ok(None);
+    }
+    tauri::async_runtime::spawn_blocking(move || super::pictures::read(&session_id, &path))
+        .await
+        .map_err(|_| ())
+}
+
+/// Opens one of them in its app, copies it (`png`, as the page drew it), or
+/// shows it in its folder; whether it could be.
+#[tauri::command]
+pub async fn sessions_turn_picture_act(
+    service: tauri::State<'_, Shared>,
+    session_id: String,
+    path: String,
+    action: String,
+    png: Option<String>,
+) -> Result<bool, ()> {
+    if pictured(service.inner(), &session_id).is_none()
+        || !super::pictures::holds(&session_id, &path)
+    {
+        return Ok(false);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        super::pictures::act(&path, &action, png.as_deref())
+    })
+    .await
+    .map_err(|_| ())
 }
 
 /// Words for an agent that takes no pictures, with the pictures' paths after

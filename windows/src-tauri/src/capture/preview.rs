@@ -21,6 +21,8 @@ use super::{Rect, clipboard, island_pref, snapshot::Frame};
 pub struct Shared {
     images: Mutex<HashMap<String, Arc<Preview>>>,
     next: AtomicU64,
+    /// What is being sent, between a preview and the one that goes on with it.
+    draft: Mutex<Option<serde_json::Value>>,
 }
 
 /// Release pinned/transient files as part of the app's normal exit path,
@@ -45,6 +47,21 @@ struct Preview {
     dismiss_on_blur: bool,
     monitor: Rect,
     embedded: AtomicBool,
+    /// The window it was taken of, for the session to send it to (#659).
+    origin: super::origin::Watched,
+    /// It is being sent to a session: a new capture leaves it as it is.
+    sending: AtomicBool,
+    /// Where its window's top was before it grew over the list, and after.
+    grown: Mutex<Option<(i32, i32)>>,
+}
+
+impl Preview {
+    /// A new capture may take its place.
+    fn idle(&self) -> bool {
+        !self.pinned.load(Ordering::SeqCst)
+            && !self.busy.load(Ordering::SeqCst)
+            && !self.sending.load(Ordering::SeqCst)
+    }
 }
 
 impl Drop for Preview {
@@ -101,10 +118,7 @@ fn can_embed<R: Runtime>(app: &AppHandle<R>, monitor: Rect) -> bool {
             .lock()
             .unwrap()
             .values()
-            .any(|p| {
-                p.embedded.load(Ordering::SeqCst)
-                    && (p.busy.load(Ordering::SeqCst) || p.pinned.load(Ordering::SeqCst))
-            })
+            .any(|p| p.embedded.load(Ordering::SeqCst) && !p.idle())
 }
 
 fn floating_window<R: Runtime>(
@@ -168,6 +182,7 @@ fn floating_window<R: Runtime>(
             height: area.size.height as i32,
         },
         display.scale_factor(),
+        HEIGHT,
     );
     window.set_position(position).map_err(|e| e.to_string())?;
     window.set_size(size).map_err(|e| e.to_string())?;
@@ -175,14 +190,19 @@ fn floating_window<R: Runtime>(
     Ok(())
 }
 
+/// The preview's own window, and the taller one while it asks which session
+/// the picture goes to (#659).
+const HEIGHT: f64 = 320.0;
+const SENDING_HEIGHT: f64 = 620.0;
+
 /// Physical desktop coordinates throughout, including work-area origins on
 /// monitors to the left/above the primary display. UI dimensions are in DIPs.
-fn placement(work: Rect, scale: f64) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+fn placement(work: Rect, scale: f64, height: f64) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
     let margin = (16.0 * scale).round() as i32;
     let width = (360.0 * scale)
         .round()
         .min((work.width - 2 * margin).max(1) as f64) as u32;
-    let height = (320.0 * scale)
+    let height = (height * scale)
         .round()
         .min((work.height - 2 * margin).max(1) as f64) as u32;
     (
@@ -201,6 +221,7 @@ pub fn open<R: Runtime>(
     saved: Option<PathBuf>,
     copied: bool,
     monitor: Rect,
+    origin: super::origin::Watched,
 ) -> Result<(), String> {
     let shared = app.state::<Shared>();
     let id = shared.next.fetch_add(1, Ordering::Relaxed);
@@ -241,6 +262,9 @@ pub fn open<R: Runtime>(
             .unwrap_or(false),
         monitor,
         embedded: AtomicBool::new(false),
+        origin,
+        sending: AtomicBool::new(false),
+        grown: Mutex::new(None),
     });
     shared
         .images
@@ -283,8 +307,7 @@ pub fn open<R: Runtime>(
                 key.strip_prefix("screenshot-preview-")
                     .and_then(|n| n.parse::<u64>().ok())
                     .is_some_and(|n| n < id)
-                    && !p.pinned.load(Ordering::SeqCst)
-                    && !p.busy.load(Ordering::SeqCst)
+                    && p.idle()
             })
             .map(|(key, _)| key.clone())
             .collect();
@@ -304,6 +327,8 @@ pub struct Info {
     duration: u64,
     dismiss_on_blur: bool,
     pinned: bool,
+    /// What another screenshot was taken for: the pictures, words and session so far.
+    draft: Option<serde_json::Value>,
 }
 
 #[tauri::command]
@@ -319,7 +344,40 @@ pub fn preview_info<R: Runtime>(
         duration: p.duration,
         dismiss_on_blur: p.dismiss_on_blur,
         pinned: p.pinned.load(Ordering::SeqCst),
+        draft: window.state::<Shared>().draft.lock().unwrap().take(),
     })
+}
+
+/// Marks a preview as being sent to a session, or no longer.
+#[tauri::command]
+pub fn preview_sending<R: Runtime>(
+    window: WebviewWindow<R>,
+    id: Option<String>,
+    sending: bool,
+) -> Result<(), String> {
+    let p = picture(&window, id.as_deref())?;
+    p.sending.store(sending, Ordering::SeqCst);
+    Ok(())
+}
+
+/// Leaves what is being sent for the next preview to go on with, as another
+/// screenshot is taken for it; a floating preview steps out of the picture.
+/// With `back` the capture was called off: the draft is this preview's again.
+#[tauri::command]
+pub fn preview_draft<R: Runtime>(
+    window: WebviewWindow<R>,
+    id: Option<String>,
+    draft: Option<serde_json::Value>,
+    back: bool,
+) -> Result<(), String> {
+    let p = picture(&window, id.as_deref())?;
+    *window.state::<Shared>().draft.lock().unwrap() = draft;
+    p.sending.store(back, Ordering::SeqCst);
+    if !p.embedded.load(Ordering::SeqCst) {
+        let moved = if back { window.show() } else { window.hide() };
+        moved.map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -384,6 +442,97 @@ pub async fn preview_pin<R: Runtime>(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The floating preview grows for its session list and back: downward where
+/// there is room, else up from the bottom. The island sizes its own.
+#[tauri::command]
+pub fn preview_grow<R: Runtime>(
+    window: WebviewWindow<R>,
+    id: Option<String>,
+    grown: bool,
+) -> Result<(), String> {
+    let p = picture(&window, id.as_deref())?;
+    if p.embedded.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    let failed = |e: tauri::Error| e.to_string();
+    let display = window
+        .current_monitor()
+        .map_err(failed)?
+        .ok_or("The capture display is no longer available")?;
+    let area = display.work_area();
+    let work = Rect {
+        x: area.position.x,
+        y: area.position.y,
+        width: area.size.width as i32,
+        height: area.size.height as i32,
+    };
+    let height = if grown { SENDING_HEIGHT } else { HEIGHT };
+    let (_, size) = placement(work, display.scale_factor(), height);
+    let at = window.outer_position().map_err(failed)?;
+    let top = {
+        let mut before = p.grown.lock().unwrap();
+        let top = match before.take() {
+            // Dragged meanwhile, it stays where it was put.
+            Some((old, now)) if !grown && now == at.y => old,
+            _ => grown_top(work, at.y, size.height as i32),
+        };
+        if grown {
+            *before = Some((at.y, top));
+        }
+        top
+    };
+    window
+        .set_position(PhysicalPosition::new(at.x, top))
+        .map_err(failed)?;
+    window.set_size(size).map_err(failed)?;
+    if grown {
+        let _ = window.set_focus();
+    }
+    Ok(())
+}
+
+/// Where a window's top goes as it becomes `height` tall: it stays, unless
+/// the window would leave the work area's bottom.
+fn grown_top(work: Rect, top: i32, height: i32) -> i32 {
+    let lowest = (work.y + work.height - height).max(work.y);
+    top.clamp(work.y, lowest)
+}
+
+/// The session a picture is most likely for.
+#[derive(Serialize)]
+pub struct Likely {
+    /// The one whose page was open.
+    open: Option<String>,
+    /// Those the captured window belongs to; none when nothing tells.
+    captured: Vec<String>,
+}
+
+/// Which sessions the list starts on (#659).
+#[tauri::command]
+pub async fn preview_sessions<R: Runtime>(
+    window: WebviewWindow<R>,
+    id: Option<String>,
+) -> Result<Likely, String> {
+    let p = picture(&window, id.as_deref())?;
+    let service = window
+        .try_state::<crate::sessions::service::Shared>()
+        .map(|s| s.inner().clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let captured = match (p.origin.facts(), service) {
+            (Some(facts), Some(service)) => {
+                super::origin::sessions_of(&facts, &service.window_candidates())
+            }
+            _ => Vec::new(),
+        };
+        Likely {
+            open: p.origin.page.clone(),
+            captured,
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 struct Busy(Arc<Preview>);
@@ -607,7 +756,14 @@ mod tests {
             dismiss_on_blur: false,
             monitor: Rect::default(),
             embedded: AtomicBool::new(false),
+            origin: super::super::origin::Watched::default(),
+            sending: AtomicBool::new(false),
+            grown: Mutex::new(None),
         });
+        assert!(p.idle());
+        p.sending.store(true, Ordering::SeqCst);
+        assert!(!p.idle(), "one being sent is left alone");
+        p.sending.store(false, Ordering::SeqCst);
         let busy = begin(p.clone()).unwrap();
         assert!(begin(p.clone()).is_err());
         drop(p);
@@ -627,7 +783,7 @@ mod tests {
                 width: 2560,
                 height: 1400,
             };
-            let (pos, size) = placement(work, scale);
+            let (pos, size) = placement(work, scale, HEIGHT);
             assert_eq!(size.width, (360.0 * scale).round() as u32);
             assert_eq!(pos.x + size.width as i32, -(16.0 * scale).round() as i32);
             assert_eq!(
@@ -647,8 +803,26 @@ mod tests {
                 height: 400,
             },
             2.0,
+            HEIGHT,
         );
         assert_eq!(size, PhysicalSize::new(436, 336));
         assert_eq!(pos, PhysicalPosition::new(532, 32));
+    }
+    #[test]
+    fn the_session_list_grows_the_window_inside_the_work_area() {
+        let work = Rect {
+            x: 0,
+            y: 40,
+            width: 1920,
+            height: 1000,
+        };
+        assert_eq!(
+            grown_top(work, 100, 620),
+            100,
+            "downward where there is room"
+        );
+        assert_eq!(grown_top(work, 704, 620), 420, "never past the bottom");
+        assert_eq!(grown_top(work, 10, 620), 40, "nor the top");
+        assert_eq!(grown_top(work, 704, 2000), 40, "too tall for the screen");
     }
 }

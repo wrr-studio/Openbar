@@ -364,7 +364,15 @@ pub async fn captures_open<R: Runtime>(app: AppHandle<R>, id: String) -> Result<
         };
         // Restore with the same preview service as a new capture. The history
         // file is never passed as an automatic save, so Discard cannot recycle it.
-        super::preview::open(&app, frame, png, None, false, monitor)
+        super::preview::open(
+            &app,
+            frame,
+            png,
+            None,
+            false,
+            monitor,
+            super::origin::Watched::default(),
+        )
     })
     .await
     .map_err(|e| e.to_string())?

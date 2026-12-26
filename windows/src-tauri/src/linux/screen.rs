@@ -375,6 +375,31 @@ fn window_at_inner(x: i32, y: i32) -> Option<isize> {
     Some(0)
 }
 
+/// A window's title and its app's process, for the session it belongs to (#659).
+pub fn window_facts(window: isize) -> Option<(String, u32)> {
+    let (connection, _) = connect()?;
+    let window = u32::try_from(window).ok()?;
+    let atom = |name: &str| -> Option<xproto::Atom> {
+        let asked = connection.intern_atom(false, name.as_bytes()).ok()?;
+        Some(asked.reply().ok()?.atom)
+    };
+    let property = |property: xproto::Atom, kind: xproto::Atom| {
+        connection
+            .get_property(false, window, property, kind, 0, 1024)
+            .ok()
+            .and_then(|c| c.reply().ok())
+    };
+    let title = property(atom("_NET_WM_NAME")?, atom("UTF8_STRING")?)
+        .map(|r| r.value)
+        .filter(|v| !v.is_empty())
+        .or_else(|| property(AtomEnum::WM_NAME.into(), AtomEnum::ANY.into()).map(|r| r.value))
+        .unwrap_or_default();
+    let pid = property(atom("_NET_WM_PID")?, AtomEnum::CARDINAL.into())
+        .and_then(|r| r.value32()?.next())
+        .unwrap_or(0);
+    Some((String::from_utf8_lossy(&title).into_owned(), pid))
+}
+
 /// The overlay asks for the keyboard when it comes up.
 pub fn take_foreground<R: Runtime>(window: &WebviewWindow<R>) {
     let _ = window.set_focus();

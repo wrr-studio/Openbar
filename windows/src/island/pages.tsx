@@ -79,6 +79,7 @@ import { followFestivePrefs } from "../festive/store";
 import { subscribeVoiceShortcut, watchVoice } from "../sessions/voice";
 import { applyPlacement, islandSettings, sessionsFollowed, usePlacement } from "../sessions/placement";
 import { followTraySessions, openPanelByItself, panelShows, panelVisible, pulseTray } from "../sessions/traySessions";
+import { followComposing } from "../sessions/compose";
 import { startSharedState } from "../sessions/sharedState";
 import { opensBySelf } from "../sessions/opensBySelf";
 import {
@@ -162,6 +163,8 @@ startAwayWatcher();
 // The sessions' own tray icon and panel (#331), and what the panel shares with the island.
 followTraySessions();
 startSharedState("island");
+// A screenshot's own window opens New session here, or in the panel (#659).
+followComposing();
 
 /** The share the strip was last measured with. */
 let lastLimitShare: string | null = null;

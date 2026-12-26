@@ -26,6 +26,8 @@ export function panelShows(id: string): boolean {
 }
 
 export const panelVisible = () => panel.visible;
+/** The session whose page the panel shows. */
+export const panelFocused = () => panel.focused;
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 

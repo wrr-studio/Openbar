@@ -5,7 +5,7 @@ import { useLocale } from "../i18n";
 
 import { contentInsets, expandedWidth, fitContent, headerMetrics, type Geometry } from "../island/geometry";
 import type { Size } from "../island/motion";
-import { useIsland } from "../island/store";
+import { CAPTURE_CONTENT, captureHeight, useIsland } from "../island/store";
 import { Preview } from "./Preview";
 import { demoInfo } from "./demo";
 
@@ -16,11 +16,17 @@ export function CapturePresentation({ id, geometry, size }: { id: string; geomet
   const insets = contentInsets(geometry, size);
   const reference = { ...geometry, input: { ...geometry.input, layout: "spacious" as const } };
   const width = expandedWidth(reference) - 56;
-  const height = 264 + header.pageTopInset - header.headerTopInset;
+  const sending = useIsland((s) => s.captureSending);
+  const quickAccess = useIsland((s) => s.settings.quickAccess);
+  const { added } = captureHeight(geometry, quickAccess, sending);
+  const plain = CAPTURE_CONTENT + header.pageTopInset - header.headerTopInset;
+  const room = size.height - header.headerTopInset - insets.bottom;
+  // Fitted as without the list, so the picture stays where it is; the list takes what was added.
   const fit = fitContent(
-    { width: size.width - 2 * insets.horizontal, height: size.height - header.headerTopInset - insets.bottom },
-    { width, height },
+    { width: size.width - 2 * insets.horizontal, height: room - added },
+    { width, height: plain },
   );
+  const height = sending && fit.scale > 0 ? (room - fit.y) / fit.scale : plain;
   return (
     <div
       className="n-expanded n-capture-preview"

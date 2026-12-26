@@ -818,6 +818,12 @@ export interface ReplyAttachment {
   preview: string;
 }
 
+/** A picture the agent made in a turn (#659). */
+export interface TurnPicture {
+  path: string;
+  name: string;
+}
+
 export const isWorking = (p: Phase) => p === "generating" || p === "runningTool";
 export const isActive = (p: Phase) => isWorking(p) || p === "background";
 export const isWaiting = (p: Phase) => p === "waitingPermission" || p === "waitingInput";

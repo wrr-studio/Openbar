@@ -14,7 +14,11 @@ if (inTauri) {
     useIsland.getState().dismissCapturePreview(id),
   );
   useIsland.subscribe((state, previous) => {
-    if (previous.capturePreview && previous.capturePreview !== state.capturePreview) {
+    if (
+      previous.capturePreview &&
+      previous.capturePreview !== state.capturePreview &&
+      previous.capturePreview !== state.captureAside
+    ) {
       // Pin transfers ownership to a floating window; the backend refuses
       // stale island commands, so this cannot destroy that pinned preview.
       void invoke("preview_close", { id: previous.capturePreview }).catch(() => {});

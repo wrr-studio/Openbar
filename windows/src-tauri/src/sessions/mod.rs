@@ -45,6 +45,7 @@ pub mod models;
 pub mod ohmypi;
 pub mod openclaw;
 pub mod phone_hint;
+pub mod pictures;
 pub mod plan_modes;
 pub mod qoder;
 pub mod quiet;

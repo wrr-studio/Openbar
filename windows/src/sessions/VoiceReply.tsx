@@ -11,7 +11,7 @@ import { bridge } from "../shared/bridge";
 import { onLinux } from "../shared/platform";
 import { S } from "./strings";
 import type { Session } from "./types";
-import { isActive, useVoice, type VoiceIssue } from "./voice";
+import { isActive, useVoice, type VoiceField, type VoiceIssue } from "./voice";
 
 const BARS = [0.45, 0.75, 1, 0.75, 0.45];
 
@@ -33,7 +33,15 @@ export function VoiceMeter({ level, height }: { level: number; height: number })
   );
 }
 
-export function VoiceButton({ session, disabled, large }: { session: Session; disabled: boolean; large?: boolean }) {
+export function VoiceButton({
+  session,
+  disabled,
+  large,
+}: {
+  session: Session | VoiceField;
+  disabled: boolean;
+  large?: boolean;
+}) {
   const machine = useVoice((s) => s.machine);
   const level = useVoice((s) => s.level);
   const mine = machine.sessionId === session.id && isActive(machine);
@@ -62,8 +70,9 @@ export function VoiceButton({ session, disabled, large }: { session: Session; di
   );
 }
 
-function message(issue: VoiceIssue, session: Session): string {
-  if (typeof issue === "object") return S.replyFailure(issue.sendFailed, session.hostName);
+function message(issue: VoiceIssue, session: Session | VoiceField): string {
+  if (typeof issue === "object")
+    return S.replyFailure(issue.sendFailed, "hostName" in session ? session.hostName : undefined);
   switch (issue) {
     case "noMicrophone":
       return t("windows.sessions.voiceNoMicrophone");
@@ -91,7 +100,7 @@ export function fix(issue: VoiceIssue): (() => void) | null {
 }
 
 /** Why a voice reply could not happen, under the field, with the page that fixes it. */
-export function VoiceProblem({ session }: { session: Session }) {
+export function VoiceProblem({ session }: { session: Session | VoiceField }) {
   const problem = useVoice((s) => (s.problem?.sessionId === session.id ? s.problem.issue : null));
   if (!problem) return null;
   const action = fix(problem);

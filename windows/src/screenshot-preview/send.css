@@ -1,0 +1,269 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* "Send to session" under a screenshot (#659). */
+.shot-send {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: shot-send-in 0.22s ease-out;
+}
+.shot-send[hidden] {
+  display: none;
+}
+@keyframes shot-send-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.shot-send-row,
+.shot-send-find {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--n-card-fill, rgb(255 255 255 / 8%));
+}
+.shot-send-row {
+  height: 36px;
+  padding: 0 2px;
+  gap: 2px;
+}
+.shot-send-row:focus-within,
+.shot-send-find:focus-within {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 45%);
+}
+.shot-send input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  user-select: text;
+}
+.shot-send input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.shot-send input::placeholder {
+  color: rgb(255 255 255 / 58%);
+}
+.shot-send .shot-send-more,
+.shot-send .shot-send-go,
+.shot-send .s-mic {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+  color: #ddd;
+  background: transparent;
+}
+.shot-send .shot-send-more:hover:not(:disabled),
+.shot-send .s-mic:hover:not(:disabled) {
+  color: #fff;
+  background: rgb(255 255 255 / 10%);
+}
+.shot-send .s-mic.is-active {
+  color: #000;
+  background: #d97857;
+}
+.shot-send .s-mic.is-listening {
+  padding: 0 9px;
+}
+.shot-send .shot-send-go {
+  color: rgb(255 255 255 / 60%);
+  background: rgb(255 255 255 / 8%);
+}
+.shot-send .shot-send-go.is-ready {
+  color: #000;
+  background: #d97857;
+}
+.shot-send .shot-send-go:disabled {
+  opacity: 1;
+}
+.shot-send-problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 15px;
+  color: #ffb340;
+}
+.shot-send-problem svg {
+  flex-shrink: 0;
+  margin-top: 1.5px;
+}
+.shot-send .s-voice-problem {
+  flex-shrink: 0;
+  font-size: 11px;
+}
+.shot-send-find {
+  height: 32px;
+  padding-left: 10px;
+  color: rgb(255 255 255 / 58%);
+}
+.shot-send-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.shot-send-list::-webkit-scrollbar {
+  width: 6px;
+}
+.shot-send-list::-webkit-scrollbar-button {
+  display: none;
+}
+.shot-send-list::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgb(255 255 255 / 25%);
+}
+.shot-send button.shot-send-session {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  flex-shrink: 0;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  text-align: left;
+  color: #eee;
+  background: transparent;
+}
+.shot-send button.shot-send-session:hover {
+  background: rgb(255 255 255 / 7%);
+}
+.shot-send button.shot-send-session.is-picked {
+  color: #fff;
+  background: rgb(255 255 255 / 15%);
+}
+.shot-send button.shot-send-session[aria-disabled="true"] {
+  cursor: default;
+  background: transparent;
+}
+.shot-send button.shot-send-session[aria-disabled="true"] > :not(.shot-send-detail) {
+  opacity: 0.45;
+}
+.shot-send-session > svg,
+.shot-send-session > span:first-child {
+  flex-shrink: 0;
+}
+.shot-send-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+.shot-send-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: rgb(255 255 255 / 62%);
+}
+.shot-send-detail.is-reason {
+  flex: 0 0 auto;
+  margin-left: auto;
+  max-width: 60%;
+}
+.shot-send-check {
+  visibility: hidden;
+}
+.is-picked > .shot-send-check {
+  visibility: visible;
+}
+.shot-send-session.is-new {
+  color: #ddd;
+}
+.shot-send-session.is-lit {
+  animation: shot-send-lit 0.7s ease-out;
+}
+@keyframes shot-send-lit {
+  25% {
+    background: rgb(255 255 255 / 42%);
+  }
+}
+.shot-send-none {
+  margin: 0;
+  padding: 9px 10px;
+  font-size: 11.5px;
+  color: rgb(255 255 255 / 62%);
+}
+.shot-send-pictures {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 40px;
+}
+.shot-send-picture {
+  position: relative;
+  height: 100%;
+}
+.shot-send-picture img {
+  display: block;
+  height: 100%;
+  max-width: 110px;
+  object-fit: cover;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 7px;
+}
+.shot-send .shot-send-picture button {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 32px;
+  height: 32px;
+  padding: 0 0 12px 12px;
+  background: transparent;
+}
+.shot-send .shot-send-picture button svg {
+  box-sizing: content-box;
+  padding: 3px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 50%;
+  background: #252525;
+}
+.shot-send-full {
+  font-size: 11px;
+  color: rgb(255 255 255 / 62%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shot-send {
+    animation-name: shot-send-fade;
+  }
+  .shot-send-session.is-lit {
+    animation: none;
+  }
+}
+@keyframes shot-send-fade {
+  from {
+    opacity: 0;
+  }
+}

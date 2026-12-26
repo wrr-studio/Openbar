@@ -1390,6 +1390,17 @@ fn linked_files(session: &Session, replies: &[&str], hide_code: bool) -> Vec<Pic
     files
 }
 
+/// The pictures of a session's last turn for its page on this computer
+/// (#659), by the rule the phone's follow: each with the time it must be no
+/// older than, for one a command only names.
+pub(crate) fn turn_image_files(session: &Session, home: &str) -> Vec<(String, Option<f64>)> {
+    turn_pictures(session, home, false)
+        .into_iter()
+        .filter(|p| p.file.is_none())
+        .map(|p| (p.path, p.since))
+        .collect()
+}
+
 /// The pictures one of a session's replies names, to go right after it.
 fn reply_pictures(session: &Session, text: &str) -> Vec<Picture> {
     // A session on another host names its files, not this computer's.

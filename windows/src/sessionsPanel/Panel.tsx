@@ -16,6 +16,7 @@ import { closeTopLayer } from "../island/pageLayer";
 import { useIsland } from "../island/store";
 import { sessionsPage } from "../sessions/SessionsPage";
 import { islandSettings, applyPlacement } from "../sessions/placement";
+import { composeInPanel } from "../sessions/compose";
 import { startSharedState } from "../sessions/sharedState";
 import { subscribeSessions, useSessions } from "../sessions/store";
 import { S } from "../sessions/strings";
@@ -87,8 +88,10 @@ export function startPanel() {
   subscribeSessions(() => {});
   startSharedState("panel");
   watchTally((finished) => useFestive.setState({ finished }));
+  const composing = composeInPanel();
   const showing = (visible: boolean) => {
     useIsland.setState({ expanded: visible, selected: "sessions", showingSections: false });
+    if (visible) composing.ask();
     if (!visible) {
       // Opened again, it starts on the list, as the island does.
       useSessions.getState().focus(null);

@@ -118,6 +118,10 @@ export interface IslandState {
   expanded: boolean;
   /** Temporary screenshot presentation; not a navigable section. */
   capturePreview: string | null;
+  /** The preview asks which session its picture goes to, so it is taller (#659). */
+  captureSending: boolean;
+  /** A preview kept while another screenshot is taken to go with its picture. */
+  captureAside: string | null;
   showCapturePreview(id: string): void;
   dismissCapturePreview(id: string): void;
   openedByHover: boolean;
@@ -248,9 +252,11 @@ export const useIsland = create<IslandState>()((set, get) => ({
 
   expanded: false,
   capturePreview: null,
+  captureSending: false,
+  captureAside: null,
   showCapturePreview(id) {
     get().open("tools", { takeFocus: false });
-    set({ capturePreview: id });
+    set({ capturePreview: id, captureSending: false });
   },
   dismissCapturePreview(id) {
     if (get().capturePreview === id) get().collapse();
@@ -643,6 +649,24 @@ function geometryInputOf(s: Pick<IslandState, "settings" | "screen" | "devicePix
   };
 }
 
+/** The screenshot preview's height. */
+export const CAPTURE_CONTENT = 264;
+/** What the list of sessions adds under it (#659), as far as the screen has room. */
+const CAPTURE_LIST = 292;
+
+/** The height the preview opens at, and how much the list adds to it, whatever size the person gave the island. */
+export function captureHeight(geometry: Geometry, quickAccess: IslandSettings["quickAccess"], sending: boolean) {
+  const bottomBubbles = quickAccess.some((b) => b.side === "bottom");
+  const height = expandedHeight(geometry, { hasRow: true, content: CAPTURE_CONTENT, bottomBubbles });
+  if (!sending) return { height, added: 0 };
+  const most = expandedHeight(
+    { ...geometry, input: { ...geometry.input, layout: "spacious" } },
+    { hasRow: true, content: 100_000, bottomBubbles },
+  );
+  const grown = Math.max(height, Math.min(most, height + CAPTURE_LIST));
+  return { height: grown, added: grown - height };
+}
+
 /** What the island draws, first match wins (NotchView.surface, spec §2.2). */
 export function presentation(
   s: IslandState,
@@ -658,11 +682,7 @@ export function presentation(
         key: `expanded:capture:${s.capturePreview}`,
         size: {
           width: expandedWidth(geometry),
-          height: expandedHeight(geometry, {
-            hasRow: true,
-            content: 264,
-            bottomBubbles: s.settings.quickAccess.some((b) => b.side === "bottom"),
-          }),
+          height: captureHeight(geometry, s.settings.quickAccess, s.captureSending).height,
         },
         hasRow: true,
       };

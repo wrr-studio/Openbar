@@ -30,6 +30,7 @@
 pub mod clipboard;
 pub mod color;
 pub mod history;
+pub mod origin;
 pub mod preview;
 pub mod snapshot;
 
@@ -474,17 +475,28 @@ fn purpose_after(began: Purpose, chosen: Option<Purpose>) -> Purpose {
 
 /// Runs a tool from start to finish: select, then save and copy, read the
 /// text, or copy the colour. `name` is the screenshot's file name without
-/// extension, in the person's local time (the page knows it).
+/// extension, in the person's local time (the page knows it); `page` the
+/// session whose page was open, which a screenshot is offered to first (#659).
 #[tauri::command]
-pub async fn capture_run<R: Runtime>(app: AppHandle<R>, purpose: Purpose, name: String) -> Outcome {
-    tauri::async_runtime::spawn_blocking(move || run(&app, purpose, &name))
+pub async fn capture_run<R: Runtime>(
+    app: AppHandle<R>,
+    purpose: Purpose,
+    name: String,
+    page: Option<String>,
+) -> Outcome {
+    tauri::async_runtime::spawn_blocking(move || run(&app, purpose, &name, page))
         .await
         .unwrap_or(Outcome::Failed {
             message: "capture stopped".into(),
         })
 }
 
-fn run<R: Runtime>(app: &AppHandle<R>, purpose: Purpose, name: &str) -> Outcome {
+fn run<R: Runtime>(
+    app: &AppHandle<R>,
+    purpose: Purpose,
+    name: &str,
+    page: Option<String>,
+) -> Outcome {
     // Watch selects through select_area; it has no tool of its own here.
     if purpose == Purpose::Watch {
         return Outcome::Cancelled;
@@ -506,7 +518,9 @@ fn run<R: Runtime>(app: &AppHandle<R>, purpose: Purpose, name: &str) -> Outcome 
             }
         }
         Purpose::Screenshot | Purpose::Watch => {
-            screenshot(app, &frame.crop(local), name, selection.monitor)
+            // Read beside the saving, while the window is still as it was.
+            let origin = origin::watch(selection.window, page);
+            screenshot(app, &frame.crop(local), name, selection.monitor, origin)
         }
         Purpose::Text => {
             let crop = frame.crop(local);
@@ -542,7 +556,13 @@ fn run<R: Runtime>(app: &AppHandle<R>, purpose: Purpose, name: &str) -> Outcome 
 }
 
 /// Saves to the Screenshots folder and copies; either alone still counts.
-fn screenshot<R: Runtime>(app: &AppHandle<R>, crop: &Frame, name: &str, monitor: Rect) -> Outcome {
+fn screenshot<R: Runtime>(
+    app: &AppHandle<R>,
+    crop: &Frame,
+    name: &str,
+    monitor: Rect,
+    origin: origin::Watched,
+) -> Outcome {
     let Some(png) = crate::shell::encode_png(&crop.rgba, crop.width, crop.height) else {
         return Outcome::Failed {
             message: "the picture could not be encoded".into(),
@@ -559,7 +579,15 @@ fn screenshot<R: Runtime>(app: &AppHandle<R>, crop: &Frame, name: &str, monitor:
     if let Err(error) = history::record(app, crop, &png) {
         eprintln!("could not record recent capture: {error}");
     }
-    let preview_result = preview::open(app, crop.clone(), png, path.clone(), copied, monitor);
+    let preview_result = preview::open(
+        app,
+        crop.clone(),
+        png,
+        path.clone(),
+        copied,
+        monitor,
+        origin,
+    );
     if path.is_none()
         && !copied
         && let Err(message) = &preview_result

@@ -10,7 +10,7 @@
 // may be seconds away.
 
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { inTauri } from "../shared/bridge";
+import { bridge, inTauri } from "../shared/bridge";
 import { useSessions } from "./store";
 import type { Snapshot } from "./types";
 
@@ -41,6 +41,24 @@ const tauriTransport: SharedTransport = {
   listen: (handler) =>
     inTauri ? listen<SharedMessage>(EVENT, (event) => handler(event.payload)) : Promise.resolve(() => {}),
 };
+
+/**
+ * For a window that only reads, a screenshot's preview (#659): the sessions
+ * as the island has them, and the names given to them. It tells nothing.
+ */
+export function readSharedState(transport: SharedTransport = tauriTransport): () => void {
+  const listening = transport.listen(({ origin, snapshot, patch }) => {
+    if (origin !== "island") return;
+    if (snapshot) useSessions.getState().receive(snapshot);
+    if (patch?.names) useSessions.setState({ names: patch.names });
+  });
+  const sessions = bridge.sessions.onSnapshot((snapshot) => useSessions.getState().receive(snapshot));
+  void listening.then(() => transport.send({ origin: "preview", hello: true }));
+  return () => {
+    void listening.then((unlisten) => unlisten());
+    void sessions.then((unlisten) => unlisten());
+  };
+}
 
 export function pickShared(state: SharedState): SharedState {
   return Object.fromEntries(SHARED_KEYS.map((key) => [key, state[key]])) as SharedState;

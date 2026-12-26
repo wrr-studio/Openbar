@@ -339,6 +339,22 @@ pub fn is_private(path: &str) -> bool {
         .any(|part| part.starts_with('.') || secret_name(part))
 }
 
+/// Whether a picture is hidden or named like a secret, as written or where
+/// it really is. The folders the project itself is in don't count: a
+/// checkout under `.claude/worktrees` shows its pictures.
+pub fn picture_is_private(path: &str, cwd: &str, home: &str) -> bool {
+    let insensitive = cfg!(any(windows, target_os = "macos"));
+    let temp = std::env::temp_dir().to_string_lossy().into_owned();
+    let private = |path: &str, roots: &[String]| match relative(path, roots, insensitive) {
+        Some(parts) => is_private(&parts.join("/")),
+        None => is_private(path),
+    };
+    let roots = [cwd.to_owned(), temp, home.to_owned()];
+    let real_roots = roots.clone().map(|r| resolved(&r).unwrap_or(r));
+    private(&lexical(path), &roots)
+        || resolved(path).is_some_and(|real| private(&real, &real_roots))
+}
+
 /// The parts of `path` under the first of `roots` it is in; None when in none.
 pub fn relative(path: &str, roots: &[String], case_insensitive: bool) -> Option<Vec<String>> {
     let path = normalized(path);

@@ -44,6 +44,7 @@ export async function checkScreenshotPreview({ send, evaluate, base }) {
           result.fits && result.imageFits && result.toolbarAbove && result.buttonsFit && !result.overlap,
           description,
         );
+        // No sample sessions here, but one can start (#659).
         assert.equal(result.actions, 9, description);
         assert(Math.abs(result.natural - result.displayed) < 0.02, description);
         cases++;

@@ -176,11 +176,14 @@ export function NewSession() {
   const canCodex = useSessions((s) => s.snapshot.canStartCodex === true);
   const startable = useSessions((s) => s.snapshot.startableAgents);
   const sessionPrefs = useSettings((s) => s.prefs.sessions);
-  const [step, setStep] = useState<Step>("project");
+  // Begun from a screenshot (#659): its pictures and words, on the last step.
+  const pictures = useSessions((s) => s.newStart?.pictures);
+  const fromPicture = !!pictures?.length;
+  const [step, setStep] = useState<Step>(() => (useSessions.getState().newStart ? "prompt" : "project"));
   const [forward, setForward] = useState(true);
   const [folders, setFolders] = useState<RecentFolder[]>([]);
   const [chosen, setChosen] = useState<RecentFolder | null>(null);
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(() => useSessions.getState().newStart?.words ?? "");
   const [starting, setStarting] = useState(false);
   /** The last step's footer picks a time to start at (#512). */
   const [later, setLater] = useState(false);
@@ -245,7 +248,7 @@ export function NewSession() {
   const effort = pickedEffort(model, effortKept);
   const starts = startsWith(agent, model, effort, { model: key, effort: effortKept });
   const effortShown = shownEffort(model, effort);
-  const needsPrompt = background && prompt.trim() === "";
+  const needsPrompt = background && prompt.trim() === "" && !fromPicture;
   const canStart = chosen !== null && !starting;
   const wantsWorktree = worktreeChoice ?? !noWorktree.split(",").includes(agent);
   const isRepository = repository !== null && repository.kind !== "notRepo";
@@ -461,6 +464,7 @@ export function NewSession() {
       worktreeNameText.trim() || null,
       safe,
       starts.effort,
+      (pictures ?? []).map((picture) => picture.path),
     );
     setStarting(false);
     if (failure === "unavailable" && agent === "codex") setProblem(S.codexFailed);
@@ -818,9 +822,28 @@ export function NewSession() {
   );
   const promptPage = (
     <div className="s-prompt-step">
-      <span className={`s-prompt-mark${typing ? " is-typing" : ""}`} aria-hidden>
-        <ProviderMark provider={agent} size={agent === "claude" ? 24 : 21} working={typing} />
-      </span>
+      {fromPicture ? (
+        <div className="s-reply-images s-new-pictures" aria-label={t("windows.sessions.attachedImages")}>
+          {pictures.map((image, i) => (
+            <div className="s-reply-image" key={image.path}>
+              <img src={image.preview} alt={tf("windows.sessions.attachmentValue", i + 1)} />
+              <button
+                type="button"
+                disabled={starting}
+                aria-label={`${S.removeImage} ${i + 1}`}
+                title={S.removeImage}
+                onClick={() => useSessions.getState().removeNewPicture(image.path)}
+              >
+                <X size={12} />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <span className={`s-prompt-mark${typing ? " is-typing" : ""}`} aria-hidden>
+          <ProviderMark provider={agent} size={agent === "claude" ? 24 : 21} working={typing} />
+        </span>
+      )}
       <textarea
         ref={promptField}
         className="s-step-prompt"
@@ -920,8 +943,8 @@ export function NewSession() {
               <ChevronRight size={14} strokeWidth={2.5} />
             </button>
           ) : null}
-          {step === "prompt" ? (
-            // Start at… (#512): the footer turns into a time picker.
+          {step === "prompt" && !fromPicture ? (
+            // Start at… (#512): the footer turns into a time picker. Pictures are kept a day at most, so with them it starts now.
             <button
               type="button"
               className="s-step-arrow s-later-open"

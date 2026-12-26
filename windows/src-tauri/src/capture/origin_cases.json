@@ -1,0 +1,48 @@
+{
+  "about": "Which session a captured window belongs to (#659): read by capture/origin.rs and Tests/ScreenshotOriginTests.swift.",
+  "sessions": [
+    { "id": "shop", "names": ["shop", "checkout-fix"], "ports": [5173], "processes": [410, 411] },
+    { "id": "shop-2", "names": ["shop", "Cart totals"], "ports": [], "processes": [] },
+    { "id": "api", "names": ["api", "Rate limits"], "ports": [3000, 9229], "processes": [520] },
+    { "id": "docs", "names": ["my-app.docs"], "ports": [80], "processes": [] }
+  ],
+  "windows": [
+    { "about": "an app the session started", "title": "Electron", "pid": 411, "expect": ["shop"] },
+    { "about": "its server in the address bar", "title": "Cart", "address": "localhost:5173/cart", "expect": ["shop"] },
+    { "about": "the same by number", "title": "x", "address": "http://127.0.0.1:3000/health", "expect": ["api"] },
+    { "about": "the default port", "title": "x", "address": "http://localhost/", "expect": ["docs"] },
+    {
+      "about": "a page from elsewhere, though another tab is on the server",
+      "title": "Pull requests",
+      "address": "github.com/acme/tools",
+      "ports": [5173],
+      "expect": []
+    },
+    { "about": "no address told: the app's connections", "title": "Cart", "ports": [443, 5173], "expect": ["shop"] },
+    {
+      "about": "a port of nobody's falls back on the title",
+      "title": "api - Vite",
+      "address": "localhost:8080",
+      "expect": ["api"]
+    },
+    { "about": "an editor on the project", "title": "cart.ts - api - Visual Studio Code", "expect": ["api"] },
+    { "about": "unsaved, as the Mac joins it", "title": "● cart.ts — api — Cursor", "expect": ["api"] },
+    { "about": "two sessions in one project", "title": "shop – cart.ts", "expect": ["shop", "shop-2"] },
+    { "about": "the terminal showing the session", "title": "✳ Rate limits", "expect": ["api"] },
+    { "about": "a dot in the name", "title": "index.md - my-app.docs (Workspace) - Zed", "expect": ["docs"] },
+    { "about": "part of a word is no name", "title": "shopping list - Notes", "expect": [] },
+    { "about": "nothing known", "title": "", "expect": [] }
+  ],
+  "addresses": [
+    { "address": "localhost:5173", "port": 5173 },
+    { "address": "https://localhost/a?b=c:9", "port": 443 },
+    { "address": "http://[::1]:8000/x", "port": 8000 },
+    { "address": "app.localhost:4000#top", "port": 4000 },
+    { "address": "0.0.0.0:8080", "port": 8080 },
+    { "address": "127.0.0.1.example.com:80", "port": null },
+    { "address": "localhost.example.com", "port": null },
+    { "address": "file:///C:/a.html", "port": null },
+    { "address": "example.com:5173", "port": null },
+    { "address": "localhost:notaport", "port": null }
+  ]
+}

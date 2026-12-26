@@ -14,6 +14,7 @@ import type {
   PlanMode,
   RecentFolder,
   ReplyAttachment,
+  TurnPicture,
   ReplyFailure,
   SessionEvent,
   Snapshot,
@@ -378,6 +379,14 @@ export const bridge = {
       typed(call<ReplyFailure | "working" | null>("sessions_compact", { sessionId, instructions })),
     attachImage: (dataUrl: string) => call<ReplyAttachment>("sessions_attach_image", { dataUrl }),
     clipboardImages: () => call<ReplyAttachment[]>("sessions_clipboard_images"),
+    /** The pictures the agent made in the last turn, while the session rests (#659). */
+    turnPictures: (sessionId: string) => call<TurnPicture[]>("sessions_turn_pictures", { sessionId }),
+    /** One of them, read now; null when it is gone or is no picture. */
+    turnPicture: (sessionId: string, path: string) =>
+      call<{ image: string; changed: boolean } | null>("sessions_turn_picture", { sessionId, path }),
+    /** Whether it could be: `png` is the picture to copy, as a data URL. */
+    turnPictureAct: (sessionId: string, path: string, action: "open" | "copy" | "reveal", png: string | null = null) =>
+      call<boolean>("sessions_turn_picture_act", { sessionId, path, action, png }),
     /** Settings › Sessions, where the JetBrains bridge plugin goes in (#329). */
     openBridgeSettings: () => call("sessions_open_bridge_settings"),
     /** What Open came to: "detached" when the session's tmux, zellij or Herdr has no terminal attached (#235, #328). */
@@ -441,6 +450,7 @@ export const bridge = {
       worktreeName: string | null = null,
       safeCommands: string[] = [],
       effort: string | null = null,
+      images: string[] = [],
     ) =>
       call<string | null>("sessions_start", {
         folder,
@@ -453,6 +463,7 @@ export const bridge = {
         worktree,
         worktreeName,
         safeCommands,
+        images,
       }),
     /** Start later (#512): the id, or null when the time passed or the list is full. `at` in seconds. */
     schedule: (request: import("../sessions/types").StartRequest, at: number, limitReset: boolean) =>
@@ -833,7 +844,9 @@ export const bridge = {
     clear: () => call<void>("captures_clear"),
     onChanged: (fn: () => void) => (inTauri ? listen("captures://changed", fn) : Promise.resolve(() => {})),
     /** Collapse the island first: the frozen picture is taken right away. */
-    run: (purpose: CapturePurpose, name: string) => call<CaptureOutcome>("capture_run", { purpose, name }),
+    /** `page` is the session whose page is open, which a screenshot is offered to first (#659). */
+    run: (purpose: CapturePurpose, name: string, page: string | null = null) =>
+      call<CaptureOutcome>("capture_run", { purpose, name, page }),
     // The overlay window's side (capture.html).
     session: () => call<CaptureSession | null>("capture_session"),
     pixels: (id: number) => call<ArrayBuffer>("capture_pixels", { id }),
