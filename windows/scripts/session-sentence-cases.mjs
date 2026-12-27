@@ -158,6 +158,53 @@ export async function checkSessionSentence({ send, evaluate, base, part }) {
       await sound(name, 2);
       await shot(name, 12);
     }
+    // With the sentence the island is taller, and its ears and corners larger:
+    // every text keeps clear of them, on both edges and in every shape.
+    await open();
+    for (const y of [0, 1])
+      for (const silhouette of ["notch", "capsule"])
+        for (const [roundness, ears] of [
+          [100, 100],
+          [200, 300],
+          [0, 300],
+        ])
+          for (const [id, title] of [
+            ["w1", "Fix"],
+            ["w3", "Fixing the login on slow networks"],
+          ]) {
+            const near = await evaluate(`(async () => {
+              const { showSessionNotice } = await import('/src/island/pages.tsx');
+              island.getState().dismissNotice();
+              island.setState((s) => ({ settings: { ...s.settings, silhouette: "${silhouette}", roundness: ${roundness},
+                shoulderWidth: ${ears}, shoulderHeight: ${ears}, position: { x: 0.5, y: ${y} } } }));
+              const session = sessions.getState().snapshot.sessions.find((s) => s.id === "${id}");
+              showSessionNotice({ kind: "finished", id: "${id}", duration: 244 }, { ...session, title: "${title}", name: "${title}" });
+              await new Promise((done) => setTimeout(done, 900));
+              const outline = document.querySelector(".island-backdrop path[id]");
+              const toOutline = outline.getScreenCTM().inverse();
+              const inside = (x, y) => outline.isPointInFill(new DOMPoint(x, y).matrixTransform(toOutline));
+              const near = [];
+              for (const q of [".n-notice-title > span:last-child", ".n-notice-detail", ".n-notice-sentence .s-sentence"]) {
+                const e = document.querySelector(q);
+                if (!e) { near.push(q + " is missing"); continue; }
+                if (q === ".n-notice-detail" && e.scrollWidth > e.clientWidth + 1) near.push(q + " is cut");
+                const texts = document.createRange();
+                texts.selectNodeContents(e);
+                const copy = e.querySelector(".s-sentence-copy");
+                if (copy) texts.setEndBefore(copy);
+                for (const r of texts.getClientRects())
+                  if (r.width > 1)
+                    for (const y of [r.top + 2, r.bottom - 2])
+                      if (!inside(r.left - 6, y) || !inside(r.right + 6, y)) near.push(q + " at " + Math.round(r.left) + "-" + Math.round(r.right));
+              }
+              return near;
+            })()`);
+            assert.deepEqual(
+              near,
+              [],
+              `${silhouette}, ${y ? "bottom" : "top"} edge, roundness ${roundness}, ears ${ears}, "${title}"`,
+            );
+          }
   }
 
   if (runs("away")) {

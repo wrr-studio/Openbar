@@ -29,6 +29,7 @@ All notable changes to this project are documented here. The format follows
 - Mac and Linux: a session Orca starts with Claude Agent Teams on is found in its Orca pane again (#630). Orca takes its own name out of such a pane there, so Open and Reply didn't reach it.
 - Mac, Windows and Linux: on a computer where Kilo Code has never run, Openbar's plugin no longer makes it download a 62 MB package before the first session, which could take minutes on Windows (#640). The plugin is now named in Kilo's own settings, and their comments and layout stay as they were. Where Kilo already has the package, the plugin stays in the plugins folder.
 - Linux: opening the island with Ctrl+Alt+Space just as a session asked for permission could stop Openbar for good on X11 (#640). It happened with any agent.
+- Windows and Linux: a finished turn's notice with its sentence keeps clear of the island's curved ends. The agent's icon and the end of "Done after 1m" were cut off by them, most with round corners and wide ears. In a capsule a notice's time is no longer shortened beside a short title.
 
 ## [3.19.0] - 2026-12-25
 

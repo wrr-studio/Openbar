@@ -36,7 +36,7 @@ import {
   NoticeTile,
   NoticeView,
   noticeTileLayout,
-  noticeSize,
+  noticeLayout,
   Peek,
   Resting,
 } from "./views/Closed";
@@ -306,7 +306,7 @@ export function Island() {
         ? state.settings.sideNotices === "card"
           ? noticeTileLayout(state.notice, geometry).size
           : noticeColumnLayout(state.notice, geometry).size
-        : noticeSize(state.notice, geometry)
+        : noticeLayout(state.notice, geometry, edge).size
     : undefined;
   const battery = useBattery((s) => s.battery);
   const playing = useMusic((s) => s.playback?.isPlaying ?? false);
@@ -437,7 +437,7 @@ export function Island() {
       break;
     case "notice":
       content = !side ? (
-        <NoticeView notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} />
+        <NoticeView notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} edge={edge} />
       ) : state.settings.sideNotices === "card" ? (
         <NoticeTile notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} edge={edge} />
       ) : (

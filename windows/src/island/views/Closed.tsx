@@ -19,7 +19,7 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { useContext } from "react";
-import { contentInsets, edgeInset, capsuleBody, capsuleRadius, type Geometry, sideFrame } from "../geometry";
+import { contentInsets, edgeInset, capsuleBody, capsuleRadius, type Geometry, rowInset, sideFrame } from "../geometry";
 import { fittedSize, RESTING_SIDE_BARS, restingSideCover, restingSideIcon, SIDE_LINE } from "./SideStack";
 import type { Size } from "../motion";
 import { type Notice, useIsland } from "../store";
@@ -204,37 +204,63 @@ const SENTENCE = {
 const noticeWords = (notice: Notice) =>
   [notice.sentence?.facts, notice.sentence?.said, notice.sentence?.ask].filter(Boolean).join(" ");
 
-/** The notice's size on the top or bottom edge: the strip, and the sentence's lines below it. */
-export function noticeSize(notice: Notice, geometry: Geometry): Size {
-  const width = noticeWidth(notice, geometry);
+/**
+ * How far in the strip's line and the sentence start in a notice `lines` of
+ * sentence tall. The taller island has larger ears and corners than the strip
+ * its line is sized for, and on the bottom edge that line is the one beside
+ * the rounded corners.
+ */
+function sentencePadding(geometry: Geometry, lines: number, edge: IslandEdge) {
+  const strip = geometry.stripHeight;
+  const text = lines * SENTENCE.line;
+  const size = { width: geometry.screen.width - 24, height: strip + text + SENTENCE.padBottom };
+  const { imageSize, padding } = noticeMetrics(geometry, { width: size.width, height: strip });
+  const row = (top: number, height: number) =>
+    edge === "bottom" ? { from: size.height - top - height, to: size.height - top } : { from: top, to: top + height };
+  const line = rowInset(geometry, size, row((strip - imageSize) / 2, imageSize), 8, 4) + 4;
+  const sentence = rowInset(geometry, size, row(strip, text), 8);
+  return { line: Math.ceil(Math.max(padding, line)), sentence: Math.ceil(Math.max(SENTENCE.padInline, sentence)) };
+}
+
+/** The notice on the top or bottom edge: the strip, and the sentence's lines below it. */
+export function noticeLayout(notice: Notice, geometry: Geometry, edge: IslandEdge) {
   const words = noticeWords(notice);
-  if (!words) return { width, height: geometry.stripHeight };
+  if (!words) return { size: { width: noticeWidth(notice, geometry), height: geometry.stripHeight }, padding: null };
   const ctx = measureContext();
   // The question is drawn bolder: measured as wide as it may be.
   ctx.font = tileFont({ ...SENTENCE, weight: notice.sentence?.ask ? 650 : SENTENCE.weight });
   const natural = ctx.measureText(words).width + (notice.sentence?.ask ? SENTENCE.mark : 0) + 1;
-  const wide = Math.min(Math.max(width, SENTENCE.width), geometry.screen.width - 24);
-  const full = Math.ceil(Math.min(wide, Math.max(width, natural + 2 * SENTENCE.padInline)));
-  const lines = Math.min(SENTENCE.lines, Math.ceil(natural / (full - 2 * SENTENCE.padInline)));
-  return { width: full, height: geometry.stripHeight + lines * SENTENCE.line + SENTENCE.padBottom };
+  for (let lines = 1; ; lines++) {
+    const padding = sentencePadding(geometry, lines, edge);
+    const width = noticeWidth(notice, geometry, padding.line);
+    const widest = SENTENCE.width + 2 * (padding.sentence - SENTENCE.padInline);
+    const wide = Math.min(Math.max(width, widest), geometry.screen.width - 24);
+    const full = Math.ceil(Math.min(wide, Math.max(width, natural + 2 * padding.sentence)));
+    if (lines < SENTENCE.lines && natural > full - 2 * padding.sentence) continue;
+    return {
+      size: { width: full, height: geometry.stripHeight + lines * SENTENCE.line + SENTENCE.padBottom },
+      padding,
+    };
+  }
 }
 
 /** A notice with the sentence below its line, or the line alone. */
-export function NoticeView(props: { notice: Notice; geometry: Geometry; size: Size }) {
-  const { notice, geometry } = props;
+export function NoticeView(props: { notice: Notice; geometry: Geometry; size: Size; edge?: IslandEdge }) {
+  const { notice, geometry, edge = "top" } = props;
   const size = useContext(DrawnSize) ?? props.size;
-  if (!notice.sentence) return <NoticeLine {...props} />;
+  const padding = notice.sentence ? noticeLayout(notice, geometry, edge).padding : null;
+  if (!notice.sentence || !padding) return <NoticeLine {...props} />;
   const words = noticeWords(notice);
   return (
     <span className="n-notice-spoken" style={{ width: size.width, height: size.height }} title={words}>
-      <NoticeLine {...props} height={geometry.stripHeight} />
+      <NoticeLine {...props} height={geometry.stripHeight} padding={padding.line} />
       <span
         className="n-notice-sentence"
         style={{
           fontSize: SENTENCE.size,
           lineHeight: `${SENTENCE.line}px`,
           fontWeight: SENTENCE.weight,
-          paddingInline: SENTENCE.padInline,
+          paddingInline: padding.sentence,
         }}
         onClick={() => useIsland.getState().clickClosed()}
       >
@@ -245,7 +271,7 @@ export function NoticeView(props: { notice: Notice; geometry: Geometry; size: Si
 }
 
 /** One line of text either side of the camera: title left, detail right. */
-function NoticeLine(props: { notice: Notice; geometry: Geometry; size: Size; height?: number }) {
+function NoticeLine(props: { notice: Notice; geometry: Geometry; size: Size; height?: number; padding?: number }) {
   useLocale();
   const { notice, geometry } = props;
   const drawn = useContext(DrawnSize) ?? props.size;
@@ -266,7 +292,7 @@ function NoticeLine(props: { notice: Notice; geometry: Geometry; size: Size; hei
         width: size.width,
         height: size.height,
         columnGap: camera,
-        paddingInline: metrics.padding,
+        paddingInline: props.padding ?? metrics.padding,
         fontSize: metrics.fontSize,
         lineHeight: "1.25",
       }}
@@ -314,7 +340,8 @@ function NoticeLine(props: { notice: Notice; geometry: Geometry; size: Size; hei
           style={{
             fontSize: Math.max(9, metrics.fontSize - 1),
             color: notice.audio?.muted ? "#ff453a" : undefined,
-            maxWidth: camera ? undefined : "50%",
+            // Next to a short title it takes what the title leaves.
+            maxWidth: camera ? undefined : `max(50%, 100% - ${Math.ceil(noticeTitleWidth(notice, metrics)) + 12}px)`,
           }}
         >
           <NoticeDetail notice={notice} />
@@ -332,10 +359,9 @@ function NoticeLine(props: { notice: Notice; geometry: Geometry; size: Size; hei
   );
 }
 
-/** Measures a notice's natural width so the island fits it (NotchNotice.preferredWings). */
-export function noticeWidth(notice: Notice, geometry: Geometry): number {
+/** The title's natural width with the marks before it. */
+function noticeTitleWidth(notice: Notice, metrics: { fontSize: number; imageSize: number }): number {
   const ctx = measureContext();
-  const metrics = noticeMetrics(geometry, { width: geometry.screen.width - 24, height: geometry.stripHeight });
   ctx.font = `500 ${metrics.fontSize}px 'Inter Variable', Inter, sans-serif`;
   // The companion takes the symbol slot, whatever mark the notice would show.
   const marks =
@@ -344,19 +370,30 @@ export function noticeWidth(notice: Notice, geometry: Geometry): number {
       : (notice.image ? metrics.imageSize + 8 : 0) +
         (notice.icon ? 14 + 8 : 0) +
         (notice.audio ? (notice.audio.deafened ? 47 : 24) : 0);
-  const title = ctx.measureText(notice.title).width + marks + (notice.session ? CLAWD_SIZES.notice.width + 8 : 0);
+  return ctx.measureText(notice.title).width + marks + (notice.session ? CLAWD_SIZES.notice.width + 8 : 0);
+}
+
+/** Measures a notice's natural width so the island fits it (NotchNotice.preferredWings), its ends `inset` from the outline's. */
+export function noticeWidth(notice: Notice, geometry: Geometry, inset = 0): number {
+  const ctx = measureContext();
+  const metrics = noticeMetrics(geometry, { width: geometry.screen.width - 24, height: geometry.stripHeight });
+  const padding = Math.max(metrics.padding, inset);
+  // Room the outline takes is not taken from the texts.
+  const more = padding - metrics.padding;
+  const title = noticeTitleWidth(notice, metrics);
   ctx.font = `500 ${Math.max(9, metrics.fontSize - 1)}px 'Inter Variable', Inter, sans-serif`;
   const detail = notice.detail ? ctx.measureText(notice.detail).width : 0;
   const maxWing = (geometry.screen.width - 24 - geometry.cameraWidth) / 2;
   if (geometry.floatingGap !== null) {
     return Math.min(
-      368,
+      368 + 2 * more,
       geometry.screen.width - 24,
-      Math.ceil(2 * metrics.padding + title + (detail ? 12 + detail : 0)),
+      Math.ceil(2 * padding + title + (detail ? 12 + detail : 0)),
     );
   }
-  const leading = Math.min(Math.max(Math.ceil(title + metrics.padding + 10), 36), Math.min(240, maxWing));
-  const trailing = Math.min(Math.max(Math.ceil(detail + metrics.padding + 10), 36), Math.min(240, maxWing));
+  const widest = Math.min(240 + more, maxWing);
+  const leading = Math.min(Math.max(Math.ceil(title + padding + 10), 36), widest);
+  const trailing = Math.min(Math.max(Math.ceil(detail + padding + 10), 36), widest);
   return geometry.cameraWidth + 2 * Math.max(leading, trailing);
 }
 
