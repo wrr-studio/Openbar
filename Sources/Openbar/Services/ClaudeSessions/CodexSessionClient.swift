@@ -48,14 +48,15 @@ final class CodexSessionClient {
     /// What a response answers.
     private enum Waiting {
         case initialize, loadedList, other
-        case read(Int)
-        case resume(Int)
+        /// A thread read or joined, and whether its history was asked for.
+        case read(Int, thread: String, history: Bool)
+        case resume(Int, thread: String, history: Bool)
         /// A thread the island asked for, the first prompt for it and the
         /// effort it starts at.
         case started(input: [[String: Any]], safe: [String], effort: String?, done: (String?) -> Void)
         /// An ended thread the island brings back from Recent (#332) and
         /// the prompt it goes on with.
-        case revived(input: [[String: Any]], done: (String?) -> Void)
+        case revived(String, history: Bool, input: [[String: Any]], done: (String?) -> Void)
         /// A call whose answer the phone waits on (#497): nil once Codex
         /// took it, else its words ("" when it said none).
         case answered(done: (String?) -> Void)
@@ -93,6 +94,9 @@ final class CodexSessionClient {
     private var outbox: [Data]?
     /// Session pages open in the island, kept joined while open.
     private var focused: Set<String> = []
+    /// Threads whose history was too large to receive: read without it from
+    /// then on, or every reconnect would ask for the same answer again.
+    private var withoutHistory: Set<String> = []
     private var isConnected = false
     private var daemonVersion: String?
     private var started = false
@@ -188,9 +192,7 @@ final class CodexSessionClient {
             if state.previews != previews {
                 state.setPreviews(previews)
                 if previews {
-                    for id in state.threads.keys.sorted() {
-                        call("thread/read", ["threadId": id, "includeTurns": true], .read(state.chatRevision))
-                    }
+                    for id in state.threads.keys.sorted() { readThread(id) }
                 }
             }
             var snapshot = state.snapshot(now: now, previews: previews)
@@ -403,7 +405,9 @@ final class CodexSessionClient {
                       done: @escaping (String?) -> Void) -> Bool {
         lock.withLock {
             guard isConnected, let input = Self.input(text: prompt, images: images, hint: hint) else { return false }
-            call("thread/resume", ["threadId": thread, "excludeTurns": !state.previews], .revived(input: input, done: done))
+            let history = wantsHistory(thread)
+            call("thread/resume", ["threadId": thread, "excludeTurns": !history],
+                 .revived(thread, history: history, input: input, done: done))
             return true
         }
     }
@@ -462,6 +466,15 @@ final class CodexSessionClient {
         send(["id": nextID, "method": method, "params": params])
     }
 
+    /// Whether to ask for a thread's turns along with it.
+    private func wantsHistory(_ thread: String) -> Bool { state.previews && !withoutHistory.contains(thread) }
+
+    private func readThread(_ thread: String) {
+        let history = wantsHistory(thread)
+        call("thread/read", ["threadId": thread, "includeTurns": history],
+             .read(state.chatRevision, thread: thread, history: history))
+    }
+
     /// Joins threads that work or wait, and leaves the quiet ones nobody
     /// looks at. Codex's helper threads are never joined, nor a thread
     /// before a read says what it is.
@@ -477,7 +490,9 @@ final class CodexSessionClient {
         for id in join.sorted() {
             state.setSubscribed(id, true)
             // No overrides: with them Codex would change the person's thread.
-            call("thread/resume", ["threadId": id, "excludeTurns": !state.previews], .resume(state.chatRevision))
+            let history = wantsHistory(id)
+            call("thread/resume", ["threadId": id, "excludeTurns": !history],
+                 .resume(state.chatRevision, thread: id, history: history))
         }
         for id in leave.sorted() {
             state.setSubscribed(id, false)
@@ -513,9 +528,7 @@ final class CodexSessionClient {
                 return kept
             case (let method?, nil):
                 let notified = state.notify(method, params: params, now: now)
-                if let new = notified.read {
-                    call("thread/read", ["threadId": new, "includeTurns": state.previews], .read(state.chatRevision))
-                }
+                if let new = notified.read { readThread(new) }
                 // A page's thread that closed or unloaded is no longer kept.
                 if let thread = params["threadId"] as? String, state.threads[thread] == nil {
                     focused.remove(thread)
@@ -530,12 +543,13 @@ final class CodexSessionClient {
                     done(error.map { $0["message"] as? String ?? "" })
                     return false
                 }
-                if case .revived(let input, let done) = kind {
-                    guard let thread = result["thread"] as? [String: Any], let id = thread["id"] as? String else {
+                if case .revived(_, let history, let input, let done) = kind {
+                    guard var thread = result["thread"] as? [String: Any], let id = thread["id"] as? String else {
                         let error = (message["error"] as? [String: Any])?["message"] as? String
                         done(error ?? "")
                         return false
                     }
+                    if !history { thread["turns"] = nil }
                     state.upsertThread(thread, historyRevision: state.chatRevision, historyOrder: number)
                     state.setApprovalPolicy(id, result["approvalPolicy"])
                     state.setSubscribed(id, true)
@@ -564,16 +578,17 @@ final class CodexSessionClient {
                     return false
                 case .loadedList:
                     for thread in (result["data"] as? [Any] ?? []).compactMap({ $0 as? String }) {
-                        call(
-                            "thread/read", ["threadId": thread, "includeTurns": state.previews],
-                            .read(state.chatRevision))
+                        readThread(thread)
                     }
                     if let cursor = result["nextCursor"] as? String {
                         call("thread/loaded/list", ["cursor": cursor], .loadedList)
                     }
                     return false
-                case .read(let revision), .resume(let revision):
-                    guard let thread = result["thread"] as? [String: Any] else { return false }
+                case .read(let revision, _, let history), .resume(let revision, _, let history):
+                    guard var thread = result["thread"] as? [String: Any] else { return false }
+                    // Turns not asked for come as an empty list, which must
+                    // not replace the messages the island has.
+                    if !history { thread["turns"] = nil }
                     state.upsertThread(thread, historyRevision: revision, historyOrder: number)
                     // Only a resume says how the thread asks for approvals (#234).
                     if case .resume = kind, let id = thread["id"] as? String {
@@ -597,29 +612,51 @@ final class CodexSessionClient {
 
     private func run(changed: @escaping () -> Void) {
         while !isStopped {
-            if ready(), let opened = try? open() {
-                try? session(opened, changed: changed)
-                let unanswered = lock.withLock { () -> [(String?) -> Void] in
-                    let starts = waiting.values.compactMap { kind -> ((String?) -> Void)? in
-                        if case .started(_, _, _, let done) = kind { return done }
-                        if case .revived(_, let done) = kind { return done }
-                        if case .answered(let done) = kind { return done }
-                        return nil
-                    }
-                    isConnected = false
-                    outbox = nil
-                    waiting.removeAll()
-                    focused.removeAll()
-                    state.reset()
-                    inspection = PermissionInspectionGate()
-                    return starts
-                }
-                // A start the daemon never answered failed.
-                for done in unanswered { done("") }
-                changed()
-            }
+            // This thread ends with the app, and so would its own pool: what
+            // a connection autoreleases has to go as it does.
+            autoreleasepool { connect(changed: changed) }
             if isStopped { break }
             _ = stopSignal.wait(timeout: .now() + retryInterval)
+        }
+    }
+
+    /// Joins the daemon if it is there, until the connection ends.
+    private func connect(changed: @escaping () -> Void) {
+        guard ready(), let opened = try? open() else { return }
+        do {
+            try session(opened, changed: changed)
+        } catch let error as CodexWebSocket.ProtocolError where error == .tooLarge {
+            lock.withLock { spareHistory() }
+        } catch {}
+        let unanswered = lock.withLock { () -> [(String?) -> Void] in
+            let starts = waiting.values.compactMap { kind -> ((String?) -> Void)? in
+                if case .started(_, _, _, let done) = kind { return done }
+                if case .revived(_, _, _, let done) = kind { return done }
+                if case .answered(let done) = kind { return done }
+                return nil
+            }
+            isConnected = false
+            outbox = nil
+            waiting.removeAll()
+            focused.removeAll()
+            state.reset()
+            inspection = PermissionInspectionGate()
+            return starts
+        }
+        // A start the daemon never answered failed.
+        for done in unanswered { done("") }
+        changed()
+    }
+
+    /// After an answer too large to receive: it doesn't say whose it was, so
+    /// every history still on its way is left out next time. Under the lock.
+    private func spareHistory() {
+        for kind in waiting.values {
+            switch kind {
+            case .read(_, let thread, true), .resume(_, let thread, true), .revived(let thread, true, _, _):
+                withoutHistory.insert(thread)
+            default: break
+            }
         }
     }
 
@@ -655,42 +692,53 @@ final class CodexSessionClient {
                 "capabilities": ["experimentalApi": true, "optOutNotificationMethods": Self.quietNotifications],
             ], .initialize)
         }
-        while !isStopped {
-            // Everything queued for the daemon goes out between reads.
-            let queued = lock.withLock { () -> [Data] in
-                let queued = outbox ?? []
-                outbox = outbox.map { _ in [] }
-                return queued
-            }
-            for message in queued {
-                try socket.write(CodexWebSocket.encode(opcode: .text, payload: message, mask: CodexWebSocket.newMask()))
-            }
-            while let frame = try decoder.next() {
-                guard let message = try assembler.push(frame) else { continue }
-                switch message {
-                case .text(let text):
-                    if handle(text, now: Date()) { changed() }
-                case .binary, .pong:
-                    break
-                case .ping(let payload):
-                    try socket.write(CodexWebSocket.encode(opcode: .pong, payload: payload, mask: CodexWebSocket.newMask()))
-                case .close(let payload):
-                    // Echo the code back, as the protocol asks, then go.
-                    try? socket.write(CodexWebSocket.encode(opcode: .close, payload: payload.prefix(2),
-                                                            mask: CodexWebSocket.newMask()))
-                    return
-                }
-            }
-            switch try socket.wait(alsoWatching: wakeRead, timeout: Self.poll) {
-            case .readable:
-                guard let data = try socket.read() else { return }
-                decoder.append(data)
-            case .woken:
-                drainWake()
-            case .timedOut:
+        var joined = true
+        while joined, !isStopped {
+            // A pool for each pass: one connection can last for days, and a
+            // thread's history is megabytes of JSON.
+            joined = try autoreleasepool { try pass(socket, &decoder, &assembler, changed: changed) }
+        }
+    }
+
+    /// Sends what is queued, handles what arrived and waits for more; false
+    /// once the connection is over.
+    private func pass(_ socket: CodexSocket, _ decoder: inout CodexWebSocket.Decoder,
+                      _ assembler: inout CodexWebSocket.Assembler, changed: () -> Void) throws -> Bool {
+        // Everything queued for the daemon goes out between reads.
+        let queued = lock.withLock { () -> [Data] in
+            let queued = outbox ?? []
+            outbox = outbox.map { _ in [] }
+            return queued
+        }
+        for message in queued {
+            try socket.write(CodexWebSocket.encode(opcode: .text, payload: message, mask: CodexWebSocket.newMask()))
+        }
+        while let frame = try decoder.next() {
+            guard let message = try assembler.push(frame) else { continue }
+            switch message {
+            case .text(let text):
+                if handle(text, now: Date()) { changed() }
+            case .binary, .pong:
                 break
+            case .ping(let payload):
+                try socket.write(CodexWebSocket.encode(opcode: .pong, payload: payload, mask: CodexWebSocket.newMask()))
+            case .close(let payload):
+                // Echo the code back, as the protocol asks, then go.
+                try? socket.write(CodexWebSocket.encode(opcode: .close, payload: payload.prefix(2),
+                                                        mask: CodexWebSocket.newMask()))
+                return false
             }
         }
+        switch try socket.wait(alsoWatching: wakeRead, timeout: Self.poll) {
+        case .readable:
+            guard let data = try socket.read() else { return false }
+            decoder.append(data)
+        case .woken:
+            drainWake()
+        case .timedOut:
+            break
+        }
+        return true
     }
 
     /// A UUIDv7 for Codex's client message ids: time-ordered, the rest random.
@@ -878,6 +926,8 @@ enum CodexWebSocket {
 
     struct ProtocolError: Error, Equatable, CustomStringConvertible {
         let description: String
+
+        static let tooLarge = ProtocolError(description: "frame or message too large")
     }
 
     static func newMask() -> [UInt8] {
@@ -949,7 +999,7 @@ enum CodexWebSocket {
                 for index in 0..<8 { length = length << 8 | UInt64(buffer[start + 2 + index]) }
                 offset = 10
             }
-            guard length <= UInt64(payloadLimit) else { throw ProtocolError(description: "frame too large") }
+            guard length <= UInt64(payloadLimit) else { throw ProtocolError.tooLarge }
             if opcode.isControl {
                 guard first & 0x80 != 0, length <= 125 else { throw ProtocolError(description: "bad control frame") }
             }
@@ -993,7 +1043,7 @@ enum CodexWebSocket {
             case .continuation:
                 guard let kind = opcode else { throw ProtocolError(description: "continuation without a message") }
                 guard parts.count + frame.payload.count <= payloadLimit else {
-                    throw ProtocolError(description: "message too large")
+                    throw ProtocolError.tooLarge
                 }
                 parts.append(frame.payload)
                 guard frame.fin else { return nil }

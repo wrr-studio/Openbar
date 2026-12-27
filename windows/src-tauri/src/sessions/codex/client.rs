@@ -24,6 +24,9 @@ use crate::sessions::models::{ContentPolicy, HostKind, Session, SessionEvent, Ti
 
 const RETRY: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(100);
+/// The largest answer taken, as on the Mac. Codex sends an answer as one
+/// frame, for which tungstenite's own limit is 16 MiB.
+const PAYLOAD_LIMIT: usize = 64 << 20;
 
 /// Streamed text and output the island never shows, asked not to be sent
 /// (`capabilities.optOutNotificationMethods`): a turn streams them by the
@@ -112,6 +115,11 @@ struct Shared {
     inspection: crate::sessions::inspection::Gate,
     next_id: i64,
     waiting: HashMap<i64, Waiting>,
+    /// The calls among them that asked for a thread's history, by thread.
+    histories: HashMap<i64, String>,
+    /// Threads whose history was too large to receive: read without it from
+    /// then on, or every reconnect would ask for the same answer again.
+    without_history: HashSet<String>,
     outbox: Option<Sender<Value>>,
     /// Session pages open in the island, kept joined while open.
     focused: HashSet<String>,
@@ -133,6 +141,8 @@ impl Shared {
             inspection: Default::default(),
             next_id: 0,
             waiting: HashMap::new(),
+            histories: HashMap::new(),
+            without_history: HashSet::new(),
             outbox: None,
             focused: HashSet::new(),
             connected: false,
@@ -155,6 +165,7 @@ impl Shared {
                 let _ = done.send(Some(String::new()));
             }
         }
+        self.histories.clear();
         self.focused.clear();
         self.state = State::default();
         self.inspection = Default::default();
@@ -171,6 +182,44 @@ impl Shared {
         let id = self.next_id;
         self.waiting.insert(id, waiting);
         self.send(json!({"id": id, "method": method, "params": params}));
+    }
+
+    /// Whether to ask for a thread's turns along with it.
+    fn wants_history(&self, thread: &str) -> bool {
+        self.state.previews && !self.without_history.contains(thread)
+    }
+
+    fn read_thread(&mut self, thread: &str) {
+        let history = self.wants_history(thread);
+        self.call(
+            "thread/read",
+            json!({"threadId": thread, "includeTurns": history}),
+            Waiting::Read,
+        );
+        if history {
+            self.histories.insert(self.next_id, thread.to_owned());
+        }
+    }
+
+    /// Joins a thread. No overrides: with them Codex would change the
+    /// person's thread.
+    fn resume_thread(&mut self, thread: &str, waiting: Waiting) {
+        let history = self.wants_history(thread);
+        self.call(
+            "thread/resume",
+            json!({"threadId": thread, "excludeTurns": !history}),
+            waiting,
+        );
+        if history {
+            self.histories.insert(self.next_id, thread.to_owned());
+        }
+    }
+
+    /// After an answer too large to receive: it doesn't say whose it was, so
+    /// every history still on its way is left out next time.
+    fn spare_history(&mut self) {
+        self.without_history
+            .extend(self.histories.drain().map(|(_, thread)| thread));
     }
 
     /// Joins threads that work or wait, and leaves the quiet ones nobody
@@ -194,12 +243,7 @@ impl Shared {
             if let Some(t) = self.state.threads.get_mut(&id) {
                 t.subscribed = true;
             }
-            // No overrides: with them Codex would change the person's thread.
-            self.call(
-                "thread/resume",
-                json!({"threadId": id, "excludeTurns": !self.state.previews}),
-                Waiting::Resume,
-            );
+            self.resume_thread(&id, Waiting::Resume);
         }
         for id in leave {
             if let Some(t) = self.state.threads.get_mut(&id) {
@@ -304,11 +348,7 @@ impl CodexClient {
             if policy.previews {
                 let ids: Vec<_> = shared.state.threads.keys().cloned().collect();
                 for id in ids {
-                    shared.call(
-                        "thread/read",
-                        json!({"threadId": id, "includeTurns": true}),
-                        Waiting::Read,
-                    );
+                    shared.read_thread(&id);
                 }
             } else {
                 for thread in shared.state.threads.values_mut() {
@@ -541,12 +581,7 @@ impl CodexClient {
         input.extend(hint.map(hint_input));
         let input = json!(input);
         let (done, receiver) = channel();
-        let previews = s.state.previews;
-        s.call(
-            "thread/resume",
-            json!({"threadId": thread, "excludeTurns": !previews}),
-            Waiting::Revived(input, done),
-        );
+        s.resume_thread(thread, Waiting::Revived(input, done));
         Some(receiver)
     }
 
@@ -870,7 +905,12 @@ fn session(
                     e.kind(),
                     std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                 ) => {}
-            Err(e) => return Err(e.to_string()),
+            Err(e) => {
+                if matches!(e, tungstenite::Error::Capacity(_)) {
+                    shared.lock().unwrap().spare_history();
+                }
+                return Err(e.to_string());
+            }
         }
     }
     Ok(())
@@ -881,7 +921,11 @@ fn session(
 fn upgrade(stream: Box<dyn Duplex>) -> Result<tungstenite::WebSocket<Box<dyn Duplex>>, String> {
     use tungstenite::HandshakeError;
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    let mut attempt = tungstenite::client::client("ws://localhost/rpc", stream);
+    let config = tungstenite::protocol::WebSocketConfig::default()
+        .max_message_size(Some(PAYLOAD_LIMIT))
+        .max_frame_size(Some(PAYLOAD_LIMIT));
+    let mut attempt =
+        tungstenite::client::client_with_config("ws://localhost/rpc", stream, Some(config));
     loop {
         match attempt {
             Ok((socket, _)) => return Ok(socket),
@@ -939,11 +983,7 @@ fn handle_at(text: &str, s: &mut Shared, now: Time) -> bool {
         (Some(method), None) => {
             let notified = s.state.notify(&method, &params, now);
             if let Some(new) = notified.read {
-                s.call(
-                    "thread/read",
-                    json!({"threadId": new, "includeTurns": s.state.previews}),
-                    Waiting::Read,
-                );
+                s.read_thread(&new);
             }
             // A page's thread that closed or unloaded is no longer kept.
             if let Some(thread) = params.get("threadId").and_then(Value::as_str)
@@ -955,7 +995,10 @@ fn handle_at(text: &str, s: &mut Shared, now: Time) -> bool {
             notified.changed
         }
         (None, Some(id)) => {
-            let waiting = id.as_i64().and_then(|id| s.waiting.remove(&id));
+            let waiting = id.as_i64().and_then(|id| {
+                s.histories.remove(&id);
+                s.waiting.remove(&id)
+            });
             let result = message.get("result").cloned().unwrap_or(Value::Null);
             if let Some(Waiting::Answered(done)) = &waiting {
                 let words = message.get("error").map(|e| {
@@ -1032,11 +1075,7 @@ fn handle_at(text: &str, s: &mut Shared, now: Time) -> bool {
                         .filter_map(|v| v.as_str().map(str::to_owned))
                         .collect();
                     for id in ids {
-                        s.call(
-                            "thread/read",
-                            json!({"threadId": id, "includeTurns": s.state.previews}),
-                            Waiting::Read,
-                        );
+                        s.read_thread(&id);
                     }
                     if let Some(cursor) = result.get("nextCursor").and_then(Value::as_str) {
                         s.call(
@@ -1309,6 +1348,118 @@ mod tests {
         assert_eq!(input.len(), 1, "the image is a file on this PC: {input:?}");
         assert_eq!(input[0]["type"], "text");
         assert!(!client.reply("r1", " ", &["C:\\shot.png".to_owned()]));
+        client.stop();
+    }
+
+    /// With previews on, a thread whose history passes the limit ends the
+    /// connection. The island comes back asking for that thread without its
+    /// history, not for the same answer again every few seconds.
+    #[test]
+    fn a_history_too_large_is_left_out_after_the_reconnect() {
+        use std::net::{TcpListener, TcpStream};
+        type Socket = tungstenite::WebSocket<TcpStream>;
+
+        fn next(ws: &mut Socket) -> Value {
+            loop {
+                if let Message::Text(text) = ws.read().unwrap() {
+                    return serde_json::from_str(&text).unwrap();
+                }
+            }
+        }
+        fn answer(ws: &mut Socket, call: &Value, result: Value) {
+            ws.send(Message::text(
+                json!({"id": call["id"], "result": result}).to_string(),
+            ))
+            .unwrap();
+        }
+        /// Answers up to the list of loaded threads, and returns the last
+        /// read of each that the island sends until it is quiet.
+        fn join(listener: &TcpListener) -> (Socket, HashMap<String, Value>) {
+            let (stream, _) = listener.accept().unwrap();
+            let mut ws = tungstenite::accept(stream).unwrap();
+            let init = next(&mut ws);
+            answer(&mut ws, &init, json!({}));
+            let _initialized = next(&mut ws);
+            let list = next(&mut ws);
+            answer(&mut ws, &list, json!({"data": ["big", "small"]}));
+            let mut reads = HashMap::new();
+            for _ in 0..2 {
+                let read = next(&mut ws);
+                assert_eq!(read["method"], "thread/read");
+                reads.insert(read["params"]["threadId"].as_str().unwrap().into(), read);
+            }
+            (ws, reads)
+        }
+        fn thread(id: &str, text: &str) -> Value {
+            json!({"thread": {"id": id, "cwd": "/code", "status": {"type": "idle"},
+                "turns": [{"items": [{"type": "agentMessage", "id": "a", "text": text}]}]}})
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let ready = Arc::new(AtomicBool::new(false));
+        let gate = ready.clone();
+        let connector: Connector = Box::new(move || {
+            if !gate.load(Ordering::Relaxed) {
+                return None;
+            }
+            let stream = TcpStream::connect(address).unwrap();
+            stream.set_read_timeout(Some(POLL)).unwrap();
+            Some(Ok(Box::new(stream) as Box<dyn Duplex>))
+        });
+        let client = CodexClient::start_remote("box", connector, || {});
+        let shows = |id: &str| {
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            loop {
+                let (sessions, _) = client.snapshot(0.0, ContentPolicy { previews: true });
+                if let Some(session) = sessions.into_iter().find(|s| s.id == id) {
+                    return session;
+                }
+                assert!(std::time::Instant::now() < deadline, "{id} shows");
+                thread::sleep(Duration::from_millis(20));
+            }
+        };
+        client.snapshot(0.0, ContentPolicy { previews: true });
+        ready.store(true, Ordering::Relaxed);
+
+        let (mut ws, reads) = join(&listener);
+        assert_eq!(reads["big"]["params"]["includeTurns"], true);
+        assert_eq!(reads["small"]["params"]["includeTurns"], true);
+        // Over tungstenite's own 16 MiB for a frame, under the island's limit.
+        answer(
+            &mut ws,
+            &reads["small"],
+            thread("small", &"x".repeat(17 << 20)),
+        );
+        assert_eq!(shows("small").chat.len(), 1);
+        // The header of a frame one byte past the limit is enough to refuse it.
+        let mut header = vec![0x81, 127];
+        header.extend((PAYLOAD_LIMIT as u64 + 1).to_be_bytes());
+        ws.get_mut().write_all(&header).unwrap();
+        // Codex went away: every session goes with the connection.
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while client.connected() {
+            assert!(std::time::Instant::now() < deadline, "the connection ends");
+            thread::sleep(Duration::from_millis(5));
+        }
+        // The service asks for a snapshot then, which turns previews on again.
+        client.snapshot(0.0, ContentPolicy { previews: true });
+
+        let (mut ws, reads) = join(&listener);
+        assert_eq!(
+            reads["big"]["params"]["includeTurns"], false,
+            "the thread that was too large is read without its history"
+        );
+        assert_eq!(
+            reads["small"]["params"]["includeTurns"], true,
+            "the other keeps its own"
+        );
+        answer(&mut ws, &reads["big"], thread("big", ""));
+        answer(&mut ws, &reads["small"], thread("small", "Answer"));
+        shows("big");
+        shows("small");
+        thread::sleep(Duration::from_millis(300));
+        assert!(client.connected(), "and the connection stays");
         client.stop();
     }
 

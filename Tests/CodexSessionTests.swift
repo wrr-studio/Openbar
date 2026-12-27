@@ -21,6 +21,8 @@ enum CodexSessionTests {
         suite.run("codex sessions websocket") { websocket(suite) }
         suite.run("codex sessions home") { home(suite) }
         suite.run("codex sessions client") { client(suite) }
+        suite.run("codex history too large to read") { oversizedHistory(suite) }
+        suite.run("codex client frees what it parses") { clientMemory(suite) }
         suite.run("codex sessions on a remote host") { remote(suite) }
         suite.run("codex sessions review findings") { findings(suite) }
     }
@@ -958,6 +960,135 @@ enum CodexSessionTests {
         private var value = 0
         func add() { lock.withLock { value += 1 } }
         var count: Int { lock.withLock { value } }
+    }
+
+    /// Joins the fake daemon and answers up to the list of loaded threads;
+    /// returns the reads the island then sends, by thread.
+    private static func join(_ daemon: FakeDaemon, threads: [String]) -> [String: [String: Any]]? {
+        guard daemon.accept() else { return nil }
+        let initialize = daemon.message()
+        daemon.send(["id": initialize?["id"] ?? 0, "result": [:]])
+        _ = daemon.message() // initialized
+        let list = daemon.message()
+        guard list?["method"] as? String == "thread/loaded/list" else { return nil }
+        daemon.send(["id": list?["id"] ?? 0, "result": ["data": threads]])
+        var reads: [String: [String: Any]] = [:]
+        for _ in threads {
+            guard let read = daemon.message(), read["method"] as? String == "thread/read",
+                  let id = (read["params"] as? [String: Any])?["threadId"] as? String else { return nil }
+            reads[id] = read
+        }
+        return reads
+    }
+
+    private static func asksForTurns(_ read: [String: Any]?) -> Bool? {
+        (read?["params"] as? [String: Any])?["includeTurns"] as? Bool
+    }
+
+    /// With previews on, a thread whose history passes the frame limit ends
+    /// the connection. The island comes back asking for that thread without
+    /// its history, not for the same answer again every few seconds.
+    static func oversizedHistory(_ suite: TestSuite) {
+        guard let daemon = FakeDaemon() else { return suite.expect(false, "temporary home made") }
+        defer { daemon.finish() }
+        suite.expect(daemon.listen(), "the fake daemon listens")
+        let client = CodexSessionClient(home: daemon.home, clientVersion: "t", retry: 0.05)
+        _ = client.snapshot(now: Date(), previews: true)
+        client.start {}
+        defer { client.stop() }
+        func thread(_ id: String) -> [String: Any] { ["id": id, "cwd": "/Users/me/code/\(id)", "status": ["type": "idle"]] }
+
+        guard let first = join(daemon, threads: ["big", "small"]) else { return suite.expect(false, "the island joins") }
+        suite.expect(asksForTurns(first["big"]) == true && asksForTurns(first["small"]) == true,
+                     "with previews on, both histories are asked for")
+        daemon.send(["id": first["small"]?["id"] ?? 0, "result": ["thread": thread("small")]])
+        suite.expect(eventually { client.owns("small") }, "the small thread is read")
+        // The header of a frame one byte past the limit is enough to refuse it.
+        let length = UInt64(CodexWebSocket.payloadLimit) + 1
+        daemon.raw(Data([0x81, 127] + (0..<8).map { UInt8(truncatingIfNeeded: length >> (8 * (7 - UInt64($0)))) }))
+
+        guard let second = join(daemon, threads: ["big", "small"]) else { return suite.expect(false, "the island joins again") }
+        suite.expect(asksForTurns(second["big"]) == false, "the thread that was too large is read without its history")
+        suite.expect(asksForTurns(second["small"]) == true, "the other thread keeps its history")
+        for id in ["big", "small"] { daemon.send(["id": second[id]?["id"] ?? 0, "result": ["thread": thread(id)]]) }
+        suite.expect(eventually { client.owns("big") && client.owns("small") }, "both threads show")
+        usleep(200_000)
+        suite.expect(client.connected, "and the connection stays")
+
+        // What it says from now on shows, and stays when its next turn joins
+        // it again: turns not asked for come back as an empty list.
+        daemon.send(["method": "item/completed", "params": [
+            "threadId": "big", "turnId": "u", "item": ["type": "agentMessage", "id": "m", "text": "Done"],
+        ]])
+        func big() -> ClaudeSession? { client.snapshot(now: Date(), previews: true).sessions.first { $0.id == "big" } }
+        func said() -> [String]? { big()?.chat.map(\.text) }
+        suite.expect(eventually { said() == ["Done"] }, "a new message of the large thread shows")
+        daemon.send(["method": "thread/status/changed", "params": ["threadId": "big", "status": ["type": "active", "activeFlags": [String]()]]])
+        let resume = daemon.message()
+        suite.expect(resume?["method"] as? String == "thread/resume"
+                        && (resume?["params"] as? [String: Any])?["excludeTurns"] as? Bool == true,
+                     "it is joined without its history")
+        var joined = thread("big")
+        joined["status"] = ["type": "active", "activeFlags": [String]()]
+        joined["turns"] = [Any]()
+        joined["name"] = "Joined"
+        daemon.send(["id": resume?["id"] ?? 0, "result": ["thread": joined]])
+        suite.expect(eventually { big()?.name == "Joined" }, "the join is read")
+        suite.expect(said() == ["Done"], "the message stays: \(said() ?? [])")
+
+        // Turning previews off and on again must not bring the loop back.
+        _ = client.snapshot(now: Date(), previews: false)
+        _ = client.snapshot(now: Date(), previews: true)
+        var again: [String: Bool] = [:]
+        for _ in 0..<2 {
+            let read = daemon.message()
+            if let id = (read?["params"] as? [String: Any])?["threadId"] as? String { again[id] = asksForTurns(read) }
+        }
+        suite.expect(again == ["big": false, "small": true], "previews turned on again still spare the large one: \(again)")
+    }
+
+    /// Objects left to the autorelease pool of whichever thread adds them.
+    private final class Autoreleased {
+        private final class Token {}
+        private struct Weak { weak var token: Token? }
+        private let lock = NSLock()
+        private var tokens: [Weak] = []
+
+        func add() {
+            let token = Token()
+            lock.withLock { tokens.append(Weak(token: token)) }
+            _ = Unmanaged.passRetained(token).autorelease()
+        }
+
+        var added: Int { lock.withLock { tokens.count } }
+        var alive: Int { lock.withLock { tokens.filter { $0.token != nil }.count } }
+    }
+
+    /// The connection's thread lives as long as the app, so what a message
+    /// autoreleases, a history's whole JSON with it, has to go while the
+    /// connection lasts, not when the thread ends. Counted by object: the
+    /// process's own memory says too little in a test this small.
+    static func clientMemory(_ suite: TestSuite) {
+        guard let daemon = FakeDaemon() else { return suite.expect(false, "temporary home made") }
+        defer { daemon.finish() }
+        suite.expect(daemon.listen(), "the fake daemon listens")
+        let left = Autoreleased()
+        let client = CodexSessionClient(home: daemon.home, clientVersion: "t", retry: 0.05)
+        // Called on the connection's thread, as it handles a message.
+        client.start { left.add() }
+        defer { client.stop() }
+        guard let reads = join(daemon, threads: ["t1"]) else { return suite.expect(false, "the island joins") }
+        daemon.send(["id": reads["t1"]?["id"] ?? 0,
+                     "result": ["thread": ["id": "t1", "cwd": "/Users/me/code/app", "status": ["type": "idle"]]]])
+        suite.expect(eventually { client.owns("t1") && left.added > 0 }, "the thread is read")
+        suite.expect(eventually { left.alive == 0 } && client.connected,
+                     "what a message autoreleases is freed while the connection lasts")
+
+        // Ending a connection tells the island too, outside any message.
+        let before = left.added
+        daemon.hangUp()
+        suite.expect(eventually { left.added > before && left.alive == 0 },
+                     "what the end of a connection autoreleases is freed before the next one")
     }
 
     /// A host's Codex (issue #200): joined only while its connection says
