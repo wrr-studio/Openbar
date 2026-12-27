@@ -67,11 +67,18 @@ export function SideStack(props: {
           so the rest slide apart on the spring the strip grows on; one leaving
           shrinks away. What is there when the strip appears does not animate. */}
       <AnimatePresence initial={false}>
-        {props.items.map((item) => (
+        {props.items.map((item, i) => (
           <motion.span
             key={item.key}
             className="side-item"
-            style={{ maxWidth: frame.inner + SIDE_ACROSS, transformOrigin: "50% 100%" }}
+            style={
+              {
+                maxWidth: frame.inner + SIDE_ACROSS,
+                transformOrigin: "50% 100%",
+                // Where in the stack it stands, from -1 to 1 (island.css).
+                "--at": props.items.length > 1 ? (2 * i) / (props.items.length - 1) - 1 : 0,
+              } as CSSProperties
+            }
             initial={reduce ? false : { opacity: 0, scale: 0.2, height: 0 }}
             animate={{ opacity: 1, scale: 1, height: item.length }}
             exit={

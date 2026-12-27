@@ -354,6 +354,26 @@ input:focus-visible {
   top: 0;
 }
 
+/* What a strip shows moves out to its ends with the outline that swells
+   under the pointer (`--swell`), and never grows with it: at a scale like
+   1.0101 the text jumped up and down by a pixel from frame to frame, beside
+   icons that glide. In a corner, where the island grows to one side, all of
+   it goes along (`--drift`). A stack on a side edge spreads evenly (`--at`,
+   -1 at its start and 1 at its end), by whole pixels, which text can only
+   move by. */
+.mr-activity-content > div > * > * {
+  translate: calc(var(--drift, 0px) + var(--swell, 0px) * var(--end, 0));
+}
+.mr-activity-content > .n-activity-portrait > * > * {
+  translate: 0 round(var(--drift, 0px) + var(--swell, 0px) * var(--at, var(--end, 0)), var(--pixel, 1px));
+}
+.mr-activity-content > div > * > :first-child:not(:only-child) {
+  --end: -1;
+}
+.mr-activity-content > div > * > :last-child:not(:only-child) {
+  --end: 1;
+}
+
 .n-activity-picker-choices {
   display: grid;
   gap: 6px;

@@ -28,7 +28,7 @@ import {
 } from "./store";
 import { ContentStage } from "./surface/ContentStage";
 import { IslandSurface } from "./surface/IslandSurface";
-import { DrawnSize } from "./surface/DrawnSize";
+import { DrawnSize, RestPlace } from "./surface/DrawnSize";
 import { clearAreas } from "./surface/hits";
 import {
   NoticeColumn,
@@ -380,15 +380,17 @@ export function Island() {
   const closedAnchorSize = vertical
     ? fitPortraitSize(restingSideSize(geometry, idleContent, resting), geometry.screen)
     : resting;
-  const placement = placeIsland(
-    position,
-    state.screen,
-    shown.size,
-    insetUsableEdge(usable, edge, geometry.floatingDrop, state.screen),
-    shown.kind === "expanded",
-    closedAnchorSize.height,
-    closedAnchorSize.width,
-  );
+  const placeOf = (size: Size, bubbles = false) =>
+    placeIsland(
+      position,
+      state.screen,
+      size,
+      insetUsableEdge(usable, edge, geometry.floatingDrop, state.screen),
+      bubbles,
+      closedAnchorSize.height,
+      closedAnchorSize.width,
+    );
+  const placement = placeOf(shown.size, shown.kind === "expanded");
   const top = placement.top;
   const waiting = useSessions((s) => presentedSnapshot(s).counts.waiting);
   useEffect(() => {
@@ -520,7 +522,7 @@ export function Island() {
           edge={edge}
           position={position}
         >
-          {content}
+          <RestPlace.Provider value={placeOf}>{content}</RestPlace.Provider>
         </ContentStage>
       </IslandSurface>
       <QuickAccess
