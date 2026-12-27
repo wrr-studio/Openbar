@@ -40,6 +40,13 @@ const BRUSHES_WITHIN: f64 = 26.0;
 #[cfg_attr(not(windows), allow(dead_code))]
 const FIT_MARGIN: f64 = 40.0;
 
+/// How much more or less room than `FIT_MARGIN` a window already there may
+/// keep, in CSS pixels. The closed island swells by 3% under the pointer and
+/// its counts widen it a little; a window that followed that would move the
+/// island in it every time (`platform::move_edges`).
+#[cfg_attr(not(windows), allow(dead_code))]
+const FIT_SLACK: f64 = 28.0;
+
 /// A rectangle in the island page's CSS pixels, from the window's top-left,
 /// with its top and bottom corners rounded by their own radii.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -297,6 +304,12 @@ impl Bounds {
             && self.top <= other.top
             && self.right >= other.right
             && self.bottom >= other.bottom
+    }
+
+    /// Whether a window that is at `self` can stay there: it holds `least`
+    /// and nothing past `most`.
+    fn suits(&self, least: &Bounds, most: &Bounds) -> bool {
+        self.holds(least) && most.holds(self)
     }
 
     /// Where a window that is at `self` goes at once on its way to `wanted`:
@@ -1224,7 +1237,7 @@ fn captures_out(state: &IslandState) -> bool {
 
 #[cfg(windows)]
 mod platform {
-    use super::{Bounds, Display, FIT_MARGIN, HitRect, IslandState, fitted};
+    use super::{Bounds, Display, FIT_MARGIN, FIT_SLACK, HitRect, IslandState, fitted};
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::sync::Mutex;
@@ -1670,10 +1683,11 @@ mod platform {
     }
 
     /// Cuts the window down to the part of `canvas` with `shapes` on it (all
-    /// of it while `whole`); the page stays where it is on the canvas. What
-    /// is missing is there at once, what is too much goes once the shapes
-    /// rest: a window cut in every frame of a motion shakes the island in it
-    /// (`move_edges`).
+    /// of it while `whole`); the page stays where it is on the canvas. A
+    /// window with about the right room stays as it is (`FIT_SLACK`).
+    /// Otherwise what is missing is there at once, and what is too much goes
+    /// once the shapes rest: a window cut in every frame of a motion shakes
+    /// the island in it (`move_edges`).
     pub fn fit<R: Runtime>(
         window: &WebviewWindow<R>,
         canvas: &Display,
@@ -1681,20 +1695,27 @@ mod platform {
         whole: bool,
     ) {
         let Ok(hwnd) = window.hwnd() else { return };
-        let (x, y, width, height) = fitted(
-            canvas.width,
-            canvas.height,
-            canvas.scale,
-            shapes,
-            FIT_MARGIN,
-            whole,
-        );
-        let wanted = Bounds {
-            left: canvas.x + x,
-            top: canvas.y + y,
-            right: canvas.x + x + width,
-            bottom: canvas.y + y + height,
+        let around = |margin: f64| {
+            let (x, y, width, height) = fitted(
+                canvas.width,
+                canvas.height,
+                canvas.scale,
+                shapes,
+                margin,
+                whole,
+            );
+            Bounds {
+                left: canvas.x + x,
+                top: canvas.y + y,
+                right: canvas.x + x + width,
+                bottom: canvas.y + y + height,
+            }
         };
+        let exact = around(FIT_MARGIN);
+        let (least, most) = (
+            around(FIT_MARGIN - FIT_SLACK),
+            around(FIT_MARGIN + FIT_SLACK),
+        );
         let canvas = Bounds {
             left: canvas.x,
             top: canvas.y,
@@ -1708,11 +1729,12 @@ mod platform {
             if !PAGES.with(|p| p.borrow().contains_key(&key)) {
                 return;
             }
+            let Some(now) = bounds(hwnd) else { return };
+            let wanted = if now.suits(&least, &most) { now } else { exact };
             // The same again, and the window already waits to be cut to it.
             if cut(hwnd).is_some_and(|c| c.waiting && c.wanted == wanted && c.canvas == canvas) {
                 return;
             }
-            let Some(now) = bounds(hwnd) else { return };
             let next = now.grown(wanted, canvas);
             let waiting = next != wanted;
             set_cut(
@@ -1783,8 +1805,8 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::{
-        Bounds, CaptureHold, Display, DisplayChoice, DisplaySettle, HitRect, MirrorFrame,
-        MirrorPosition, ask_placement_again, fitted, mirrored,
+        Bounds, CaptureHold, Display, DisplayChoice, DisplaySettle, FIT_MARGIN, FIT_SLACK, HitRect,
+        MirrorFrame, MirrorPosition, ask_placement_again, fitted, mirrored,
     };
 
     #[test]
@@ -1877,6 +1899,42 @@ mod tests {
             other_display.grown(closed, canvas),
             closed,
             "a window left on another display never spans both"
+        );
+    }
+
+    #[test]
+    fn a_window_stays_where_it_is_while_the_island_swells_under_the_pointer() {
+        let around = |shape: HitRect, margin| {
+            let (x, y, width, height) = fitted(1920, 1080, 1.0, &[shape], margin, false);
+            Bounds {
+                left: x,
+                top: y,
+                right: x + width,
+                bottom: y + height,
+            }
+        };
+        let suits = |now: Bounds, shape: HitRect| {
+            now.suits(
+                &around(shape, FIT_MARGIN - FIT_SLACK),
+                &around(shape, FIT_MARGIN + FIT_SLACK),
+            )
+        };
+        // At the bottom edge, as wide as the widest counts make it, and 3% larger.
+        let closed = shape(560.0, 1056.0, 800.0, 24.0);
+        let swollen = shape(548.0, 1055.28, 824.0, 24.72);
+        let now = around(closed, FIT_MARGIN);
+        assert!(suits(now, swollen), "the pointer comes");
+        assert!(suits(now, closed), "and goes");
+        // In a corner all of it goes to one side.
+        assert!(suits(
+            around(shape(0.0, 1056.0, 800.0, 24.0), FIT_MARGIN),
+            shape(0.0, 1055.28, 824.0, 24.72),
+        ));
+        let open = shape(680.0, 700.0, 560.0, 380.0);
+        assert!(!suits(now, open), "opening needs a larger window");
+        assert!(
+            !suits(around(open, FIT_MARGIN), shape(860.0, 1056.0, 200.0, 24.0)),
+            "and closing gives it back"
         );
     }
 

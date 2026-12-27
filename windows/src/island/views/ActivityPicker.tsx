@@ -19,7 +19,8 @@ import {
 import { type ModuleId, moduleInfo } from "../modules";
 import type { Size } from "../motion";
 import { compactActivities, useIsland, visibleActivity, type ActivityId } from "../store";
-import { DrawnSize } from "../surface/DrawnSize";
+import { DrawnOffset, DrawnSize, RestPlace } from "../surface/DrawnSize";
+import { gridLength, onGrid } from "../surface/grid";
 import { activitySideSizes, ActivityStrip } from "./Activity";
 import { MascotActivityVisit } from "../../mascot/MascotActivityVisit";
 
@@ -105,6 +106,8 @@ export function ActivityPicker({
   const clickedChoice = useRef<ActivityId | null>(null);
   const reduce = useReducedMotion();
   const drawn = useContext(DrawnSize) ?? size;
+  const surface = useContext(DrawnOffset)?.(drawn).at;
+  const placeOf = useContext(RestPlace);
   const closingPicker = useRef(false);
   if (!selected) return null;
   const strips = choices.map((id) =>
@@ -137,25 +140,45 @@ export function ActivityPicker({
   const menuOpacity = Math.max(0, Math.min(1, (expansion - 0.82) / 0.18));
   // The strip stays against the edge where it stood; the choices open beside it.
   const choiceWidth = picker?.choiceWidth ?? 0;
-  const headerLeft = edge === "right" ? drawn.width - strip.width : 0;
   const menuHeight = Math.min(picker?.menuHeight ?? 0, Math.max(1, pickerSize.height - 24));
   const menuLeft =
     edge === "right" ? drawn.width - (picker?.choicesFromEdge ?? 0) - choiceWidth : (picker?.choicesFromEdge ?? 0);
-  // Keep the header at its natural size while the taller chooser closes.
-  // Hover, however, rides the surface's actual springs on both axes instead
-  // of running a second animation toward its destination size.
+  // The strip stays as it is while the taller chooser closes. Hover, however,
+  // rides the surface's actual spring instead of running a second animation
+  // toward its destination size.
   if (visible) closingPicker.current = true;
   else if (Math.abs(drawn.width - size.width) < 0.5 && Math.abs(drawn.height - size.height) < 0.5)
     closingPicker.current = false;
   const naturalSize = visible || closingPicker.current;
-  // Hover grows the drawn strip a little; what it shows grows with it, upright
-  // strips on a side edge too, or the black would swell around still icons.
-  const scaleX = naturalSize ? 1 : drawn.width / strip.width;
-  const scaleY = naturalSize ? 1 : vertical ? scaleX : drawn.height / strip.height;
+  // Hover grows the drawn strip a little; what it shows moves out with its
+  // ends, upright strips on a side edge too, or the black would swell around
+  // still icons. It is moved and never scaled (island.css, `--swell`).
+  const swell = naturalSize ? 0 : (vertical ? drawn.height - strip.height : drawn.width - strip.width) / 2;
+  // The strip itself keeps its place on the screen meanwhile. In a corner the
+  // island grows to one side, and what it shows drifts there with it: moving
+  // the strip one way and its ends the other had the icons shake.
+  const rest = naturalSize ? undefined : placeOf?.(strip);
+  const held = surface && rest;
+  const pixel = 1 / geometry.input.devicePixelRatio;
+  // Off the half pixel, where text went up or down as it began to move.
+  const hair = pixel / 16;
+  const middle = Math.max(0, (drawn.height - strip.height) / 2);
+  const headerTop = surface
+    ? gridLength(onGrid(Math.round((rest?.top ?? surface.y + middle) / pixel) * pixel + hair) - onGrid(surface.y))
+    : middle;
+  const drift = !held
+    ? 0
+    : vertical
+      ? surface.y + middle - rest.top
+      : surface.x + (drawn.width - strip.width) / 2 - rest.left;
   return (
     <div
       className={`n-compact-activity${visible ? " is-choosing" : ""}${vertical ? " is-vertical" : ""}${edge === "bottom" ? " is-bottom" : ""}`}
-      style={{ width: layout.size.width, height: layout.size.height }}
+      style={{
+        width: held && !vertical ? drawn.width : layout.size.width,
+        height: layout.size.height,
+        ...(held && !vertical ? { left: 0, transform: "none" } : {}),
+      }}
     >
       <div
         className="n-activity-picker-header"
@@ -164,8 +187,8 @@ export function ActivityPicker({
             ? {
                 width: strip.width,
                 height: strip.height,
-                left: headerLeft,
-                top: Math.max(0, (drawn.height - strip.height) / 2),
+                ...(edge === "right" ? { right: 0 } : { left: 0 }),
+                top: headerTop,
               }
             : { height: layout.headerHeight }
         }
@@ -181,8 +204,12 @@ export function ActivityPicker({
             style={{
               width: strip.width,
               height: strip.height,
-              left: vertical ? 0 : `calc(50% - ${strip.width / 2}px)`,
-              top: 0,
+              left: vertical
+                ? 0
+                : held
+                  ? gridLength(onGrid(rest.left) - onGrid(surface.x))
+                  : `calc(50% - ${strip.width / 2}px)`,
+              top: vertical ? 0 : hair,
             }}
             initial={{ opacity: 0, filter: reduce ? "blur(0px)" : "blur(4px)" }}
             animate={{ opacity: 1, filter: "blur(0px)" }}
@@ -190,14 +217,16 @@ export function ActivityPicker({
             transition={{ duration: reduce ? 0 : 0.12 }}
           >
             <div
-              style={{
-                position: "relative",
-                width: strip.width,
-                height: strip.height,
-                transform: `scale(${scaleX}, ${scaleY})`,
-                transformOrigin:
-                  edge === "bottom" ? "50% 100%" : edge === "left" ? "0 50%" : edge === "right" ? "100% 50%" : "50% 0",
-              }}
+              style={
+                {
+                  position: "relative",
+                  width: strip.width,
+                  height: strip.height,
+                  "--swell": `${swell}px`,
+                  "--drift": `${drift}px`,
+                  "--pixel": `${pixel}px`,
+                } as CSSProperties
+              }
             >
               <DrawnSize.Provider value={content}>
                 <MascotActivityVisit geometry={geometry} strip={strip}>
