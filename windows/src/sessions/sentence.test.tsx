@@ -132,7 +132,7 @@ describe("the sentence", () => {
     expect(sentenceText(base())).toBe("Fixed the login redirect. Should the old links redirect too?");
     const html = renderToStaticMarkup(<SessionSentence session={base()} />);
     expect(html).toContain('title="Fixed the login redirect. Should the old links redirect too?"');
-    expect(html).toMatch(/s-sentence-ask"[^>]*><svg/);
+    expect(html).toMatch(/s-sentence-ask"[^>]*><span class="s-sentence-ask-start"><svg/);
     expect(renderToStaticMarkup(<SessionSentence session={base({ sentence: undefined })} />)).not.toContain("title");
   });
 

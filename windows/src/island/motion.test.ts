@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   arrivalTime,
+  clearTime,
+  LEAVING,
   limitedSpring,
   MotionTimeline,
   OVERSHOOT_LIMIT,
@@ -115,5 +117,44 @@ describe("timeline", () => {
     const tl = MotionTimeline.create(rest, list, 5);
     expect(tl.settledAt(5.1)).toBe(false);
     expect(tl.settledAt(5 + tl.settlingDuration())).toBe(true);
+  });
+});
+
+describe("content is in sight only while the outline has room for it", () => {
+  const strip = { width: 222, height: 24 };
+  const notice = { width: 606, height: 49 };
+
+  it("waits for a growing outline, and for nothing when it only shrinks", () => {
+    const clear = clearTime(strip, notice);
+    expect(clear).toBeGreaterThan(0.15);
+    expect(clear).toBeLessThan(arrivalTime(strip, notice));
+    for (let t = clear; t < 1; t += 0.005) expect(sizeAt(t, strip, notice).width).toBeGreaterThan(notice.width - 13);
+    expect(clearTime(notice, strip)).toBe(0);
+  });
+
+  it("waits for a taller closed island to close in around a line", () => {
+    const clear = clearTime(notice, { width: 546, height: 24 }, true);
+    expect(clear).toBeGreaterThan(LEAVING);
+    expect(sizeAt(clear - LEAVING, notice, { width: 546, height: 24 }).height).toBeLessThanOrEqual(30);
+  });
+
+  it("holds a shrinking side until what leaves is out of sight", () => {
+    const motion = MotionTimeline.create(notice, strip, 0, false, 0, LEAVING);
+    expect(motion.sizeAt(LEAVING)).toEqual(notice);
+    expect(motion.sizeAt(LEAVING + 0.1).width).toBeLessThan(notice.width - 50);
+    expect(motion.settledAt(2)).toBe(true);
+    expect(motion.sizeAt(2).width).toBeCloseTo(strip.width, 1);
+  });
+
+  it("does not hold a growing side", () => {
+    const motion = MotionTimeline.create(strip, notice, 0, false, 0, LEAVING);
+    expect(motion.sizeAt(0.1)).toEqual(sizeAt(0.1, strip, notice));
+  });
+
+  it("holds the next move of an island already closing in", () => {
+    const motion = MotionTimeline.create(notice, { width: 400, height: 40 }, 0);
+    const on = motion.continued(strip, 0.1, LEAVING)!;
+    expect(on.sizeAt(0.1 + LEAVING).width).toBeCloseTo(motion.sizeAt(0.1 + LEAVING).width, 6);
+    expect(on.sizeAt(2).width).toBeCloseTo(strip.width, 1);
   });
 });

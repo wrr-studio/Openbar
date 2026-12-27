@@ -17,6 +17,12 @@ import "./sentence.css";
 /** Only a cross-fade, with reduced motion too: the words never move. */
 const FADE = { duration: 0.16, ease: "easeOut" } as const;
 
+/** The question's first word, which its mark stays beside, and the rest. */
+function askParts(ask: string): [string, string] {
+  const end = ask.search(/\s/);
+  return end < 0 ? [ask, ""] : [ask.slice(0, end), ask.slice(end)];
+}
+
 function Pieces({ words: { facts, said, ask } }: { words: Words }) {
   return (
     <>
@@ -25,8 +31,11 @@ function Pieces({ words: { facts, said, ask } }: { words: Words }) {
       {said && ask ? " " : null}
       {ask ? (
         <span className="s-sentence-ask">
-          <MessageCircleQuestion className="s-sentence-mark" size={12} strokeWidth={2.4} aria-hidden />
-          {ask}
+          <span className="s-sentence-ask-start">
+            <MessageCircleQuestion className="s-sentence-mark" size={12} strokeWidth={2.4} aria-hidden />
+            {askParts(ask)[0]}
+          </span>
+          {askParts(ask)[1]}
         </span>
       ) : null}
     </>
@@ -39,7 +48,9 @@ function measure(copy: HTMLElement, words: Words, lines: number): boolean {
   part("facts").textContent = words.facts ? `${words.facts} · ` : "";
   part("said").textContent = words.said ? `${words.said} ` : "";
   part("ask").hidden = !words.ask;
-  part("ask").lastChild!.textContent = words.ask ?? "";
+  const [start, rest] = askParts(words.ask ?? "");
+  part("ask-start").textContent = start;
+  part("ask-rest").textContent = rest;
   return copy.scrollHeight <= Math.ceil(parseFloat(getComputedStyle(copy).lineHeight) * lines) + 1;
 }
 
@@ -75,8 +86,11 @@ export function SentenceWords({ facts, said, ask, lines = 2 }: Words & { lines?:
         <span className="s-sentence-facts" data-part="facts" />
         <span data-part="said" />
         <span className="s-sentence-ask" data-part="ask">
-          <MessageCircleQuestion className="s-sentence-mark" size={12} strokeWidth={2.4} />
-          <span />
+          <span className="s-sentence-ask-start">
+            <MessageCircleQuestion className="s-sentence-mark" size={12} strokeWidth={2.4} />
+            <span data-part="ask-start" />
+          </span>
+          <span data-part="ask-rest" />
         </span>
       </span>
     </span>

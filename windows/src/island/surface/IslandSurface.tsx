@@ -10,9 +10,10 @@
 import { useLocale } from "../../i18n";
 
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useIsland, visibleActivity } from "../store";
+import { type ContentTransition, useIsland, visibleActivity } from "../store";
 import { type Geometry, edgePath } from "../geometry";
-import { MotionTimeline, type Size } from "../motion";
+import { LEAVING, MotionTimeline, type Size } from "../motion";
+import { keepsOld } from "./ContentStage";
 import { DrawnOffset, DrawnSize } from "./DrawnSize";
 import { setSurface, surfaceArea, Trailing } from "./hits";
 import { surfaceOffset, type IslandEdge, type IslandPosition } from "../placement";
@@ -47,6 +48,9 @@ export function IslandSurface(props: {
   edge?: IslandEdge;
   position?: IslandPosition;
   smoothPosition?: boolean;
+  /** What is shown, and how it took the place of what was before (ContentStage). */
+  contentKey?: string;
+  transition?: ContentTransition;
   onDrawn?: (size: Size, settled: boolean) => void;
   children: ReactNode;
 }) {
@@ -100,7 +104,11 @@ export function IslandSurface(props: {
     return horizontal ? { x: start - frameStart, y: base.y } : { x: base.x, y: start - frameStart };
   };
 
+  const shownKey = useRef(props.contentKey);
   useLayoutEffect(() => {
+    // The content before is still fading out.
+    const leaving = shownKey.current !== props.contentKey && keepsOld(props.transition);
+    const hold = leaving ? LEAVING : 0;
     const draw = (size: Size, settled: boolean) => {
       drawn.current = size;
       setMoving(motion.current, !settled);
@@ -146,8 +154,8 @@ export function IslandSurface(props: {
       return () => cancelAnimationFrame(followRaf);
     }
     timeline.current =
-      (current && !current.settledAt(t) ? current.continued(target, t) : null) ??
-      MotionTimeline.create(from, target, t);
+      (current && !current.settledAt(t) ? current.continued(target, t, hold) : null) ??
+      MotionTimeline.create(from, target, t, false, 0, hold);
 
     cancelAnimationFrame(raf.current);
     const step = () => {
@@ -165,6 +173,11 @@ export function IslandSurface(props: {
     step();
     return () => cancelAnimationFrame(raf.current);
   }, [shape, target.width, target.height, props.left, props.top, props.edge, props.position?.x, props.position?.y]);
+
+  // After the motion above, which compares it.
+  useLayoutEffect(() => {
+    shownKey.current = props.contentKey;
+  });
 
   // Commit the outline, clip and content layout together. Imperatively
   // moving the outline ahead of React's content update causes visible jumps.

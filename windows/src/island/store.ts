@@ -772,7 +772,10 @@ export function presentation(
   if (s.notice) {
     const rest = restingSize(geometry);
     const size = measuredNotice ?? { width: Math.max(rest.width, 260), height: rest.height };
-    return { kind: "notice", key: `notice:${s.notice.kind}`, size, hasRow: false };
+    // One session's notice fades into the next, as their sentences differ in
+    // size. A volume or a timer only changes its reading.
+    const which = s.notice.kind === "sessions" ? `:${s.notice.id}` : "";
+    return { kind: "notice", key: `notice:${s.notice.kind}${which}`, size, hasRow: false };
   }
   if (s.peeking) return { kind: "peek", key: "peek", size: peekSize(geometry), hasRow: false };
   if (showsActivityPicker(s)) {

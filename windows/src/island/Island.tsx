@@ -407,6 +407,8 @@ export function Island() {
     previous.current = shown;
   }
 
+  const contentKey = shown.kind === "activity" || shown.kind === "picker" ? "compact:activity" : shown.key;
+
   // Bubbles slide out once the island has arrived at its open size.
   const closedSize = useRef<Size>(shown.size);
   useLayoutEffect(() => {
@@ -511,9 +513,11 @@ export function Island() {
         edge={edge}
         position={position}
         smoothPosition={smoothPosition}
+        contentKey={contentKey}
+        transition={transition.current}
       >
         <ContentStage
-          contentKey={shown.kind === "activity" || shown.kind === "picker" ? "compact:activity" : shown.key}
+          contentKey={contentKey}
           transition={transition.current}
           width={shown.size.width}
           height={shown.size.height}

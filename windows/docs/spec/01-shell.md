@@ -418,6 +418,8 @@ Applied to the content layer only (never to the backdrop). All "opacity" values 
 | **depart** | a notice or the music strip leaves while the shape closes | current → 0 in **160 ms**, ease-in, held at 0; at **200 ms** the view swaps content; new content fades 0 → 1 over **140 ms** ease-out starting **60 ms** later | none | none |
 | reveal, shape snaps | Reduce Motion or window was hidden | `[0, 0, 1]` at `[0, 0.25, 1]` of **200 ms** | none | none |
 
+On Windows and Linux nothing is in sight while the outline would cut it (`clearTime`, `LEAVING`): what comes in stays at 0 until the growing outline has room for it (**reveal**, **replace**), what leaves fades in **120 ms** and a shrinking side waits for it (**depart**, **replace** onto a smaller size). A session's notice **replaces** another's. With Reduce Motion the old content goes at once.
+
 Blur/scale are removed when the transition ends. A reversed transition resumes blur/scale from the presented values (`:1506-1509`).
 
 ### 3.3 Other animations

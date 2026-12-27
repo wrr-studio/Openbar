@@ -62,6 +62,8 @@ export async function checkSessionSentence({ send, evaluate, base, part }) {
         if (parseFloat(style.fontSize) < 10.5) wrong.push("small: " + style.fontSize);
         if (s.getBoundingClientRect().height > parseFloat(style.lineHeight) * ${lines} + 1) wrong.push("too tall: " + text);
         if (s.scrollWidth > s.clientWidth + 1) wrong.push("too wide: " + text);
+        for (const start of s.querySelectorAll(":scope > .s-sentence-ask > .s-sentence-ask-start"))
+          if (start.getClientRects().length > 1) wrong.push("the question's mark is on another line: " + text);
         for (const node of drawn) {
           const part = node.textContent.trim();
           if (!part.endsWith("…")) continue;
@@ -159,52 +161,103 @@ export async function checkSessionSentence({ send, evaluate, base, part }) {
       await shot(name, 12);
     }
     // With the sentence the island is taller, and its ears and corners larger:
-    // every text keeps clear of them, on both edges and in every shape.
+    // every text keeps clear of them and is whole, on every edge and in every shape.
     await open();
-    for (const y of [0, 1])
+    await evaluate(`(async () => {
+      const { showSessionNotice } = await import('/src/island/pages.tsx');
+      window.notify = (id, title, duration, sentence) => {
+        const session = sessions.getState().snapshot.sessions.find((s) => s.id === id);
+        showSessionNotice({ kind: "finished", id, duration }, { ...session, title, name: title, sentence: sentence ?? session.sentence });
+      };
+      window.reshape = (silhouette, roundness, ears, position) => {
+        island.getState().dismissNotice();
+        island.setState((s) => ({ settings: { ...s.settings, silhouette, roundness, position, sideNotices: "compact",
+          shoulderWidth: ears, shoulderHeight: ears } }));
+      };
+      // The notice's texts in sight that the outline cuts, or comes closer to than \`room\`.
+      window.cutTexts = (room) => {
+        const outline = document.querySelector(".island-backdrop path[id]");
+        const toOutline = outline.getScreenCTM().inverse();
+        const inside = (x, y) => outline.isPointInFill(new DOMPoint(x, y).matrixTransform(toOutline));
+        const cut = [];
+        for (const e of document.querySelectorAll(".n-notice-title > span:last-child, .n-notice-detail, .n-notice-sentence .s-sentence, .n-notice-column-title, .n-notice-column-detail")) {
+          if (Number(getComputedStyle(e.closest(".island-layer")).opacity) < 0.15) continue;
+          if (e.className === "n-notice-detail" && e.scrollWidth > e.clientWidth + 1) cut.push("shortened: " + e.textContent);
+          const texts = document.createRange();
+          texts.selectNodeContents(e);
+          const copy = e.querySelector(".s-sentence-copy");
+          if (copy) texts.setEndBefore(copy);
+          const box = e.getBoundingClientRect();
+          for (const r of texts.getClientRects()) {
+            const [left, right] = [Math.max(r.left, box.left), Math.min(r.right, box.right)];
+            if (right - left < 2 || r.top >= box.bottom - 1) continue;
+            for (const y of [r.top + 2, r.bottom - 2])
+              if (!inside(left - room, y) || !inside(right + room, y)) cut.push(e.textContent.slice(0, 40));
+          }
+        }
+        return cut;
+      };
+    })()`);
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    for (const [edge, position] of [
+      ["top", { x: 0.5, y: 0 }],
+      ["bottom", { x: 0.5, y: 1 }],
+      ["left", { x: 0, y: 0.5 }],
+    ])
       for (const silhouette of ["notch", "capsule"])
         for (const [roundness, ears] of [
           [100, 100],
           [200, 300],
           [0, 300],
         ])
-          for (const [id, title] of [
-            ["w1", "Fix"],
-            ["w3", "Fixing the login on slow networks"],
+          for (const [id, title, duration, sentence] of [
+            ["w1", "Fix", 244],
+            ["w3", "Fixing the login on slow networks", 244],
+            // Its detail is bolder, and wider than the sentence.
+            ["w1", "Fix", 244, { ask: "OK?" }],
+            // Digits narrower than the ones drawn.
+            ["w3", "v1.11.1", 671, { said: "Done." }],
           ]) {
             const near = await evaluate(`(async () => {
-              const { showSessionNotice } = await import('/src/island/pages.tsx');
-              island.getState().dismissNotice();
-              island.setState((s) => ({ settings: { ...s.settings, silhouette: "${silhouette}", roundness: ${roundness},
-                shoulderWidth: ${ears}, shoulderHeight: ${ears}, position: { x: 0.5, y: ${y} } } }));
-              const session = sessions.getState().snapshot.sessions.find((s) => s.id === "${id}");
-              showSessionNotice({ kind: "finished", id: "${id}", duration: 244 }, { ...session, title: "${title}", name: "${title}" });
-              await new Promise((done) => setTimeout(done, 900));
-              const outline = document.querySelector(".island-backdrop path[id]");
-              const toOutline = outline.getScreenCTM().inverse();
-              const inside = (x, y) => outline.isPointInFill(new DOMPoint(x, y).matrixTransform(toOutline));
-              const near = [];
-              for (const q of [".n-notice-title > span:last-child", ".n-notice-detail", ".n-notice-sentence .s-sentence"]) {
-                const e = document.querySelector(q);
-                if (!e) { near.push(q + " is missing"); continue; }
-                if (q === ".n-notice-detail" && e.scrollWidth > e.clientWidth + 1) near.push(q + " is cut");
-                const texts = document.createRange();
-                texts.selectNodeContents(e);
-                const copy = e.querySelector(".s-sentence-copy");
-                if (copy) texts.setEndBefore(copy);
-                for (const r of texts.getClientRects())
-                  if (r.width > 1)
-                    for (const y of [r.top + 2, r.bottom - 2])
-                      if (!inside(r.left - 6, y) || !inside(r.right + 6, y)) near.push(q + " at " + Math.round(r.left) + "-" + Math.round(r.right));
-              }
-              return near;
+              reshape("${silhouette}", ${roundness}, ${ears}, ${JSON.stringify(position)});
+              notify("${id}", "${title}", ${duration}, ${JSON.stringify(sentence)});
+              await new Promise((done) => setTimeout(done, 280));
+              if (!document.querySelector(".n-notice-detail, .n-notice-column-detail")) return ["no notice"];
+              return cutTexts(${edge === "left" ? 1 : 6});
             })()`);
-            assert.deepEqual(
-              near,
-              [],
-              `${silhouette}, ${y ? "bottom" : "top"} edge, roundness ${roundness}, ears ${ears}, "${title}"`,
-            );
+            assert.deepEqual(near, [], `${silhouette}, ${edge} edge, roundness ${roundness}, ears ${ears}, "${title}"`);
           }
+    await send("Emulation.setEmulatedMedia", { features: [] });
+
+    // Nor is a text cut in any frame while a notice comes, gives way to another and leaves.
+    for (const [silhouette, y] of [
+      ["notch", 1],
+      ["capsule", 0],
+    ]) {
+      await evaluate(`reshape("${silhouette}", 200, 300, { x: 0.5, y: ${y} })`);
+      await pause(900);
+      for (const [what, change] of [
+        ["comes", `notify("w1", "openbar", 244)`],
+        ["is replaced", `notify("w3", "Fix", 244, { said: "Done." })`],
+        ["is replaced by a larger one", `notify("w1", "openbar", 244)`],
+        ["leaves", `island.getState().dismissNotice()`],
+      ]) {
+        const { frames, cut } = await evaluate(`(async () => {
+          const cut = new Set();
+          let frames = 0;
+          ${change};
+          const from = performance.now();
+          while (performance.now() - from < 900) {
+            await new Promise((next) => requestAnimationFrame(next));
+            frames++;
+            for (const text of cutTexts(0)) cut.add(text);
+          }
+          return { frames, cut: [...cut] };
+        })()`);
+        assert(frames > 10, `only ${frames} frames seen`);
+        assert.deepEqual(cut, [], `${silhouette}: cut while the notice ${what}`);
+      }
+    }
   }
 
   if (runs("away")) {

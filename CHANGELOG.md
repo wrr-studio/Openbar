@@ -29,7 +29,11 @@ All notable changes to this project are documented here. The format follows
 - Mac and Linux: a session Orca starts with Claude Agent Teams on is found in its Orca pane again (#630). Orca takes its own name out of such a pane there, so Open and Reply didn't reach it.
 - Mac, Windows and Linux: on a computer where Kilo Code has never run, Openbar's plugin no longer makes it download a 62 MB package before the first session, which could take minutes on Windows (#640). The plugin is now named in Kilo's own settings, and their comments and layout stay as they were. Where Kilo already has the package, the plugin stays in the plugins folder.
 - Linux: opening the island with Ctrl+Alt+Space just as a session asked for permission could stop Openbar for good on X11 (#640). It happened with any agent.
-- Windows and Linux: a finished turn's notice with its sentence keeps clear of the island's curved ends. The agent's icon and the end of "Done after 1m" were cut off by them, most with round corners and wide ears. In a capsule a notice's time is no longer shortened beside a short title.
+- Windows and Linux: a finished turn's notice with its sentence keeps clear of the island's curved ends. The agent's icon and the end of "Done after 1m" or "Has a question" were cut off by them, most with round corners and wide ears.
+- Windows and Linux: a notice is no longer shortened where it has room. "Has a question · 2 open", times such as "11m 11s" and, in a capsule, any time beside a short title lost their ends.
+- Windows and Linux: the island no longer cuts through a notice or a page while it changes size. What comes in waits until there is room for it, and what leaves fades out before the island closes in.
+- Windows and Linux: with compact notices on a side edge, a very round capsule no longer cuts the last line of one.
+- Windows and Linux: the question mark's icon in a session's sentence stays beside the question instead of ending the line above it.
 
 ## [3.19.0] - 2026-12-25
 
