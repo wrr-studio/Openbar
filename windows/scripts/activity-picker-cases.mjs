@@ -110,23 +110,65 @@ export async function checkActivityPicker({ send, evaluate, base }) {
           await new Promise(requestAnimationFrame);
           const header=document.querySelector('.n-activity-picker-strip');
           const content=header.firstElementChild;
-          const scale=new DOMMatrixReadOnly(getComputedStyle(content).transform);
           const surface=document.querySelector('.island-backdrop path[id]').getBBox();
-          samples.push({x:scale.a,y:scale.d,width:surface.width/parseFloat(header.style.width),height:surface.height/parseFloat(header.style.height)});
+          const ends=[...content.querySelectorAll('.mr-activity-content > div > * > *')];
+          const moved=(e)=>parseFloat(getComputedStyle(e).translate)||0;
+          samples.push({out:(surface.width-parseFloat(header.style.width))/2,first:moved(ends[0]),last:moved(ends.at(-1)),ends:ends.length,scaled:getComputedStyle(content).transform!=='none'});
         }
       }
       return samples;
     })()`);
     assert(
-      hover.every((s) => Math.abs(s.x - s.width) < 0.001 && Math.abs(s.y - s.height) < 0.001),
+      hover.every((s) => s.ends > 1 && Math.abs(s.first + s.out) < 0.02 && Math.abs(s.last - s.out) < 0.02),
       `${activity} icons must follow the backdrop on every hover frame, including interrupted motion`,
     );
+    // Scaled text jumps up and down by a pixel from frame to frame.
+    assert(!hover.some((s) => s.scaled), `${activity} strip must be moved under the pointer, never scaled`);
     assert(
-      hover.some((s) => s.x > 1.002 && s.x < 1.028),
+      hover.some((s) => s.out > 0.3 && s.out < Math.max(...hover.map((h) => h.out)) - 0.3),
       "Hover must include intermediate frames",
     );
     await new Promise((r) => setTimeout(r, 600));
   }
+  // A 64th of a pixel off is enough for its text to jump by a whole one. An
+  // emulated scale lays out in CSS pixels, a real one in the screen's own, so
+  // only at 100% are the two the same.
+  const metrics = { width: 1440, height: 1000, screenWidth: 1440, screenHeight: 1000, mobile: false };
+  await send("Emulation.setDeviceMetricsOverride", { ...metrics, deviceScaleFactor: 1 });
+  const placed = await evaluate("({...island.getState().settings.position})");
+  for (const position of [
+    { x: 0.5, y: 0 },
+    { x: 0.5, y: 1 },
+    { x: 1, y: 1 },
+    { x: 0, y: 0.5 },
+    { x: 1, y: 0.23 },
+  ]) {
+    await evaluate(`island.setState(s=>({settings:{...s.settings,position:${JSON.stringify(position)}}}))`);
+    await new Promise((r) => setTimeout(r, 700));
+    const places = await evaluate(`(async()=>{
+      const places=[];let widest=0;
+      const frame=()=>document.querySelector('.island-frame').getBoundingClientRect();
+      for(const action of [null,'pointerEnter','pointerExit','pointerEnter','pointerExit']) {
+        if(action) island.getState()[action]();
+        for(let i=0;i<12;i++) {
+          await new Promise(requestAnimationFrame);
+          const strip=document.querySelector('.n-activity-picker-strip').getBoundingClientRect();
+          places.push([strip.left,strip.top]);
+          widest=Math.max(widest,frame().width*frame().height);
+        }
+      }
+      return {x:places.map(p=>p[0]),y:places.map(p=>p[1]),grew:widest/(frame().width*frame().height)};
+    })()`);
+    const spread = (values) => Math.max(...values) - Math.min(...values);
+    assert(placed && places.grew > 1.02, `The island must swell under the pointer at ${JSON.stringify(position)}`);
+    assert(
+      spread(places.x) < 0.002 && spread(places.y) < 0.002,
+      `The strip must keep its place under the pointer at ${JSON.stringify(position)}: ${spread(places.x)}, ${spread(places.y)}`,
+    );
+  }
+  await evaluate(`island.setState(s=>({settings:{...s.settings,position:${JSON.stringify(placed)}}}))`);
+  await send("Emulation.setDeviceMetricsOverride", { ...metrics, deviceScaleFactor: 1.25 });
+  await new Promise((r) => setTimeout(r, 300));
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   // A waiting session coming back would open the island by itself; keep it closed meanwhile.
   await evaluate(

@@ -10,6 +10,7 @@ import { useLocale } from "../../i18n";
 import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import type { ContentTransition } from "../store";
 import { DrawnOffset, DrawnSize } from "./DrawnSize";
+import { gridLength } from "./grid";
 import { surfaceOffset, type IslandEdge, type IslandPosition } from "../placement";
 import { onLinux } from "../../shared/platform";
 import { clearTime, LEAVING } from "../motion";
@@ -232,8 +233,9 @@ export function ContentStage(props: {
             style={{
               width: size.width,
               height: size.height,
-              left: offset.x,
-              top: offset.y,
+              // On its own edge the content is held by it, not by two lengths that have to cancel out.
+              ...(props.edge === "right" ? { left: "auto", right: 0 } : { left: gridLength(offset.x) }),
+              ...(props.edge === "bottom" ? { top: "auto", bottom: 0 } : { top: gridLength(offset.y) }),
               pointerEvents: layer.leaving ? "none" : undefined,
               transformOrigin:
                 props.edge === "bottom"

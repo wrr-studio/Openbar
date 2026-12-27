@@ -14,7 +14,8 @@ import { type ContentTransition, useIsland, visibleActivity } from "../store";
 import { type Geometry, edgePath } from "../geometry";
 import { LEAVING, MotionTimeline, type Size } from "../motion";
 import { keepsOld } from "./ContentStage";
-import { DrawnOffset, DrawnSize } from "./DrawnSize";
+import { DrawnOffset, type DrawnPlace, DrawnSize } from "./DrawnSize";
+import { gridLength, onGrid } from "./grid";
 import { setSurface, surfaceArea, Trailing } from "./hits";
 import { surfaceOffset, type IslandEdge, type IslandPosition } from "../placement";
 import { setMoving } from "../../shared/stillness";
@@ -94,7 +95,7 @@ export function IslandSurface(props: {
     const from = last.current?.edge === edge ? last.current : null;
     travel.current = { key: travelKey, start: from?.start ?? NaN, size: from?.size ?? NaN };
   }
-  const offsetOf = (size: Size) => {
+  const travelled = (size: Size) => {
     const base = surfaceOffset(target, size, edge, props.position);
     const from = travel.current;
     if (frameStart === undefined || !from || !Number.isFinite(from.start)) return base;
@@ -102,6 +103,13 @@ export function IslandSurface(props: {
     const progress = Math.abs(span) < 0.5 ? 1 : ((horizontal ? size.width : size.height) - from.size) / span;
     const start = from.start + (frameStart - from.start) * progress;
     return horizontal ? { x: start - frameStart, y: base.y } : { x: base.x, y: start - frameStart };
+  };
+  const frameLeft = props.left ?? 0;
+  const frameTop = props.top ?? geometry.floatingDrop;
+  const offsetOf = (size: Size): DrawnPlace => {
+    const { x, y } = travelled(size);
+    const at = { x: frameLeft + x, y: frameTop + y };
+    return { x: onGrid(at.x) - onGrid(frameLeft), y: onGrid(at.y) - onGrid(frameTop), at };
   };
 
   const shownKey = useRef(props.contentKey);
@@ -187,7 +195,7 @@ export function IslandSurface(props: {
     if (frameStart === undefined) return;
     last.current = {
       edge,
-      start: frameStart + (horizontal ? offset.x : offset.y),
+      start: horizontal ? offset.at.x : offset.at.y,
       size: horizontal ? contentSize.width : contentSize.height,
     };
   });
@@ -197,10 +205,10 @@ export function IslandSurface(props: {
       ref={frameRef}
       className={`island-frame${props.smoothPosition ? " is-position-moving" : ""}`}
       style={{
-        width: target.width,
-        height: target.height,
-        left: props.left,
-        top: props.top ?? geometry.floatingDrop,
+        width: gridLength(onGrid(frameLeft + target.width) - onGrid(frameLeft)),
+        height: gridLength(onGrid(frameTop + target.height) - onGrid(frameTop)),
+        left: props.left === undefined ? undefined : gridLength(props.left),
+        top: gridLength(frameTop),
         transform: props.left === undefined ? undefined : "none",
       }}
     >
