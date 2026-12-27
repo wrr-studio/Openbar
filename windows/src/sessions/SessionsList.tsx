@@ -24,11 +24,13 @@ import {
   displayName,
   dozing,
   phaseClock,
-  phaseTint,
   projectColor,
   providerTint,
   sessionPhaseLabel,
+  sessionTint,
 } from "./format";
+import { asksYou, sentenceText } from "./sentence";
+import { SessionSentence } from "./SentenceLine";
 import { useNow } from "./useNow";
 import {
   AccountMark,
@@ -249,7 +251,7 @@ function Row({ session, now, inProject = false }: { session: Session; now: numbe
   const lookedAt = useSessions((s) => s.lookedAt[session.id]);
   const buddies = useSessions((s) => s.prefs.buddies);
   const name = displayName(session, custom);
-  const tint = phaseTint(session.phase, session.provider);
+  const tint = sessionTint(session);
   const time = phaseClock(session, now);
   // When a session the plan's limit stopped goes on: as the agent said, or as the limits reading has it.
   const agents = useAgents((s) => s.snapshot);
@@ -262,6 +264,8 @@ function Row({ session, now, inProject = false }: { session: Session; now: numbe
   const quick = session.permission?.fitsOnALine && session.permission.questions.length === 0;
   const color = projectColor(session.project);
   const waiting = isWaiting(session.phase);
+  const asks = asksYou(session);
+  const sentence = session.sentence && (session.phase === "finished" || session.phase === "idle");
   // A session whose Clawd sleeps fades back a little; sessions.css brings it
   // forward under the pointer or the keyboard, and keeps it whole with more
   // contrast asked for.
@@ -280,6 +284,7 @@ function Row({ session, now, inProject = false }: { session: Session; now: numbe
           session.project,
           branchLabel(session)?.full,
           sessionPhaseLabel(session),
+          sentenceText(session),
         ]
           .filter(Boolean)
           .join(", ")}
@@ -313,6 +318,11 @@ function Row({ session, now, inProject = false }: { session: Session; now: numbe
             <RunningMark session={session} />
             {/* The ⋯ takes the clock's place under the pointer or the keyboard, so no row keeps an empty
                 column for it and the clocks of all rows end on one line. */}
+            {sentence ? (
+              <span className="s-row-state" style={asks ? { color: tint } : undefined}>
+                <ActivityWithOpen session={session} activity={activity} />
+              </span>
+            ) : null}
             <span className="s-row-end">
               {time ? (
                 <span className="s-clock" style={{ color: tint }}>
@@ -332,9 +342,14 @@ function Row({ session, now, inProject = false }: { session: Session; now: numbe
               </span>
             )}
             <BranchChip session={session} />
-            <span className="s-activity" style={waiting || limited ? { color: tint } : undefined}>
-              <ActivityWithOpen session={session} activity={activity} />
-            </span>
+            {sentence ? (
+              // What the turn did and wants (#658); its state is at the end of the line above.
+              <SessionSentence session={session} lines={1} className="s-row-sentence" />
+            ) : (
+              <span className="s-activity" style={waiting || limited || asks ? { color: tint } : undefined}>
+                <ActivityWithOpen session={session} activity={activity} />
+              </span>
+            )}
           </div>
         </div>
         <RowBar session={session} />

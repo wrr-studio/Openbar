@@ -268,6 +268,8 @@ enum NotchSideNotice {
     static let detailFont = NSFont.systemFont(ofSize: 11, weight: .medium)
     static let detailLine: CGFloat = 15
     static let lines = 2
+    /// Lines of a finished turn's sentence under the detail (#658).
+    static let sentenceLines = 3
     /// Room for a level's meter under the text.
     static let meter: CGFloat = 11
 
@@ -277,6 +279,7 @@ enum NotchSideNotice {
         var textWidth: CGFloat
         var titleLines: Int
         var detailLines: Int
+        var sentenceLines = 0
     }
 
     /// How many lines `text` takes at `width`, at most `limit`.
@@ -289,20 +292,25 @@ enum NotchSideNotice {
     }
 
     /// The card for a notice with this text and a mark of `mark` size (nil for none).
-    static func layout(title: String, detail: String, mark: CGSize?, level: Bool, geometry: NotchGeometry) -> Layout {
+    static func layout(title: String, detail: String, mark: CGSize?, level: Bool, geometry: NotchGeometry,
+                       sentence: NotchSentenceWords? = nil) -> Layout {
         let floatGap = geometry.floatingGap ?? 0
         let chrome = padInline * 2 + floatGap * 2 + (mark.map { $0.width + gap } ?? 0)
         let room = max(60, min(maxWidth, geometry.screen.width / 3) - chrome)
         func natural(_ text: String, _ font: NSFont) -> CGFloat {
             text.isEmpty ? 0 : ceil((text as NSString).size(withAttributes: [.font: font]).width) + 1
         }
-        let textWidth = ceil(min(room, max(natural(title, titleFont), natural(detail, detailFont), minWidth - chrome)))
+        let spoken = sentence.map { NotchSentenceFit.width($0, size: NotchNoticeSentence.size) } ?? 0
+        let textWidth = ceil(min(room, max(natural(title, titleFont), natural(detail, detailFont), spoken, minWidth - chrome)))
+        let sentenceLines = sentence.map {
+            min(self.sentenceLines, NotchSentenceFit.lineCount($0, width: textWidth, size: NotchNoticeSentence.size))
+        } ?? 0
         let titleLines = lineCount(title, font: titleFont, width: textWidth, line: titleLine)
         let detailLines = lineCount(detail, font: detailFont, width: textWidth, line: detailLine)
         let text = CGFloat(titleLines) * titleLine + (detailLines > 0 ? 2 + CGFloat(detailLines) * detailLine : 0)
-            + (level ? meter : 0)
+            + (sentenceLines > 0 ? 2 + CGFloat(sentenceLines) * detailLine : 0) + (level ? meter : 0)
         return Layout(size: CGSize(width: chrome + textWidth, height: padBlock * 2 + max(text, mark?.height ?? 0)),
-                      textWidth: textWidth, titleLines: titleLines, detailLines: detailLines)
+                      textWidth: textWidth, titleLines: titleLines, detailLines: detailLines, sentenceLines: sentenceLines)
     }
 
     /// The compact notice (NotchSideNoticeStyle.compact; windows: NoticeColumn):

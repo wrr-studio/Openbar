@@ -15,13 +15,17 @@ interface Before {
   removed: number;
 }
 
+/** Whether the last card can come back (#658): it still has a session to show. */
+export const canReopen = (last: AwayCardState | null, sessions: readonly Pick<Session, "id">[]): boolean =>
+  !!last?.lines.some((line) => sessions.some((session) => session.id === line.id));
+
 /** The sessions when the person was last seen. */
 export interface AwayMark {
   at: number;
   sessions: Record<string, Before>;
 }
 
-export type Outcome = "waiting" | "error" | "limited" | "finished" | "working";
+export type Outcome = "waiting" | "asking" | "error" | "limited" | "finished" | "working";
 
 /** One tile of the card: a session that changed, by id. */
 export interface AwayLine {
@@ -34,6 +38,15 @@ export interface AwayLine {
   tasks?: { from: number; to: number; total: number };
   /** What its finished turn left open (#404). */
   open?: number;
+}
+
+/** The card: its tiles, and when the person left and came back. */
+export interface AwayCardState {
+  lines: AwayLine[];
+  since: number;
+  until: number;
+  /** Brought back from the Sessions page (#658): it stays until closed. */
+  again?: boolean;
 }
 
 export function awayMark(sessions: Session[], at: number): AwayMark {
@@ -57,7 +70,7 @@ export function withNewSessions(mark: AwayMark, sessions: Session[]): AwayMark {
   return { at: mark.at, sessions: { ...mark.sessions, ...awayMark(fresh, mark.at).sessions } };
 }
 
-const ORDER: Outcome[] = ["waiting", "error", "limited", "finished", "working"];
+const ORDER: Outcome[] = ["waiting", "asking", "error", "limited", "finished", "working"];
 
 /** What each session did since the mark; a session that did nothing has no line. */
 export function awayLines(mark: AwayMark, sessions: Session[]): AwayLine[] {
@@ -80,7 +93,8 @@ export function awayLines(mark: AwayMark, sessions: Session[]): AwayLine[] {
     }
     // A turn that stopped on an error can leave work open too (NotchAwaySupport.swift).
     // The session may have gone idle since; its last turn's handoff still counts.
-    const open = outcome === "finished" || outcome === "error" ? (s.handoff?.openCount ?? 0) : 0;
+    const open =
+      outcome === "finished" || outcome === "asking" || outcome === "error" ? (s.handoff?.openCount ?? 0) : 0;
     if (open) line.open = open;
     // A session still at work shows only when it moved on.
     if (outcome === "working" && !line.files && !line.tasks) continue;
@@ -96,7 +110,9 @@ function outcomeOf(s: Session, before: Before | undefined, since: number): Outco
   if ((s.failedAt ?? 0) > since && !isWorking(s.phase)) return "error";
   if (s.phase === "finished" || s.phase === "idle") {
     const wasWorking = before ? isWorking(before.phase) || isWaiting(before.phase) : (s.turnStarted ?? 0) > since;
-    return wasWorking && (s.lastActive ?? s.phaseSince) > since ? "finished" : null;
+    if (!wasWorking || (s.lastActive ?? s.phaseSince) <= since) return null;
+    // A turn that ended on a question comes right after the sessions that wait (#658).
+    return s.asks ? "asking" : "finished";
   }
   if (isWorking(s.phase)) return "working";
   return null;

@@ -69,6 +69,7 @@ import { SessionsOff } from "./SessionsOff";
 import { SessionReminders } from "./SessionReminders";
 import { QuietFolders, QuietHours } from "./SessionQuiet";
 import { ContinueAfterLimitRows } from "./ContinueAfterLimit";
+import { ShortSummaryRow } from "./ShortSummary";
 import { restartDone } from "./jetbrains";
 import { Containers } from "./Containers";
 
@@ -1162,6 +1163,7 @@ function SessionList({ prefs, set }: { prefs: SessionPrefs; set: Set }) {
       <SubRow title={T.sessions.previews} caption={T.sessions.previewsCaption}>
         <Toggle label={T.sessions.previews} checked={prefs.previews} onChange={(on) => set("previews", on)} />
       </SubRow>
+      <ShortSummaryRow prefs={prefs} set={set} />
       <SubRow title={T.sessions.awayCard} caption={T.sessions.awayCardCaption}>
         <Toggle label={T.sessions.awayCard} checked={prefs.awayCard} onChange={(on) => set("awayCard", on)} />
       </SubRow>

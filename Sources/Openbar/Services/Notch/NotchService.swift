@@ -37,6 +37,8 @@ struct NotchNotice: Equatable {
     var tint: NotchArtworkTint? = nil
     /// The first picture a finished turn made, in its mark's place (#659).
     var picture: NSImage? = nil
+    /// What a finished turn did and wants, below the strip's line (#658).
+    var sentence: NotchSentenceWords? = nil
 
     /// Each side as wide as what it shows, so neither ends in a band of
     /// empty black: the island reaches further toward its wider side.
@@ -51,7 +53,20 @@ struct NotchNotice: Equatable {
             preferred.leading += max(0, contourInset(in: geometry) - inset(wing: preferred.leading))
             preferred.trailing += max(0, contourInset(in: geometry) - inset(wing: preferred.trailing))
         }
-        return geometry.noticeWings(preferred)
+        let wings = geometry.noticeWings(preferred)
+        // The sentence below may ask for more room: both sides give it alike.
+        guard let sentence, !geometry.floats else { return wings }
+        let strip = geometry.noticeSize(wings: wings).width
+        let spare = NotchNoticeSentence.width(sentence, strip: strip, limit: geometry.screen.width - 24) - strip
+        guard spare > 0 else { return wings }
+        return geometry.noticeWings(NotchNoticeWings(leading: wings.leading + spare / 2, trailing: wings.trailing + spare / 2))
+    }
+
+    /// The closed notice beside a camera: the strip, and the sentence below it.
+    func size(in geometry: NotchGeometry) -> CGSize {
+        var size = geometry.noticeSize(wings: wings(in: geometry))
+        if let sentence { size.height += NotchNoticeSentence.height(sentence, width: size.width) }
+        return size
     }
 
     func preferredWings(wrapsMessage: Bool, stripHeight: CGFloat? = nil) -> NotchNoticeWings {
@@ -106,7 +121,7 @@ struct NotchNotice: Equatable {
     var cameraGap: CGFloat { event == .battery ? 16 : readsFromEnds ? 6 : 0 }
 
     var accessibilityText: String {
-        notification?.accessibilityText ?? [title, detail].filter { !$0.isEmpty }.joined(separator: ", ")
+        notification?.accessibilityText ?? [title, detail, sentence?.text ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     /// Room a closed notice keeps inside its curved ends, which a side as
@@ -1034,7 +1049,7 @@ final class NotchService: ObservableObject {
         if expanded { return showingCommandBar ? commandBarSurfaceSize : expandedSize }
         if dragPlaceholder { return CGSize(width: geometry.peek.width, height: geometry.safeContentTop + 66) }
         if let notice {
-            guard noticeExpanded else { return geometry.noticeSize(wings: notice.wings(in: geometry)) }
+            guard noticeExpanded else { return notice.size(in: geometry) }
             return geometry.notificationPreviewSize(
                 contentHeight: notice.previewContentHeight(width: geometry.notificationPreviewContentWidth))
         }
@@ -1103,9 +1118,10 @@ final class NotchService: ObservableObject {
     func capsuleNoticeSurface(_ notice: NotchNotice) -> CGSize {
         let layout = NotchCapsuleLayout.self
         guard let content = notice.notification else {
-            return layout.surface(content: layout.noticeContent(title: notice.title, detail: notice.detail,
-                                                                level: notice.level != nil, marks: notice.markCount),
-                                  maximum: layout.Maximum.notice, geometry: geometry)
+            let row = layout.surface(content: layout.noticeContent(title: notice.title, detail: notice.detail,
+                                                                   level: notice.level != nil, marks: notice.markCount),
+                                     maximum: layout.Maximum.notice, geometry: geometry)
+            return notice.sentence.map { layout.noticeSurface(row: row, sentence: $0, geometry: geometry) } ?? row
         }
         return layout.surface(content: layout.notificationContent(title: content.compactTitle, message: content.compactDetail,
                                                                  geometry: geometry),
@@ -4903,8 +4919,9 @@ final class NotchService: ObservableObject {
             // What the turn left open, in amber after it (#404).
             let notice = NotchClaudeSessionsSupport.finishedNotice(done, session: session, text: text)
             return NotchNotice(event: .sessions, title: title, detail: notice.detail,
-                               symbol: NotchClaudeSessionsSupport.symbol(.finished), agent: session.provider.agent,
-                               sessionID: session.id, accent: notice.accent, picture: picture)
+                               symbol: NotchClaudeSessionsSupport.symbol(session.asksYou ? .waitingInput : .finished),
+                               agent: session.provider.agent, sessionID: session.id, accent: notice.accent, picture: picture,
+                               sentence: NotchClaudeSessionsSupport.sentenceWords(session, facts: true, text: text))
         }
     }
 

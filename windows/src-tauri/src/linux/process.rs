@@ -204,6 +204,17 @@ pub fn terminal_of(pid: u32) -> Option<String> {
     )?)
 }
 
+/// Whether the process reads from a terminal and writes to one: neither a
+/// script that takes its output nor a file it is sent to.
+pub fn at_terminal(pid: u32) -> bool {
+    ["fd/0", "fd/1"].iter().all(|end| {
+        std::fs::read_link(proc(pid, end)).is_ok_and(|path| {
+            let path = path.to_string_lossy();
+            path.starts_with("/dev/pts/") || path.starts_with("/dev/tty")
+        })
+    })
+}
+
 /// The terminal's device number, the fifth field after the name in `stat` (0 is none).
 fn terminal_number(text: &str) -> Option<u32> {
     let rest = &text[text.rfind(')')? + 1..];
@@ -261,8 +272,8 @@ impl OnTerminal {
         command
             .arg("30")
             .envs(environment.iter().copied())
-            .stdin(Stdio::from(slave))
-            .stdout(Stdio::null());
+            .stdout(Stdio::from(slave.try_clone().ok()?))
+            .stdin(Stdio::from(slave));
         // Its own session, with the pseudo-terminal on stdin as the terminal.
         unsafe {
             command.pre_exec(|| {
@@ -352,6 +363,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
         assert!(exe.starts_with("python"), "{exe}");
         assert_eq!(shown, "terminator");
+    }
+
+    #[test]
+    fn a_program_at_a_terminal_is_told_from_one_a_script_reads() {
+        let Some(seated) = OnTerminal::start(&[]) else {
+            eprintln!("no pseudo-terminals here");
+            return;
+        };
+        assert!(at_terminal(seated.child.id()));
+        assert!(!at_terminal(Sleeper::start().0.id()));
     }
 
     struct Sleeper(Child);

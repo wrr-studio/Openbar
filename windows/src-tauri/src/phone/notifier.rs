@@ -610,7 +610,7 @@ impl Notifier {
             // One message a turn: its end can still move a moment.
             let turn = session.turn_started.unwrap_or(at);
             let id = format!("{}\u{1}{turn}", session.id);
-            let event = Event::of_end(end);
+            let event = Event::of_turn(end, session);
             if state.ends_ready && away && !state.ends.contains(&id) {
                 let delivery = moment.delivery(session, event, &state.settings.hours);
                 let silent = delivery == Delivery::Silent;

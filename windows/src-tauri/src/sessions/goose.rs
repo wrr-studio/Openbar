@@ -1135,7 +1135,7 @@ impl Watcher {
             let preview = |text: Option<&str>| {
                 policy
                     .previews
-                    .then(|| super::models::preview(text, super::transcript::REPLY_LIMIT))
+                    .then(|| super::models::reply(text, super::transcript::REPLY_LIMIT))
                     .flatten()
             };
             // A turn opens once the person wrote: while it runs, or when it

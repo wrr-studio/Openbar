@@ -90,6 +90,8 @@ jobs:
               - 'Resources/Images/**'
               - 'Tests/Fixtures/diagnostics-redaction.json'
               - 'Tests/Fixtures/handoff-*.json'
+              - 'Tests/Fixtures/session-sentences.json'
+              - 'Tests/Fixtures/session-sentence-agents.json'
               - 'Tools/JetBrainsBridge/**'
               # The nightly agent check's stand-in answers, which a Rust test holds to the island's.
               - '.github/agent-compat/answers.json'
@@ -126,6 +128,7 @@ jobs:
               - 'Tests/PermissionRiskTests.swift'
               - 'Tests/CodexSessionTests.swift'
               - 'Tests/SessionHandoffTests.swift'
+              - 'Tests/SessionSentenceTests.swift'
               - 'Tests/UpdateFeatureTests.swift'
               - 'Tests/mutation_checks.py'
               # Notices and questions from `openbar` and scripts (#410).

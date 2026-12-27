@@ -34,27 +34,36 @@ enum PhoneHint {
         !hideCode && previews && !remote
     }
 
-    /// Claude Code's answer to its UserPromptSubmit hook that adds the hint
-    /// to what the model reads.
-    static let hookReply: Data = (try? JSONSerialization.data(
-        withJSONObject: ["hookSpecificOutput": ["hookEventName": "UserPromptSubmit", "additionalContext": text]],
-        options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
+    /// Claude Code's answer to its UserPromptSubmit hook that adds what the
+    /// model reads out of sight: the hint, the request for one sentence
+    /// (#658), or both.
+    static func hookReply(_ texts: [String]) -> Data {
+        (try? JSONSerialization.data(
+            withJSONObject: ["hookSpecificOutput": ["hookEventName": "UserPromptSubmit",
+                                                    "additionalContext": texts.joined(separator: "\n\n")]],
+            options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
+    }
 
-    /// The answer to one of Claude Code's hooks: the hint, when it is the
-    /// prompt of a session that the phone sent it in the last minute.
-    static func reply(to payload: Data, origins: PhoneOrigins, now: Date = Date()) -> Data? {
+    /// The hint, when a Claude Code hook tells of the prompt of a session
+    /// that the phone sent it in the last minute.
+    static func hint(for payload: Data, origins: PhoneOrigins, now: Date = Date()) -> String? {
         guard !origins.isEmpty,
               let json = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any],
               json["hook_event_name"] as? String == "UserPromptSubmit",
               let session = json["session_id"] as? String, let prompt = json["prompt"] as? String,
               origins.take(session: session, prompt: prompt, at: now) else { return nil }
-        return hookReply
+        return text
     }
 
-    /// Whether a part of a prompt, as an agent gives it back, is the hint:
-    /// it never shows among the person's words.
+    /// Whether a part of a prompt, as an agent gives it back, is what the
+    /// island added, the hint or the request for one sentence (#658): it
+    /// never shows among the person's words.
     static func isHint(_ text: String) -> Bool {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasSuffix(SessionSentence.request) {
+            text = text.dropLast(SessionSentence.request.count).trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { return true }
+        }
         return text == self.text || earlier.contains(text)
     }
 }

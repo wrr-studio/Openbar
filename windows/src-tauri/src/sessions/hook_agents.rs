@@ -24,7 +24,7 @@ use super::file_diff;
 use super::models::{
     ChatMessage, ChatRole, ContentPolicy, HostKind, LimitStop, Permission, Provider, Question,
     QuestionOption, Session, SessionEvent, SessionPhase, TaskProgress, Time, Tokens, ToolUse,
-    preview, project_name, str_of, tool_summary,
+    project_name, str_of, tool_summary,
 };
 use super::transcript::REPLY_LIMIT;
 
@@ -655,7 +655,7 @@ pub fn timestamp(value: Option<&Value>) -> Option<Time> {
 }
 
 pub(crate) fn reply_preview(value: Option<&Value>) -> Option<String> {
-    preview(str_of(value), REPLY_LIMIT)
+    super::models::reply(str_of(value), REPLY_LIMIT)
 }
 
 /// Tool arguments, given as an object or as JSON text.
@@ -3350,7 +3350,8 @@ pub fn antigravity_input(args: &Map<String, Value>) -> Map<String, Value> {
 /// a step that only calls tools (AgentAntigravityLog in
 /// AgentHookSupport.swift). Read only with previews on.
 pub fn antigravity_last_reply(path: &Path) -> Option<String> {
-    antigravity_last(path, "PLANNER_RESPONSE").and_then(|text| preview(Some(&text), REPLY_LIMIT))
+    antigravity_last(path, "PLANNER_RESPONSE")
+        .and_then(|text| super::models::reply(Some(&text), REPLY_LIMIT))
 }
 
 fn antigravity_last(path: &Path, kind: &str) -> Option<String> {
@@ -3429,7 +3430,7 @@ pub fn vibe_chunk_reply(data: &[u8]) -> Option<String> {
             .filter(|p| str_of(p.get("type")) == Some("text"))
             .filter_map(|p| str_of(p.get("text")))
             .collect();
-        preview(Some(&text.join("\n")), REPLY_LIMIT)
+        super::models::reply(Some(&text.join("\n")), REPLY_LIMIT)
     })
 }
 
@@ -5109,6 +5110,11 @@ fn session(
         title: entry.title.clone().filter(|_| previews),
         last_text: entry.last_text.clone().filter(|_| previews),
         last_text_at: None,
+        sentence: None,
+        asks: false,
+        needs_answer: false,
+        recap: None,
+        turn_done: entry.completed,
         hooked: true,
         chat: if previews {
             entry.chat.clone()
@@ -7947,6 +7953,32 @@ mod tests {
             event[k] = v.clone();
         }
         envelope("qwen", hook, event)
+    }
+
+    // Its words are the turn's before (#658): the question in them was answered.
+    #[test]
+    fn a_turn_that_said_nothing_does_not_ask_the_last_ones_question() {
+        let mut tracker = Tracker::default();
+        let asks = |tracker: &mut Tracker, stop: Value| {
+            feed(
+                tracker,
+                &qwen_event("UserPromptSubmit", json!({"prompt": "go on"})),
+                ON,
+            );
+            feed(tracker, &qwen_event("Stop", stop), ON);
+            let (mut sessions, _) = snap(tracker, NOW, true);
+            super::super::sentence::decorate(
+                &mut sessions,
+                super::super::sentence::Mode::Found,
+                NOW,
+                |_| false,
+            );
+            (sessions[0].asks, sessions[0].sentence.is_some())
+        };
+        let question = json!({"last_assistant_message": "Fixed it. Should I commit it?"});
+        assert_eq!(asks(&mut tracker, question.clone()), (true, true));
+        assert_eq!(asks(&mut tracker, json!({})), (false, false));
+        assert_eq!(asks(&mut tracker, question), (true, true));
     }
 
     #[test]

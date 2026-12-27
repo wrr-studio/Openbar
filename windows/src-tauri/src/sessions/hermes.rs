@@ -727,7 +727,7 @@ pub fn last_reply(session: &str, hermes: &Path) -> Option<String> {
     #[cfg(any(windows, target_os = "linux"))]
     {
         db::last_reply(&database(hermes), session)
-            .and_then(|t| super::models::preview(Some(&t), super::transcript::REPLY_LIMIT))
+            .and_then(|t| super::models::reply(Some(&t), super::transcript::REPLY_LIMIT))
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {

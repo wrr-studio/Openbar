@@ -42,6 +42,17 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
   // Sessions the island just replied to: their prompt is not the person moving the terminal there.
   const replied = new Set();
   const clip = (text) => (typeof text === "string" ? cut(text, LIMIT) : undefined);
+  // A long reply keeps its last paragraph too, where its one line or its question is (#658).
+  const clipReply = (text) => {
+    if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+    const whole = text.trimEnd();
+    const at = whole.lastIndexOf("\n\n");
+    const end = whole.slice(at + 2).trim();
+    if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+    const start = clip(text).slice(0, LIMIT - end.length - 8);
+    const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+    return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+  };
   const clipPatch = (text) => (typeof text === "string" ? cut(text, PATCH_LIMIT) : undefined);
   const scalarCount = (text) => {
     let count = 0;
@@ -127,6 +138,15 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
       if (sent.size > 2000) sent.clear();
     }
     void send(event, false);
+  };
+
+  // The last line the island asks a finished turn for (#658), when it wants one and a person
+  // sits here, which it tells by these arguments: an editor's Kilo is a server of the editor's
+  // own. The prompt waits for it a second at most.
+  const lastLine = async (session, text) => {
+    const args = where === "cli" ? process.argv : ["kilo"];
+    const answer = await Promise.race([send({ kind: "line", session, text: clip(text), args }, true), sleep(1000)]);
+    return answer && typeof answer.line === "string" && answer.line ? answer.line : undefined;
   };
 
   // A session as the island first hears of it: where it is, what shows it, what it's called.
@@ -511,7 +531,7 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
             return post({ kind: "prompt", session, text: clip(part.text) }, "text:" + part.id);
           }
           if (role === "assistant" && part.time && part.time.end)
-            return post({ kind: "reply", session, text: clip(part.text) }, "text:" + part.id);
+            return post({ kind: "reply", session, text: clipReply(part.text) }, "text:" + part.id);
         }
         return;
       }
@@ -570,7 +590,29 @@ export const OpenbarIsland = async ({ client, directory, worktree }) => {
     }
   };
 
-  return { event: onEvent, dispose };
+  return {
+    "chat.message": async (input, output) => {
+      const session = input && input.sessionID;
+      const parts = output && output.parts;
+      if (!session || parents.has(session) || !Array.isArray(parts)) return;
+      const typed = parts.find((part) => part && part.type === "text" && !part.synthetic);
+      const last = parts[parts.length - 1];
+      if (!typed || typeof last.id !== "string") return;
+      const text = await lastLine(session, typed.text);
+      // After the person's own parts, which are kept in the order of their ids.
+      if (text)
+        parts.push({
+          id: last.id + "0",
+          sessionID: session,
+          messageID: last.messageID,
+          type: "text",
+          text,
+          synthetic: true,
+        });
+    },
+    event: onEvent,
+    dispose,
+  };
 };
 
 // A title Kilo gave the session: not the "New session - <time>" it stands in with until one is made.

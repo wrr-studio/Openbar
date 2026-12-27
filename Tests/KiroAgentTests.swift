@@ -235,6 +235,9 @@ enum KiroAgentTests {
         let stop = hooks.first { $0["trigger"] as? String == "Stop" }
         let command = (pre?["action"] as? [String: Any])?["command"] as? String ?? ""
         let asking = (ask?["action"] as? [String: Any])?["command"] as? String ?? ""
+        let prompt = AgentHookInstaller.command(.kiro, event: "UserPromptSubmit", socket: socket, bundle: bundle)
+        suite.expect(prompt.hasSuffix(" 2>/dev/null; exit 0 # openbar-hook " + bundle) && !prompt.contains(" >/dev/null"),
+                     "a prompt's hook prints the island's words for the model (#658): \(prompt)")
         suite.expect(json["version"] as? String == "v1" && hooks.map { $0["trigger"] as? String ?? "" } == AgentKiro.events
                      && pre?["matcher"] as? String == "*" && stop?["matcher"] == nil && pre?["enabled"] as? Bool == true
                      && pre?["name"] as? String == "openbar-com.openbar.app.dev-PreToolUse"

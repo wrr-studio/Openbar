@@ -14,7 +14,7 @@ import { AgentFace } from "../shared/ui/AgentFace";
 import { SlidingHighlight } from "../shared/ui/motionKit";
 import { setPrefs, type Grouping } from "../shared/prefs";
 import { RemoteHostMark } from "./Background";
-import { phaseTint, projectColor, providerTint } from "./format";
+import { projectColor, providerTint, sessionTint } from "./format";
 import { HandFill, ProviderMark } from "./glyphs";
 import { branchLabel, cutMiddle, toggleCollapsed, type SessionGroup } from "./groups";
 import { S } from "./strings";
@@ -98,7 +98,7 @@ function FaceStack({ sessions }: { sessions: Session[] }) {
         <span
           key={session.id}
           className={`s-group-face${isWaiting(session.phase) ? " is-waiting" : ""}`}
-          style={{ color: phaseTint(session.phase, session.provider) }}
+          style={{ color: sessionTint(session) }}
         >
           <ProviderMark provider={session.provider} size={9} working={false} />
         </span>

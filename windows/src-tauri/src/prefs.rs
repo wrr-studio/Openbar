@@ -93,6 +93,17 @@ impl Prefs {
         (mode, text)
     }
 
+    /// Settings › Sessions › Short summary (#658).
+    pub(crate) fn short_summary(&self) -> crate::sessions::sentence::Mode {
+        crate::sessions::sentence::Mode::parse(
+            self.value
+                .lock()
+                .unwrap()
+                .pointer("/sessions/shortSummary")
+                .and_then(Value::as_str),
+        )
+    }
+
     /// Merges `patch` and saves; returns the whole new value.
     pub fn set(&self, patch: &Value) -> Result<Value, String> {
         if self.blocked {
@@ -240,6 +251,12 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, before: Option<&Value>, value: &Val
     crate::external::island::set_enabled(sessions_followed(value));
     if let Some(service) = app.try_state::<crate::sessions::service::Shared>() {
         service.set_previews(previews);
+        if before.is_some_and(|b| {
+            b.pointer("/sessions/shortSummary") != value.pointer("/sessions/shortSummary")
+        }) {
+            let service = service.inner().clone();
+            std::thread::spawn(move || service.refresh_summaries());
+        }
         // Gemini CLI, Copilot CLI, OpenCode and Cursor each have a switch.
         service.set_hidden_agents(hidden_agents(value));
         // The Claude app's Code tab and Cowork (#246).

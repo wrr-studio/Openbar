@@ -1287,6 +1287,36 @@ impl Service {
             return;
         }
         let mut connection = Some(connection);
+        // A prompt whose agent reads what its hook answers: the request for a
+        // last line for the island (#658), never where nobody may sit.
+        if decoded.permission.is_none()
+            && self.short_summary() == super::sentence::Mode::Ask
+            && inner.engine.policy().previews
+            && let Some(asking) = connection.as_ref()
+            && let Some(ask) = super::sentence_ask::read(&asking.payload)
+            && !inner.remote.is_peer(asking.peer_pid)
+            && !decoded
+                .events
+                .first()
+                .map(|event| event.id())
+                .or_else(|| Some(hook_agents::id(provider, ask.session.as_deref()?)))
+                .is_some_and(|id| {
+                    let cwd = decoded.events.first().and_then(|e| e.cwd.as_deref());
+                    hidden_session(&inner, &id, cwd)
+                })
+            && let Some(answer) = ask.answer(|| {
+                // Amp runs its plugins in a process of their own, which names Amp's.
+                let agent = if provider == models::Provider::Amp {
+                    decoded.pid
+                } else {
+                    pid
+                };
+                super::running::command_line(u32::try_from(agent).unwrap_or(0))
+            })
+            && let Some(asking) = connection.take()
+        {
+            let _ = asking.reply(&answer);
+        }
         // A request the person chose Always proceed for goes ahead now (#234).
         let mut proceeded: Option<String> = None;
         // A hidden session's ask goes back to its own prompt: the hook is let
@@ -2186,7 +2216,13 @@ impl Service {
             snapshot.sessions.push(sample.clone());
         }
         snapshot.events.append(&mut inner.sample_events);
-        let mut sessions = models::sorted(self.with_background(inner, snapshot.sessions, t));
+        let mut sessions = self.with_background(inner, snapshot.sessions, t);
+        // What each turn that ended did and wants (#658), before the sort:
+        // one that ended on a question goes above the other finished ones.
+        super::sentence::decorate(&mut sessions, self.short_summary(), t, |id| {
+            inner.stopped.contains_key(id)
+        });
+        let mut sessions = models::sorted(sessions);
         // The branch as the checkout has it now, so a checkout inside a
         // session shows on its row; a host's sessions keep what it said.
         inner.heads.retain(|_, (_, at)| t - *at < HEAD_FRESH * 4.0);
@@ -2419,6 +2455,31 @@ impl Service {
             inner.hook_agents.ingest(told, t);
             service.publish(&mut inner, t);
         });
+    }
+
+    /// Settings › Sessions › Short summary (#658).
+    fn short_summary(&self) -> super::sentence::Mode {
+        self.app
+            .try_state::<crate::prefs::Prefs>()
+            .map(|prefs| prefs.short_summary())
+            .unwrap_or_default()
+    }
+
+    /// What a prompt sent to an agent straight from the island asks for on
+    /// top (#658): the last line, while the setting wants it and previews
+    /// would show it.
+    fn request_for(&self, prompt: &str) -> Option<&'static str> {
+        (self.short_summary() == super::sentence::Mode::Ask
+            && self.inner.lock().unwrap().engine.policy().previews
+            && super::sentence::takes_request(prompt))
+        .then_some(super::sentence::REQUEST)
+    }
+
+    /// Short summary changed (#658): the sentences follow it at once.
+    pub(crate) fn refresh_summaries(&self) {
+        let mut inner = self.inner.lock().unwrap();
+        let t = now();
+        self.publish(&mut inner, t);
     }
 
     /// Plans each continue after a limit and sends the ones due (#511). The
@@ -2897,14 +2958,22 @@ impl Service {
             );
         } else if let Some(connection) = connection {
             // Everything but a permission is answered at once: with nothing,
-            // or, for a prompt from the phone, with the hint that Claude Code
-            // reads out of sight (#497).
-            match super::phone_hint::reply_to(&connection.payload, &mut inner.phone_origins, now())
-            {
-                Some(hint) => {
-                    let _ = connection.reply(&hint);
-                }
-                None => drop(connection),
+            // or, for a prompt, with what Claude Code reads out of sight: the
+            // hint for one from the phone (#497), and the request for a last
+            // line for the island (#658).
+            let hint =
+                super::phone_hint::hint_for(&connection.payload, &mut inner.phone_origins, now());
+            let request = (self.short_summary() == super::sentence::Mode::Ask
+                && inner.engine.policy().previews
+                && super::sentence::asks_for(&connection.payload)
+                && claude_attended(&inner, &heard)
+                && !hidden_session(&inner, &heard, None))
+            .then_some(super::sentence::REQUEST);
+            let texts: Vec<&str> = hint.into_iter().chain(request).collect();
+            if texts.is_empty() {
+                drop(connection);
+            } else {
+                let _ = connection.reply(&super::phone_hint::hook_reply(&texts));
             }
         }
         let t = now();
@@ -4548,8 +4617,14 @@ impl Service {
         // the host's tmux is looked at.
         if let Some(codex) = self.codex_owner(session) {
             // Codex takes replies through its own server: no terminal typing, no Esc risk.
-            let hint = phone.then_some(super::phone_hint::HINT);
-            if codex.reply_with(session, text, images, hint) {
+            let request = self.request_for(text);
+            let hint: Vec<&str> = phone
+                .then_some(super::phone_hint::HINT)
+                .into_iter()
+                .chain(request)
+                .collect();
+            let hint = (!hint.is_empty()).then(|| hint.join("\n\n"));
+            if codex.reply_with(session, text, images, hint.as_deref()) {
                 self.acknowledge(session);
                 return None;
             }
@@ -8701,7 +8776,8 @@ fn revive_codex(service: &Shared, thread: &str, prompt: &str, images: &[String])
     let Some(client) = codex_ready(service) else {
         return Some("codexNotStarted".to_owned());
     };
-    let Some(answer) = client.revive_thread(thread, prompt, images) else {
+    let Some(answer) = client.revive_thread(thread, prompt, images, service.request_for(prompt))
+    else {
         return Some("codexNotStarted".to_owned());
     };
     match answer.recv_timeout(Duration::from_secs(30)) {
@@ -8782,9 +8858,15 @@ fn start_codex(
     let Some(client) = codex_ready(service) else {
         return Some("codexNotStarted".to_owned());
     };
-    let Some(answer) =
-        client.start_thread(folder, model, effort, prompt.trim(), images, safe_commands)
-    else {
+    let Some(answer) = client.start_thread(
+        folder,
+        model,
+        effort,
+        prompt.trim(),
+        images,
+        safe_commands,
+        service.request_for(prompt),
+    ) else {
         return Some("codexNotStarted".to_owned());
     };
     match answer.recv_timeout(Duration::from_secs(30)) {
@@ -10020,6 +10102,25 @@ mod auto_mode_tests {
             "Vibe's approvals held by its proxy"
         );
     }
+}
+
+/// Whether a person sits at a Claude Code session, so its prompts may ask for
+/// a last line (#658): never `claude -p`, nor a job in the background. The
+/// first prompt can come before its record was read, which is read then.
+fn claude_attended(inner: &Inner, session: &str) -> bool {
+    let sits = |record: &models::SessionRecord| {
+        record.job.is_none() && super::sentence::attended(record.entrypoint.as_deref())
+    };
+    if let Some(record) = inner.engine.record(session) {
+        return sits(record);
+    }
+    hooks::installer::home_dir().is_some_and(|home| {
+        registry::scan(&registry_files(&home), pid_domains(), process_start)
+            .records
+            .iter()
+            .find(|r| r.session_id == session)
+            .is_some_and(sits)
+    })
 }
 
 /// The session an event is about.

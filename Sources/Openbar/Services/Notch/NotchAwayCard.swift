@@ -6,7 +6,7 @@ import Combine
 import CoreGraphics
 
 /// The card on screen, and its clock: it closes itself unless the pointer
-/// rests on it.
+/// rests on it. The Sessions page can bring the last one back (#658).
 @MainActor
 final class NotchAwayCard: ObservableObject {
     static let shared = NotchAwayCard()
@@ -14,7 +14,13 @@ final class NotchAwayCard: ObservableObject {
 
     @Published private(set) var lines: [NotchAway.Line] = []
     @Published private(set) var since: Date?
+    /// When the person came back.
+    @Published private(set) var until: Date?
     @Published private(set) var left: TimeInterval = closeAfter
+    /// Brought back from the Sessions page: it stays until it is closed.
+    @Published private(set) var again = false
+    /// The last card, kept while Openbar runs.
+    @Published private var last: (lines: [NotchAway.Line], since: Date, until: Date)?
     var held = false
     private var timer: Timer?
     /// The card came into view since it was presented.
@@ -23,8 +29,12 @@ final class NotchAwayCard: ObservableObject {
     var isShown: Bool { since != nil }
 
     func present(_ lines: [NotchAway.Line], since: Date) {
+        let until = Date()
         self.lines = lines
         self.since = since
+        self.until = until
+        last = (lines, since, until)
+        again = false
         left = Self.closeAfter
         held = false
         seen = false
@@ -48,6 +58,24 @@ final class NotchAwayCard: ObservableObject {
         }
     }
 
+    func canReopen(_ sessions: [ClaudeSession]) -> Bool {
+        last.map { NotchAway.canReopen($0.lines, sessions: sessions) } ?? false
+    }
+
+    /// Brings the last card back, from the Sessions page.
+    func reopen() {
+        guard let last else { return }
+        timer?.invalidate()
+        timer = nil
+        again = true
+        seen = true
+        lines = last.lines
+        since = last.since
+        until = last.until
+        ClaudeSessionService.shared.focus(nil)
+        ClaudeSessionService.shared.composingSession = false
+    }
+
     /// The card is on screen: its whole time runs from now, so one that
     /// waited for a click is not cut short by the wait.
     func appeared() {
@@ -62,11 +90,15 @@ final class NotchAwayCard: ObservableObject {
         timer?.invalidate()
         timer = nil
         since = nil
+        until = nil
         lines = []
+        // One brought back from the Sessions page goes back there.
+        let again = again
+        self.again = false
         // Only the island the card opened, never a page it shows instead,
         // and nothing when it waited unseen with the island closed.
         let notch = NotchService.shared
-        if collapse, notch.expanded, notch.selected == .sessions { notch.collapse() }
+        if collapse, !again, notch.expanded, notch.selected == .sessions { notch.collapse() }
     }
 
     func open(_ id: String) {

@@ -323,6 +323,7 @@ if (( TEST )); then
         Sources/Openbar/Services/Notch/NotchSessionLimitsSupport.swift
         Sources/Openbar/Services/Notch/NotchSessionAttention.swift
         Sources/Openbar/Services/Notch/NotchAwaySupport.swift
+        Sources/Openbar/Services/Notch/NotchSentenceFit.swift
         Sources/Openbar/Services/Notch/NotchSessionGroups.swift
         Sources/Openbar/Services/Notch/SessionSoundPreferences.swift
         Sources/Openbar/Services/Notch/SessionSoundPacks.swift
@@ -352,6 +353,8 @@ if (( TEST )); then
         Sources/Openbar/Services/ClaudeSessions/ClaudeSessionSample.swift
         Sources/Openbar/Services/ClaudeSessions/ClaudeFileDiff.swift
         Sources/Openbar/Services/ClaudeSessions/SessionHandoff.swift
+        Sources/Openbar/Services/ClaudeSessions/SessionSentence.swift
+        Sources/Openbar/Services/ClaudeSessions/SessionSentenceAgents.swift
         Sources/Openbar/Services/ClaudeSessions/ClaudeSessionEngine.swift
         Sources/Openbar/Services/ClaudeSessions/ClaudeTeams.swift
         Sources/Openbar/Services/Notch/NotchClaudeTeamSupport.swift

@@ -757,6 +757,7 @@ final class CodexSessionState {
             title: previews ? thread.preview : nil,
             lastText: previews ? thread.chat.last(where: { $0.value.role == .assistant })?.value.text : nil,
             hooked: true, provider: .codex)
+        session.turnDone = session.turnCompleted
         if phase == .limited { session.limitStop = thread.limit }
         if previews { session.chat = thread.chat.map(\.value) }
         // What the turn left behind, once it ended (#404).

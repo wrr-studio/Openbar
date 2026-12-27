@@ -1422,6 +1422,12 @@ fn session(
         &thread.cwd,
         previews,
     );
+    // By itself: not stopped, on an error or at the plan's limit.
+    let completed = thread.turn_ended.is_some_and(|(at, completed)| {
+        completed
+            && thread.failed_at.is_none_or(|failed| failed < at)
+            && thread.limit.is_none_or(|limit| limit.at != at)
+    });
     Session {
         id: thread.id.clone(),
         provider: Provider::Codex,
@@ -1448,11 +1454,7 @@ fn session(
         failed_at: thread.failed_at,
         started_at: (thread.created > 0.0).then_some(thread.created),
         turn_ended_at: thread.turn_ended.map(|(at, _)| at),
-        turn_completed: thread.turn_ended.is_some_and(|(at, completed)| {
-            completed
-                && thread.failed_at.is_none_or(|failed| failed < at)
-                && thread.limit.is_none_or(|limit| limit.at != at)
-        }),
+        turn_completed: completed,
         // Its terminal is found when Open is pressed (no pid ties it to one).
         host: HostKind::App,
         // Replies go through Codex's own server, whatever terminal shows the session.
@@ -1501,6 +1503,11 @@ fn session(
         },
         last_text,
         last_text_at: None,
+        sentence: None,
+        asks: false,
+        needs_answer: false,
+        recap: None,
+        turn_done: completed,
         hooked: true,
         chat: if previews {
             thread.chat.iter().map(|(_, m)| m.clone()).collect()

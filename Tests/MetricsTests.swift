@@ -148,6 +148,7 @@ struct MetricsTests {
                 NotchSessionAgentTests.run(suite)
                 NotchAwayTests.run(suite)
                 SessionHandoffTests.run(suite)
+                SessionSentenceTests.run(suite)
                 NotchSessionGroupTests.run(suite)
                 ClaudeBackgroundSessionTests.run(suite)
                 ClaudeSessionStopTests.run(suite)

@@ -16,6 +16,7 @@ use super::models::{
     TranscriptFact, background_kind, char_count, days_from_civil, dicts, is_true,
     last_path_component, preview, str_of, tool_summary, trim,
 };
+use super::sentence;
 
 pub const PREVIEW_LIMIT: usize = 280;
 
@@ -249,7 +250,9 @@ impl TranscriptReader {
                             }
                         }
                         Some("text") if previews => {
-                            if let Some(text) = preview(str_of(block.get("text")), REPLY_LIMIT) {
+                            if let Some(text) =
+                                super::models::reply(str_of(block.get("text")), REPLY_LIMIT)
+                            {
                                 facts.push(TranscriptFact::Text {
                                     text,
                                     at: date,
@@ -416,6 +419,12 @@ impl TranscriptReader {
                         after: number("postTokens"),
                         auto: meta.is_some_and(|m| str_of(m.get("trigger")) == Some("auto")),
                     });
+                } else if previews
+                    && str_of(json.get("subtype")) == Some("away_summary")
+                    && !is_true(json.get("isSidechain"))
+                    && let Some(text) = str_of(json.get("content")).and_then(sentence::recap_text)
+                {
+                    facts.push(TranscriptFact::Recap { text, at: date });
                 }
             }
             "attachment" => {
@@ -1725,6 +1734,36 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    // The record as Claude Code 2.1 writes it (#658).
+    #[test]
+    fn claude_codes_own_recap_is_read_with_previews_only() {
+        let recap = |sidechain: bool, content: &str| {
+            format!(
+                r#"{{"parentUuid":"a1","isSidechain":{sidechain},"type":"system","subtype":"away_summary","content":"{content}","timestamp":"2026-11-05T22:45:55.432Z","uuid":"b1","isMeta":false,"userType":"external","entrypoint":"cli","cwd":"/w","sessionId":"s1","version":"2.1.358","gitBranch":"main"}}"#
+            )
+        };
+        let read = |line: &str, previews: bool| -> Vec<TranscriptFact> {
+            parse(&[line], previews)
+                .into_iter()
+                .filter(|f| matches!(f, TranscriptFact::Recap { .. }))
+                .collect()
+        };
+        let line = recap(
+            false,
+            "Fixing the login. Next: the old links. (turn off recaps in /config)",
+        );
+        assert_eq!(
+            read(&line, true),
+            [TranscriptFact::Recap {
+                text: "Fixing the login. Next: the old links.".into(),
+                at: date("2026-11-05T22:45:55.432Z"),
+            }]
+        );
+        assert!(read(&line, false).is_empty(), "previews off");
+        assert!(read(&recap(true, "A subagent's."), true).is_empty());
+        assert!(read(&recap(false, " "), true).is_empty());
     }
 
     #[test]

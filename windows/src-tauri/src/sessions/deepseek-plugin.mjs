@@ -16,6 +16,17 @@ const INSTANCE = Symbol.for("openbar.deepseek:" + SOCKET);
 export const name = "openbar-island";
 
 const clip = (text) => (typeof text === "string" ? text.slice(0, LIMIT) : undefined);
+// A long reply keeps its last paragraph too, where its one line or its question is (#658).
+const clipReply = (text) => {
+  if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+  const whole = text.trimEnd();
+  const at = whole.lastIndexOf("\n\n");
+  const end = whole.slice(at + 2).trim();
+  if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+  const start = clip(text).slice(0, LIMIT - end.length - 8);
+  const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+  return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+};
 const scalars = (text) => [...text].length;
 const sleep = (ms) =>
   new Promise((resolve) => {
@@ -342,6 +353,27 @@ export function apply(ctx) {
     state.busy = status === "running";
     post(state, { kind: "status", status: state.busy ? "busy" : "idle" });
   });
+  // The last line the island asks a finished turn for (#658), when it wants one and a person
+  // sits here, which it tells by these arguments: put beside the person's words as they enter
+  // the turn, which waits for it a second at most.
+  ctx.on("agent/pre-step", async (payload, next) => {
+    const decision = await next();
+    const state = known(payload && payload.agent && payload.agent.session);
+    if (!state || stopped || !decision || decision.kind !== "enter" || !Array.isArray(decision.messages))
+      return decision;
+    const typed = decision.messages.filter((m) => m && m.source && m.source.kind === "user").pop();
+    if (!typed) return decision;
+    const event = { kind: "line", session: state.id, directory: state.directory, text: clip(said(typed.content)) };
+    const answer = await Promise.race([send({ ...event, args: process.argv }, true), sleep(1000)]);
+    if (!answer || typeof answer.line !== "string" || !answer.line) return decision;
+    const line = {
+      id: "openbar-" + randomUUID(),
+      role: "user",
+      content: [{ type: "text", text: answer.line }],
+      source: { kind: "openbar" },
+    };
+    return { ...decision, messages: [...decision.messages, line] };
+  });
   ctx.on("session/event", (session, event) => {
     const state = known(session);
     if (!state || !event) return;
@@ -394,7 +426,7 @@ export function apply(ctx) {
         }
         return;
       case "turn/end": {
-        if (state.text) post(state, { kind: "reply", text: clip(state.text) });
+        if (state.text) post(state, { kind: "reply", text: clipReply(state.text) });
         state.text = undefined;
         if (data.reason && data.reason.kind === "error") post(state, { kind: "error" });
         return;

@@ -24,6 +24,7 @@ import { fittedSize, RESTING_SIDE_BARS, restingSideCover, restingSideIcon, SIDE_
 import type { Size } from "../motion";
 import { type Notice, useIsland } from "../store";
 import { NoticeDetail } from "../NoticeDetail";
+import { SentenceWords } from "../../sessions/SentenceLine";
 import { IconButton } from "./Controls";
 import { DrawnSize } from "../surface/DrawnSize";
 import { AudioIcons } from "../../microphone/Microphone";
@@ -188,11 +189,67 @@ function noticeMetrics(geometry: Geometry, size: Size) {
   return { imageSize, fontSize, padding, bodyHeight: height };
 }
 
-/** One line of text either side of the camera: title left, detail right. */
+/** The sentence under a finished turn's notice (#658): up to two lines below the strip's own. */
+const SENTENCE = {
+  size: 11,
+  line: 15,
+  weight: 500,
+  lines: 2,
+  width: 420,
+  padInline: 24,
+  padBottom: 10,
+  mark: 16,
+} as const;
+
+const noticeWords = (notice: Notice) =>
+  [notice.sentence?.facts, notice.sentence?.said, notice.sentence?.ask].filter(Boolean).join(" ");
+
+/** The notice's size on the top or bottom edge: the strip, and the sentence's lines below it. */
+export function noticeSize(notice: Notice, geometry: Geometry): Size {
+  const width = noticeWidth(notice, geometry);
+  const words = noticeWords(notice);
+  if (!words) return { width, height: geometry.stripHeight };
+  const ctx = measureContext();
+  // The question is drawn bolder: measured as wide as it may be.
+  ctx.font = tileFont({ ...SENTENCE, weight: notice.sentence?.ask ? 650 : SENTENCE.weight });
+  const natural = ctx.measureText(words).width + (notice.sentence?.ask ? SENTENCE.mark : 0) + 1;
+  const wide = Math.min(Math.max(width, SENTENCE.width), geometry.screen.width - 24);
+  const full = Math.ceil(Math.min(wide, Math.max(width, natural + 2 * SENTENCE.padInline)));
+  const lines = Math.min(SENTENCE.lines, Math.ceil(natural / (full - 2 * SENTENCE.padInline)));
+  return { width: full, height: geometry.stripHeight + lines * SENTENCE.line + SENTENCE.padBottom };
+}
+
+/** A notice with the sentence below its line, or the line alone. */
 export function NoticeView(props: { notice: Notice; geometry: Geometry; size: Size }) {
-  useLocale();
   const { notice, geometry } = props;
   const size = useContext(DrawnSize) ?? props.size;
+  if (!notice.sentence) return <NoticeLine {...props} />;
+  const words = noticeWords(notice);
+  return (
+    <span className="n-notice-spoken" style={{ width: size.width, height: size.height }} title={words}>
+      <NoticeLine {...props} height={geometry.stripHeight} />
+      <span
+        className="n-notice-sentence"
+        style={{
+          fontSize: SENTENCE.size,
+          lineHeight: `${SENTENCE.line}px`,
+          fontWeight: SENTENCE.weight,
+          paddingInline: SENTENCE.padInline,
+        }}
+        onClick={() => useIsland.getState().clickClosed()}
+      >
+        <SentenceWords {...notice.sentence} />
+      </span>
+    </span>
+  );
+}
+
+/** One line of text either side of the camera: title left, detail right. */
+function NoticeLine(props: { notice: Notice; geometry: Geometry; size: Size; height?: number }) {
+  useLocale();
+  const { notice, geometry } = props;
+  const drawn = useContext(DrawnSize) ?? props.size;
+  const size = props.height === undefined ? drawn : { width: drawn.width, height: props.height };
   const camera = geometry.floatingGap === null ? geometry.cameraWidth : 0;
   const metrics = noticeMetrics(geometry, size);
   const settings = useIsland((s) => s.settings);
@@ -203,7 +260,7 @@ export function NoticeView(props: { notice: Notice; geometry: Geometry; size: Si
     <button
       type="button"
       className="n-notice"
-      aria-label={[notice.title, notice.detail].filter(Boolean).join(": ")}
+      aria-label={[notice.title, notice.detail, noticeWords(notice)].filter(Boolean).join(": ")}
       title={[notice.title, notice.detail].filter(Boolean).join("\n")}
       style={{
         width: size.width,
@@ -319,6 +376,8 @@ const TILE = {
   detail: { size: 11, line: 15, weight: 500 },
   lines: 2,
   progress: 9,
+  /** Lines of a finished turn's sentence under the detail (#658). */
+  sentence: 3,
 } as const;
 
 /** The symbol's box: a cover, the companion, a session's Clawd, a glyph or the microphone icons. */
@@ -345,6 +404,7 @@ export interface NoticeTileLayout {
   textWidth: number;
   titleLines: number;
   detailLines: number;
+  sentenceLines: number;
 }
 
 /** The card's size on a side edge; `gap` is the capsule's distance from the screen edge. */
@@ -358,14 +418,24 @@ export function noticeTileLayout(notice: Notice, geometry: Geometry): NoticeTile
   const titleNatural = ctx.measureText(notice.title).width;
   ctx.font = tileFont(TILE.detail);
   const detailNatural = notice.detail ? ctx.measureText(notice.detail).width : 0;
+  const words = noticeWords(notice);
+  ctx.font = tileFont({ ...TILE.detail, weight: notice.sentence?.ask ? 650 : TILE.detail.weight });
+  const sentenceNatural = words ? ctx.measureText(words).width + (notice.sentence?.ask ? SENTENCE.mark : 0) : 0;
   // A pixel over the measure, so subpixel layout never wraps a line that fits.
-  const textWidth = Math.ceil(Math.min(room, Math.max(titleNatural + 1, detailNatural + 1, TILE.minWidth - chrome)));
+  const textWidth = Math.ceil(
+    Math.min(room, Math.max(titleNatural + 1, detailNatural + 1, sentenceNatural + 1, TILE.minWidth - chrome)),
+  );
   ctx.font = tileFont(TILE.title);
   const titleLines = wrappedLines(ctx, notice.title, textWidth, TILE.lines);
   ctx.font = tileFont(TILE.detail);
   const detailLines = notice.detail ? wrappedLines(ctx, notice.detail, textWidth, TILE.lines) : 0;
+  ctx.font = tileFont({ ...TILE.detail, weight: notice.sentence?.ask ? 650 : TILE.detail.weight });
+  const sentenceLines = words
+    ? wrappedLines(ctx, notice.sentence?.ask ? `${words}xxx` : words, textWidth, TILE.sentence)
+    : 0;
   const text =
     titleLines * TILE.title.line +
+    (sentenceLines ? 2 + sentenceLines * TILE.detail.line : 0) +
     (detailLines ? 2 + detailLines * TILE.detail.line : 0) +
     (notice.progress !== undefined ? TILE.progress : 0);
   return {
@@ -376,6 +446,7 @@ export function noticeTileLayout(notice: Notice, geometry: Geometry): NoticeTile
     textWidth,
     titleLines,
     detailLines,
+    sentenceLines,
   };
 }
 
@@ -467,6 +538,20 @@ export function NoticeTile(props: { notice: Notice; geometry: Geometry; size: Si
             }}
           >
             <NoticeDetail notice={notice} />
+          </span>
+        ) : null}
+        {layout.sentenceLines && notice.sentence ? (
+          <span
+            className="n-notice-tile-sentence"
+            title={noticeWords(notice)}
+            style={{
+              fontSize: TILE.detail.size,
+              lineHeight: `${TILE.detail.line}px`,
+              fontWeight: TILE.detail.weight,
+              height: layout.sentenceLines * TILE.detail.line,
+            }}
+          >
+            <SentenceWords {...notice.sentence} lines={3} />
           </span>
         ) : null}
         {notice.progress !== undefined ? (
@@ -568,13 +653,14 @@ export function NoticeColumn(props: { notice: Notice; geometry: Geometry; size: 
   // A banner with no sender reads its app's name once.
   const label = notice.notification
     ? [...new Set([notice.notification.app, text.title, text.detail].filter(Boolean))].join(": ")
-    : [notice.title, notice.detail].filter(Boolean).join(": ");
+    : [notice.title, notice.detail, noticeWords(notice)].filter(Boolean).join(": ");
   return (
     <button
       type="button"
       className="n-notice n-notice-column"
       aria-label={label}
-      title={[text.title, text.detail].filter(Boolean).join("\n")}
+      // Too slim for a sentence at a size one can read (#658): the tooltip has it whole.
+      title={[text.title, text.detail, noticeWords(notice)].filter(Boolean).join("\n")}
       style={{
         width: size.width,
         height: size.height,

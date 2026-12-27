@@ -23,7 +23,7 @@ import type {
   Snapshot,
 } from "./types";
 import { DEFAULT_SESSION_PREFS, type SessionPrefs } from "../shared/prefs";
-import type { AwayLine } from "./away";
+import type { AwayCardState } from "./away";
 import { asks, type PermissionQueue } from "./queue";
 import { displayName } from "./format";
 import { startExternal } from "./external";
@@ -65,7 +65,9 @@ interface SessionsState {
   /** The wardrobe is open on the focused session's page. */
   wardrobe: boolean;
   /** The "while you were away" card the island shows on return (#215). */
-  away: { lines: AwayLine[]; since: number } | null;
+  away: AwayCardState | null;
+  /** The last such card, for the Sessions page to bring back once it closed (#658). */
+  lastAway: AwayCardState | null;
   /** Explicit opt-in for the current Codex turn; cleared when it ends. */
   autoAllow: Record<string, boolean>;
   toggleAutoAllow(id: string): void;
@@ -166,6 +168,7 @@ export const useSessions = create<SessionsState>()((set, get) => ({
   logsFor: null,
   wardrobe: false,
   away: null,
+  lastAway: null,
   autoAllow: {},
   enableAutoAllow(id) {
     if (get().autoAllow[id]) return;

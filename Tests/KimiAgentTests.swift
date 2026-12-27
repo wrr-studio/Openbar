@@ -386,6 +386,9 @@ enum KimiAgentTests {
         suite.expect(added.contains(#"\"openbar\":\"kimi\",\"hook\":\"PermissionRequest\""#)
                      && added.contains(">/dev/null") && added.contains("# openbar-hook com.openbar.app.dev"),
                      "each command sends its event, prints nothing and carries the marker")
+        let quiet = AgentKimi.events.filter { AgentHookInstaller.command(.kimi, event: $0, socket: socket, bundle: bundle).contains(" >/dev/null") }
+        suite.expect(quiet == AgentKimi.events.filter { $0 != "UserPromptSubmit" },
+                     "but a prompt's, which prints the island's words for the model (#658): \(quiet)")
         suite.expect(AgentHookInstaller.state(.kimi, home: home, socket: socket, bundle: bundle, folder: folder) == .installed,
                      "it reads as installed")
         suite.expect(AgentHookInstaller.state(.kimi, home: home, socket: "/tmp/other.sock", bundle: bundle, folder: folder) == .outdated,

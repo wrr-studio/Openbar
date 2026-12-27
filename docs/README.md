@@ -167,6 +167,7 @@ Then turn on Sessions as the [README](../README.md#install) describes.
 | [Session worktrees](session-worktrees.md) | A git worktree for each session started from New session |
 | [Handoff](session-handoff.md) | What a turn changed, checked and left open, and Done · N open |
 | [Pictures](session-pictures.md) | A screenshot sent to a session with your marks on it, and the pictures an agent made on its page |
+| [One sentence](session-sentence.md) | What a finished turn did and what it asks, where the sentence comes from, and which agents can be asked for it |
 | [Terminals](terminal-hosts.md) | Every terminal and editor replies reach |
 | [Remote hosts](remote-hosts.md) | Sessions on machines reached over SSH |
 | [Containers](containers.md) | Sessions in Docker containers and devcontainers |

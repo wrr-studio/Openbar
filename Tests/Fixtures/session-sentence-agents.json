@@ -1,0 +1,1286 @@
+{
+  "comment": "Which hook of each agent takes the request for a last line (#658), in what form, and who is asked. REQUEST stands for the request's words. Read by the Mac's tests and the Windows/Linux app's.",
+  "cases": [
+    {
+      "name": "Gemini CLI",
+      "payload": {
+        "openbar": "gemini",
+        "hook": "BeforeAgent",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "node",
+        "/usr/bin/gemini"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "BeforeAgent",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "Qwen Code",
+      "payload": {
+        "openbar": "qwen",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/qwen"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "Kimi Code",
+      "payload": {
+        "openbar": "kimi",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "agent_id": "main",
+          "client_type": "kimi_code_cli",
+          "cwd": "/w",
+          "is_steer": false,
+          "prompt": [
+            {
+              "text": "fix the login",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "args": [
+        "kimi-code"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "Kimi Code's words in parts, a slash command",
+      "payload": {
+        "openbar": "kimi",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "agent_id": "main",
+          "client_type": "kimi_code_cli",
+          "cwd": "/w",
+          "is_steer": false,
+          "prompt": [
+            {
+              "text": "/compact",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "args": [
+        "kimi-code"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Kimi Code, whose name wrote over its arguments",
+      "payload": {
+        "openbar": "kimi",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "agent_id": "main",
+          "client_type": "kimi_code_cli",
+          "cwd": "/w",
+          "is_steer": false,
+          "prompt": [
+            {
+              "text": "fix the login",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "args": [
+        "kimi-code",
+        "",
+        ""
+      ],
+      "answer": null
+    },
+    {
+      "name": "Factory Droid",
+      "payload": {
+        "openbar": "droid",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/droid"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "Devin CLI",
+      "payload": {
+        "openbar": "devin",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/devin"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "Qoder",
+      "payload": {
+        "openbar": "qoder",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/qodercli"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "CodeBuddy Code",
+      "payload": {
+        "openbar": "codebuddy",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/codebuddy"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "ZCode",
+      "payload": {
+        "openbar": "zcode",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/zcode"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "MiniMax Code",
+      "payload": {
+        "openbar": "minimax",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/mcode"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "TRAE CLI",
+      "payload": {
+        "openbar": "traecli",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/traecli"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "Codex from a folder of its own",
+      "payload": {
+        "openbar": "codex",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "/usr/bin/codex"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "Kiro CLI prints the words",
+      "payload": {
+        "openbar": "kiro",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "kiro-cli",
+        "chat"
+      ],
+      "answer": "REQUEST"
+    },
+    {
+      "name": "Mistral Vibe",
+      "payload": {
+        "openbar": "vibe",
+        "hook": "pre_agent",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login",
+          "input_kind": "user",
+          "parent_session_id": null
+        }
+      },
+      "args": [
+        "python3",
+        "/usr/bin/vibe"
+      ],
+      "answer": {
+        "hook_specific_output": {
+          "additional_context": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "a subagent of Vibe's",
+      "payload": {
+        "openbar": "vibe",
+        "hook": "pre_agent",
+        "pid": 7,
+        "event": {
+          "session_id": "s2",
+          "cwd": "/w",
+          "prompt": "look around",
+          "parent_session_id": "s1"
+        }
+      },
+      "args": [
+        "python3",
+        "/usr/bin/vibe"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Hermes in its terminal",
+      "payload": {
+        "openbar": "hermes",
+        "hook": "pre_llm_call",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "extra": {
+            "platform": "cli",
+            "user_message": "tidy"
+          }
+        }
+      },
+      "args": [
+        "python3",
+        "/usr/bin/hermes"
+      ],
+      "answer": {
+        "context": "REQUEST"
+      }
+    },
+    {
+      "name": "Hermes one shot",
+      "payload": {
+        "openbar": "hermes",
+        "hook": "pre_llm_call",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "extra": {
+            "platform": "cli",
+            "user_message": "tidy"
+          }
+        }
+      },
+      "args": [
+        "python3",
+        "/usr/bin/hermes",
+        "chat",
+        "-q",
+        "tidy"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Hermes's terminal UI, whose gateway runs the hook",
+      "payload": {
+        "openbar": "hermes",
+        "hook": "pre_llm_call",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "extra": {
+            "platform": "tui",
+            "user_message": "tidy"
+          }
+        }
+      },
+      "args": [
+        "python3",
+        "-m",
+        "hermes_gateway",
+        "run"
+      ],
+      "answer": {
+        "context": "REQUEST"
+      }
+    },
+    {
+      "name": "a chat Hermes answers",
+      "payload": {
+        "openbar": "hermes",
+        "hook": "pre_llm_call",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "extra": {
+            "platform": "telegram",
+            "user_message": "tidy"
+          }
+        }
+      },
+      "args": [
+        "python3",
+        "/usr/bin/hermes"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Google Antigravity",
+      "payload": {
+        "openbar": "antigravity",
+        "hook": "PreInvocation",
+        "pid": 7,
+        "event": {
+          "conversationId": "c1",
+          "invocationNum": 0,
+          "lastUserInput": "run the tests"
+        }
+      },
+      "args": [
+        "agy"
+      ],
+      "answer": {
+        "injectSteps": [
+          {
+            "systemMessage": {
+              "systemMessage": "REQUEST"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a later call of Antigravity's turn",
+      "payload": {
+        "openbar": "antigravity",
+        "hook": "PreInvocation",
+        "pid": 7,
+        "event": {
+          "conversationId": "c1",
+          "invocationNum": 2,
+          "lastUserInput": "run the tests"
+        }
+      },
+      "args": [
+        "agy"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Copilot CLI as its session starts",
+      "payload": {
+        "openbar": "copilot",
+        "hook": "sessionStart",
+        "pid": 7,
+        "event": {
+          "sessionId": "s1",
+          "source": "new"
+        }
+      },
+      "args": [
+        "node",
+        "/usr/bin/copilot"
+      ],
+      "answer": {
+        "additionalContext": "REQUEST"
+      }
+    },
+    {
+      "name": "Copilot CLI's prompt, whose hook adds nothing",
+      "payload": {
+        "openbar": "copilot",
+        "hook": "userPromptSubmitted",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "node",
+        "/usr/bin/copilot"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Cursor as its session starts",
+      "payload": {
+        "openbar": "cursor",
+        "hook": "sessionStart",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "is_background_agent": false
+        }
+      },
+      "args": [
+        "cursor-agent"
+      ],
+      "answer": {
+        "additional_context": "REQUEST"
+      }
+    },
+    {
+      "name": "a Cursor agent in the background",
+      "payload": {
+        "openbar": "cursor",
+        "hook": "sessionStart",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "is_background_agent": true
+        }
+      },
+      "args": [
+        "cursor-agent"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Cursor's prompt, whose hook must say it goes on",
+      "payload": {
+        "openbar": "cursor",
+        "hook": "beforeSubmitPrompt",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "cursor-agent"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Pi's plugin",
+      "payload": {
+        "openbar": "pi",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "s1",
+          "text": "fix the login",
+          "args": [
+            "node",
+            "/usr/bin/pi"
+          ]
+        }
+      },
+      "args": [],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "Oh My Pi's plugin",
+      "payload": {
+        "openbar": "ohmypi",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "s1",
+          "text": "fix the login",
+          "args": [
+            "node",
+            "/usr/bin/ohmypi"
+          ]
+        }
+      },
+      "args": [],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "OpenCode's plugin",
+      "payload": {
+        "openbar": "opencode",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "s1",
+          "text": "fix the login",
+          "args": [
+            "node",
+            "/usr/bin/opencode"
+          ]
+        }
+      },
+      "args": [],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "Kilo Code's plugin",
+      "payload": {
+        "openbar": "kilo",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "s1",
+          "text": "fix the login",
+          "args": [
+            "node",
+            "/usr/bin/kilo"
+          ]
+        }
+      },
+      "args": [],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "MiMo Code's plugin",
+      "payload": {
+        "openbar": "mimo",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "s1",
+          "text": "fix the login",
+          "args": [
+            "node",
+            "/usr/bin/mimo"
+          ]
+        }
+      },
+      "args": [],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "DeepSeek Harness's plugin",
+      "payload": {
+        "openbar": "deepseek",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "s1",
+          "text": "fix the login",
+          "args": [
+            "node",
+            "/usr/bin/deepseek"
+          ]
+        }
+      },
+      "args": [],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "Command Code's plugin",
+      "payload": {
+        "openbar": "commandcode",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "s1",
+          "text": "fix the login",
+          "args": [
+            "node",
+            "/usr/bin/commandcode"
+          ]
+        }
+      },
+      "args": [],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "Amp's plugin, a process of its own",
+      "payload": {
+        "openbar": "amp",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "T-1",
+          "text": "fix the login"
+        }
+      },
+      "args": [
+        "amp"
+      ],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "OpenClaw's plugin, in its gateway",
+      "payload": {
+        "openbar": "openclaw",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "agent:main:main",
+          "text": "fix the login",
+          "args": [
+            "openclaw"
+          ]
+        }
+      },
+      "args": [],
+      "answer": {
+        "line": "REQUEST"
+      }
+    },
+    {
+      "name": "a plugin in a run nobody sits at",
+      "payload": {
+        "openbar": "pi",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "s1",
+          "text": "fix the login",
+          "args": [
+            "node",
+            "/usr/bin/pi",
+            "-p",
+            "fix the login"
+          ]
+        }
+      },
+      "args": [
+        "pi"
+      ],
+      "answer": null
+    },
+    {
+      "name": "Amp told to run one prompt",
+      "payload": {
+        "openbar": "amp",
+        "pid": 7,
+        "event": {
+          "kind": "line",
+          "session": "T-1",
+          "text": "fix the login"
+        }
+      },
+      "args": [
+        "amp",
+        "-x",
+        "fix the login"
+      ],
+      "answer": null
+    },
+    {
+      "name": "a plugin's other events",
+      "payload": {
+        "openbar": "pi",
+        "pid": 7,
+        "event": {
+          "kind": "prompt",
+          "session": "s1",
+          "text": "fix the login"
+        }
+      },
+      "args": [
+        "pi"
+      ],
+      "answer": null
+    },
+    {
+      "name": "a slash command",
+      "payload": {
+        "openbar": "gemini",
+        "hook": "BeforeAgent",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "/compact"
+        }
+      },
+      "args": [
+        "gemini"
+      ],
+      "answer": null
+    },
+    {
+      "name": "a path at the start",
+      "payload": {
+        "openbar": "gemini",
+        "hook": "BeforeAgent",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "/usr/bin/x fails, why?"
+        }
+      },
+      "args": [
+        "gemini"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "BeforeAgent",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "a prompt with no words told",
+      "payload": {
+        "openbar": "kimi",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "prompt": [
+            {
+              "type": "image"
+            }
+          ]
+        }
+      },
+      "args": [
+        "kimi"
+      ],
+      "answer": {
+        "hookSpecificOutput": {
+          "hookEventName": "UserPromptSubmit",
+          "additionalContext": "REQUEST"
+        }
+      }
+    },
+    {
+      "name": "a subagent's prompt",
+      "payload": {
+        "openbar": "qwen",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login",
+          "agent_id": "a1"
+        }
+      },
+      "args": [
+        "qwen"
+      ],
+      "answer": null
+    },
+    {
+      "name": "one prompt and out",
+      "payload": {
+        "openbar": "droid",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "droid",
+        "exec",
+        "fix the login"
+      ],
+      "answer": null
+    },
+    {
+      "name": "arguments nobody can read",
+      "payload": {
+        "openbar": "qwen",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [],
+      "answer": null
+    },
+    {
+      "name": "another hook",
+      "payload": {
+        "openbar": "qwen",
+        "hook": "Stop",
+        "pid": 7,
+        "event": {
+          "session_id": "s1"
+        }
+      },
+      "args": [
+        "qwen"
+      ],
+      "answer": null
+    },
+    {
+      "name": "an agent with no way in",
+      "payload": {
+        "openbar": "grok",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "grok"
+      ],
+      "answer": null
+    },
+    {
+      "name": "the TRAE IDE, not known to take one",
+      "payload": {
+        "openbar": "trae",
+        "hook": "UserPromptSubmit",
+        "pid": 7,
+        "event": {
+          "session_id": "s1",
+          "cwd": "/w",
+          "prompt": "fix the login"
+        }
+      },
+      "args": [
+        "trae"
+      ],
+      "answer": null
+    }
+  ],
+  "headless": [
+    {
+      "args": [
+        "gemini"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/gemini",
+        "--model",
+        "pro"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/gemini",
+        "-p",
+        "hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "gemini",
+        "--prompt=hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "gemini",
+        "-i",
+        "run the tests"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "gemini",
+        "run the tests"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "gemini",
+        "-m",
+        "pro",
+        "-y"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "opencode",
+        "run",
+        "hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "opencode",
+        "--model",
+        "mock/m",
+        "run",
+        "hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "opencode",
+        "/w/app"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "bun",
+        "/$bunfs/root/kilo",
+        "run",
+        "hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "kilo",
+        "serve",
+        "--port",
+        "0"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "amp",
+        "-x",
+        "hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "pi",
+        "--mode",
+        "json"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "kiro-cli",
+        "chat",
+        "--no-interactive",
+        "hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "codebuddy",
+        "-pc"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "codebuddy",
+        "-c"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "devin",
+        "--permission-mode",
+        "auto"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "python3",
+        "/usr/bin/hermes",
+        "chat",
+        "-q",
+        "hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "qwen",
+        "--output-format",
+        "json"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "traecli",
+        "exec",
+        "hi"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "droid",
+        "-r"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "codex",
+        "-p",
+        "work"
+      ],
+      "headless": false,
+      "codex": true
+    },
+    {
+      "args": [
+        "codex",
+        "exec",
+        "hi"
+      ],
+      "headless": true,
+      "codex": true
+    },
+    {
+      "args": [
+        "pi",
+        "",
+        "",
+        "-p"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "pi",
+        ""
+      ],
+      "headless": true
+    },
+    {
+      "args": [],
+      "headless": true
+    },
+    {
+      "args": [
+        "/Applications/Cursor.app/Contents/Frameworks/Cursor Helper",
+        "--type=utility",
+        "--utility-sub-type=node.mojom.NodeService"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "bun",
+        "/$bunfs/root/src/cli/tui/worker.js"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/pi",
+        "--provider",
+        "mock",
+        "--model",
+        "m"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/codebuddy",
+        "--dangerously-skip-permissions"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/dsh",
+        "headless",
+        "run the tests"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/dsh",
+        "--profile",
+        "headless",
+        "run the tests"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/dsh",
+        "sdk"
+      ],
+      "headless": true
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/dsh",
+        "--profile",
+        "tui",
+        "--resume",
+        "s1"
+      ],
+      "headless": false
+    },
+    {
+      "args": [
+        "node",
+        "/usr/bin/dsh",
+        "web",
+        "--port",
+        "8080"
+      ],
+      "headless": false
+    }
+  ]
+}

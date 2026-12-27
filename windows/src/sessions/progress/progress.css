@@ -708,3 +708,10 @@
     transition: none;
   }
 }
+
+/* What the session did and wants (#658), two lines on its tile. */
+.p-away-tile .p-away-sentence {
+  width: 100%;
+  font-size: 10.5px;
+  text-align: center;
+}

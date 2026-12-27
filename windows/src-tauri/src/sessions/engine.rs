@@ -16,6 +16,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::handoff::{EditSeen, Ledgers};
+use super::sentence;
 use super::teams::{self, MateState, Team, TeamState, Teammate};
 
 use super::models::{
@@ -101,6 +102,8 @@ struct Activity {
     last_text: Option<String>,
     /// When those words were said (#309).
     last_text_at: Option<Time>,
+    /// Claude Code's own recap, and when it was written (#658).
+    recap: Option<(String, Time)>,
     chat: Vec<ChatMessage>,
     /// Messages said so far, which numbers the next one.
     said: i64,
@@ -154,6 +157,7 @@ impl Activity {
             title: None,
             last_text: None,
             last_text_at: None,
+            recap: None,
             chat: Vec::new(),
             said: 0,
             branch: None,
@@ -593,6 +597,7 @@ impl Engine {
             entry.title = None;
             entry.last_text = None;
             entry.last_text_at = None;
+            entry.recap = None;
             entry.chat.clear();
             for job in entry.background.values_mut() {
                 job.label = None;
@@ -1024,6 +1029,17 @@ fn session(
             None
         },
         last_text_at: entry.last_text_at.filter(|_| previews),
+        sentence: None,
+        asks: false,
+        needs_answer: false,
+        recap: entry
+            .recap
+            .as_ref()
+            .filter(|(_, at)| {
+                previews && sentence::recap_holds(*at, entry.turn_started, entry.turn_ended)
+            })
+            .map(|(text, _)| text.clone()),
+        turn_done: entry.completed,
         hooked: entry.hooked,
         chat: if previews {
             entry.chat.clone()
@@ -1116,6 +1132,13 @@ fn apply_fact(fact: &TranscriptFact, previews: bool, entry: &mut Activity) {
         TranscriptFact::ToolStarted(tool) => start(tool.clone(), previews, entry),
         TranscriptFact::ToolFinished { id, at, failed } => finish(id, *at, *failed, entry),
         TranscriptFact::ToolStopped(id) => entry.handoff.stopped(id),
+        TranscriptFact::Recap { text, at } => {
+            // It says nothing of whether the session works: an older one
+            // read late never replaces a newer.
+            if previews && entry.recap.as_ref().is_none_or(|(_, known)| known <= at) {
+                entry.recap = Some((text.clone(), *at));
+            }
+        }
         TranscriptFact::Text {
             text,
             at,
@@ -1812,6 +1835,63 @@ mod tests {
 
     fn ask(request: &str, summary: &str, offers_always: bool, since: f64) -> Permission {
         Permission::new(request, "Bash", Some(summary), offers_always, at(since))
+    }
+
+    #[test]
+    fn a_recap_stays_with_the_turn_it_followed() {
+        let mut engine = Engine::default();
+        engine.set_policy(ContentPolicy { previews: true });
+        engine.ingest_records(vec![record(IDLE, 0.0)], at(0.0));
+        engine.ingest_hook(hook(HookEvent::PromptSubmitted, 1.0), at(1.0));
+        engine.ingest_hook(
+            hook(
+                HookEvent::Stopped {
+                    last_text: Some("Fixed it.".into()),
+                },
+                5.0,
+            ),
+            at(5.0),
+        );
+        let recap = |text: &str, seconds: f64| TranscriptFact::Recap {
+            text: text.into(),
+            at: at(seconds),
+        };
+        assert_eq!(only(&mut engine, 6.0).unwrap().recap, None);
+        engine.ingest_facts("s1", &[recap("Login fixed.", 200.0)], at(200.0));
+        let shown = only(&mut engine, 201.0).unwrap();
+        assert_eq!(shown.recap.as_deref(), Some("Login fixed."));
+        assert!(
+            shown.turn_done && shown.turn_ended_at == Some(at(5.0)),
+            "it begins no turn"
+        );
+        engine.ingest_facts("s1", &[recap("Older.", 100.0)], at(202.0));
+        assert_eq!(
+            only(&mut engine, 203.0).unwrap().recap.as_deref(),
+            Some("Login fixed.")
+        );
+        engine.ingest_hook(hook(HookEvent::PromptSubmitted, 210.0), at(210.0));
+        assert_eq!(
+            only(&mut engine, 211.0).unwrap().recap,
+            None,
+            "the next prompt came"
+        );
+        engine.ingest_facts("s1", &[recap("Late.", 212.0)], at(212.0));
+        engine.ingest_hook(
+            hook(HookEvent::Stopped { last_text: None }, 220.0),
+            at(220.0),
+        );
+        assert_eq!(
+            only(&mut engine, 221.0).unwrap().recap,
+            None,
+            "it was of the turn before"
+        );
+        engine.ingest_facts("s1", &[recap("Now.", 400.0)], at(400.0));
+        engine.purge_content();
+        assert_eq!(
+            only(&mut engine, 401.0).unwrap().recap,
+            None,
+            "previews went off"
+        );
     }
 
     // ClaudeSessionEngineTests.swift: Openbar started long after the session

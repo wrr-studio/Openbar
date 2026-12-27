@@ -1157,6 +1157,13 @@ enum NotchCapsuleLayout {
         return CGSize(width: min(limit, max(resting, wanted)), height: geometry.stripHeight)
     }
 
+    /// A finished turn's notice with its sentence below the row (#658).
+    static func noticeSurface(row: CGSize, sentence: NotchSentenceWords, geometry: NotchGeometry) -> CGSize {
+        let width = NotchNoticeSentence.width(sentence, strip: row.width, limit: availableWidth(geometry))
+        return CGSize(width: width, height: row.height + NotchNoticeSentence.height(sentence, width: width)
+                      + (geometry.floatingGap ?? 0))
+    }
+
     static func barsHeight(_ geometry: NotchGeometry) -> CGFloat { min(16, max(6, geometry.stripBodyHeight - 8)) }
 
     /// Two working agents share a smaller mark, each in a frame wider than it.

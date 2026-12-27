@@ -479,21 +479,22 @@ enum PhoneApprovalTests {
                                                               "cwd": "/w"])) ?? Data()
             }
             let at = start
-            suite.expect(PhoneHint.reply(to: hook("s1", "hi"), origins: origins, now: at) == nil, "nothing from the phone, no hint")
+            suite.expect(PhoneHint.hint(for: hook("s1", "hi"), origins: origins, now: at) == nil, "nothing from the phone, no hint")
             origins.note(session: "s1", text: "  Show me\n\nthe  result ", at: at)
-            suite.expect(PhoneHint.reply(to: hook("s2", "Show me the result"), origins: origins, now: at) == nil,
+            suite.expect(PhoneHint.hint(for: hook("s2", "Show me the result"), origins: origins, now: at) == nil,
                          "another session's prompt isn't the one")
-            suite.expect(PhoneHint.reply(to: hook("s1", "Show me the result", event: "Stop"), origins: origins, now: at) == nil,
+            suite.expect(PhoneHint.hint(for: hook("s1", "Show me the result", event: "Stop"), origins: origins, now: at) == nil,
                          "only the prompt hook")
-            suite.expect(PhoneHint.reply(to: hook("s1", "Show me something else"), origins: origins, now: at) == nil,
+            suite.expect(PhoneHint.hint(for: hook("s1", "Show me something else"), origins: origins, now: at) == nil,
                          "other words aren't the phone's")
-            let reply = PhoneHint.reply(to: hook("s1", "Show me the\nresult"), origins: origins, now: at.addingTimeInterval(59))
+            let hint = PhoneHint.hint(for: hook("s1", "Show me the\nresult"), origins: origins, now: at.addingTimeInterval(59))
+            let reply = hint.map { PhoneHint.hookReply([$0]) }
             let answer = reply.flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
             let output = answer?["hookSpecificOutput"] as? [String: Any]
             suite.expect(answer?.count == 1 && output?.count == 2 && output?["hookEventName"] as? String == "UserPromptSubmit"
                              && output?["additionalContext"] as? String == PhoneHint.text,
                          "the phone's prompt gets the hint as context: \(String(decoding: reply ?? Data(), as: UTF8.self))")
-            suite.expect(PhoneHint.reply(to: hook("s1", "Show me the result"), origins: origins, now: at) == nil, "told once")
+            suite.expect(PhoneHint.hint(for: hook("s1", "Show me the result"), origins: origins, now: at) == nil, "told once")
             origins.note(session: "s1", text: "late", at: at)
             suite.expect(!origins.take(session: "s1", prompt: "late", at: at.addingTimeInterval(61)) && origins.isEmpty,
                          "a minute on, it's forgotten")

@@ -42,21 +42,19 @@ struct NotchNoticeView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            leading
-                .padding(.leading, notice.inset(wing: wings.leading, geometry: geometry))
-                .padding(.trailing, notice.cameraGap)
-                .frame(width: wings.leading, height: geometry.stripHeight)
-                .clipped()
-            Color.clear.frame(width: geometry.noticeCameraGap)
-            trailing
-                .padding(.trailing, notice.inset(wing: wings.trailing, geometry: geometry))
-                .padding(.leading, notice.cameraGap)
-                .frame(width: wings.trailing, height: geometry.stripHeight)
-                .clipped()
+        VStack(spacing: 0) {
+            strip
+            // What a finished turn did and wants (#658), across the island.
+            if let sentence = notice.sentence {
+                let width = notice.size(in: geometry).width
+                NotchSentenceText(words: sentence, lines: NotchNoticeSentence.lines, size: NotchNoticeSentence.size,
+                                  alignment: .center, width: width - NotchNoticeSentence.padInline * 2)
+                    .frame(width: width - NotchNoticeSentence.padInline * 2,
+                           height: NotchNoticeSentence.text(sentence, width: width))
+                    .padding(.bottom, NotchNoticeSentence.padBottom)
+            }
         }
         .foregroundStyle(.white)
-        .frame(height: geometry.stripHeight)
         // Each side is as wide as what it shows, so the island reaches
         // further toward the wider one and the camera's gap stays over it.
         .offset(x: (wings.trailing - wings.leading) / 2)
@@ -71,6 +69,24 @@ struct NotchNoticeView: View {
         .id(notice.event)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(notice.accessibilityText)
+        .help(notice.sentence?.text ?? "")
+    }
+
+    private var strip: some View {
+        HStack(spacing: 0) {
+            leading
+                .padding(.leading, notice.inset(wing: wings.leading, geometry: geometry))
+                .padding(.trailing, notice.cameraGap)
+                .frame(width: wings.leading, height: geometry.stripHeight)
+                .clipped()
+            Color.clear.frame(width: geometry.noticeCameraGap)
+            trailing
+                .padding(.trailing, notice.inset(wing: wings.trailing, geometry: geometry))
+                .padding(.leading, notice.cameraGap)
+                .frame(width: wings.trailing, height: geometry.stripHeight)
+                .clipped()
+        }
+        .frame(height: geometry.stripHeight)
     }
 
     @ViewBuilder private var leading: some View {

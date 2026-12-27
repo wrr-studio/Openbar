@@ -28,7 +28,7 @@ import { presentedSnapshot } from "./presentation";
 import { showing } from "./queue";
 import "./sessions.css";
 import "./progress/progress.css";
-import { AwayLeading, AwayPage, AwayTrailing } from "./progress/AwayCard";
+import { AwayAgain, AwayLeading, AwayPage, AwayTrailing } from "./progress/AwayCard";
 
 function useFocusedSession() {
   const focused = useSessions((s) => s.focused);
@@ -94,6 +94,7 @@ function Leading() {
       <span className="r-band">
         <GroupingSwitch />
         <RecentToggle />
+        <AwayAgain />
       </span>
     );
   }

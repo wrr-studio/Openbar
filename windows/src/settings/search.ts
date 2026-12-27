@@ -93,6 +93,12 @@ function settingsByPage(claudeDesktop: boolean): Record<SettingsPageId, Setting[
       [sessions.limits, sessions.limitsCaption, pages.list],
       [sessions.buddies, sessions.buddiesCaption, pages.list],
       [sessions.previews, sessions.previewsCaption, pages.list],
+      // One sentence for a finished turn (#658): found by "summary" and "TL;DR" too.
+      [
+        t("windows.settings.sessions.shortSummary"),
+        `summary recap TL;DR ${t("windows.settings.sessions.shortSummaryCaption")}`,
+        pages.list,
+      ],
       [sessions.awayCard, sessions.awayCardCaption, pages.list],
       [sounds, t("windows.settings.sessions.sounds.caption")],
       // Session sounds and their packs (#409): found by "sound", "pack", "ZIP" or "WAV".

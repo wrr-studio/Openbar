@@ -22,8 +22,9 @@ import { Clawd, useWinterOutfits } from "./clawd/Clawd";
 import { type Character, type ClawdCostume, characterOf, resolvedCostume } from "./clawd/costume";
 import { motionForPhase, spriteExtent } from "./clawd/sprite";
 import { FINISHED_TINT, LIMITED_TINT, openCount, providerTint, SCHEDULED_TINT, WAITING_TINT } from "./format";
-import { GaugeFill, HandFill, MARK_SCALE, markOf } from "./glyphs";
+import { GaugeFill, HandFill, MARK_SCALE, markOf, QuestionFill } from "./glyphs";
 import { presentedSnapshot } from "./presentation";
+import { asksYou } from "./sentence";
 import { S } from "./strings";
 import { useSessions } from "./store";
 import { currentStripLimit } from "./stripLimit";
@@ -35,10 +36,12 @@ import { type Provider, type Session } from "./types";
 export const SIDE_FIGURES_SHOWN = 3;
 
 const waiting = (s: Session) => !!s.permission || s.phase.startsWith("waiting");
+/** Ended on a question to the person (#658); a muted one never counts as waiting. */
+const asks = (s: Session) => !s.quiet && asksYou(s);
 const working = (s: Session) => s.phase === "generating" || s.phase === "runningTool" || s.phase === "background";
-const rank = (s: Session) => (waiting(s) ? 0 : working(s) ? 1 : s.phase === "limited" ? 2 : 3);
+const rank = (s: Session) => (waiting(s) ? 0 : asks(s) ? 1 : working(s) ? 2 : s.phase === "limited" ? 3 : 4);
 
-/** The sessions the strip stands up for, most pressing first: waiting, at work, stopped by a limit, done. */
+/** The sessions the strip stands up for, most pressing first: waiting, asking, at work, stopped by a limit, done. */
 export function sideSessions(sessions: readonly Session[]): Session[] {
   return sessions
     .filter((s) => s.quiet?.mode !== "hide" && s.phase !== "idle")
@@ -81,14 +84,22 @@ function costumeOf(session: Session, kept: string | undefined) {
 
 /** Each agent's sessions in one group, waiting ones in their own, in the strip's order. */
 function markGroups(list: Session[]) {
-  const groups: { key: string; provider: Provider; waits: boolean; limited: boolean; n: number }[] = [];
+  const groups: {
+    key: string;
+    provider: Provider;
+    waits: boolean;
+    asks: boolean;
+    limited: boolean;
+    n: number;
+  }[] = [];
   for (const s of list) {
     const waits = waiting(s);
     const limited = !waits && s.phase === "limited";
-    const key = waits ? "waiting" : limited ? "limited" : s.provider;
+    const question = asks(s);
+    const key = waits ? "waiting" : question ? "asking" : limited ? "limited" : s.provider;
     const group = groups.find((g) => g.key === key);
     if (group) group.n++;
-    else groups.push({ key, provider: s.provider, waits, limited, n: 1 });
+    else groups.push({ key, provider: s.provider, waits, asks: question, limited, n: 1 });
   }
   return groups;
 }
@@ -144,15 +155,15 @@ export function SessionsSide({ geometry, size }: { geometry: Geometry; size: Siz
 
   if (mode === "off" || list.length === 0) {
     for (const g of markGroups(list)) {
-      const tint = g.waits ? WAITING_TINT : g.limited ? LIMITED_TINT : providerTint(g.provider);
-      const Mark = g.waits ? HandFill : g.limited ? GaugeFill : markOf(g.provider);
-      const scale = g.waits || g.limited ? 1 : MARK_SCALE[g.provider];
+      const tint = g.waits || g.asks ? WAITING_TINT : g.limited ? LIMITED_TINT : providerTint(g.provider);
+      const Mark = g.waits ? HandFill : g.asks ? QuestionFill : g.limited ? GaugeFill : markOf(g.provider);
+      const scale = g.waits || g.asks || g.limited ? 1 : MARK_SCALE[g.provider];
       items.push({
         key: g.key,
         length: mark + 3 + countLength(frame),
         node: (
           <span className="side-mark" style={{ color: tint, gap: 3 }}>
-            <Mark size={Math.min(frame.inner, mark * scale)} working={!g.waits && !g.limited} />
+            <Mark size={Math.min(frame.inner, mark * scale)} working={!g.waits && !g.asks && !g.limited} />
             <b style={{ fontSize: frame.text, lineHeight: SIDE_LINE }}>{g.n}</b>
           </span>
         ),
@@ -162,19 +173,20 @@ export function SessionsSide({ geometry, size }: { geometry: Geometry; size: Siz
     for (const s of list.slice(0, SIDE_FIGURES_SHOWN)) {
       const { character, costume } = costumeOf(s, costumes[s.id]);
       const box = figureBox(costume, character, frame, geometry.input.devicePixelRatio, capsule);
-      const done = s.phase === "finished";
+      const question = asks(s);
+      const done = s.phase === "finished" && !question;
       items.push({
         key: s.id,
         length: box.height,
         node: (
           <span
-            className={`side-figure${waiting(s) ? " is-waiting" : ""}${done ? " is-done" : ""}`}
+            className={`side-figure${waiting(s) || question ? " is-waiting" : ""}${done ? " is-done" : ""}`}
             style={{ width: box.width, height: box.height, "--side-glow": WAITING_TINT } as CSSProperties}
           >
             <Clawd
               character={character}
               costume={costume}
-              motion={motionForPhase(s.phase)}
+              motion={motionForPhase(question ? "waitingInput" : s.phase)}
               seed={s.id}
               since={s.phaseSince * 1000}
               cheer={done ? s.phaseSince * 1000 : null}

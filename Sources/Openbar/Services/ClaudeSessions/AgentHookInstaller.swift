@@ -399,15 +399,23 @@ enum AgentHookInstaller {
         let quoted = "'" + socket.replacingOccurrences(of: "'", with: "'\\''") + "'"
         let tag = via.flatMap { isTag($0) ? "\"\(AgentHookMessage.viaKey)\":\"\($0)\"," : nil } ?? ""
         let head = "{\"\(AgentHookMessage.key)\":\"\(provider.rawValue)\",\"hook\":\"\(event)\",\"pid\":%d,\(tag)\"event\":"
+        if provider == .antigravity, event == "PreInvocation" {
+            // Before each call to its model Antigravity takes words for it:
+            // the island's, when it has any within a second (#658).
+            return "answer=$({ printf '\(head)' \"$PPID\"; cat; printf '}'; } | /usr/bin/nc -w 1 -U \(quoted) 2>/dev/null); "
+                + "[ -n \"$answer\" ] || answer='\(antigravityAnswer(event))'; printf '%s' \"$answer\"; exit 0 \(marker(bundle: bundle))"
+        }
         if provider == .antigravity {
             // The answer goes out first, whatever the island does, and the
             // island gets at most two seconds: Antigravity waits on its hooks.
             return "printf '\(antigravityAnswer(event))'; { printf '\(head)' \"$PPID\"; cat; printf '}'; } "
                 + "| /usr/bin/nc -w 2 -U \(quoted) >/dev/null 2>&1; exit 0 \(marker(bundle: bundle))"
         }
-        // Kimi Code puts what a prompt's hook prints into the model's context: nothing is printed.
-        // So does Kiro CLI, whose permission hook alone prints the island's answer.
-        let quiet = provider == .kimi || (provider == .kiro && event != "PermissionRequest") ? " >/dev/null" : ""
+        // Kimi Code and Kiro CLI put what a hook prints into the model's
+        // context: only a prompt's prints the island's words for it (#658),
+        // and Kiro's permission hook the island's answer.
+        let prints = event == "UserPromptSubmit" || (provider == .kiro && event == "PermissionRequest")
+        let quiet = (provider == .kimi || provider == .kiro) && !prints ? " >/dev/null" : ""
         if provider == .copilot {
             // Copilot CLI names its version to its hooks: the island answers
             // its dialog only from releases it was checked with (#417).

@@ -48,6 +48,17 @@ const ACTIVITY =
   /^(session\.(created|inbox\.enqueued|execution\.\w+|step\.\w+|tool\.[\w.]+|text\.ended)|permission\.asked|form\.created)$/;
 
 const clip = (text) => (typeof text === "string" ? text.slice(0, LIMIT) : undefined);
+// A long reply keeps its last paragraph too, where its one line or its question is (#658).
+const clipReply = (text) => {
+  if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+  const whole = text.trimEnd();
+  const at = whole.lastIndexOf("\n\n");
+  const end = whole.slice(at + 2).trim();
+  if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+  const start = clip(text).slice(0, LIMIT - end.length - 8);
+  const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+  return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+};
 const clipPatch = (text) => (typeof text === "string" ? text.slice(0, PATCH_LIMIT) : undefined);
 const scalarCount = (text) => {
   let count = 0;
@@ -323,7 +334,17 @@ function link({ directory, version, prompt, hand }) {
     waiting.clear();
   };
 
-  return { known, post, listen, permission, replied, deleted, stop };
+  // The last line the island asks a finished turn for (#658), when it wants one and a person
+  // sits here, which it tells by these arguments. The prompt waits for it a second at most.
+  const lastLine = async (session, text) => {
+    const answer = await Promise.race([
+      send({ kind: "line", session, text: clip(text), args: process.argv }, true),
+      sleep(1000),
+    ]);
+    return answer && typeof answer.line === "string" && answer.line ? answer.line : undefined;
+  };
+
+  return { known, post, listen, permission, replied, deleted, stop, lastLine };
 }
 
 // OpenCode 1: one plugin per OpenCode process, told of each event by its `event` hook.
@@ -343,10 +364,29 @@ const OpenbarIsland = async ({ client, directory }) => {
         body: { response: reply },
       }),
   });
-  const { known, post } = island;
+  const { known, post, lastLine } = island;
   void island.listen();
 
   return {
+    "chat.message": async (input, output) => {
+      const session = input && input.sessionID;
+      const parts = output && output.parts;
+      if (!session || children.has(session) || !Array.isArray(parts)) return;
+      const typed = parts.find((part) => part && part.type === "text" && !part.synthetic);
+      const last = parts[parts.length - 1];
+      if (!typed || typeof last.id !== "string") return;
+      const text = await lastLine(session, typed.text);
+      // After the person's own parts, which are kept in the order of their ids.
+      if (text)
+        parts.push({
+          id: last.id + "0",
+          sessionID: session,
+          messageID: last.messageID,
+          type: "text",
+          text,
+          synthetic: true,
+        });
+    },
     event: async ({ event }) => {
       const p = event.properties ?? {};
       const info = p.info ?? {};
@@ -406,7 +446,7 @@ const OpenbarIsland = async ({ client, directory }) => {
             const role = roles.get(part.messageID);
             if (role === "user") return post({ kind: "prompt", session, text: clip(part.text) }, "text:" + part.id);
             if (role === "assistant" && part.time && part.time.end)
-              return post({ kind: "reply", session, text: clip(part.text) }, "text:" + part.id);
+              return post({ kind: "reply", session, text: clipReply(part.text) }, "text:" + part.id);
           }
           return;
         }
@@ -600,7 +640,7 @@ function heard(shared, event) {
     }
     case "session.text.ended":
       if (typeof d.text === "string" && d.text)
-        post({ kind: "reply", ...at, text: clip(d.text) }, "text:" + d.assistantMessageID + ":" + d.ordinal);
+        post({ kind: "reply", ...at, text: clipReply(d.text) }, "text:" + d.assistantMessageID + ":" + d.ordinal);
       return;
     case "permission.asked":
       return island.permission(request(d, state.directory), session);

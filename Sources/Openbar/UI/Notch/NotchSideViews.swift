@@ -22,7 +22,8 @@ enum NotchSideContent {
     /// at work, stopped by a limit, done. Idle and hidden ones stay out.
     static func sessions(_ sessions: [ClaudeSession]) -> [ClaudeSession] {
         func rank(_ session: ClaudeSession) -> Int {
-            session.phase.isWaiting ? 0 : session.phase.isActive ? 1 : session.phase == .limited ? 2 : 3
+            session.phase.isWaiting ? 0 : NotchClaudeSessionsSupport.asks(session) ? 1 : session.phase.isActive ? 2
+                : session.phase == .limited ? 3 : 4
         }
         return sessions.enumerated()
             .filter { $0.element.phase != .idle && $0.element.quiet?.mode != .hide }
@@ -43,7 +44,8 @@ enum NotchSideContent {
         insertion: .scale(scale: 0.2, anchor: .bottom).combined(with: .opacity),
         removal: .scale(scale: 0.5, anchor: .bottom).combined(with: .opacity))
 
-    /// Each agent's sessions in one group, waiting and stopped ones in their own, for figures off.
+    /// Each agent's sessions in one group, waiting ones, ones that ended on a
+    /// question (#658) and stopped ones in their own, for figures off.
     struct MarkGroup: Identifiable {
         let id: String
         let provider: ClaudeSessionProvider
@@ -54,9 +56,11 @@ enum NotchSideContent {
     static func markGroups(_ list: [ClaudeSession]) -> [MarkGroup] {
         var groups: [MarkGroup] = []
         for session in list {
-            let key = session.phase.isWaiting ? "waiting" : session.phase == .limited ? "limited" : session.provider.rawValue
+            let asks = NotchClaudeSessionsSupport.asks(session)
+            let key = session.phase.isWaiting ? "waiting" : asks ? "asking" : session.phase == .limited ? "limited"
+                : session.provider.rawValue
             if let index = groups.firstIndex(where: { $0.id == key }) { groups[index].count += 1 }
-            else { groups.append(MarkGroup(id: key, provider: session.provider, phase: session.phase, count: 1)) }
+            else { groups.append(MarkGroup(id: key, provider: session.provider, phase: asks ? .waitingInput : session.phase, count: 1)) }
         }
         return groups
     }
@@ -262,7 +266,8 @@ struct NotchSideSessions: View {
             ForEach(NotchSideContent.markGroups(list)) { group in
                 VStack(spacing: 3) {
                     if group.phase.isWaiting {
-                        Image(systemName: "hand.raised.fill").font(.system(size: 13, weight: .semibold))
+                        Image(systemName: group.id == "asking" ? NotchSentenceFit.mark : "hand.raised.fill")
+                            .font(.system(size: 13, weight: .semibold))
                     } else if group.phase == .limited {
                         Image(systemName: "gauge.with.dots.needle.100percent").font(.system(size: 13, weight: .semibold))
                     } else {
@@ -286,14 +291,14 @@ struct NotchSideSessions: View {
                            cheer: NotchClaudeSessionsSupport.cheer(session), bubbles: false,
                            size: box.size, fit: (box.pixel, box.origin), still: mode == .still)
                     .background {
-                        // A session that waits glows amber behind its figure.
-                        if session.phase.isWaiting {
-                            NotchSideGlow(tint: session.phase.tint(for: session.provider))
+                        // A session that waits, or asks something, glows amber behind its figure.
+                        if session.phase.isWaiting || NotchClaudeSessionsSupport.asks(session) {
+                            NotchSideGlow(tint: ClaudeSessionPhase.waitingPermission.tint)
                                 .padding(-4)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
-                        if session.phase == .finished {
+                        if session.phase == .finished, !NotchClaudeSessionsSupport.asks(session) {
                             // Amber when the turn left something open (#404).
                             Circle().fill((session.handoff?.openCount ?? 0) > 0
                                           ? NotchSessionHandoffBlock.amber : session.phase.tint)
@@ -583,13 +588,15 @@ struct NotchSideNoticeCard: View {
                        style: NotchSideNoticeStyle = .current()) -> NotchSideNotice.Layout {
         let words = text(notice, style: style)
         let level = notice.level != nil && notice.notification == nil
+        // The column is too slim for a sentence at a size one can read (#658):
+        // its tooltip has it whole.
         switch style {
         case .compact:
             return NotchSideNotice.column(title: words.title, detail: words.detail, mark: mark(notice, style: style),
                                           level: level, geometry: geometry)
         case .card:
             return NotchSideNotice.layout(title: words.title, detail: words.detail, mark: mark(notice, style: style),
-                                          level: level, geometry: geometry)
+                                          level: level, geometry: geometry, sentence: notice.sentence)
         }
     }
 
@@ -660,6 +667,12 @@ struct NotchSideNoticeCard: View {
                                 .foregroundStyle(notice.voice?.muted == true ? NotchVoiceMarks.mutedTint : .white.opacity(0.75))
                                 .lineLimit(NotchSideNotice.lines)
                                 .fixedSize(horizontal: false, vertical: true)
+                        }
+                        // What a finished turn did and wants (#658).
+                        if let sentence = notice.sentence {
+                            NotchSentenceText(words: sentence, lines: NotchSideNotice.sentenceLines,
+                                              size: NotchNoticeSentence.size, width: layout.textWidth)
+                                .frame(height: CGFloat(layout.sentenceLines) * NotchSideNotice.detailLine, alignment: .topLeading)
                         }
                         if let level = notice.level, notice.notification == nil {
                             NotchMeter(value: level, height: 5, tint: tint)

@@ -163,7 +163,10 @@ struct NotchClaudeSessionsView: View {
     private var bandLeading: some View {
         HStack(spacing: 6) {
             NotchSessionGroupingSwitch(text: text)
-            if !preview { NotchRecentToggle(text: text) }
+            if !preview {
+                NotchRecentToggle(text: text)
+                NotchAwayAgainButton(text: text)
+            }
         }
     }
 
@@ -363,6 +366,7 @@ struct NotchClaudeSessionRow: View {
                                  session.ended != nil ? text.endedMark : text.phase(session.phase)]
                 .compactMap { $0 }.joined(separator: ", "))
             .accessibilityValue([NotchClaudeSessionFormat.activity(session, text: text, title: session.title != name, now: now),
+                                 saysSentence ? session.sentence?.text : nil,
                                  NotchSessionRunningMark.spoken(session, text: text)]
                 .compactMap { $0 }.joined(separator: ", "))
             if quickDecision, let permission = session.permission {
@@ -400,6 +404,10 @@ struct NotchClaudeSessionRow: View {
     }
 
     private var quickDecision: Bool { session.permission?.fitsOnALine == true }
+
+    /// A finished turn's sentence takes the second line, and the state goes
+    /// to the end of the first (#658).
+    private var saysSentence: Bool { NotchClaudeSessionsSupport.rowSaysSentence(session) }
 
     /// The second line, with what the last turn left open in amber (#404).
     private var activityLine: Text {
@@ -445,6 +453,14 @@ struct NotchClaudeSessionRow: View {
                         .monospacedDigit()
                         .foregroundStyle(session.tint)
                 }
+                if saysSentence {
+                    activityLine
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(session.asksYou ? session.tint : .white.opacity(0.55))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                }
             }
             HStack(spacing: 6) {
                 // The project first, in its own color, so sessions of one
@@ -457,11 +473,17 @@ struct NotchClaudeSessionRow: View {
                 // Then where it works: the branch, and a worktree's name (#233).
                 NotchSessionBranchChip(session: session)
                     .layoutPriority(2)
-                activityLine
-                    .foregroundStyle(session.phase.isWaiting || session.phase == .limited ? session.tint : .secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .layoutPriority(1)
+                if saysSentence {
+                    NotchSessionSentence(session: session, text: text, lines: 1, size: 10.5)
+                        .layoutPriority(1)
+                } else {
+                    activityLine
+                        .foregroundStyle(session.phase.isWaiting || session.phase == .limited || session.asksYou
+                                         ? session.tint : .secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                }
             }
             .font(.system(size: 10.5))
         }
@@ -636,8 +658,9 @@ extension ClaudeSessionProvider {
 }
 
 extension ClaudeSession {
-    /// The session's phase in its agent's color.
-    var tint: Color { phase.tint(for: provider) }
+    /// The session's phase in its agent's color; a turn that ended on a
+    /// question wears the amber of a wait (#658).
+    var tint: Color { look.tint(for: provider) }
 }
 
 extension NotchClaudeSessionsSupport.StripItem {
@@ -678,6 +701,8 @@ enum NotchClaudeSessionFormat {
         let items = NotchClaudeSessionsSupport.stripReading(counts).map { item in
             if item.open { return text.handoffOpen(item.count) }
             if item.scheduled { return text.scheduledCount(item.count) }
+            // Only turns that ended on a question are counted as this (#658).
+            if item.phase == .waitingInput { return "\(text.asksYou): \(item.count)" }
             let reading = "\(item.count) \(text.phase(item.phase))"
             return item.provider.map { "\(reading) (\(text.agent($0)))" } ?? reading
         }
@@ -705,7 +730,8 @@ enum NotchClaudeSessionFormat {
     static func phaseName(_ session: ClaudeSession, text: NotchClaudeSessionStrings) -> String {
         // Its agent exited; it stays while something it left runs (#440).
         if session.ended != nil { return text.endedMark }
-        return NotchClaudeSessionsSupport.backgroundPhase(session, text: text) ?? text.phase(session.phase)
+        return NotchClaudeSessionsSupport.backgroundPhase(session, text: text)
+            ?? (session.asksYou ? text.asksYou : text.phase(session.phase))
     }
 
     /// The handoff a session's page shows: its last turn's, once it ended
@@ -763,7 +789,8 @@ enum NotchClaudeSessionFormat {
         case .finished, .idle:
             // Stopped from the island, until the session's next turn (#309).
             if session.stoppedAt != nil { parts.append(text.stoppedByYou) }
-            if showsTitle, let title = session.title { parts.append(title) }
+            // The sentence says what the title would, and the row draws it itself (#658).
+            if showsTitle, session.sentence == nil, let title = session.title { parts.append(title) }
             if session.cost > 0 { parts.append(AgentFormat.cost(session.cost)) }
         }
         // A dev server or an emulator left running, which is not work; the

@@ -1420,7 +1420,7 @@ impl Watcher {
                     last_text: policy
                         .previews
                         .then(|| {
-                            super::models::preview(
+                            super::models::reply(
                                 history.last_reply.as_deref(),
                                 super::transcript::REPLY_LIMIT,
                             )

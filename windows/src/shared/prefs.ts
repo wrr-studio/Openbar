@@ -40,6 +40,8 @@ import {
 export interface SessionPrefs extends SessionSoundPrefs {
   /** Show what sessions say and run; off keeps only names and phases. */
   previews: boolean;
+  /** One sentence for a turn that ended (#658): off, when there is one, or asked of the agent. */
+  shortSummary: ShortSummary;
   keepAwakeWhileAgentsWork: boolean;
   /** Continue a session the plan's limit stopped once the limit resets (#511). */
   continueAfterLimit: ContinueAfterLimit;
@@ -227,6 +229,10 @@ export type AwayEvent = (typeof AWAY_EVENTS)[number];
 /** Settings › Sessions › Continue after the limit resets (#511). */
 export const CONTINUE_AFTER_LIMIT = ["off", "ask", "always"] as const;
 export type ContinueAfterLimit = (typeof CONTINUE_AFTER_LIMIT)[number];
+
+/** Settings › Sessions › Short summary (#658). */
+export const SHORT_SUMMARY = ["off", "found", "ask"] as const;
+export type ShortSummary = (typeof SHORT_SUMMARY)[number];
 export const AWAY_KINDS = ["discord"] as const;
 export type AwayKind = (typeof AWAY_KINDS)[number];
 export interface AwayChannel {
@@ -265,6 +271,7 @@ export interface ClaudeAccountSetting {
 export const DEFAULT_SESSION_PREFS: SessionPrefs = {
   ...DEFAULT_SOUND_PREFS,
   previews: false,
+  shortSummary: "found",
   keepAwakeWhileAgentsWork: false,
   continueAfterLimit: "off",
   continueAfterLimitText: "continue",
@@ -678,6 +685,7 @@ function sessionPrefs(stored: unknown): SessionPrefs {
   sessions.quietDays = [...new Set(sessions.quietDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
   sessions.phoneEvents = awayEvents(sessions.phoneEvents) ?? [...AWAY_EVENTS];
   sessions.discordEvents = awayEvents(sessions.discordEvents) ?? [...AWAY_EVENTS];
+  if (!SHORT_SUMMARY.includes(sessions.shortSummary)) sessions.shortSummary = "found";
   if (!CONTINUE_AFTER_LIMIT.includes(sessions.continueAfterLimit)) sessions.continueAfterLimit = "off";
   sessions.continueAfterLimitText = sessions.continueAfterLimitText.slice(0, 4000);
   sessions.awayChannels = awayChannels(sessions.awayChannels);

@@ -317,6 +317,16 @@ class Run:
                              self.last_output)
         return " → ".join(names)
 
+    def line_reaches(self):
+        """The island's words for a prompt (#658) reach the model: they are in
+        what the agent sent it, as the person's or the system's."""
+        log = self.root / "requests-allow.jsonl"
+        sent = log.read_text(encoding="utf-8") if log.exists() else ""
+        # Its first sentence: an agent may escape or wrap the rest.
+        if hook_listener.REQUEST.split(". ")[0] not in sent:
+            raise StepFailed("the request for a last line never reached the model", self.last_output)
+        return "in the model's request"
+
     def allow_turn(self):
         names = self.turn("allow")
         expected = PROFILES[self.agent["id"]]["permission"]
@@ -485,6 +495,7 @@ PROFILES: dict[str, dict] = {
         "command": lambda r: ["claude", "-p", "Write openbar-compat.txt", "--output-format", "json"],
         "expect": ["SessionStart", "UserPromptSubmit", "Stop"],
         "permission": CLAUDE_EVENTS,
+        "line": True,
     },
     "gemini": {
         "prepare": gemini_prepare,
@@ -492,11 +503,13 @@ PROFILES: dict[str, dict] = {
                           "GEMINI_CLI_TRUST_WORKSPACE": "true"},
         "command": lambda r: ["gemini", "-p", PROMPT, "--output-format", "json", "--yolo"],
         "expect": ["SessionStart", "BeforeAgent", "BeforeTool", "AfterTool", "AfterAgent"],
+        "line": True,
     },
     "opencode": {
         "prepare": lambda r: write(r.home / ".config" / "opencode" / "opencode.json", opencode_config(r)),
         "command": lambda r: ["opencode", "run", PROMPT],
         "expect": PLUGIN_EVENTS,
+        "line": True,
     },
     # OpenCode 2's turn goes through its background server, where a request
     # waits for the island as it does in OpenCode's terminal UI and app; `opencode
@@ -513,12 +526,16 @@ PROFILES: dict[str, dict] = {
         "prepare": lambda r: write(r.home / ".config" / "kilo" / "kilo.json", opencode_config(r)),
         "command": lambda r: ["kilo", "run", PROMPT],
         "expect": PLUGIN_EVENTS,
+        "line": True,
     },
     "mimo": {
         "prepare": lambda r: write(r.home / ".config" / "mimocode" / "mimocode.json", opencode_config(r)),
         "command": lambda r: ["mimo", "run", PROMPT],
         "expect": PLUGIN_EVENTS,
+        "line": True,
     },
+    # Pi and Oh My Pi ask for a last line only in their terminal UI, which says
+    # so to the plugin: these turns have none.
     "pi": {
         "prepare": pi_prepare,
         "command": lambda r: ["pi", "-p", PROMPT, "--provider", "mock", "--model", "m"],
@@ -530,6 +547,7 @@ PROFILES: dict[str, dict] = {
         "prepare": traecli_prepare,
         "command": lambda r: ["traecli", "exec", "--skip-git-repo-check", PROMPT],
         "expect": ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"],
+        "line": True,
     },
     "ohmypi": {
         "prepare": ohmypi_prepare,
@@ -548,11 +566,13 @@ PROFILES: dict[str, dict] = {
         "env": OPENAI_ENV,
         "command": lambda r: ["qwen", "-p", PROMPT, "--yolo"],
         "expect": ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"],
+        "line": True,
     },
     "codebuddy": {
         "env": lambda r: {"CODEBUDDY_API_KEY": "openbar-mock", "CODEBUDDY_BASE_URL": f"{r.env['MOCK_BASE']}/v1"},
         "command": lambda r: ["codebuddy", "-p", PROMPT, "--dangerously-skip-permissions"],
         "expect": ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"],
+        "line": True,
     },
     "codex": {
         "prepare": codex_prepare,
@@ -561,6 +581,7 @@ PROFILES: dict[str, dict] = {
         "extra": [("app-server: Openbar's client joins", codex_app_server)],
         "expect": ["SessionStart", "UserPromptSubmit", "Stop"],
         "permission": CLAUDE_EVENTS,
+        "line": True,
     },
 }
 
@@ -590,6 +611,8 @@ def run_checks(agent: dict, openbar: str, root: Path, port: int, breaks: str | N
             run.step("turn: Deny", run.deny_turn)
         elif profile.get("command"):
             run.step("headless turn reaches the island", run.headless)
+        if profile.get("line"):
+            run.step("the request for a last line reaches the model", run.line_reaches)
         if installs:
             run.step("still installed", run.still_installed)
     except StepFailed:

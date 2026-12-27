@@ -517,7 +517,9 @@ enum SettingsDirectory {
         let sessions: [(anchor: SettingsSectionAnchor, titles: [String])] = [
             (.sessionsPlacement, [pages.whereTitle, text.placementSetting, text.menuBarOpens, text.liveActivity, text.autoExpand]),
             (.sessionsList, [pages.listTitle, text.groupingSetting, text.recentSetting, text.progressStyle, text.contextUse,
-                             text.limitsSetting, text.contentPreview, text.awayCard]),
+                             text.limitsSetting, text.contentPreview, text.awayCard,
+                             // One sentence for a finished turn (#658): found by "summary" and "TL;DR" too.
+                             text.shortSummary, text.shortSummaryCaption, "summary", "recap", "TL;DR"]),
             (.notchSessionBuddies, [text.buddies, "Clawd", "outfit", "costume"]),
             // Session sounds and their packs (#409): found by "ZIP" and "WAV" too.
             (.sessionsSounds, [sounds.title, sounds.packs, sounds.volume, sounds.restoreDefaults, "ZIP", "WAV"]),

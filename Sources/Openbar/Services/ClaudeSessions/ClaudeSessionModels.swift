@@ -851,6 +851,16 @@ struct ClaudeSession: Equatable, Identifiable {
     var startedAt: Date? = nil
     var turnEndedAt: Date? = nil
     var turnCompleted = false
+    /// The last turn ended by itself, also once the person looked at it (#658).
+    var turnDone = false
+    /// Claude Code's own recap of that turn; gated by content previews.
+    var recap: String? = nil
+    /// What that turn did and wants, in one sentence (SessionSentence).
+    var sentence: SessionSentence? = nil
+    /// That turn ended on a question to the person.
+    var endsAsking = false
+    /// One the agent marked: it can't go on without the answer.
+    var needsAnswer = false
     var tokens: AgentTokens
     var cost: Double
     /// How full the conversation's context is, where the agent says (#308).
@@ -925,6 +935,13 @@ struct ClaudeSession: Equatable, Identifiable {
     /// The same across the whole session, for the enlarged page.
     var sessionHandoff: SessionHandoff? = nil
 
+    /// The last turn ended on a question and the person has not looked at it
+    /// yet: it looks like a session that waits for an answer (#658).
+    var asksYou: Bool { phase == .finished && endsAsking }
+
+    /// The phase it looks like.
+    var look: ClaudeSessionPhase { asksYou ? .waitingInput : phase }
+
     var isMuted: Bool { quiet?.mode == .mute }
     var isHidden: Bool { quiet?.mode == .hide }
     /// Requests answered from the phone, newest last (#214).
@@ -995,12 +1012,14 @@ struct ClaudeSessionCounts: Equatable {
     /// Stopped by the plan's usage limit.
     var limited = 0
     var finished = 0
+    /// Finished on a question to the person (#658); not among `finished`.
+    var asking = 0
     /// What the finished sessions' last turns left open, together (#404).
     var open = 0
     /// Sessions to start later (#512): the closed island shows a clock.
     var scheduled = 0
 
-    var isEmpty: Bool { working + waiting + limited + finished + scheduled == 0 }
+    var isEmpty: Bool { working + waiting + limited + finished + asking + scheduled == 0 }
 
     /// Of `working`, the Codex ones.
     var workingCodex: Int {
@@ -1019,13 +1038,14 @@ struct ClaudeSessionCounts: Equatable {
     }
 
     init(working: Int = 0, workingCodex: Int = 0, workingOthers: [ClaudeSessionProvider: Int] = [:], waiting: Int = 0,
-         limited: Int = 0, finished: Int = 0) {
+         limited: Int = 0, finished: Int = 0, asking: Int = 0) {
         self.working = working
         self.workingOthers = workingOthers.filter { $0.key != .claude && $0.value > 0 }
         if workingCodex > 0 { self.workingOthers[.codex] = workingCodex }
         self.waiting = waiting
         self.limited = limited
         self.finished = finished
+        self.asking = asking
     }
 
     /// `external`: questions from scripts waiting in the list, which wait as
@@ -1042,7 +1062,8 @@ struct ClaudeSessionCounts: Equatable {
             if session.phase.isWaiting, session.quiet == nil { waiting += 1 }
             if session.phase == .limited { limited += 1 }
             if session.phase == .finished {
-                finished += 1
+                // A muted one never counts as waiting for an answer either.
+                if session.asksYou, session.quiet == nil { asking += 1 } else { finished += 1 }
                 open += session.handoff?.openCount ?? 0
             }
         }
@@ -1078,6 +1099,8 @@ enum ClaudeTranscriptFact: Equatable {
     /// when previews are allowed. A prompt of images alone has no text.
     case prompt(String, at: Date, images: [ClaudeChatImage] = [])
     case title(String)
+    /// Claude Code's own recap of the session, minutes after a turn (#658).
+    case recap(String, at: Date)
     case branch(String)
     case model(String)
     /// The reasoning level the line was made at.

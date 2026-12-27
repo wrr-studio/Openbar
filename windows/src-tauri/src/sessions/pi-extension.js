@@ -13,6 +13,17 @@ export default function openbarIsland(pi) {
   let lastStop;
   let messages = 0;
   const clip = (text) => (typeof text === "string" ? text.slice(0, LIMIT) : undefined);
+  // A long reply keeps its last paragraph too, where its one line or its question is (#658).
+  const clipReply = (text) => {
+    if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+    const whole = text.trimEnd();
+    const at = whole.lastIndexOf("\n\n");
+    const end = whole.slice(at + 2).trim();
+    if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+    const start = clip(text).slice(0, LIMIT - end.length - 8);
+    const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+    return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+  };
   const sleep = (ms) =>
     new Promise((resolve) => {
       const timer = setTimeout(resolve, ms);
@@ -60,6 +71,15 @@ export default function openbarIsland(pi) {
   const post = (event) => {
     if (!current) return;
     void send({ session: current.session, directory: current.directory, ...event }, false);
+  };
+
+  // The last line the island asks a finished turn for (#658), when it wants one and a person
+  // sits here, which it tells by these arguments. The prompt waits for it a second at most.
+  const lastLine = async (text) => {
+    if (!current) return undefined;
+    const event = { kind: "line", session: current.session, directory: current.directory, text: clip(text) };
+    const answer = await Promise.race([send({ ...event, args: process.argv }, true), sleep(1000)]);
+    return answer && typeof answer.line === "string" && answer.line ? answer.line : undefined;
   };
 
   const begin = (ctx) => {
@@ -118,9 +138,12 @@ export default function openbarIsland(pi) {
     context = ctx;
     if (event.model && event.model.id) post({ kind: "model", model: event.model.id });
   });
-  pi.on("before_agent_start", (event, ctx) => {
+  pi.on("before_agent_start", async (event, ctx) => {
     context = ctx;
-    if (event.messageType === "user") post({ kind: "prompt", text: clip(event.prompt) });
+    if (event.messageType !== "user") return undefined;
+    post({ kind: "prompt", text: clip(event.prompt) });
+    const line = ctx.hasUI === false ? undefined : await lastLine(event.prompt);
+    return line ? { message: { customType: "openbar", content: line, display: false } } : undefined;
   });
   pi.on("agent_start", (_event, ctx) => {
     context = ctx;
@@ -176,7 +199,7 @@ export default function openbarIsland(pi) {
           .join("\n")
           .trim()
       : "";
-    if (text) post({ kind: "reply", text: clip(text) });
+    if (text) post({ kind: "reply", text: clipReply(text) });
   });
   // An extension's dialog waits on the person, in Pi.
   pi.on("ui_prompt_start", (_event, ctx) => {

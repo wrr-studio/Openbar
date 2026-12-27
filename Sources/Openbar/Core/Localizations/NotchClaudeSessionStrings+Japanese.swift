@@ -772,5 +772,12 @@ extension NotchClaudeSessionStrings {
         $0.endedMark = "終了"
         $0.endedReply = "エージェントは終了しました。実行したままのものは下にあります。"
         $0.runningGuess = "エージェントの配下ではありません。セッションのフォルダと開始時刻で照合しました。実行している場所で停止してください。"
+        $0.asksYou = "質問があります"
+        $0.shortSummary = "短い要約"
+        $0.shortSummaryCaption = "終わったターンごとに一文で、何をしたか、セッションがあなたに何を求めているかを表示します。"
+        $0.shortSummaryFound = "あるときだけ"
+        $0.shortSummaryAsk = "エージェントに頼む"
+        $0.shortSummaryAskCaption = "プロンプトのたびに、返信の最後に Openbar 用の一行を書くようエージェントに頼みます。トークンを少し使い、その行はターミナルにも表示されます。"
+        $0.shortSummaryPreviewsFormat = "先に「%@」をオンにしてください。"
     }
 }

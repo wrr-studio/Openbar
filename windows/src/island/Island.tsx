@@ -36,7 +36,7 @@ import {
   NoticeTile,
   NoticeView,
   noticeTileLayout,
-  noticeWidth,
+  noticeSize,
   Peek,
   Resting,
 } from "./views/Closed";
@@ -306,7 +306,7 @@ export function Island() {
         ? state.settings.sideNotices === "card"
           ? noticeTileLayout(state.notice, geometry).size
           : noticeColumnLayout(state.notice, geometry).size
-        : { width: noticeWidth(state.notice, geometry), height: geometry.stripHeight }
+        : noticeSize(state.notice, geometry)
     : undefined;
   const battery = useBattery((s) => s.battery);
   const playing = useMusic((s) => s.playback?.isPlaying ?? false);

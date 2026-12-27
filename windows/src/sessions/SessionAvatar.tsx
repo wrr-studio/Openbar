@@ -14,6 +14,7 @@ import { Clawd, useWinterOutfits } from "./clawd/Clawd";
 import { resolvedCostume, subagentKey } from "./clawd/costume";
 import { CLAWD_SIZES, motionForNotice, motionForPhase, motionForSubagent } from "./clawd/sprite";
 import { dozing, phaseTint } from "./format";
+import { asksYou, lookOf } from "./sentence";
 import { useSessions } from "./store";
 import { AvatarRing } from "./progress/TaskProgress";
 import type { Provider, Session, SessionEvent, Subagent } from "./types";
@@ -45,7 +46,7 @@ export function SessionAvatar(props: {
   if (!buddies) {
     return (
       <span className="s-avatar" style={{ width: s.width, height: s.height }}>
-        <PhaseBadge phase={session.phase} provider={session.provider} size={s.badge} />
+        <PhaseBadge phase={lookOf(session)} provider={session.provider} size={s.badge} />
       </span>
     );
   }
@@ -54,7 +55,7 @@ export function SessionAvatar(props: {
       <Clawd
         character={characterOf(session.provider)}
         costume={resolvedCostume(session.id, kept, null, characterOf(session.provider))}
-        motion={motionForPhase(session.phase, dozing(session, props.now, props.lookedAt))}
+        motion={motionForPhase(lookOf(session), dozing(session, props.now, props.lookedAt))}
         seed={session.id}
         since={session.phaseSince * 1000}
         width={s.width}
@@ -124,8 +125,10 @@ export function SessionNoticeMark(props: {
   const live = useSessions((st) => st.snapshot.sessions.find((s) => s.id === id));
   const provider = live?.provider ?? props.session.provider;
   const character = characterOf(provider);
+  // A turn that ended on a question asks, it doesn't cheer (#658).
+  const asks = event === "finished" && !!live && asksYou(live);
   if (!buddies) {
-    const phase = NOTICE_PHASE[event];
+    const phase = asks ? "waitingInput" : NOTICE_PHASE[event];
     const Icon = phaseIcon(phase, provider);
     // Both waits wear the amber of the badge; a finished turn its green. The
     // slot keeps the Clawd's width, as the Mac's markWidth does.
@@ -139,10 +142,10 @@ export function SessionNoticeMark(props: {
     <Clawd
       character={character}
       costume={resolvedCostume(id, kept, null, character)}
-      motion={motionForNotice(NOTICE_MOTION[event])}
+      motion={motionForNotice(asks ? "input" : NOTICE_MOTION[event])}
       seed={id}
       since={live ? live.phaseSince * 1000 : null}
-      cheer={live?.phase === "finished" ? live.phaseSince * 1000 : null}
+      cheer={live?.phase === "finished" && !asks ? live.phaseSince * 1000 : null}
       bubbles={false}
       width={CLAWD_SIZES.notice.width}
       height={Math.min(CLAWD_SIZES.notice.height, props.height)}

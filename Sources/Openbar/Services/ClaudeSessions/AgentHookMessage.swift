@@ -1771,9 +1771,7 @@ enum AgentHookMessage {
     }
 
     static func preview(_ value: Any?) -> String? {
-        guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        let limit = ClaudeTranscriptReader.replyLimit
-        return text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
+        ClaudeTranscriptReader.reply(value as? String)
     }
 }
 

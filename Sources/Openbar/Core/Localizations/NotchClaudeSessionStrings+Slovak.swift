@@ -772,5 +772,12 @@ extension NotchClaudeSessionStrings {
         $0.endedMark = "Ukončená"
         $0.endedReply = "Jej agent skončil; čo nechal bežať, je nižšie."
         $0.runningGuess = "Nie je pod agentom: priradené podľa priečinka a času spustenia relácie. Zastavte ho tam, kde beží."
+        $0.asksYou = "Má otázku"
+        $0.shortSummary = "Krátke zhrnutie"
+        $0.shortSummaryCaption = "Jedna veta ku každému dokončenému kroku: čo sa urobilo a čo od vás relácia potrebuje."
+        $0.shortSummaryFound = "Keď je k dispozícii"
+        $0.shortSummaryAsk = "Požiadať agenta"
+        $0.shortSummaryAskCaption = "Každý prompt požiada agenta aj o to, aby odpoveď ukončil jedným riadkom pre Openbar. Spotrebuje to trochu tokenov a riadok vidno aj v termináli."
+        $0.shortSummaryPreviewsFormat = "Najprv zapnite „%@“."
     }
 }

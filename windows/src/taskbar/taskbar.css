@@ -89,6 +89,10 @@
   color: #34d399;
   animation: tb-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1.2) both;
 }
+/* It ended on a question (#658). */
+.tb-icon.is-done.is-asking {
+  color: #ffc747;
+}
 .tb-widget.is-done {
   animation: tb-done 1.4s ease-out both;
 }
@@ -302,11 +306,15 @@
   font-size: 12px;
   line-height: 16px;
   text-align: center;
+  pointer-events: none;
+  backdrop-filter: blur(12px);
+  /* It stands on the widget and grows up: a finished turn's sentence takes lines of its own. */
+  transform: translateY(-100%);
+}
+.tb-tooltip-line {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
-  backdrop-filter: blur(12px);
 }
 .tb-panel-open {
   opacity: 1;

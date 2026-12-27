@@ -1111,3 +1111,25 @@ input:focus-visible {
   display: inline-flex;
   transform-origin: 0 50%;
 }
+
+/* A finished turn's notice with its sentence under the strip's line (#658). */
+.n-notice-spoken {
+  display: flex;
+  flex-direction: column;
+}
+.n-notice-spoken > .n-notice {
+  flex: none;
+}
+.n-notice-sentence {
+  display: block;
+  min-height: 0;
+  text-align: center;
+  white-space: normal;
+}
+.n-notice-tile-sentence {
+  display: block;
+  overflow: hidden;
+}
+.n-notice-sentence .s-sentence {
+  text-wrap: balance;
+}

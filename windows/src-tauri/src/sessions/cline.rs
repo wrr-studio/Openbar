@@ -833,7 +833,7 @@ impl Watcher {
                     last_text: policy
                         .previews
                         .then(|| {
-                            super::models::preview(
+                            super::models::reply(
                                 talk.last_text.as_deref(),
                                 super::transcript::REPLY_LIMIT,
                             )

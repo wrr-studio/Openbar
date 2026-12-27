@@ -38,11 +38,58 @@ enum NotchClaudeSessionsSupport {
         return handoff
     }
 
-    /// A finished turn's notice: "Done after 4m", then " · 2 open" in amber (#404).
+    /// A finished turn's notice: "Done after 4m", then " · 2 open" in amber
+    /// (#404). One that ended on a question says so instead, all in amber (#658).
     static func finishedNotice(_ done: String, session: ClaudeSession,
                                text: NotchClaudeSessionStrings) -> (detail: String, accent: String?) {
         let open = (session.handoff?.openCount).flatMap { $0 > 0 ? text.handoffOpen($0) : nil }
-        return (open.map { "\(done) · \($0)" } ?? done, open)
+        let state = session.asksYou ? text.asksYou : done
+        let detail = open.map { "\(state) · \($0)" } ?? state
+        return (detail, session.asksYou ? detail : open)
+    }
+
+    // MARK: The sentence of a finished turn (#658)
+
+    /// Ended on a question nobody looked at yet; a muted session never counts
+    /// as waiting for an answer.
+    static func asks(_ session: ClaudeSession) -> Bool { session.quiet == nil && session.asksYou }
+
+    /// What the turn did in figures, before a sentence worked out from the
+    /// reply: "4 files · Tests passed". The agent's own words say it themselves.
+    static func sentenceFacts(_ session: ClaudeSession, text: NotchClaudeSessionStrings) -> String? {
+        guard session.sentence?.source == .reply, let handoff = session.handoff else { return nil }
+        let checks = handoff.checks.filter { $0.outcome == .failed || $0.outcome == .passed }
+        // A failed check is worth the place more than one that passed.
+        let check = checks.last { $0.outcome == .failed } ?? checks.last { $0.kind == .test } ?? checks.last
+        let facts = [handoff.changedCount > 0 ? text.handoffFiles(handoff.changedCount) : nil,
+                     check.map { $0.outcome == .failed ? text.handoffCheckFailed($0.kind)
+                         : text.handoffKind($0.kind) + " " + text.handoffOutcome($0.outcome) }].compactMap { $0 }
+        return facts.isEmpty ? nil : facts.joined(separator: " · ")
+    }
+
+    /// The sentence as it is drawn; nil when the session has none.
+    static func sentenceWords(_ session: ClaudeSession, facts: Bool, text: NotchClaudeSessionStrings) -> NotchSentenceWords? {
+        guard let sentence = session.sentence else { return nil }
+        return NotchSentenceWords(facts: facts ? sentenceFacts(session, text: text) : nil, said: sentence.said, ask: sentence.ask)
+    }
+
+    /// Whether a row says the sentence in place of the session's activity.
+    static func rowSaysSentence(_ session: ClaudeSession) -> Bool {
+        session.sentence != nil && (session.phase == .finished || session.phase == .idle)
+    }
+
+    /// Whether the conversation shows the sentence over the reply: not when
+    /// it is the whole reply.
+    static func sentenceOverReply(_ session: ClaudeSession) -> Bool {
+        rowSaysSentence(session) && session.sentence?.whole != true
+    }
+
+    /// The reply without the agent's own line, which shows above it.
+    static func withoutLines(_ reply: String, _ lines: [String]) -> String {
+        guard !lines.isEmpty else { return reply }
+        var rest = lines.reduce(reply) { $0.replacingOccurrences(of: $1, with: "") }
+        while rest.contains("\n\n\n") { rest = rest.replacingOccurrences(of: "\n\n\n", with: "\n\n") }
+        return rest.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Sessions are followed wherever they show: in the island, in the menu
@@ -163,12 +210,12 @@ enum NotchClaudeSessionsSupport {
 
     // MARK: Order
 
-    /// Sessions that wait on the person come first, then the ones at work,
-    /// then work in the background and unread results; quiet sessions follow
+    /// Sessions that wait on the person come first, then the ones whose turn
+    /// ended on a question (#658), then the ones at work, then work in the background and unread results; quiet sessions follow
     /// from the one that worked last, then by folder.
     static func sorted(_ sessions: [ClaudeSession]) -> [ClaudeSession] {
         sessions.sorted { lhs, rhs in
-            let left = rank(lhs.phase), right = rank(rhs.phase)
+            let left = rank(lhs), right = rank(rhs)
             if left != right { return left < right }
             switch lhs.phase {
             case .waitingPermission, .waitingInput:
@@ -190,15 +237,18 @@ enum NotchClaudeSessionsSupport {
         }
     }
 
+    static func rank(_ session: ClaudeSession) -> Int { session.asksYou ? 2 : rank(session.phase) }
+
     static func rank(_ phase: ClaudeSessionPhase) -> Int {
         switch phase {
         case .waitingPermission: return 0
         case .waitingInput: return 1
-        case .runningTool, .generating: return 2
-        case .limited: return 3
-        case .background: return 4
-        case .finished: return 5
-        case .idle: return 6
+        // 2 is a finished turn that ended on a question.
+        case .runningTool, .generating: return 3
+        case .limited: return 4
+        case .background: return 5
+        case .finished: return 6
+        case .idle: return 7
         }
     }
 
@@ -279,14 +329,14 @@ enum NotchClaudeSessionsSupport {
     }
 
     /// The counts beside the camera, leaving out the empty ones: waiting,
-    /// then each agent at work in its own color, then finished. The agent's
-    /// mark shows once, on the other side of the camera; each count keeps
-    /// the phase's symbol.
+    /// the ones that ended on a question (#658), then each agent at work in
+    /// its own color, then finished. The agent's mark shows once, on the
+    /// other side of the camera; each count keeps the phase's symbol.
     static func stripReading(_ counts: ClaudeSessionCounts) -> [StripItem] {
-        ([StripItem(phase: .waitingPermission, count: counts.waiting)]
+        ([StripItem(phase: .waitingPermission, count: counts.waiting), StripItem(phase: .waitingInput, count: counts.asking)]
             + ClaudeSessionProvider.allCases.map { StripItem(phase: .generating, count: counts.working($0), provider: $0) }
             + [StripItem(phase: .limited, count: counts.limited), StripItem(phase: .finished, count: counts.finished),
-               StripItem(phase: .finished, count: counts.finished > 0 ? counts.open : 0, open: true),
+               StripItem(phase: .finished, count: counts.finished + counts.asking > 0 ? counts.open : 0, open: true),
                StripItem(phase: .idle, count: counts.scheduled, scheduled: true)])
             .filter { $0.count > 0 }
     }
@@ -492,7 +542,7 @@ enum NotchClaudeSessionsSupport {
 
     /// What a session's Clawd does in its phase.
     static func motion(_ session: ClaudeSession, now: Date) -> NotchClawdMotion {
-        switch session.phase {
+        switch session.look {
         case .generating: return .think
         case .runningTool: return .work
         case .background: return .slow
@@ -522,7 +572,7 @@ enum NotchClaudeSessionsSupport {
     /// the phase's own start, so every Clawd of the session on screen hops
     /// as one, and one drawn once the hop is over does not hop again.
     static func cheer(_ session: ClaudeSession) -> Date? {
-        session.phase == .finished ? session.phaseSince : nil
+        session.phase == .finished && !session.asksYou ? session.phaseSince : nil
     }
 
     /// What a session's Clawd does in a notice: the notice's own symbol says

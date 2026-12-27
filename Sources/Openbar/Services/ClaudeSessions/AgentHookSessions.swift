@@ -501,6 +501,7 @@ final class AgentHookSessions {
             tokens: tokens, cost: cost,
             title: previews ? entry.title : nil, lastText: previews ? entry.lastText : nil,
             hooked: true, provider: entry.provider, limitStop: phase == .limited ? entry.limit : nil, autoMode: entry.noAsk)
+        session.turnDone = entry.completed
         if previews { session.chat = entry.chat }
         session.via = entry.via
         if entry.provider == .cline, entry.client == AgentCline.extensionClient { session.editor = AgentCline.editorName(host) }

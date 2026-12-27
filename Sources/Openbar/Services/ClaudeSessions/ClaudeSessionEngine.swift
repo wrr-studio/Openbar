@@ -61,6 +61,8 @@ final class ClaudeSessionEngine {
         var lastText: String?
         /// When those words were said (#309).
         var lastTextAt: Date?
+        /// Claude Code's own recap, and when it was written (#658).
+        var recap: (text: String, at: Date)?
         var chat: [ClaudeChatMessage] = []
         /// Messages said so far, which numbers the next one.
         var said = 0
@@ -383,6 +385,7 @@ final class ClaudeSessionEngine {
             activity[id]?.title = nil
             activity[id]?.lastText = nil
             activity[id]?.lastTextAt = nil
+            activity[id]?.recap = nil
             activity[id]?.chat = []
             if let background = activity[id]?.background {
                 activity[id]?.background = background.mapValues { var job = $0; job.label = nil; return job }
@@ -551,6 +554,9 @@ final class ClaudeSessionEngine {
             autoMode: SessionAutoMode.isAuto(claudeMode: entry.mode?.value),
             origin: record.host.remoteAlias == nil && ClaudeDesktop.isCodeTab(entrypoint: record.entrypoint) ? .desktop : nil)
         session.lastTextAt = previews ? entry.lastTextAt : nil
+        session.turnDone = entry.completed
+        if previews, let recap = entry.recap,
+           SessionSentence.recapHolds(at: recap.at, started: entry.turnStarted, ended: entry.turnEnded) { session.recap = recap.text }
         // What the turn left behind, once it ended (#404).
         if !entry.turnOpen, entry.turnEnded != nil {
             let built = SessionHandoff.build(turn: entry.turnLedger, session: entry.sessionLedger, tasks: tasks,
@@ -581,6 +587,10 @@ final class ClaudeSessionEngine {
         case .prompt(let text, let date, let images):
             say(text, as: .user, at: date, images: images, in: &entry)
         case .title(let title): if policy.previews { entry.title = title }
+        case .recap(let text, let date):
+            // It says nothing of whether the session works; an older one read
+            // late never replaces a newer.
+            if policy.previews, entry.recap.map({ $0.at <= date }) ?? true { entry.recap = (text, date) }
         case .branch(let branch): entry.branch = branch
         case .model(let model): entry.model = model
         case .effort(let effort): entry.effort = effort

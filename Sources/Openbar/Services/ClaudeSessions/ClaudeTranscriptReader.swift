@@ -48,6 +48,23 @@ struct ClaudeTranscriptReader {
     }
     /// A reply is kept whole enough to read in the session's window.
     static let replyLimit = 6000
+    /// The longest last paragraph a reply keeps when it is cut.
+    private static let replyEnd = 600
+
+    /// An agent's reply, cut to `replyLimit` characters: its start and, past
+    /// a "…", its last paragraph, where its one line or its question is (#658).
+    static func reply(_ text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        guard text.count > replyLimit else { return text }
+        let end = text.range(of: "\n\n", options: .backwards).map {
+            text[$0.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard let end, end.count <= replyEnd, !end.contains("```") else { return String(text.prefix(replyLimit - 1)) + "…" }
+        // Room for a code block's closing fence, the "…" and the blank line.
+        let start = String(text.prefix(replyLimit - end.count - 8))
+        let fences = start.split(separator: "\n").filter { $0.drop(while: \.isWhitespace).hasPrefix("```") }.count
+        return start + (fences % 2 == 1 ? "\n```\n" : "") + "…\n\n" + end
+    }
 
     mutating func parse(_ line: Data, now: Date) -> [ClaudeTranscriptFact] {
         var facts: [ClaudeTranscriptFact] = []
@@ -114,7 +131,7 @@ struct ClaudeTranscriptReader {
                         facts.append(.subagentEnded(id: task, at: date))
                     }
                 case "text":
-                    if policy.previews, let text = preview(block["text"] as? String, limit: Self.replyLimit) {
+                    if policy.previews, let text = Self.reply(block["text"] as? String) {
                         facts.append(.text(text, at: date))
                     }
                 default: break
@@ -207,6 +224,11 @@ struct ClaudeTranscriptReader {
                 ?? blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
             let images = ClaudeChatImage.claude(blocks)
             if let text = typed(texts) ?? (images.isEmpty ? nil : "") { facts.append(.prompt(text, at: date, images: images)) }
+        case "system" where json["subtype"] as? String == "away_summary":
+            // Claude Code's recap for a person who was away (#658).
+            guard policy.previews, json["isSidechain"] as? Bool != true, let content = json["content"] as? String,
+                  let recap = SessionSentence.recapText(content) else { break }
+            facts.append(.recap(recap, at: date))
         case "system":
             // Where Claude Code compacted the conversation, and what it kept (#308).
             guard json["subtype"] as? String == "compact_boundary", json["isSidechain"] as? Bool != true else { break }

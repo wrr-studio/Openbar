@@ -261,6 +261,24 @@ pub fn run_hook(app: &str) -> ! {
     if let Some(agent) = &agent {
         input = envelope(agent, &event, via.as_deref(), &input).unwrap_or_default();
     }
+    if agent.as_deref() == Some("antigravity") && event == "PreInvocation" {
+        // Before each call to its model Antigravity takes words for it: the
+        // island's, when it has any within a second (#658).
+        let (done, finished) = std::sync::mpsc::channel();
+        let app = app.to_owned();
+        thread::spawn(move || {
+            let _ = done.send(ask(&app, &input));
+        });
+        let answer = finished
+            .recv_timeout(Duration::from_secs(1))
+            .ok()
+            .flatten()
+            .filter(|answer| !answer.is_empty());
+        let mut out = io::stdout().lock();
+        let _ = out.write_all(answer.as_deref().unwrap_or(b"{}"));
+        let _ = out.flush();
+        std::process::exit(0)
+    }
     if let Some(answer) = agent.as_deref().and_then(|a| fixed_answer(a, &event)) {
         // Google Antigravity refuses a tool call whose hook prints nothing,
         // fails or runs out of time, and waits on its hooks: the answer goes

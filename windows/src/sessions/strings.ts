@@ -1208,6 +1208,10 @@ export const S = {
   get awayWaiting() {
     return t("windows.sessions.awayWaiting");
   },
+  /** A turn that ended on a question to the person (#658). */
+  get asksYou() {
+    return t("windows.sessions.asksYou");
+  },
   get awayError() {
     return t("windows.sessions.awayError");
   },

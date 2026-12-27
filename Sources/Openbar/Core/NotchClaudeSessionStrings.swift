@@ -191,6 +191,17 @@ struct NotchClaudeSessionStrings {
     var handoffFailed = "failed"
     var handoffUnknown = "ran, result unknown"
     var handoffRunning = "running"
+    // One sentence for a finished turn (#658).
+    var asksYou = "Has a question"
+    var shortSummary = "Short summary"
+    var shortSummaryCaption = "One sentence for each finished turn: what was done, and what the session needs from you."
+    var shortSummaryFound = "When there is one"
+    var shortSummaryAsk = "Ask the agent"
+    var shortSummaryAskCaption = "Each prompt also asks the agent to end its reply with one line for Openbar. That uses some tokens, and the line shows in the terminal too."
+    var shortSummaryPreviewsFormat = "Turn on “%@” first."
+    /// Previews off, there is nothing to read: which switch turns them on.
+    var shortSummaryPreviews: String { String(format: shortSummaryPreviewsFormat, contentPreview) }
+
     var handoffFilesOne = "%d file"
     var handoffFilesFew = "%d files"
     var handoffFilesMany = "%d files"

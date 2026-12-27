@@ -772,5 +772,12 @@ extension NotchClaudeSessionStrings {
         $0.endedMark = "已结束"
         $0.endedReply = "其代理已退出；它留下仍在运行的内容见下方。"
         $0.runningGuess = "不在其代理之下：按会话的文件夹和开始时间匹配。请在其运行处停止它。"
+        $0.asksYou = "有问题要问你"
+        $0.shortSummary = "简短总结"
+        $0.shortSummaryCaption = "每个结束的回合用一句话说明：做了什么，以及会话需要你做什么。"
+        $0.shortSummaryFound = "有的时候显示"
+        $0.shortSummaryAsk = "让代理来写"
+        $0.shortSummaryAskCaption = "每条提示词还会请代理在回复末尾为 Openbar 写一行。这会消耗少量 token，这一行也会显示在终端里。"
+        $0.shortSummaryPreviewsFormat = "请先打开“%@”。"
     }
 }

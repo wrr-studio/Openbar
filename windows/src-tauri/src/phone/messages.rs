@@ -101,6 +101,15 @@ impl Event {
         }
     }
 
+    /// The same, for the session as it stands: a turn that ended on a question
+    /// the agent can't go on without is one (#658), as its sound is.
+    pub fn of_turn(end: End, session: &Session) -> Event {
+        if end == End::Finished && session.asks && session.needs_answer {
+            return Event::Question;
+        }
+        Event::of_end(end)
+    }
+
     /// What a channel added in Settings starts with.
     pub fn requests() -> BTreeSet<Event> {
         [Event::Permission, Event::Question].into_iter().collect()

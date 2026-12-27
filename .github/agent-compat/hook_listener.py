@@ -19,6 +19,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ANSWERS = json.loads((HERE / "answers.json").read_text(encoding="utf-8"))
+# What the island answers a prompt with when it asks the agent for a last line
+# (#658): the app's own tests read these two files as well.
+FIXTURES = HERE.parents[1] / "Tests" / "Fixtures"
+REQUEST = json.loads((FIXTURES / "session-sentences.json").read_text(encoding="utf-8"))["request"]
+LINES = {(case["payload"]["openbar"], case["payload"].get("hook") or "line"): case["answer"]
+         for case in json.loads((FIXTURES / "session-sentence-agents.json").read_text(encoding="utf-8"))["cases"]
+         if case["answer"] is not None}
+LINES["claude", "UserPromptSubmit"] = LINES["codex", "UserPromptSubmit"]
 MAX_MESSAGE = 4 * 1024 * 1024
 
 
@@ -58,6 +66,18 @@ def answer(payload: dict, decision: str) -> bytes | None:
     if not forms or decision not in forms:
         return None
     return json.dumps(forms[decision], separators=(",", ":"), sort_keys=True).encode()
+
+
+def line_answer(payload: dict) -> bytes | None:
+    """What the island sends back for a prompt it asks a last line of, or
+    None. The check's runs have nobody at them, whom the island leaves alone:
+    here they are asked all the same, to see that the model gets the words."""
+    form = LINES.get((agent_of(payload), event_name(payload)))
+    if form is None:
+        return None
+    if isinstance(form, str):
+        return REQUEST.encode()
+    return json.dumps(form).replace("REQUEST", json.dumps(REQUEST)[1:-1]).encode()
 
 
 class Listener:
@@ -130,7 +150,7 @@ class Listener:
             with self.lock:
                 self.events.append({"at": time.time(), "event": event_name(payload),
                                     "agent": agent_of(payload), "payload": payload})
-            reply = answer(payload, self.decision)
+            reply = answer(payload, self.decision) or line_answer(payload)
             if reply:
                 try:
                     conn.sendall(reply)

@@ -39,7 +39,9 @@ import { clearAreas } from "../island/surface/hits";
 import { pageStyles } from "../island/MirrorSource";
 import { placeWidget, probeTaskbar, TASKBAR_MIN_ROOM, unsupportedLayout, type TaskbarLayout } from "./probe";
 import { taskbarShows } from "./shows";
-import { ProviderMark } from "../sessions/glyphs";
+import { ProviderMark, QuestionFill } from "../sessions/glyphs";
+import { asksYou, sentenceText } from "../sessions/sentence";
+import { SentenceWords } from "../sessions/SentenceLine";
 import { S } from "../sessions/strings";
 import { NoticeDetail } from "../island/NoticeDetail";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -348,7 +350,10 @@ export function TaskbarMode({
   const panelLeft = Math.max(12, Math.min(state.screen.width - panelWidth - 12, center - panelWidth / 2));
   const panelTop = Math.max(8, y - panelHeight - 8);
   const panelVisible = visible && panelMounted && panelHeight >= (displayPicker ? 80 : 120);
-  const tooltipText = subtitle ? `${label} — ${subtitle}` : label;
+  // The turn that just ended says in full what it did and wants (#658).
+  const said = shown.kind === "done" && lead ? sentenceText(lead) : "";
+  const asks = shown.kind === "done" && !!lead && asksYou(lead);
+  const tooltipText = [label, subtitle, said].filter(Boolean).join(" — ");
   const tooltipWidth = Math.min(320, Math.max(80, Array.from(tooltipText).length * 7 + 24));
   const tooltipLeft = Math.max(8, Math.min(state.screen.width - tooltipWidth - 8, left + width / 2 - tooltipWidth / 2));
   const activeModule =
@@ -509,7 +514,9 @@ export function TaskbarMode({
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: -8 }}
               transition={{ duration: reduce ? 0 : 0.2, ease: [0.2, 0.8, 0.2, 1] }}
             >
-              <span className={`tb-icon is-${shown.kind}${brands.length > 1 && !compact ? " is-stack" : ""}`}>
+              <span
+                className={`tb-icon is-${shown.kind}${asks ? " is-asking" : ""}${brands.length > 1 && !compact ? " is-stack" : ""}`}
+              >
                 {brands.length > 1 && !compact ? (
                   <>
                     {shown.kind === "waiting" ? <span className="tb-halo" aria-hidden /> : null}
@@ -538,7 +545,11 @@ export function TaskbarMode({
                     <AgentFace size={18} aria-hidden />
                   )
                 ) : shown.kind === "done" ? (
-                  <CircleCheck size={18} aria-hidden />
+                  asks ? (
+                    <QuestionFill size={18} aria-hidden />
+                  ) : (
+                    <CircleCheck size={18} aria-hidden />
+                  )
                 ) : shown.kind === "agents" ? (
                   <Bot size={18} aria-hidden />
                 ) : shown.kind === "music" ? (
@@ -614,8 +625,9 @@ export function TaskbarMode({
         ) : null}
       </div>
       {showTooltip && !state.expanded && !state.activityPickerOpen && !panelMounted ? (
-        <div className="tb-tooltip" role="tooltip" style={{ left: tooltipLeft, top: top - 42, width: tooltipWidth }}>
-          {tooltipText}
+        <div className="tb-tooltip" role="tooltip" style={{ left: tooltipLeft, top: top - 12, width: tooltipWidth }}>
+          <div className="tb-tooltip-line">{[label, subtitle].filter(Boolean).join(" — ")}</div>
+          {said ? <SentenceWords said={lead?.sentence?.said} ask={lead?.sentence?.ask} lines={3} /> : null}
         </div>
       ) : null}
       {panelVisible ? (

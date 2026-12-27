@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (C) 2026 Vorssaint */
+
+/* One sentence for a turn that ended (#658). fitWords.ts cuts it at a word;
+   the unseen copy is what it measures the words on. */
+
+.s-sentence-slot,
+.s-sentence-fade {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.s-sentence {
+  position: relative;
+  display: block;
+  min-width: 0;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.s-sentence-copy {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+  pointer-events: none;
+  /* A narrow row draws nothing past its line. */
+  height: 0;
+}
+.s-sentence-facts {
+  color: rgba(255, 255, 255, 0.55);
+}
+.s-sentence-ask {
+  color: #fff;
+  font-weight: 650;
+}
+.s-sentence-mark {
+  display: inline-block;
+  margin: -3px 3px 0 0;
+  vertical-align: -0.17em;
+  color: #ffc747;
+}
+.s-page-sentence {
+  font-size: 12px;
+}
+.s-page-sentence .s-sentence {
+  color: rgba(255, 255, 255, 0.92);
+}
+/* The row: the sentence takes the line, and the state goes to the row's end. */
+.s-row-sentence {
+  flex: 1 1 0;
+}
+.s-row-sentence .s-sentence {
+  line-height: 1.22;
+}
+.s-row-sentence:not(:has(.s-sentence)) {
+  display: none;
+}
+.s-row-state {
+  flex: none;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+}

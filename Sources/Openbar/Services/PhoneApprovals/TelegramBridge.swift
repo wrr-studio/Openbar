@@ -1875,7 +1875,7 @@ final class TelegramBridge: ObservableObject {
             }
             endsWaiting[id] = nil
             current.insert(id)
-            guard news, away, let event = AwayEvent.of(ending.kind) else { continue }
+            guard news, away, let event = AwayEvent.of(ending.kind, session) else { continue }
             // Those last words may have gone already, while the session still worked.
             let finalSent = final?.entry != nil && spoken[session.id]?.sentEntry == final?.entry
             // What it wrote on the way and wasn't sent yet goes first, quietly.
@@ -1905,7 +1905,7 @@ final class TelegramBridge: ObservableObject {
                  // Don't send code keeps the pictures home, and every file but a PDF.
                  pictures: PictureSource(session, hideCode: settings.hideCode), final: final?.entry)
             // Then where its work is, and the next step's buttons (#618).
-            if event == .finished, session.host.remoteAlias == nil { finishLook(session.id, .turnEnded) }
+            if ending.kind == .finished, session.host.remoteAlias == nil { finishLook(session.id, .turnEnded) }
         }
         // Continued after the limit (#511): once per reply, like an end.
         for session in sessions where session.id != ClaudeSessionSample.id {

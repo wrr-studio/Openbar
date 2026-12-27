@@ -4699,7 +4699,7 @@ impl Bridge {
                 continue;
             };
             let id = end_key(session, at);
-            let event = messages::Event::of_end(end);
+            let event = messages::Event::of_turn(end, session);
             // Nor any that ended before listening began, listed only now.
             if state.ends_ready && away && !state.ends.contains(&id) && at >= state.ready_at {
                 let last = final_words(session);

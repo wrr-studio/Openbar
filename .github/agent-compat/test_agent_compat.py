@@ -534,6 +534,30 @@ class Listener(unittest.TestCase):
         self.assertEqual(hook_listener.in_order(["prompt", "tool"], check.PLUGIN_EVENTS), "created")
         self.assertEqual(hook_listener.in_order(["created", "prompt"], check.PLUGIN_EVENTS), "tool")
 
+    def test_a_prompt_gets_the_words_for_a_last_line(self):
+        said = lambda payload: hook_listener.line_answer(payload)  # noqa: E731
+        claude = json.loads(said({"hook_event_name": "UserPromptSubmit", "prompt": "go"}))
+        self.assertEqual(claude["hookSpecificOutput"]["additionalContext"], hook_listener.REQUEST)
+        plugin = {"openbar": "kilo", "event": {"kind": "line", "session": "s"}}
+        self.assertEqual(json.loads(said(plugin)), {"line": hook_listener.REQUEST})
+        self.assertEqual(said({"openbar": "kiro", "hook": "UserPromptSubmit"}), hook_listener.REQUEST.encode())
+        self.assertIsNone(said({"openbar": "grok", "hook": "UserPromptSubmit"}))
+        self.assertIsNone(said({"hook_event_name": "Stop"}))
+        # Every agent whose turn must show the words has a way to be told them.
+        told = {agent for agent, _ in hook_listener.LINES}
+        self.assertLessEqual({name for name, profile in check.PROFILES.items() if profile.get("line")}, told)
+
+    def test_the_words_must_be_in_what_the_model_got(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run = check.Run({"id": "x", "name": "X"}, "/bin/true", Path(folder), 1, None)
+            run.last_output = ""
+            log = Path(folder) / "requests-allow.jsonl"
+            log.write_text(json.dumps({"body": {"messages": ["go"]}}) + "\n", encoding="utf-8")
+            with self.assertRaises(check.StepFailed):
+                run.line_reaches()
+            log.write_text(json.dumps({"body": {"messages": ["go", hook_listener.REQUEST]}}) + "\n", encoding="utf-8")
+            self.assertEqual(run.line_reaches(), "in the model's request")
+
     def test_answers_are_the_islands_shape(self):
         self.assertEqual(json.loads(hook_listener.answer({"hook_event_name": "PermissionRequest"}, "allow")),
                          {"hookSpecificOutput": {"decision": {"behavior": "allow"},

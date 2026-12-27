@@ -196,7 +196,7 @@ Conversation history is requested only with Show previews enabled. Enabling prev
 | Purpose | Method | Params → result | Ref |
 |---|---|---|---|
 | Loaded (live) thread ids | `thread/loaded/list` | `{cursor?, limit?}` → `{data:[threadId], nextCursor}` | `v2/thread.rs:1659-1677` |
-| Thread metadata + status | `thread/read` | `{threadId, includeTurns:previews}` → `{thread: Thread}` | `v2/thread.rs:1705-1723` |
+| Thread metadata + status | `thread/read` | `{threadId, includeTurns:previews}` → `{thread: Thread}`; without turns once a thread's answer passed the 64 MiB frame limit, on `thread/resume` too | `v2/thread.rs:1705-1723` |
 | Recent threads (picker, history) | `thread/list` | `{cursor, limit, sortKey, sortDirection, sourceKinds, archived, cwd, searchTerm, …}`; omitted `sourceKinds` = interactive sources | `v2/thread.rs:1403-1480` |
 | Attach to a running thread | `thread/resume` | `{threadId, excludeTurns:!previews}`, **no overrides** | `request_processors/thread_processor.rs:4499-4700` |
 | Detach | `thread/unsubscribe` | `{threadId}` → `{status:"notLoaded"\|"notSubscribed"\|"unsubscribed"}` | |

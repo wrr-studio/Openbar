@@ -12,6 +12,7 @@ enum AntigravityAgentTests {
         suite.run("antigravity: hooks") { hooks(suite) }
         suite.run("antigravity: lifetime") { lifetime(suite) }
         suite.run("antigravity: hook answers") { answers(suite) }
+        suite.run("antigravity: the island's words for its model") { words(suite) }
         suite.run("antigravity: installer") { installer(suite) }
         suite.run("antigravity: transcript") { transcript(suite) }
         suite.run("antigravity: presence and names") { presence(suite) }
@@ -223,6 +224,29 @@ enum AntigravityAgentTests {
                      && json?["hook"] as? String == "PreToolUse" && (json?["event"] as? [String: Any])?["stepIdx"] as? Int == 3
                      && (json?["pid"] as? Int ?? 0) > 0,
                      "the island hears the event in its envelope: \(String(decoding: envelope, as: UTF8.self))")
+    }
+
+    /// Before each call to its model Antigravity takes words for it: the
+    /// island's when it has any, and an empty object otherwise (#658).
+    static func words(_ suite: TestSuite) {
+        let folder = URL(fileURLWithPath: "/tmp/vs-ag-\(UUID().uuidString.prefix(8))")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let socket = folder.appending(path: "island.sock").path
+        let pre = AgentHookInstaller.command(.antigravity, event: "PreInvocation", socket: socket, bundle: "b")
+        let input = #"{"conversationId":"a1","invocationNum":0,"lastUserInput":"run the tests"}"#
+        var ran = runHook(pre, input: input)
+        suite.expect(ran.output == "{}" && ran.status == 0, "with no island it asks nothing: \(ran)")
+        for words in [#"{"injectSteps":[{"systemMessage":{"systemMessage":"it's 100% {done}"}}]}"#, nil] {
+            try? FileManager.default.removeItem(atPath: socket)
+            let server = ClaudeHookServer(path: socket, queue: DispatchQueue(label: "words")) { _, connection in
+                connection.finish(words.map { Data($0.utf8) })
+            }
+            suite.expect(server.start(), "the stand-in island listens")
+            ran = runHook(pre, input: input)
+            server.stop()
+            suite.expect(ran.output == words ?? "{}" && ran.status == 0, "it prints the island's words as they are: \(ran)")
+        }
     }
 
     // MARK: Installer

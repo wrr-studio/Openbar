@@ -72,11 +72,12 @@ impl SessionPhase {
         match self {
             Self::WaitingPermission => 0,
             Self::WaitingInput => 1,
-            Self::RunningTool | Self::Generating => 2,
-            Self::Limited => 3,
-            Self::Background => 4,
-            Self::Finished => 5,
-            Self::Idle => 6,
+            // 2 is a finished turn that ended on a question (`Session::rank`).
+            Self::RunningTool | Self::Generating => 3,
+            Self::Limited => 4,
+            Self::Background => 5,
+            Self::Finished => 6,
+            Self::Idle => 7,
         }
     }
 }
@@ -837,6 +838,21 @@ pub struct Session {
     /// When `last_text` was said, where the agent's reader tells (Claude Code).
     #[serde(skip)]
     pub last_text_at: Option<Time>,
+    /// What the turn that ended did and wants, in one sentence (#658).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sentence: Option<super::sentence::Sentence>,
+    /// That turn ended on a question to the person.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub asks: bool,
+    /// One the agent marked: it can't go on without the answer.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub needs_answer: bool,
+    /// Claude Code's own recap of that turn; gated by content previews.
+    #[serde(skip)]
+    pub recap: Option<String>,
+    /// The last turn ended by itself, also once the person looked at it.
+    #[serde(skip)]
+    pub turn_done: bool,
     /// The hooks report this session, so permissions can be answered here.
     pub hooked: bool,
     /// What was typed and answered, oldest first; gated by content previews.
@@ -908,6 +924,16 @@ pub struct Session {
 }
 
 impl Session {
+    /// Where it sorts in the list: a turn that ended on a question comes
+    /// right after the sessions that wait on the person (#658).
+    pub fn rank(&self) -> u8 {
+        if self.phase == SessionPhase::Finished && self.asks {
+            2
+        } else {
+            self.phase.rank()
+        }
+    }
+
     /// Codex heard through its app-server, which the island answers and
     /// replies through; a Codex session heard through hooks is not (#236).
     pub fn codex_server(&self) -> bool {
@@ -971,6 +997,8 @@ pub struct SessionCounts {
     /// Stopped by the plan's usage limit.
     pub limited: i64,
     pub finished: i64,
+    /// Finished on a question to the person (#658); not among `finished`.
+    pub asking: i64,
 }
 
 impl SessionCounts {
@@ -1027,14 +1055,19 @@ impl SessionCounts {
                 counts.limited += 1;
             }
             if session.phase == SessionPhase::Finished {
-                counts.finished += 1;
+                // A muted one never counts as waiting for an answer either.
+                if session.asks && quiet.is_none() {
+                    counts.asking += 1;
+                } else {
+                    counts.finished += 1;
+                }
             }
         }
         counts
     }
 
     pub fn is_empty(&self) -> bool {
-        self.working + self.waiting + self.limited + self.finished == 0
+        self.working + self.waiting + self.limited + self.finished + self.asking == 0
     }
 }
 
@@ -1193,6 +1226,11 @@ pub enum TranscriptFact {
     /// The person refused, denied or interrupted the tool: its check's
     /// outcome is unknown, not failed (#404).
     ToolStopped(String),
+    /// Claude Code's own recap of the session, minutes after a turn (#658).
+    Recap {
+        text: String,
+        at: Time,
+    },
     /// What the model wrote; the text a turn ends on ends that turn.
     Text {
         text: String,
@@ -1520,7 +1558,7 @@ pub fn sorted(mut sessions: Vec<Session>) -> Vec<Session> {
 }
 
 pub fn compare_sessions(lhs: &Session, rhs: &Session) -> Ordering {
-    let (left, right) = (lhs.phase.rank(), rhs.phase.rank());
+    let (left, right) = (lhs.rank(), rhs.rank());
     if left != right {
         return left.cmp(&right);
     }
@@ -1724,6 +1762,36 @@ pub(crate) fn preview(text: Option<&str>, limit: usize) -> Option<String> {
     (!trimmed.is_empty()).then(|| clip_to(trimmed, limit))
 }
 
+/// The longest last paragraph a reply keeps when it is cut.
+const REPLY_END: usize = 600;
+
+/// An agent's reply, cut to `limit` characters: its start and, past a "…",
+/// its last paragraph, where its one line or its question is (#658).
+pub(crate) fn reply(text: Option<&str>, limit: usize) -> Option<String> {
+    let text = trim(text?);
+    if text.chars().count() <= limit {
+        return preview(Some(text), limit);
+    }
+    let end = text.rfind("\n\n").map(|at| trim(&text[at..]));
+    let Some(end) = end.filter(|end| end.chars().count() <= REPLY_END && !end.contains("```"))
+    else {
+        return preview(Some(text), limit);
+    };
+    // Room for a code block's closing fence, the "…" and the blank line.
+    let room = limit.saturating_sub(end.chars().count() + 8);
+    let start: String = text.chars().take(room).collect();
+    let open = start
+        .lines()
+        .filter(|line| line.trim_start().starts_with("```"))
+        .count()
+        % 2
+        == 1;
+    Some(format!(
+        "{start}{}…\n\n{end}",
+        if open { "\n```\n" } else { "" }
+    ))
+}
+
 /// Foundation's `whitespacesAndNewlines` trim, which also takes the zero-width
 /// space that `str::trim` keeps. (`whitespaces` alone, used for a summary's
 /// one line, differs only by line breaks, which that line has none of.)
@@ -1809,6 +1877,30 @@ pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn a_long_reply_keeps_its_last_paragraph() {
+        assert_eq!(reply(Some("  \n "), 100), None);
+        assert_eq!(reply(Some(" Done. "), 100).as_deref(), Some("Done."));
+        let long = format!("{}\n\nTL;DR: all of it is done", "word ".repeat(100));
+        let cut = reply(Some(&long), 200).unwrap();
+        assert!(cut.chars().count() <= 200 && cut.starts_with("word word"));
+        assert!(cut.ends_with("…\n\nTL;DR: all of it is done"), "{cut}");
+        // A code block cut in the middle is closed, so what follows isn't code.
+        let code = format!(
+            "Look:\n\n```js\n{}```\n\nShould I go on?",
+            "let a = 1;\n".repeat(60)
+        );
+        let cut = reply(Some(&code), 200).unwrap();
+        assert!(cut.chars().count() <= 200, "{cut}");
+        assert!(cut.ends_with("```\n…\n\nShould I go on?"), "{cut}");
+        assert_eq!(cut.matches("```").count(), 2);
+        // One long paragraph, or a last one as long, has none to keep.
+        for whole in ["a".repeat(300), format!("a\n\n{}", "b".repeat(700))] {
+            let cut = reply(Some(&whole), 200).unwrap();
+            assert!(cut.chars().count() == 200 && cut.ends_with('…'), "{cut}");
+        }
+    }
+
     fn obj(value: Value) -> Map<String, Value> {
         value.as_object().cloned().unwrap()
     }
@@ -1860,6 +1952,11 @@ pub(crate) mod tests {
             title: None,
             last_text: None,
             last_text_at: None,
+            sentence: None,
+            asks: false,
+            needs_answer: false,
+            recap: None,
+            turn_done: false,
             hooked: false,
             chat: vec![],
             background_label: None,
@@ -2263,6 +2360,10 @@ pub(crate) mod tests {
             }
         );
         assert!(SessionCounts::default().is_empty() && !counts.is_empty());
+        let mut asking = session("h", SessionPhase::Finished, 0.0, "h");
+        asking.asks = true;
+        let counts = SessionCounts::of(&[asking]);
+        assert!(counts.asking == 1 && counts.finished == 0 && !counts.is_empty());
         assert!(SessionPhase::Background.is_active() && !SessionPhase::Background.is_working());
     }
 

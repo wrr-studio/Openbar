@@ -38,7 +38,7 @@ struct NotchAwayCardView: View {
 extension NotchAway.Outcome {
     var tint: Color {
         switch self {
-        case .waiting: return ClaudeSessionPhase.waitingPermission.tint
+        case .waiting, .asking: return ClaudeSessionPhase.waitingPermission.tint
         case .error: return Color(red: 1.0, green: 0.37, blue: 0.34)
         case .limited: return ClaudeSessionPhase.limited.tint
         case .finished: return NotchSessionProgress.finishedTint
@@ -49,6 +49,7 @@ extension NotchAway.Outcome {
     var symbol: String {
         switch self {
         case .waiting: return "hand.raised.fill"
+        case .asking: return NotchSentenceFit.mark
         case .error: return "xmark.circle.fill"
         case .limited: return NotchClaudeSessionsSupport.symbol(.limited)
         case .finished: return "checkmark.circle.fill"
@@ -59,6 +60,7 @@ extension NotchAway.Outcome {
     func label(_ text: NotchClaudeSessionStrings) -> String {
         switch self {
         case .waiting: return text.awayWaiting
+        case .asking: return text.asksYou
         case .error: return text.awayError
         case .limited: return text.awayLimited
         case .finished: return text.awayFinished
@@ -95,6 +97,10 @@ private struct NotchAwayTile: View {
                     .foregroundStyle(.white.opacity(0.95))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                // What it did and wants (#658); the figures are right below.
+                if session.sentence != nil {
+                    NotchSessionSentence(session: session, text: text, lines: 2, size: 10.5, alignment: .center, facts: false)
+                }
                 stats
             }
             .padding(.top, 12)
@@ -110,8 +116,8 @@ private struct NotchAwayTile: View {
                 .strokeBorder(line.outcome.tint.opacity(0.22), lineWidth: 1)
                 .allowsHitTesting(false)
         }
-        .help(session.lastText ?? "")
-        .accessibilityLabel("\(name), \(line.outcome.label(text))")
+        .help(session.sentence?.text ?? session.lastText ?? "")
+        .accessibilityLabel([name, line.outcome.label(text), session.sentence?.text].compactMap { $0 }.joined(separator: ", "))
         .opacity(shown ? 1 : 0)
         .offset(y: shown ? 0 : 10)
         .scaleEffect(shown ? 1 : 0.96)
@@ -197,8 +203,8 @@ private struct NotchAwayHeader: View {
     @ObservedObject private var card = NotchAwayCard.shared
 
     var body: some View {
-        let minutes = max(1, Int(((card.since.map { Date().timeIntervalSince($0) }) ?? 60) / 60))
-        let tally: [(NotchAway.Outcome, Int)] = ([.waiting, .error, .limited, .finished] as [NotchAway.Outcome]).compactMap { outcome in
+        let minutes = max(1, Int(((card.since.map { (card.until ?? Date()).timeIntervalSince($0) }) ?? 60) / 60))
+        let tally: [(NotchAway.Outcome, Int)] = ([.waiting, .asking, .error, .limited, .finished] as [NotchAway.Outcome]).compactMap { outcome in
             let n = card.lines.filter { $0.outcome == outcome }.count
             return n > 0 ? (outcome, n) : nil
         }
@@ -230,7 +236,8 @@ private struct NotchAwayClose: View {
             ZStack {
                 Circle().fill(.white.opacity(0.08))
                 Circle()
-                    .trim(from: 0, to: card.left / NotchAwayCard.closeAfter)
+                    // Brought back, it doesn't close itself: no ring runs down.
+                    .trim(from: 0, to: card.again ? 0 : card.left / NotchAwayCard.closeAfter)
                     .stroke(.white.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(1)

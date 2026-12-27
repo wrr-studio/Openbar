@@ -29,6 +29,17 @@ const LIMIT = 4000;
 const INSTANCE = Symbol.for("openbar.openclaw:" + SOCKET);
 
 const clip = (text) => (typeof text === "string" ? text.slice(0, LIMIT) : undefined);
+// A long reply keeps its last paragraph too, where its one line or its question is (#658).
+const clipReply = (text) => {
+  if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+  const whole = text.trimEnd();
+  const at = whole.lastIndexOf("\n\n");
+  const end = whole.slice(at + 2).trim();
+  if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+  const start = clip(text).slice(0, LIMIT - end.length - 8);
+  const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+  return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+};
 const scalars = (text) => [...text].length;
 const sleep = (ms) =>
   new Promise((resolve) => {
@@ -62,7 +73,7 @@ function lastReply(messages) {
               .map((part) => part.text)
               .join("\n")
           : "";
-    if (text.trim()) return clip(text.trim());
+    if (text.trim()) return clipReply(text.trim());
   }
   return undefined;
 }
@@ -363,6 +374,18 @@ function start(api) {
     if (ctx.modelId) post(session, { kind: "model", model: ctx.modelId });
     post(session, { kind: "status", status: "busy" });
     if (typeof event.prompt === "string" && event.prompt) post(session, { kind: "prompt", text: clip(event.prompt) });
+  });
+  // The last line the island asks a finished turn for (#658), when it wants one: only of a
+  // prompt a person typed in OpenClaw's terminal or Control UI, never of a chat app's, whose
+  // reply goes there, nor of a scheduled run's. The prompt waits for it a second at most.
+  api.on("before_prompt_build", async (event, ctx) => {
+    const session = note(ctx);
+    const state = session && known.get(session);
+    if (!state || state.channel || (ctx.trigger && ctx.trigger !== "user")) return undefined;
+    const asked = { kind: "line", session, directory: state.directory, args: ["openclaw"] };
+    const text = clip(event.currentUserMessage || event.prompt);
+    const answer = await Promise.race([send({ ...asked, text }, true), sleep(1000)]);
+    return answer && typeof answer.line === "string" && answer.line ? { appendContext: answer.line } : undefined;
   });
   api.on("model_call_started", (event, ctx) => {
     const session = note(ctx);

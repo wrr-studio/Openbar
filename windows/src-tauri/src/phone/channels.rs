@@ -262,7 +262,7 @@ pub fn ended(end: End, session: &Session, name: &str, hide_code: bool, silent: b
     };
     let last = session.turn_text().unwrap_or("").trim();
     Notice {
-        event: Some(Event::of_end(end)),
+        event: Some(Event::of_turn(end, session)),
         agent: messages::agent_name(session.provider).to_owned(),
         project: session.project.clone(),
         session: name.to_owned(),
@@ -574,6 +574,14 @@ mod tests {
         let n = request(&question, &s, "web", false, true);
         assert_eq!(n.detail.as_deref(), Some("Which?\n• A\n• B"));
         assert_eq!(n.event, Some(Event::Question));
+        // A turn that ended on a question the agent can't go on without is one
+        // too (#658); an offer stays the end of a turn.
+        let mut asking = session();
+        asking.asks = true;
+        let end = |s: &Session| ended(End::Finished, s, "web", false, false).event;
+        assert_eq!(end(&asking), Some(Event::Finished));
+        asking.needs_answer = true;
+        assert_eq!(end(&asking), Some(Event::Question));
         assert!(n.silent);
         let mut edit = Permission::new("e", "Edit", None, false, 0.0);
         edit.diffs = vec![

@@ -1,0 +1,1264 @@
+{
+  "about": "Replies and the sentence a finished turn shows (#658). Read by the Mac tests (Tests/SessionSentenceTests.swift) and the Rust tests (sessions/sentence.rs), so both sides read a reply alike. `said` is what was done, `ask` what the session wants, `lines` the agent's own lines as they stand in the reply. `request` is what Ask the agent adds to a prompt.",
+  "cases": [
+    {
+      "name": "en: a long reply gives its first sentence",
+      "reply": "Fixed the login redirect and the tests pass. The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place and added a test for both names.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "en: a long reply that asks gives the question",
+      "reply": "Fixed the login redirect and the tests pass. The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place and added a test for both names.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nShould the old links redirect too?",
+      "said": null,
+      "ask": "Should the old links redirect too?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "en: a short reply stays as it is",
+      "reply": "Fixed the login redirect and the tests pass. Should the old links redirect too?",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": "Should the old links redirect too?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "en: the agent's line",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place and added a test for both names.\n\nTL;DR: Fixed the login redirect and the tests pass. Should the old links redirect too?",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": "Should the old links redirect too?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Fixed the login redirect and the tests pass. Should the old links redirect too?"
+      ]
+    },
+    {
+      "name": "pt-BR: a long reply gives its first sentence",
+      "reply": "Corrigi o redirecionamento do login e os testes passam. O middleware lia o nome antigo do cookie, então cada pedido autenticado voltava para a página de login. Mudei o nome em um só lugar e acrescentei um teste.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Corrigi o redirecionamento do login e os testes passam.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "pt-BR: a long reply that asks gives the question",
+      "reply": "Corrigi o redirecionamento do login e os testes passam. O middleware lia o nome antigo do cookie, então cada pedido autenticado voltava para a página de login. Mudei o nome em um só lugar e acrescentei um teste.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nOs links antigos também devem redirecionar?",
+      "said": null,
+      "ask": "Os links antigos também devem redirecionar?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "pt-BR: a short reply stays as it is",
+      "reply": "Corrigi o redirecionamento do login e os testes passam. Os links antigos também devem redirecionar?",
+      "said": "Corrigi o redirecionamento do login e os testes passam.",
+      "ask": "Os links antigos também devem redirecionar?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "pt-BR: the agent's line",
+      "reply": "O middleware lia o nome antigo do cookie, então cada pedido autenticado voltava para a página de login. Mudei o nome em um só lugar e acrescentei um teste.\n\nTL;DR: Corrigi o redirecionamento do login e os testes passam. Os links antigos também devem redirecionar?",
+      "said": "Corrigi o redirecionamento do login e os testes passam.",
+      "ask": "Os links antigos também devem redirecionar?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Corrigi o redirecionamento do login e os testes passam. Os links antigos também devem redirecionar?"
+      ]
+    },
+    {
+      "name": "es: a long reply gives its first sentence",
+      "reply": "He corregido la redirección del inicio de sesión y las pruebas pasan. El middleware leía el nombre antiguo de la cookie, así que cada petición volvía a la página de acceso. Lo cambié en un solo lugar y añadí una prueba.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "He corregido la redirección del inicio de sesión y las pruebas pasan.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "es: a long reply that asks gives the question",
+      "reply": "He corregido la redirección del inicio de sesión y las pruebas pasan. El middleware leía el nombre antiguo de la cookie, así que cada petición volvía a la página de acceso. Lo cambié en un solo lugar y añadí una prueba.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\n¿Deben redirigir también los enlaces antiguos?",
+      "said": null,
+      "ask": "¿Deben redirigir también los enlaces antiguos?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "es: a short reply stays as it is",
+      "reply": "He corregido la redirección del inicio de sesión y las pruebas pasan. ¿Deben redirigir también los enlaces antiguos?",
+      "said": "He corregido la redirección del inicio de sesión y las pruebas pasan.",
+      "ask": "¿Deben redirigir también los enlaces antiguos?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "es: the agent's line",
+      "reply": "El middleware leía el nombre antiguo de la cookie, así que cada petición volvía a la página de acceso. Lo cambié en un solo lugar y añadí una prueba.\n\nTL;DR: He corregido la redirección del inicio de sesión y las pruebas pasan. ¿Deben redirigir también los enlaces antiguos?",
+      "said": "He corregido la redirección del inicio de sesión y las pruebas pasan.",
+      "ask": "¿Deben redirigir también los enlaces antiguos?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: He corregido la redirección del inicio de sesión y las pruebas pasan. ¿Deben redirigir también los enlaces antiguos?"
+      ]
+    },
+    {
+      "name": "fr: a long reply gives its first sentence",
+      "reply": "J'ai corrigé la redirection de connexion et les tests passent. Le middleware lisait l'ancien nom du cookie, donc chaque requête revenait à la page de connexion. Je l'ai renommé à un seul endroit et j'ai ajouté un test.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "J'ai corrigé la redirection de connexion et les tests passent.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "fr: a long reply that asks gives the question",
+      "reply": "J'ai corrigé la redirection de connexion et les tests passent. Le middleware lisait l'ancien nom du cookie, donc chaque requête revenait à la page de connexion. Je l'ai renommé à un seul endroit et j'ai ajouté un test.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nFaut-il aussi rediriger les anciens liens ?",
+      "said": null,
+      "ask": "Faut-il aussi rediriger les anciens liens ?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "fr: a short reply stays as it is",
+      "reply": "J'ai corrigé la redirection de connexion et les tests passent. Faut-il aussi rediriger les anciens liens ?",
+      "said": "J'ai corrigé la redirection de connexion et les tests passent.",
+      "ask": "Faut-il aussi rediriger les anciens liens ?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "fr: the agent's line",
+      "reply": "Le middleware lisait l'ancien nom du cookie, donc chaque requête revenait à la page de connexion. Je l'ai renommé à un seul endroit et j'ai ajouté un test.\n\nTL;DR: J'ai corrigé la redirection de connexion et les tests passent. Faut-il aussi rediriger les anciens liens ?",
+      "said": "J'ai corrigé la redirection de connexion et les tests passent.",
+      "ask": "Faut-il aussi rediriger les anciens liens ?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: J'ai corrigé la redirection de connexion et les tests passent. Faut-il aussi rediriger les anciens liens ?"
+      ]
+    },
+    {
+      "name": "de: a long reply gives its first sentence",
+      "reply": "Die Weiterleitung beim Login ist behoben und die Tests laufen durch. Die Middleware las den alten Namen des Cookies, z. B. Session statt Token, und schickte jede Anfrage zurück. Ich habe ihn an einer Stelle umbenannt und einen Test ergänzt.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Die Weiterleitung beim Login ist behoben und die Tests laufen durch.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "de: a long reply that asks gives the question",
+      "reply": "Die Weiterleitung beim Login ist behoben und die Tests laufen durch. Die Middleware las den alten Namen des Cookies, z. B. Session statt Token, und schickte jede Anfrage zurück. Ich habe ihn an einer Stelle umbenannt und einen Test ergänzt.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nSollen die alten Links auch weiterleiten?",
+      "said": null,
+      "ask": "Sollen die alten Links auch weiterleiten?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "de: a short reply stays as it is",
+      "reply": "Die Weiterleitung beim Login ist behoben und die Tests laufen durch. Sollen die alten Links auch weiterleiten?",
+      "said": "Die Weiterleitung beim Login ist behoben und die Tests laufen durch.",
+      "ask": "Sollen die alten Links auch weiterleiten?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "de: the agent's line",
+      "reply": "Die Middleware las den alten Namen des Cookies, z. B. Session statt Token, und schickte jede Anfrage zurück. Ich habe ihn an einer Stelle umbenannt und einen Test ergänzt.\n\nTL;DR: Die Weiterleitung beim Login ist behoben und die Tests laufen durch. Sollen die alten Links auch weiterleiten?",
+      "said": "Die Weiterleitung beim Login ist behoben und die Tests laufen durch.",
+      "ask": "Sollen die alten Links auch weiterleiten?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Die Weiterleitung beim Login ist behoben und die Tests laufen durch. Sollen die alten Links auch weiterleiten?"
+      ]
+    },
+    {
+      "name": "it: a long reply gives its first sentence",
+      "reply": "Ho corretto il reindirizzamento del login e i test passano. Il middleware leggeva il vecchio nome del cookie, quindi ogni richiesta tornava alla pagina di accesso. L'ho rinominato in un solo punto e ho aggiunto un test.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Ho corretto il reindirizzamento del login e i test passano.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "it: a long reply that asks gives the question",
+      "reply": "Ho corretto il reindirizzamento del login e i test passano. Il middleware leggeva il vecchio nome del cookie, quindi ogni richiesta tornava alla pagina di accesso. L'ho rinominato in un solo punto e ho aggiunto un test.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nAnche i vecchi link devono reindirizzare?",
+      "said": null,
+      "ask": "Anche i vecchi link devono reindirizzare?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "it: a short reply stays as it is",
+      "reply": "Ho corretto il reindirizzamento del login e i test passano. Anche i vecchi link devono reindirizzare?",
+      "said": "Ho corretto il reindirizzamento del login e i test passano.",
+      "ask": "Anche i vecchi link devono reindirizzare?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "it: the agent's line",
+      "reply": "Il middleware leggeva il vecchio nome del cookie, quindi ogni richiesta tornava alla pagina di accesso. L'ho rinominato in un solo punto e ho aggiunto un test.\n\nTL;DR: Ho corretto il reindirizzamento del login e i test passano. Anche i vecchi link devono reindirizzare?",
+      "said": "Ho corretto il reindirizzamento del login e i test passano.",
+      "ask": "Anche i vecchi link devono reindirizzare?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Ho corretto il reindirizzamento del login e i test passano. Anche i vecchi link devono reindirizzare?"
+      ]
+    },
+    {
+      "name": "ru: a long reply gives its first sentence",
+      "reply": "Исправил перенаправление при входе, тесты проходят. Прослойка читала старое имя cookie, поэтому каждый запрос возвращался на страницу входа. Я переименовал его в одном месте и добавил тест на оба имени.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Исправил перенаправление при входе, тесты проходят.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "ru: a long reply that asks gives the question",
+      "reply": "Исправил перенаправление при входе, тесты проходят. Прослойка читала старое имя cookie, поэтому каждый запрос возвращался на страницу входа. Я переименовал его в одном месте и добавил тест на оба имени.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nСтарые ссылки тоже перенаправлять?",
+      "said": null,
+      "ask": "Старые ссылки тоже перенаправлять?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "ru: a short reply stays as it is",
+      "reply": "Исправил перенаправление при входе, тесты проходят. Старые ссылки тоже перенаправлять?",
+      "said": "Исправил перенаправление при входе, тесты проходят.",
+      "ask": "Старые ссылки тоже перенаправлять?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "ru: the agent's line",
+      "reply": "Прослойка читала старое имя cookie, поэтому каждый запрос возвращался на страницу входа. Я переименовал его в одном месте и добавил тест на оба имени.\n\nTL;DR: Исправил перенаправление при входе, тесты проходят. Старые ссылки тоже перенаправлять?",
+      "said": "Исправил перенаправление при входе, тесты проходят.",
+      "ask": "Старые ссылки тоже перенаправлять?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Исправил перенаправление при входе, тесты проходят. Старые ссылки тоже перенаправлять?"
+      ]
+    },
+    {
+      "name": "uk: a long reply gives its first sentence",
+      "reply": "Виправив перенаправлення під час входу, тести проходять. Прошарок читав стару назву cookie, тому кожен запит повертався на сторінку входу. Я перейменував її в одному місці й додав тест на обидві назви.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Виправив перенаправлення під час входу, тести проходять.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "uk: a long reply that asks gives the question",
+      "reply": "Виправив перенаправлення під час входу, тести проходять. Прошарок читав стару назву cookie, тому кожен запит повертався на сторінку входу. Я перейменував її в одному місці й додав тест на обидві назви.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nСтарі посилання теж перенаправляти?",
+      "said": null,
+      "ask": "Старі посилання теж перенаправляти?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "uk: a short reply stays as it is",
+      "reply": "Виправив перенаправлення під час входу, тести проходять. Старі посилання теж перенаправляти?",
+      "said": "Виправив перенаправлення під час входу, тести проходять.",
+      "ask": "Старі посилання теж перенаправляти?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "uk: the agent's line",
+      "reply": "Прошарок читав стару назву cookie, тому кожен запит повертався на сторінку входу. Я перейменував її в одному місці й додав тест на обидві назви.\n\nTL;DR: Виправив перенаправлення під час входу, тести проходять. Старі посилання теж перенаправляти?",
+      "said": "Виправив перенаправлення під час входу, тести проходять.",
+      "ask": "Старі посилання теж перенаправляти?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Виправив перенаправлення під час входу, тести проходять. Старі посилання теж перенаправляти?"
+      ]
+    },
+    {
+      "name": "sk: a long reply gives its first sentence",
+      "reply": "Opravil som presmerovanie pri prihlásení a testy prechádzajú. Middleware čítal starý názov cookie, takže každá požiadavka sa vrátila na prihlasovaciu stránku. Premenoval som ho na jednom mieste a pridal test na oba názvy.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Opravil som presmerovanie pri prihlásení a testy prechádzajú.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "sk: a long reply that asks gives the question",
+      "reply": "Opravil som presmerovanie pri prihlásení a testy prechádzajú. Middleware čítal starý názov cookie, takže každá požiadavka sa vrátila na prihlasovaciu stránku. Premenoval som ho na jednom mieste a pridal test na oba názvy.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nMajú sa presmerovať aj staré odkazy?",
+      "said": null,
+      "ask": "Majú sa presmerovať aj staré odkazy?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "sk: a short reply stays as it is",
+      "reply": "Opravil som presmerovanie pri prihlásení a testy prechádzajú. Majú sa presmerovať aj staré odkazy?",
+      "said": "Opravil som presmerovanie pri prihlásení a testy prechádzajú.",
+      "ask": "Majú sa presmerovať aj staré odkazy?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "sk: the agent's line",
+      "reply": "Middleware čítal starý názov cookie, takže každá požiadavka sa vrátila na prihlasovaciu stránku. Premenoval som ho na jednom mieste a pridal test na oba názvy.\n\nTL;DR: Opravil som presmerovanie pri prihlásení a testy prechádzajú. Majú sa presmerovať aj staré odkazy?",
+      "said": "Opravil som presmerovanie pri prihlásení a testy prechádzajú.",
+      "ask": "Majú sa presmerovať aj staré odkazy?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Opravil som presmerovanie pri prihlásení a testy prechádzajú. Majú sa presmerovať aj staré odkazy?"
+      ]
+    },
+    {
+      "name": "tr: a long reply gives its first sentence",
+      "reply": "Giriş yönlendirmesini düzelttim ve testler geçiyor. Ara katman çerezin eski adını okuyordu, bu yüzden her istek giriş sayfasına geri dönüyordu. Adı tek yerde değiştirdim ve iki ad için de test ekledim.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Giriş yönlendirmesini düzelttim ve testler geçiyor.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "tr: a long reply that asks gives the question",
+      "reply": "Giriş yönlendirmesini düzelttim ve testler geçiyor. Ara katman çerezin eski adını okuyordu, bu yüzden her istek giriş sayfasına geri dönüyordu. Adı tek yerde değiştirdim ve iki ad için de test ekledim.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nEski bağlantılar da yönlendirilsin mi?",
+      "said": null,
+      "ask": "Eski bağlantılar da yönlendirilsin mi?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "tr: a short reply stays as it is",
+      "reply": "Giriş yönlendirmesini düzelttim ve testler geçiyor. Eski bağlantılar da yönlendirilsin mi?",
+      "said": "Giriş yönlendirmesini düzelttim ve testler geçiyor.",
+      "ask": "Eski bağlantılar da yönlendirilsin mi?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "tr: the agent's line",
+      "reply": "Ara katman çerezin eski adını okuyordu, bu yüzden her istek giriş sayfasına geri dönüyordu. Adı tek yerde değiştirdim ve iki ad için de test ekledim.\n\nTL;DR: Giriş yönlendirmesini düzelttim ve testler geçiyor. Eski bağlantılar da yönlendirilsin mi?",
+      "said": "Giriş yönlendirmesini düzelttim ve testler geçiyor.",
+      "ask": "Eski bağlantılar da yönlendirilsin mi?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Giriş yönlendirmesini düzelttim ve testler geçiyor. Eski bağlantılar da yönlendirilsin mi?"
+      ]
+    },
+    {
+      "name": "pl: a long reply gives its first sentence",
+      "reply": "Naprawiłem przekierowanie po zalogowaniu i testy przechodzą. Middleware czytał starą nazwę ciasteczka, np. sesja zamiast token, więc każde żądanie wracało na stronę logowania. Zmieniłem ją w jednym miejscu i dodałem test.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "Naprawiłem przekierowanie po zalogowaniu i testy przechodzą.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "pl: a long reply that asks gives the question",
+      "reply": "Naprawiłem przekierowanie po zalogowaniu i testy przechodzą. Middleware czytał starą nazwę ciasteczka, np. sesja zamiast token, więc każde żądanie wracało na stronę logowania. Zmieniłem ją w jednym miejscu i dodałem test.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\nCzy stare linki też mają przekierowywać?",
+      "said": null,
+      "ask": "Czy stare linki też mają przekierowywać?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "pl: a short reply stays as it is",
+      "reply": "Naprawiłem przekierowanie po zalogowaniu i testy przechodzą. Czy stare linki też mają przekierowywać?",
+      "said": "Naprawiłem przekierowanie po zalogowaniu i testy przechodzą.",
+      "ask": "Czy stare linki też mają przekierowywać?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "pl: the agent's line",
+      "reply": "Middleware czytał starą nazwę ciasteczka, np. sesja zamiast token, więc każde żądanie wracało na stronę logowania. Zmieniłem ją w jednym miejscu i dodałem test.\n\nTL;DR: Naprawiłem przekierowanie po zalogowaniu i testy przechodzą. Czy stare linki też mają przekierowywać?",
+      "said": "Naprawiłem przekierowanie po zalogowaniu i testy przechodzą.",
+      "ask": "Czy stare linki też mają przekierowywać?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Naprawiłem przekierowanie po zalogowaniu i testy przechodzą. Czy stare linki też mają przekierowywać?"
+      ]
+    },
+    {
+      "name": "ja: a long reply gives its first sentence",
+      "reply": "ログイン後のリダイレクトを直し、テストも通りました。ミドルウェアが古い Cookie 名を読んでいたため、サインイン済みのリクエストがすべてログインページに戻されていました。名前を一か所で変更し、両方の名前のテストを追加しました。既存のセッションには影響しませんし、設定ファイルを変える必要もありません。デプロイの手順も今までと同じです。\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "ログイン後のリダイレクトを直し、テストも通りました。",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "ja: a long reply that asks gives the question",
+      "reply": "ログイン後のリダイレクトを直し、テストも通りました。ミドルウェアが古い Cookie 名を読んでいたため、サインイン済みのリクエストがすべてログインページに戻されていました。名前を一か所で変更し、両方の名前のテストを追加しました。既存のセッションには影響しませんし、設定ファイルを変える必要もありません。デプロイの手順も今までと同じです。\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\n古いリンクもリダイレクトしますか？",
+      "said": null,
+      "ask": "古いリンクもリダイレクトしますか？",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "ja: a short reply stays as it is",
+      "reply": "ログイン後のリダイレクトを直し、テストも通りました。古いリンクもリダイレクトしますか？",
+      "said": "ログイン後のリダイレクトを直し、テストも通りました。",
+      "ask": "古いリンクもリダイレクトしますか？",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "ja: the agent's line",
+      "reply": "ミドルウェアが古い Cookie 名を読んでいたため、サインイン済みのリクエストがすべてログインページに戻されていました。名前を一か所で変更し、両方の名前のテストを追加しました。既存のセッションには影響しませんし、設定ファイルを変える必要もありません。デプロイの手順も今までと同じです。\n\nTL;DR: ログイン後のリダイレクトを直し、テストも通りました。古いリンクもリダイレクトしますか？",
+      "said": "ログイン後のリダイレクトを直し、テストも通りました。",
+      "ask": "古いリンクもリダイレクトしますか？",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: ログイン後のリダイレクトを直し、テストも通りました。古いリンクもリダイレクトしますか？"
+      ]
+    },
+    {
+      "name": "ko: a long reply gives its first sentence",
+      "reply": "로그인 리디렉션을 고쳤고 테스트도 통과합니다. 미들웨어가 예전 쿠키 이름을 읽고 있어서 로그인한 요청이 모두 로그인 페이지로 되돌아갔습니다. 이름을 한 곳에서 바꾸고 두 이름 모두에 대한 테스트를 추가했습니다. 기존 세션에는 영향이 없고 설정 파일을 바꿀 필요도 없습니다. 배포 순서도 그대로입니다.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "로그인 리디렉션을 고쳤고 테스트도 통과합니다.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "ko: a long reply that asks gives the question",
+      "reply": "로그인 리디렉션을 고쳤고 테스트도 통과합니다. 미들웨어가 예전 쿠키 이름을 읽고 있어서 로그인한 요청이 모두 로그인 페이지로 되돌아갔습니다. 이름을 한 곳에서 바꾸고 두 이름 모두에 대한 테스트를 추가했습니다. 기존 세션에는 영향이 없고 설정 파일을 바꿀 필요도 없습니다. 배포 순서도 그대로입니다.\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\n이전 링크도 리디렉션할까요?",
+      "said": null,
+      "ask": "이전 링크도 리디렉션할까요?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "ko: a short reply stays as it is",
+      "reply": "로그인 리디렉션을 고쳤고 테스트도 통과합니다. 이전 링크도 리디렉션할까요?",
+      "said": "로그인 리디렉션을 고쳤고 테스트도 통과합니다.",
+      "ask": "이전 링크도 리디렉션할까요?",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "ko: the agent's line",
+      "reply": "미들웨어가 예전 쿠키 이름을 읽고 있어서 로그인한 요청이 모두 로그인 페이지로 되돌아갔습니다. 이름을 한 곳에서 바꾸고 두 이름 모두에 대한 테스트를 추가했습니다. 기존 세션에는 영향이 없고 설정 파일을 바꿀 필요도 없습니다. 배포 순서도 그대로입니다.\n\nTL;DR: 로그인 리디렉션을 고쳤고 테스트도 통과합니다. 이전 링크도 리디렉션할까요?",
+      "said": "로그인 리디렉션을 고쳤고 테스트도 통과합니다.",
+      "ask": "이전 링크도 리디렉션할까요?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: 로그인 리디렉션을 고쳤고 테스트도 통과합니다. 이전 링크도 리디렉션할까요?"
+      ]
+    },
+    {
+      "name": "zh-Hans: a long reply gives its first sentence",
+      "reply": "已修复登录后的重定向，测试全部通过。中间件读取的是旧的 Cookie 名称，所以每个已登录的请求都会被送回登录页面。我在一个地方改了名称，并为两个名称都加了测试。现有会话不受影响，配置文件也不需要改动，部署步骤和以前一样。另外我检查了注销流程和记住我的选项，它们都使用新的名称，不需要额外处理，日志里也没有新的警告。\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "已修复登录后的重定向，测试全部通过。",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "zh-Hans: a long reply that asks gives the question",
+      "reply": "已修复登录后的重定向，测试全部通过。中间件读取的是旧的 Cookie 名称，所以每个已登录的请求都会被送回登录页面。我在一个地方改了名称，并为两个名称都加了测试。现有会话不受影响，配置文件也不需要改动，部署步骤和以前一样。另外我检查了注销流程和记住我的选项，它们都使用新的名称，不需要额外处理，日志里也没有新的警告。\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\n旧链接也要重定向吗？",
+      "said": null,
+      "ask": "旧链接也要重定向吗？",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "zh-Hans: a short reply stays as it is",
+      "reply": "已修复登录后的重定向，测试全部通过。旧链接也要重定向吗？",
+      "said": "已修复登录后的重定向，测试全部通过。",
+      "ask": "旧链接也要重定向吗？",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "zh-Hans: the agent's line",
+      "reply": "中间件读取的是旧的 Cookie 名称，所以每个已登录的请求都会被送回登录页面。我在一个地方改了名称，并为两个名称都加了测试。现有会话不受影响，配置文件也不需要改动，部署步骤和以前一样。另外我检查了注销流程和记住我的选项，它们都使用新的名称，不需要额外处理，日志里也没有新的警告。\n\nTL;DR: 已修复登录后的重定向，测试全部通过。旧链接也要重定向吗？",
+      "said": "已修复登录后的重定向，测试全部通过。",
+      "ask": "旧链接也要重定向吗？",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: 已修复登录后的重定向，测试全部通过。旧链接也要重定向吗？"
+      ]
+    },
+    {
+      "name": "zh-TW: a long reply gives its first sentence",
+      "reply": "已修正登入後的重新導向，測試全部通過。中介軟體讀取的是舊的 Cookie 名稱，所以每個已登入的請求都會被送回登入頁面。我在一個地方改了名稱，並為兩個名稱都加了測試。現有工作階段不受影響，設定檔也不需要更動，部署步驟和以前一樣。另外我檢查了登出流程和記住我的選項，它們都使用新的名稱，不需要額外處理，記錄裡也沒有新的警告。\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "已修正登入後的重新導向，測試全部通過。",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "zh-TW: a long reply that asks gives the question",
+      "reply": "已修正登入後的重新導向，測試全部通過。中介軟體讀取的是舊的 Cookie 名稱，所以每個已登入的請求都會被送回登入頁面。我在一個地方改了名稱，並為兩個名稱都加了測試。現有工作階段不受影響，設定檔也不需要更動，部署步驟和以前一樣。另外我檢查了登出流程和記住我的選項，它們都使用新的名稱，不需要額外處理，記錄裡也沒有新的警告。\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\n舊連結也要重新導向嗎？",
+      "said": null,
+      "ask": "舊連結也要重新導向嗎？",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "zh-TW: a short reply stays as it is",
+      "reply": "已修正登入後的重新導向，測試全部通過。舊連結也要重新導向嗎？",
+      "said": "已修正登入後的重新導向，測試全部通過。",
+      "ask": "舊連結也要重新導向嗎？",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "zh-TW: the agent's line",
+      "reply": "中介軟體讀取的是舊的 Cookie 名稱，所以每個已登入的請求都會被送回登入頁面。我在一個地方改了名稱，並為兩個名稱都加了測試。現有工作階段不受影響，設定檔也不需要更動，部署步驟和以前一樣。另外我檢查了登出流程和記住我的選項，它們都使用新的名稱，不需要額外處理，記錄裡也沒有新的警告。\n\nTL;DR: 已修正登入後的重新導向，測試全部通過。舊連結也要重新導向嗎？",
+      "said": "已修正登入後的重新導向，測試全部通過。",
+      "ask": "舊連結也要重新導向嗎？",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: 已修正登入後的重新導向，測試全部通過。舊連結也要重新導向嗎？"
+      ]
+    },
+    {
+      "name": "zh-HK: a long reply gives its first sentence",
+      "reply": "已修正登入後的重新導向，測試全部通過。中間件讀取的是舊的 Cookie 名稱，所以每個已登入的請求都會被送返登入頁面。我在一個地方改了名稱，並為兩個名稱都加了測試。現有工作階段不受影響，設定檔亦不需要更改，部署步驟和以前一樣。另外我檢查了登出流程和記住我的選項，它們都使用新的名稱，不需要額外處理，記錄裡亦沒有新的警告。\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```",
+      "said": "已修正登入後的重新導向，測試全部通過。",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "zh-HK: a long reply that asks gives the question",
+      "reply": "已修正登入後的重新導向，測試全部通過。中間件讀取的是舊的 Cookie 名稱，所以每個已登入的請求都會被送返登入頁面。我在一個地方改了名稱，並為兩個名稱都加了測試。現有工作階段不受影響，設定檔亦不需要更改，部署步驟和以前一樣。另外我檢查了登出流程和記住我的選項，它們都使用新的名稱，不需要額外處理，記錄裡亦沒有新的警告。\n\n```ts\n// should this stay?\nconst a = b ? 1 : 2;\n```\n\n舊連結都要重新導向嗎？",
+      "said": null,
+      "ask": "舊連結都要重新導向嗎？",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "zh-HK: a short reply stays as it is",
+      "reply": "已修正登入後的重新導向，測試全部通過。舊連結都要重新導向嗎？",
+      "said": "已修正登入後的重新導向，測試全部通過。",
+      "ask": "舊連結都要重新導向嗎？",
+      "asks": true,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "zh-HK: the agent's line",
+      "reply": "中間件讀取的是舊的 Cookie 名稱，所以每個已登入的請求都會被送返登入頁面。我在一個地方改了名稱，並為兩個名稱都加了測試。現有工作階段不受影響，設定檔亦不需要更改，部署步驟和以前一樣。另外我檢查了登出流程和記住我的選項，它們都使用新的名稱，不需要額外處理，記錄裡亦沒有新的警告。\n\nTL;DR: 已修正登入後的重新導向，測試全部通過。舊連結都要重新導向嗎？",
+      "said": "已修正登入後的重新導向，測試全部通過。",
+      "ask": "舊連結都要重新導向嗎？",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: 已修正登入後的重新導向，測試全部通過。舊連結都要重新導向嗎？"
+      ]
+    },
+    {
+      "name": "a one-word opener brings the next sentence",
+      "reply": "Done. I moved the cookie name to one place. The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "Done. I moved the cookie name to one place.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a heading is skipped",
+      "reply": "## Summary\nThe middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a bold heading is skipped",
+      "reply": "**What changed**\n\nThe middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a line that opens a list brings its first item",
+      "reply": "Here is what I changed:\n\n- **Login**: reads the new cookie name\n- **Logout**: clears both\n- Tests for each",
+      "said": "Here is what I changed: Login: reads the new cookie name",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "an item with no words yet is no dash",
+      "reply": "Here is what I changed:\n- \n- The login redirect\n- The logout flow, which now clears both cookies and sends everyone back to the page they came from, as the old one did.",
+      "said": "Here is what I changed: The login redirect",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a list alone gives its first item",
+      "reply": "- [x] Login reads the new cookie name everywhere\n- [x] Logout clears both\n- [ ] Windows parity",
+      "said": "Login reads the new cookie name everywhere",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a heading alone is better than nothing",
+      "reply": "## All green\n\n```\n12 passed\n```",
+      "said": "All green",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "code alone says nothing",
+      "reply": "```\n12 passed\n```",
+      "said": null,
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "nothing says nothing",
+      "reply": "  \n\n",
+      "said": null,
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "an opening colon with nothing after it goes",
+      "reply": "The command you need:\n\n```sh\nnpm test\n```",
+      "said": "The command you need",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "emoji around the words go",
+      "reply": "✅ Fixed the login redirect.",
+      "said": "Fixed the login redirect.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": true,
+      "lines": []
+    },
+    {
+      "name": "markdown reads as words",
+      "reply": "The `login()` call in [auth.ts](src/auth.ts) now returns **early**, and *never* touches __init__ or snake_case_names. The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "The login() call in auth.ts now returns early, and never touches init or snake_case_names.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "names, versions and abbreviations don't end a sentence",
+      "reply": "Updated react.dom to v19.2 (e.g. Suspense) and dropped the shim. The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "Updated react.dom to v19.2 (e.g. Suspense) and dropped the shim.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "an offer is a question",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nWant me to commit it?",
+      "said": null,
+      "ask": "Want me to commit it?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a bare question brings the sentence before it",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nI'd then delete the old table. OK?",
+      "said": null,
+      "ask": "I'd then delete the old table. OK?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a question before its choices",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nWhich one do you want?\n1. Keep both names\n2. Drop the old one",
+      "said": null,
+      "ask": "Which one do you want?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a list of questions asks its last",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n**Open questions:**\n- Should the old links redirect?\n- Do we keep both names for a while?",
+      "said": null,
+      "ask": "Do we keep both names for a while?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "bold and emoji after the mark",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n**Should I ship it?** 🚀",
+      "said": null,
+      "ask": "Should I ship it?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a question in brackets",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nI left the old name in (or should it go too?)",
+      "said": null,
+      "ask": "I left the old name in (or should it go too?)",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a question answered in the reply is no question",
+      "reply": "Why did it fail? The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "Why did it fail? The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "words after the question end it",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nShould I merge it? If so, I'll do it now.",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a quoted question isn't one",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nThe dialog now says \"Delete this file?\"",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a block quote isn't one",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n> Should the old links redirect too?",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a question in inline code isn't one",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nThe comment reads `why is this here?`",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a link that ends in a question mark isn't one",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nSee https://example.com/search?",
+      "said": null,
+      "ask": "See https://example.com/search?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "an address with an empty query isn't one",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nIt now opens https://example.com/?",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a link titled with a question isn't one",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nMore in [How do cookies work?](https://example.com/cookies)",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "code after the question leaves it a question",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nShall I run this?\n\n```sh\nnpm run migrate\n```",
+      "said": null,
+      "ask": "Shall I run this?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "the line in bold",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n**TL;DR:** Fixed the login redirect and the tests pass.",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "**TL;DR:** Fixed the login redirect and the tests pass."
+      ]
+    },
+    {
+      "name": "the whole line in bold",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n**TL;DR: Fixed the login redirect and the tests pass.**",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "**TL;DR: Fixed the login redirect and the tests pass.**"
+      ]
+    },
+    {
+      "name": "the line in a code block",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n```\nTL;DR: Fixed the login redirect and the tests pass.\n```",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "```\nTL;DR: Fixed the login redirect and the tests pass.\n```"
+      ]
+    },
+    {
+      "name": "the line there twice",
+      "reply": "TL;DR: Working on the login.\n\nThe middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nTL;DR: Fixed the login redirect and the tests pass.",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Working on the login.",
+        "TL;DR: Fixed the login redirect and the tests pass."
+      ]
+    },
+    {
+      "name": "the line in the middle",
+      "reply": "Done.\n\nTL;DR: Fixed the login redirect and the tests pass.\n\nThe middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Fixed the login redirect and the tests pass."
+      ]
+    },
+    {
+      "name": "the label on a line of its own",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n**TL;DR**\nFixed the login redirect and the tests pass.",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "**TL;DR**\nFixed the login redirect and the tests pass."
+      ]
+    },
+    {
+      "name": "the label written without its mark",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nTLDR - Fixed the login redirect and the tests pass.",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TLDR - Fixed the login redirect and the tests pass."
+      ]
+    },
+    {
+      "name": "a translated label on the last line",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nW skrócie: Przekierowanie działa.",
+      "said": "Przekierowanie działa.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "W skrócie: Przekierowanie działa."
+      ]
+    },
+    {
+      "name": "a translated label with a wide colon",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n要約：リダイレクトを直しました。",
+      "said": "リダイレクトを直しました。",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "要約：リダイレクトを直しました。"
+      ]
+    },
+    {
+      "name": "a translated label further up is a heading",
+      "reply": "Summary: the cookie was misread.\n\nThe middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "Summary: the cookie was misread.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "a line marked as one that waits",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nTL;DR?: Two ways to migrate the table. Which one should I take?",
+      "said": "Two ways to migrate the table.",
+      "ask": "Which one should I take?",
+      "asks": true,
+      "needs": true,
+      "whole": false,
+      "lines": [
+        "TL;DR?: Two ways to migrate the table. Which one should I take?"
+      ]
+    },
+    {
+      "name": "a marked line without a question mark",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n**TL;DR?:** The migration is ready. Tell me which database to use.",
+      "said": "The migration is ready.",
+      "ask": "Tell me which database to use.",
+      "asks": true,
+      "needs": true,
+      "whole": false,
+      "lines": [
+        "**TL;DR?:** The migration is ready. Tell me which database to use."
+      ]
+    },
+    {
+      "name": "a plain line under a reply that asks",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nShould the old links redirect too?\n\nTL;DR: Fixed the login redirect and the tests pass.",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": "Should the old links redirect too?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Fixed the login redirect and the tests pass."
+      ]
+    },
+    {
+      "name": "the line alone",
+      "reply": "TL;DR: Fixed the login redirect and the tests pass.",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": true,
+      "lines": [
+        "TL;DR: Fixed the login redirect and the tests pass."
+      ]
+    },
+    {
+      "name": "an empty line falls back to the reply",
+      "reply": "Fixed the login redirect and the tests pass.\n\nTL;DR:",
+      "said": "Fixed the login redirect and the tests pass.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": true,
+      "lines": [
+        "TL;DR:"
+      ]
+    },
+    {
+      "name": "a line that starts with code",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nTL;DR: `total()` adds the prices up. Should `total` count the amounts too?",
+      "said": "total() adds the prices up.",
+      "ask": "Should total count the amounts too?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: `total()` adds the prices up. Should `total` count the amounts too?"
+      ]
+    },
+    {
+      "name": "a bold label before code",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n**TL;DR:** `total()`-Werte stimmen.",
+      "said": "total()-Werte stimmen.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "**TL;DR:** `total()`-Werte stimmen."
+      ]
+    },
+    {
+      "name": "a line that ends in ok before its question",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nTL;DR: Zmieniłem discount(); test ok. Chcesz przycinanie zamiast błędu?",
+      "said": "Zmieniłem discount(); test ok.",
+      "ask": "Chcesz przycinanie zamiast błędu?",
+      "asks": true,
+      "needs": false,
+      "whole": false,
+      "lines": [
+        "TL;DR: Zmieniłem discount(); test ok. Chcesz przycinanie zamiast błędu?"
+      ]
+    },
+    {
+      "name": "a marked line with words after its question",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\nTL;DR?: Nic nie zmieniłem. Na jaką nazwę zmienić price.js? Poprawię też import.",
+      "said": "Nic nie zmieniłem.",
+      "ask": "Na jaką nazwę zmienić price.js? Poprawię też import.",
+      "asks": true,
+      "needs": true,
+      "whole": false,
+      "lines": [
+        "TL;DR?: Nic nie zmieniłem. Na jaką nazwę zmienić price.js? Poprawię też import."
+      ]
+    },
+    {
+      "name": "about, in Polish, ends no sentence",
+      "reply": "Test trwa teraz ok. 5 sekund zamiast minuty. The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.",
+      "said": "Test trwa teraz ok. 5 sekund zamiast minuty.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    },
+    {
+      "name": "code that shows the line is code",
+      "reply": "The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place, added a test for both names and checked the logout flow.\n\n```md\nSome reply.\nTL;DR: not this one.\n```",
+      "said": "The middleware read the old cookie name, so every signed-in request was sent back to the login page.",
+      "ask": null,
+      "asks": false,
+      "needs": false,
+      "whole": false,
+      "lines": []
+    }
+  ],
+  "recaps": [
+    {
+      "name": "the hint about recaps goes",
+      "content": "Fixing the login redirect: the cookie is renamed and tests pass. Next: check the old links. (turn off recaps in /config)",
+      "text": "Fixing the login redirect: the cookie is renamed and tests pass. Next: check the old links."
+    },
+    {
+      "name": "a recap without the hint stays",
+      "content": "Ćwiczysz SQL: baza jest gotowa (10 zadań).",
+      "text": "Ćwiczysz SQL: baza jest gotowa (10 zadań)."
+    },
+    {
+      "name": "the hint alone is nothing",
+      "content": "(turn off recaps in /config)",
+      "text": null
+    }
+  ],
+  "request": "The user follows many sessions at once in Openbar, which shows only the last line of your final reply. End every final reply with one line that starts with 'TL;DR:' followed by at most 140 characters, in the language the user writes in: the result, and an open question only if your reply already asks it; when there is none, don't say so and don't make one up. Only when you can't go on without their answer, start it with 'TL;DR?:' instead and ask for what you need; an offer or an optional next step doesn't count. Leave the line out only when the user wants the reply to be exactly one thing, such as only JSON or a single word.",
+  "prompts": [
+    {
+      "prompt": "fix the login",
+      "asked": true
+    },
+    {
+      "prompt": "/compact",
+      "asked": false
+    },
+    {
+      "prompt": "  /review src/auth.ts",
+      "asked": false
+    },
+    {
+      "prompt": "/mcp__github__list_prs",
+      "asked": false
+    },
+    {
+      "prompt": "/plugin:skill now",
+      "asked": false
+    },
+    {
+      "prompt": "/Users/me/shot.png what is this?",
+      "asked": true
+    },
+    {
+      "prompt": "/tmp",
+      "asked": false
+    },
+    {
+      "prompt": "//todo why?",
+      "asked": true
+    },
+    {
+      "prompt": "",
+      "asked": false
+    },
+    {
+      "prompt": "! ls",
+      "asked": true
+    }
+  ]
+}

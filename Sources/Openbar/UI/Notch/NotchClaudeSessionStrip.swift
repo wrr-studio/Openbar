@@ -68,7 +68,8 @@ struct NotchClaudeSessionStrip: View {
 
     private func open() {
         // A waiting session opens on its own page, where it can be answered.
-        let waiting = sessions.sessions.first { $0.phase.isWaiting }
+        // So does one whose turn ended on a question, when none waits (#658).
+        let waiting = sessions.sessions.first { $0.phase.isWaiting } ?? sessions.sessions.first(where: NotchClaudeSessionsSupport.asks)
         service.openActivity(.sessions)
         if let waiting, service.selected == .sessions { sessions.focus(waiting.id) }
     }
@@ -100,6 +101,11 @@ struct NotchClaudeSessionStripMark: View {
                     .foregroundStyle(ClaudeSessionPhase.waitingPermission.tint)
             } else if let front = agents.first {
                 stack(front: front, behind: agents.dropFirst().first)
+            } else if counts.asking > 0 {
+                // Nothing works or waits, and a turn ended on a question (#658).
+                Image(systemName: NotchClaudeSessionsSupport.symbol(.waitingInput))
+                    .font(.system(size: size, weight: .semibold))
+                    .foregroundStyle(ClaudeSessionPhase.waitingInput.tint)
             } else if counts.limited > 0 {
                 // Nothing works and the plan stopped something: that comes before a result.
                 Image(systemName: NotchClaudeSessionsSupport.symbol(.limited))

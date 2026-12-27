@@ -173,6 +173,7 @@ enum DiagnosticsExporter {
             ("containers", DefaultsKey.notchSessionsContainersEnabled),
         ]
         list += sessions.map { DiagnosticsFeature(id: $0.0, group: "sessions", on: defaults.bool(forKey: $0.1)) }
+        list.append(DiagnosticsFeature(id: "shortSummary", group: "sessions", on: SessionSummaryMode.current(defaults) != .off))
         // Where they show (#331): the menu bar, with or without the island.
         list.append(DiagnosticsFeature(id: "menuBar", group: "sessions",
                                        on: NotchClaudeSessionsSupport.inMenuBar(in: defaults)))

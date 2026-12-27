@@ -286,6 +286,7 @@ struct NotchClaudeSessionLargeView: View {
             }
         } else if session.chat.isEmpty && !session.phase.isWorking {
             VStack(alignment: .leading, spacing: 8) {
+                turnSentence
                 turnHandoff
                 turnPictures
                 finishStrip
@@ -339,6 +340,20 @@ struct NotchClaudeSessionLargeView: View {
         }
     }
 
+    /// What the last turn did and wants, above its handoff (#658). A reply
+    /// that is the sentence whole stands right below, so it isn't said twice.
+    @ViewBuilder private var turnSentence: some View {
+        if NotchClaudeSessionsSupport.sentenceOverReply(session) {
+            NotchSessionSentence(session: session, text: text, size: size, color: .white.opacity(0.92), facts: false)
+        }
+    }
+
+    /// The answer without the agent's own line, which shows above it (#658).
+    private func words(_ message: ClaudeChatMessage, last: Bool) -> String {
+        guard last, NotchClaudeSessionsSupport.sentenceOverReply(session) else { return message.text }
+        return NotchClaudeSessionsSupport.withoutLines(message.text, session.sentence?.lines ?? [])
+    }
+
     /// What the last turn left behind, in the conversation's sizes (#404).
     @ViewBuilder private var turnHandoff: some View {
         if let handoff = NotchClaudeSessionFormat.shownHandoff(session) {
@@ -387,6 +402,7 @@ struct NotchClaudeSessionLargeView: View {
             VStack(alignment: .leading, spacing: size * 0.6) {
                 // The turn's handoff, above the answer it ended on (#404).
                 if handoff {
+                    turnSentence
                     turnHandoff.padding(.bottom, size * 0.4)
                     turnPictures.padding(.bottom, size * 0.4)
                 }
@@ -394,7 +410,7 @@ struct NotchClaudeSessionLargeView: View {
                     if handoff { finishStrip }
                     answerRule(message)
                 }
-                NotchClaudeRichText(markdown: message.text, size: size,
+                NotchClaudeRichText(markdown: words(message, last: handoff), size: size,
                                     color: .white.withAlphaComponent(0.96), lineSpacing: size * 0.25)
             }
             .padding(.top, size * 0.5)

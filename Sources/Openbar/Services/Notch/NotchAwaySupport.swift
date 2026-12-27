@@ -22,7 +22,8 @@ enum NotchAway {
     }
 
     enum Outcome: Int, Comparable {
-        case waiting, error, limited, finished, working
+        /// `asking`: its turn ended on a question to the person (#658).
+        case waiting, asking, error, limited, finished, working
         static func < (a: Outcome, b: Outcome) -> Bool { a.rawValue < b.rawValue }
     }
 
@@ -43,6 +44,12 @@ enum NotchAway {
             var to: Int
             var total: Int
         }
+    }
+
+    /// Whether a card that closed can come back (#658): it still has a
+    /// session to show.
+    static func canReopen(_ lines: [Line], sessions: [ClaudeSession]) -> Bool {
+        lines.contains { line in sessions.contains { $0.id == line.id } }
     }
 
     static func mark(_ sessions: [ClaudeSession], at date: Date) -> Mark {
@@ -76,7 +83,7 @@ enum NotchAway {
                 let from = min(before?.done ?? 0, tasks.done)
                 if tasks.done > from { line.tasks = Line.Tasks(from: from, to: tasks.done, total: tasks.total) }
             }
-            if outcome == .finished || outcome == .error { line.open = session.handoff?.openCount ?? 0 }
+            if outcome == .finished || outcome == .asking || outcome == .error { line.open = session.handoff?.openCount ?? 0 }
             // A session still at work shows only when it moved on.
             if outcome == .working, line.files == 0, line.tasks == nil { continue }
             lines.append(line)
@@ -91,7 +98,8 @@ enum NotchAway {
         if let failed = session.failedAt, failed > since, !session.phase.isWorking { return .error }
         if session.phase == .finished || session.phase == .idle {
             let wasWorking = before.map { $0.phase.isWorking || $0.phase.isWaiting } ?? ((session.turnStarted ?? .distantPast) > since)
-            return wasWorking && (session.lastActive ?? session.phaseSince) > since ? .finished : nil
+            guard wasWorking, (session.lastActive ?? session.phaseSince) > since else { return nil }
+            return session.endsAsking ? .asking : .finished
         }
         return session.phase.isWorking ? .working : nil
     }

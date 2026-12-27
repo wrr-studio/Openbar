@@ -592,6 +592,12 @@ export interface Session {
   stoppedAt?: number;
   title?: string;
   lastText?: string;
+  /** What the turn that ended did and wants, in one sentence (#658). */
+  sentence?: Sentence;
+  /** That turn ended on a question to the person. */
+  asks?: boolean;
+  /** One the agent marked: it can't go on without the answer. */
+  needsAnswer?: boolean;
   hooked: boolean;
   /** The conversation; empty unless a page has the session open (sessions_focus). */
   chat: ChatMessage[];
@@ -686,7 +692,23 @@ export interface RecentFolder {
   used?: number;
 }
 
+/** One sentence for a turn that ended (#658; sessions/sentence.rs). */
+export interface Sentence {
+  /** What was done. */
+  said?: string;
+  /** What the session wants from the person. */
+  ask?: string;
+  /** The agent's own line, Claude Code's recap, or worked out from the reply. */
+  source: "agent" | "recap" | "reply";
+  /** It is the whole reply, which isn't shown again below it. */
+  whole?: boolean;
+  /** The agent's own lines as they stand in the reply, left out of it there. */
+  lines?: string[];
+}
+
 export interface Counts {
+  /** Finished on a question to the person (#658), not among `finished`; absent from an older service. */
+  asking?: number;
   working: number;
   /** Of `working`, the Codex ones. */
   workingCodex: number;

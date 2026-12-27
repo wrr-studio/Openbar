@@ -982,6 +982,11 @@ fn session(
         title,
         last_text: state.last_text.clone().filter(|_| previews),
         last_text_at: None,
+        sentence: None,
+        asks: false,
+        needs_answer: false,
+        recap: None,
+        turn_done: state.completed,
         hooked: false,
         chat: if previews {
             state.chat.clone()

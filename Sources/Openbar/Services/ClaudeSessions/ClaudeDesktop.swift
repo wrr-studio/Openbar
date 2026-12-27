@@ -244,6 +244,7 @@ final class ClaudeCoworkSessions {
             title: previews ? entry.meta.title : nil, lastText: previews ? state.lastText : nil,
             hooked: false)
         session.startedAt = entry.meta.created
+        session.turnDone = state.completed
         session.origin = .cowork
         if previews { session.chat = state.chat }
         return session

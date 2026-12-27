@@ -11,10 +11,12 @@ import { type CSSProperties, type ReactElement, useEffect } from "react";
 import { create } from "zustand";
 import { useLocale } from "../../i18n";
 import { modulesOf, useIsland } from "../../island/store";
-import type { AwayLine, Outcome } from "../away";
+import { type AwayCardState, type AwayLine, canReopen, type Outcome } from "../away";
 import { opensBySelf } from "../opensBySelf";
-import { CheckCircleFill, GaugeFill, HandFill } from "../glyphs";
+import { CheckCircleFill, GaugeFill, HandFill, QuestionFill } from "../glyphs";
 import { displayName, FINISHED_TINT, LIMITED_TINT, providerTint, WAITING_TINT } from "../format";
+import { sentenceText } from "../sentence";
+import { SessionSentence } from "../SentenceLine";
 import { SessionAvatar } from "../SessionAvatar";
 import { S } from "../strings";
 import { useSessions } from "../store";
@@ -23,6 +25,7 @@ import type { Session } from "../types";
 const ERROR_TINT = "#FF5F57";
 const OUTCOME: Record<Outcome, { tint: string; Icon: (p: { size: number }) => ReactElement }> = {
   waiting: { tint: WAITING_TINT, Icon: (p) => <HandFill size={p.size} /> },
+  asking: { tint: WAITING_TINT, Icon: (p) => <QuestionFill size={p.size} /> },
   error: { tint: ERROR_TINT, Icon: (p) => <CircleX size={p.size} strokeWidth={2.6} /> },
   limited: { tint: LIMITED_TINT, Icon: (p) => <GaugeFill size={p.size} /> },
   finished: { tint: FINISHED_TINT, Icon: (p) => <CheckCircleFill size={p.size} /> },
@@ -32,13 +35,15 @@ const OUTCOME: Record<Outcome, { tint: string; Icon: (p: { size: number }) => Re
 const outcomeLabel = (o: Outcome) =>
   o === "waiting"
     ? S.awayWaiting
-    : o === "error"
-      ? S.awayError
-      : o === "limited"
-        ? S.awayLimited
-        : o === "finished"
-          ? S.awayFinished
-          : S.awayWorking;
+    : o === "asking"
+      ? S.asksYou
+      : o === "error"
+        ? S.awayError
+        : o === "limited"
+          ? S.awayLimited
+          : o === "finished"
+            ? S.awayFinished
+            : S.awayWorking;
 
 /** Seconds the card stays before it closes itself, unless the pointer rests on it. */
 export const CLOSE_AFTER = 15;
@@ -53,7 +58,8 @@ let unseen: ReturnType<typeof setTimeout> | undefined;
  *  time it would have stayed on screen. */
 export function presentAway(lines: AwayLine[], since: number) {
   useClock.setState({ left: CLOSE_AFTER, held: false });
-  useSessions.setState({ away: { lines, since }, focused: null, composing: false, wardrobe: false });
+  const away: AwayCardState = { lines, since, until: Date.now() / 1000 };
+  useSessions.setState({ away, lastAway: away, focused: null, composing: false, wardrobe: false });
   clearTimeout(unseen);
   const island = useIsland.getState();
   if (opensBySelf()) {
@@ -84,9 +90,37 @@ export function presentAway(lines: AwayLine[], since: number) {
 }
 
 export function closeAway() {
-  if (!useSessions.getState().away) return;
+  const away = useSessions.getState().away;
+  if (!away) return;
   useSessions.setState({ away: null });
-  useIsland.getState().collapse();
+  // Brought back from the Sessions page, it goes back there.
+  if (!away.again) useIsland.getState().collapse();
+}
+
+/** Brings the last card back (#658); it stays until it is closed. */
+export function reopenAway() {
+  const last = useSessions.getState().lastAway;
+  if (!last) return;
+  clearTimeout(unseen);
+  useSessions.setState({ away: { ...last, again: true }, focused: null, composing: false, wardrobe: false });
+}
+
+/** On the Sessions page while the last card still has a session to show. */
+export function AwayAgain() {
+  useLocale();
+  const shows = useSessions((s) => canReopen(s.lastAway, s.snapshot.sessions));
+  if (!shows) return null;
+  return (
+    <button
+      type="button"
+      className="n-icon-button p-away-again"
+      aria-label={S.awayTitle}
+      title={S.awayTitle}
+      onClick={reopenAway}
+    >
+      <MoonStar size={12} strokeWidth={2.2} aria-hidden />
+    </button>
+  );
 }
 
 export function AwayPage() {
@@ -94,7 +128,7 @@ export function AwayPage() {
   const away = useSessions((s) => s.away);
   const sessions = useSessions((s) => s.snapshot.sessions);
   const names = useSessions((s) => s.names);
-  const held = useClock((s) => s.held);
+  const held = useClock((s) => s.held) || !!away?.again;
   useEffect(() => {
     if (held) return;
     const id = setInterval(() => {
@@ -136,8 +170,8 @@ function Tile({ line, session, name, i }: { line: AwayLine; session: Session; na
       className="p-away-tile"
       style={{ "--p-outcome": tint } as CSSProperties}
       onClick={() => useSessions.getState().focus(session.id)}
-      title={session.lastText ?? undefined}
-      aria-label={`${name}, ${outcomeLabel(line.outcome)}`}
+      title={sentenceText(session) || (session.lastText ?? undefined)}
+      aria-label={[name, outcomeLabel(line.outcome), sentenceText(session)].filter(Boolean).join(", ")}
       {...(reduce
         ? {}
         : {
@@ -153,6 +187,8 @@ function Tile({ line, session, name, i }: { line: AwayLine; session: Session; na
         </span>
       </span>
       <span className="p-away-name">{name}</span>
+      {/* The stats below have the figures. */}
+      {session.sentence ? <SessionSentence session={session} facts={false} className="p-away-sentence" /> : null}
       <Stats line={line} session={session} />
     </motion.button>
   );
@@ -221,8 +257,8 @@ export function AwayLeading() {
   useLocale();
   const away = useSessions((s) => s.away);
   if (!away) return null;
-  const minutes = Math.max(1, Math.round((Date.now() / 1000 - away.since) / 60));
-  const tally = (["waiting", "error", "limited", "finished"] as Outcome[])
+  const minutes = Math.max(1, Math.round((away.until - away.since) / 60));
+  const tally = (["waiting", "asking", "error", "limited", "finished"] as Outcome[])
     .map((o) => ({ o, n: away.lines.filter((l) => l.outcome === o).length }))
     .filter((t) => t.n > 0);
   return (
@@ -247,7 +283,10 @@ export function AwayLeading() {
 /** The top row's end: close, its ring running down to the card closing itself. */
 export function AwayTrailing() {
   useLocale();
-  const left = useClock((s) => s.left);
+  const again = useSessions((s) => !!s.away?.again);
+  const clock = useClock((s) => s.left);
+  // Brought back, it doesn't close itself: no ring runs down.
+  const left = again ? 0 : clock;
   return (
     <button type="button" className="p-away-close" aria-label={S.awayClose} title={S.awayClose} onClick={closeAway}>
       <svg viewBox="0 0 22 22" width="22" height="22" aria-hidden>

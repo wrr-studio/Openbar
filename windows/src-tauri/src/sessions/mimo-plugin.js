@@ -32,6 +32,17 @@ export const OpenbarIsland = async ({ client, directory }) => {
   // What the island was told of each session, told again after it restarts.
   const known = new Map();
   const clip = (text) => (typeof text === "string" ? text.slice(0, LIMIT) : undefined);
+  // A long reply keeps its last paragraph too, where its one line or its question is (#658).
+  const clipReply = (text) => {
+    if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+    const whole = text.trimEnd();
+    const at = whole.lastIndexOf("\n\n");
+    const end = whole.slice(at + 2).trim();
+    if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+    const start = clip(text).slice(0, LIMIT - end.length - 8);
+    const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+    return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+  };
   const clipPatch = (text) => (typeof text === "string" ? text.slice(0, PATCH_LIMIT) : undefined);
   const scalarCount = (text) => {
     let count = 0;
@@ -112,6 +123,16 @@ export const OpenbarIsland = async ({ client, directory }) => {
       if (sent.size > 2000) sent.clear();
     }
     void send(event, false);
+  };
+
+  // The last line the island asks a finished turn for (#658), when it wants one and a person
+  // sits here, which it tells by these arguments. The prompt waits for it a second at most.
+  const lastLine = async (session, text) => {
+    const answer = await Promise.race([
+      send({ kind: "line", session, text: clip(text), args: process.argv }, true),
+      sleep(1000),
+    ]);
+    return answer && typeof answer.line === "string" && answer.line ? answer.line : undefined;
   };
 
   const announce = () => {
@@ -353,7 +374,7 @@ export const OpenbarIsland = async ({ client, directory }) => {
           const role = roles.get(part.messageID);
           if (role === "user") return post({ kind: "prompt", session, text: clip(part.text) }, "text:" + part.id);
           if (role === "assistant" && part.time && part.time.end)
-            return post({ kind: "reply", session, text: clip(part.text) }, "text:" + part.id);
+            return post({ kind: "reply", session, text: clipReply(part.text) }, "text:" + part.id);
         }
         return;
       }
@@ -413,7 +434,28 @@ export const OpenbarIsland = async ({ client, directory }) => {
     }
   };
 
-  return { event: onEvent };
+  return {
+    "chat.message": async (input, output) => {
+      const session = input && input.sessionID;
+      const parts = output && output.parts;
+      if (!session || children.has(session) || !Array.isArray(parts)) return;
+      const typed = parts.find((part) => part && part.type === "text" && !part.synthetic);
+      const last = parts[parts.length - 1];
+      if (!typed || typeof last.id !== "string") return;
+      const text = await lastLine(session, typed.text);
+      // After the person's own parts, which are kept in the order of their ids.
+      if (text)
+        parts.push({
+          id: last.id + "0",
+          sessionID: session,
+          messageID: last.messageID,
+          type: "text",
+          text,
+          synthetic: true,
+        });
+    },
+    event: onEvent,
+  };
 };
 
 // A title MiMo gave the session: not its "Untitled" or the prompt it stands in with

@@ -60,6 +60,8 @@ pub mod running;
 pub mod safe_commands;
 pub mod sample;
 pub mod scheduled;
+pub mod sentence;
+pub mod sentence_ask;
 pub mod service;
 pub mod teams;
 pub mod terminal_approvals;

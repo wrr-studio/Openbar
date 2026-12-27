@@ -18,6 +18,8 @@ Open items come from three places:
 
 The count also shows after **Done** in the session's row and on its page, after **Done after 4m** in the notice when the turn ends, as an amber ring with the total on the closed island, and on the session's tile in **While you were away**. With the island on a side edge, a finished session's dot turns amber instead of green. A turn that ended on an error keeps its error state.
 
+Above the chips the page says in [one sentence](session-sentence.md) what the turn did and what it asks.
+
 The enlarged page shows the turn's handoff above its answer, and the whole session's files and checks in the sidebar.
 
 A session that never edits a file, runs a check or leaves anything open shows no handoff.

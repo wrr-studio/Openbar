@@ -128,6 +128,10 @@ struct NotchClaudeSessionDetailView: View {
                     if !session.subagents.isEmpty { subagents(now: context.date) }
                     if !session.letThrough.isEmpty { NotchSessionLetThroughList(session: session, text: text) }
                     if !session.phoneAnswers.isEmpty { NotchSessionPhoneAnswerList(session: session) }
+                    // What the last turn did and wants (#658); the handoff below has the figures.
+                    if previews, session.sentence != nil {
+                        NotchSessionSentence(session: session, text: text, color: .white.opacity(0.92), facts: false)
+                    }
                     // What the last turn left behind, above what it said (#404).
                     if let handoff = NotchClaudeSessionFormat.shownHandoff(session) {
                         NotchSessionHandoffBlock(session: session, handoff: handoff, text: text,
@@ -426,10 +430,13 @@ struct NotchClaudeSessionDetailView: View {
 
     @ViewBuilder private var lastReply: some View {
         if let reply = session.lastText {
-            VStack(alignment: .leading, spacing: 4) {
-                sectionTitle(text.lastReply)
-                NotchClaudeRichText(markdown: reply, size: 11,
-                                    color: .white.withAlphaComponent(0.8), maxLines: 6)
+            // A reply that is the sentence above whole isn't said twice (#658).
+            if session.sentence?.whole != true {
+                VStack(alignment: .leading, spacing: 4) {
+                    sectionTitle(text.lastReply)
+                    NotchClaudeRichText(markdown: NotchClaudeSessionsSupport.withoutLines(reply, session.sentence?.lines ?? []),
+                                        size: 11, color: .white.withAlphaComponent(0.8), maxLines: 6)
+                }
             }
         } else if !previews {
             VStack(alignment: .leading, spacing: 6) {

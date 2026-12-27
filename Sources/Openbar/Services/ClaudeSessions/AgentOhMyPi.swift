@@ -69,6 +69,17 @@ const SKIPPED = "The user skipped the question from the Dynamic Island without a
 const REFINE = "The user did not approve the plan from the Dynamic Island. Stay in plan mode and ask what to change.";
 
 const clip = (text, limit = LIMIT) => (typeof text === "string" ? text.slice(0, limit) : undefined);
+// A long reply keeps its last paragraph too, where its one line or its question is (#658).
+const clipReply = (text) => {
+  if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+  const whole = text.trimEnd();
+  const at = whole.lastIndexOf("\n\n");
+  const end = whole.slice(at + 2).trim();
+  if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+  const start = clip(text).slice(0, LIMIT - end.length - 8);
+  const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+  return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+};
 const scalars = (text) => [...text].length;
 const sleep = (ms) =>
   new Promise((resolve) => {
@@ -224,6 +235,18 @@ export default function openbarIsland(pi) {
     if (!state || stopped) return;
     const full = { session: state.id, directory: state.directory, ...event };
     void enqueue(() => send(full, false));
+  };
+
+  // The last line the island asks a finished turn for (#658), when it wants one and a person
+  // sits here, which it tells by these arguments. The prompt waits for it a second at most.
+  const lastLine = async (text) => {
+    if (!state || stopped) return undefined;
+    const event = { kind: "line", session: state.id, directory: state.directory, text: clip(text) };
+    const answer = await Promise.race([
+      send({ ...event, args: process.argv }, true),
+      new Promise((resolve) => setTimeout(resolve, 1000)),
+    ]);
+    return answer && typeof answer.line === "string" && answer.line ? answer.line : undefined;
   };
 
   const isMain = (ctx) => {
@@ -533,6 +556,12 @@ export default function openbarIsland(pi) {
     // The person's own words; slash commands are Oh My Pi's, not a prompt.
     if (text && !text.startsWith("/")) post({ kind: "prompt", text: clip(text) });
   });
+  pi.on("before_agent_start", async (event, ctx) => {
+    if (!main || !state || !isMain(ctx) || ctx.hasUI === false || (event && event.reason === "revive"))
+      return undefined;
+    const line = await lastLine(event && event.prompt);
+    return line ? { message: { customType: "openbar", content: line, display: false } } : undefined;
+  });
   pi.on("agent_start", (_event, ctx) => {
     if (!main || !state || !isMain(ctx)) return;
     context = ctx;
@@ -607,7 +636,7 @@ export default function openbarIsland(pi) {
           .join("\n")
           .trim()
       : "";
-    if (text) post({ kind: "reply", text: clip(text) });
+    if (text) post({ kind: "reply", text: clipReply(text) });
   });
 
   // --- Replies the person types in the island -------------------------------------------

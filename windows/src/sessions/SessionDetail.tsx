@@ -47,12 +47,14 @@ import {
   cost,
   displayName,
   phaseClock,
-  phaseTint,
   projectColor,
   providerTint,
   totalTokens,
   sessionPhaseLabel,
+  sessionTint,
 } from "./format";
+import { overReply, withoutLines } from "./sentence";
+import { SessionSentence } from "./SentenceLine";
 import { answerMarks, messageTime } from "./conversation";
 import { RichText } from "./RichText";
 import { CheckoutDiffPage, FinishStrip } from "./FinishStrip";
@@ -166,7 +168,7 @@ export function SessionDetail({ session, enlarged = false }: { session: Session;
   const lookedAt = useSessions((s) => s.lookedAt[session.id]);
   const previews = useSessions((s) => s.snapshot.previews);
   const name = displayName(session, custom);
-  const tint = phaseTint(session.phase, session.provider);
+  const tint = sessionTint(session);
   const time = phaseClock(session, now);
   const color = projectColor(session.project);
   const renaming = useSessions((s) => s.renaming);
@@ -445,6 +447,7 @@ export function SessionDetail({ session, enlarged = false }: { session: Session;
             </aside>
           </div>
 
+          {!enlarged && previews ? <PageSentence session={session} /> : null}
           {!enlarged ? (
             <HandoffBlock
               key={`${session.id}:${session.turnEndedAt ?? ""}`}
@@ -456,11 +459,12 @@ export function SessionDetail({ session, enlarged = false }: { session: Session;
           {!enlarged ? <FinishStrip key={session.id} session={session} onChanges={onChanges} /> : null}
           {!enlarged ? (
             previews ? (
-              session.lastText ? (
+              // A reply that is the sentence above whole isn't said twice.
+              session.lastText && !session.sentence?.whole ? (
                 <div className="s-section">
                   <div className="s-section-title">{S.lastReply}</div>
                   <div className="s-last-reply">
-                    <RichText text={session.lastText} />
+                    <RichText text={withoutLines(session.lastText, session.sentence?.lines)} />
                   </div>
                 </div>
               ) : null
@@ -565,6 +569,7 @@ function Conversation({
             >
               {enlarged && message.id === lastAnswer ? (
                 <>
+                  {overReply(session) ? <PageSentence session={session} /> : null}
                   <HandoffBlock key={`${session.id}:${session.turnEndedAt ?? ""}`} session={session} onDiff={onDiff} />
                   <TurnPictures key={`${session.id}:pictures`} session={session} />
                   <FinishStrip key={session.id} session={session} onChanges={onChanges} />
@@ -585,7 +590,13 @@ function Conversation({
                   <time className="s-message-time">{messageTime(message.at)}</time>
                 </>
               ) : (
-                <RichText text={message.text} />
+                <RichText
+                  text={
+                    message.id === lastAnswer && overReply(session)
+                      ? withoutLines(message.text, session.sentence?.lines)
+                      : message.text
+                  }
+                />
               )}
             </div>
           ))}
@@ -601,6 +612,7 @@ function Conversation({
         <div className="s-message is-assistant is-answer">
           {enlarged ? (
             <>
+              {overReply(session) ? <PageSentence session={session} /> : null}
               <HandoffBlock key={`${session.id}:${session.turnEndedAt ?? ""}`} session={session} onDiff={onDiff} />
               <TurnPictures key={`${session.id}:pictures`} session={session} />
               <FinishStrip key={session.id} session={session} onChanges={onChanges} />
@@ -610,7 +622,9 @@ function Conversation({
             <span>{S.answer}</span>
             <i />
           </div>
-          <RichText text={session.lastText} />
+          <RichText
+            text={overReply(session) ? withoutLines(session.lastText, session.sentence?.lines) : session.lastText}
+          />
         </div>
       ) : (
         <>
@@ -621,6 +635,12 @@ function Conversation({
       {enlarged && previews && isWorking(session.phase) ? <ThinkingRow session={session} size={15} now={now} /> : null}
     </div>
   );
+}
+
+/** What the turn did and wants (#658), above its handoff and the reply; the handoff's chips have the figures. */
+function PageSentence({ session }: { session: Session }) {
+  if (!session.sentence) return null;
+  return <SessionSentence session={session} facts={false} className="s-page-sentence" />;
 }
 
 /** Takes its own space above the session; an empty name restores its original name. */

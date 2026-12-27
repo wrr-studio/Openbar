@@ -154,6 +154,17 @@ fn runs_command(args: &[String]) -> bool {
     })
 }
 
+/// A process's arguments, blank ones too; none when they can't be read. A
+/// program that renames itself, as Kimi Code does, writes over them and leaves
+/// blanks: these go when it is at a terminal, where only a person reads it.
+pub fn command_line(pid: u32) -> Vec<String> {
+    let mut args = platform::command_line(pid);
+    if args.iter().any(String::is_empty) && platform::at_terminal(pid) {
+        args.retain(|arg| !arg.is_empty());
+    }
+    args
+}
+
 /// Splits a Windows command line into its words, keeping quoted ones whole.
 pub fn split_command_line(line: &str) -> Vec<String> {
     let mut words = Vec::new();
@@ -1096,6 +1107,23 @@ mod platform {
         Some(Table::new(list))
     }
 
+    /// Its arguments with the blank ones kept: a program that renames itself
+    /// writes over them, and leaves blanks where they were.
+    pub fn command_line(pid: u32) -> Vec<String> {
+        let raw = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        let raw = raw.strip_suffix(&[0]).unwrap_or(&raw);
+        if raw.is_empty() {
+            return Vec::new();
+        }
+        raw.split(|&b| b == 0)
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect()
+    }
+
+    pub fn at_terminal(pid: u32) -> bool {
+        crate::linux::process::at_terminal(pid)
+    }
+
     pub fn args(pid: u32) -> Vec<String> {
         let Ok(raw) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
             return Vec::new();
@@ -1401,6 +1429,15 @@ mod platform {
         Some(table)
     }
 
+    pub fn command_line(pid: u32) -> Vec<String> {
+        args(pid)
+    }
+
+    /// Nothing on Windows writes over its arguments.
+    pub fn at_terminal(_pid: u32) -> bool {
+        false
+    }
+
     pub fn args(pid: u32) -> Vec<String> {
         process::metadata(pid)
             .map(|m| split_command_line(&m.command_line))
@@ -1582,6 +1619,13 @@ mod platform {
     pub fn table(_roots: &[u32]) -> Option<Table> {
         None
     }
+    pub fn command_line(_pid: u32) -> Vec<String> {
+        Vec::new()
+    }
+    pub fn at_terminal(_pid: u32) -> bool {
+        false
+    }
+
     pub fn args(_pid: u32) -> Vec<String> {
         Vec::new()
     }

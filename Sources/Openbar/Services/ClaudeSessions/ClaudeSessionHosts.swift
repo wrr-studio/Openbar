@@ -136,6 +136,18 @@ enum ClaudeSessionHosts {
         return "/dev/" + String(cString: name)
     }
 
+    /// Whether the process reads from a terminal and writes to one: neither a
+    /// script that takes its output nor a file it is sent to.
+    static func atTerminal(_ pid: Int32) -> Bool {
+        [Int32(0), 1].allSatisfy { fd in
+            var info = vnode_fdinfowithpath()
+            let size = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+            guard proc_pidfdinfo(pid, fd, PROC_PIDFDVNODEPATHINFO, &info, size) == size else { return false }
+            let path = withUnsafeBytes(of: info.pvip.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            return path.hasPrefix("/dev/tty")
+        }
+    }
+
     /// The working folder of a process of this user.
     static func cwd(of pid: Int32) -> String? {
         var info = proc_vnodepathinfo()

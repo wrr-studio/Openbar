@@ -772,5 +772,12 @@ extension NotchClaudeSessionStrings {
         $0.endedMark = "Sona erdi"
         $0.endedReply = "Ajanı çıktı; çalışır bıraktıkları aşağıda."
         $0.runningGuess = "Ajanın altında değil: oturumun klasörü ve başlama zamanıyla eşleştirildi. Çalıştığı yerde durdurun."
+        $0.asksYou = "Bir sorusu var"
+        $0.shortSummary = "Kısa özet"
+        $0.shortSummaryCaption = "Biten her tur için bir cümle: ne yapıldı ve oturumun sizden ne beklediği."
+        $0.shortSummaryFound = "Varsa"
+        $0.shortSummaryAsk = "Ajandan iste"
+        $0.shortSummaryAskCaption = "Her istem, ajandan yanıtını Openbar için tek satırla bitirmesini de ister. Bu biraz token harcar ve satır terminalde de görünür."
+        $0.shortSummaryPreviewsFormat = "Önce “%@” seçeneğini açın."
     }
 }

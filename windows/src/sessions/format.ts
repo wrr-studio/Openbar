@@ -8,6 +8,7 @@ import { t, tf } from "../i18n";
 
 import { S } from "./strings";
 import { waitedMinutes } from "./reminders";
+import { asksYou, lookOf } from "./sentence";
 import {
   isWaiting,
   isWorking,
@@ -173,7 +174,12 @@ export function backgroundPhase(session: Session): string | null {
 
 export const sessionPhaseLabel = (session: Session): string =>
   // Its agent exited; it stays while something it left runs (#440).
-  session.ended !== undefined ? t("windows.sessions.ended") : (backgroundPhase(session) ?? phaseLabel(session.phase));
+  session.ended !== undefined
+    ? t("windows.sessions.ended")
+    : (backgroundPhase(session) ?? (asksYou(session) ? S.asksYou : phaseLabel(session.phase)));
+
+/** The tint of a session's state: a turn that ended on a question wears the one of a wait (#658). */
+export const sessionTint = (session: Session): string => phaseTint(lookOf(session), session.provider);
 
 export const canStopBackground = (session: Session): boolean => !!session.background && !session.background.ended;
 
@@ -315,7 +321,8 @@ export function activityText(session: Session, name: string, resumes?: string | 
     case "idle":
       // Stopped from the island, until the session's next turn (#309).
       if (session.stoppedAt) parts.push(S.stoppedByYou);
-      parts.push(session.title !== name ? session.title : undefined);
+      // The sentence says what the title would, and the row draws it itself (#658).
+      if (!session.sentence) parts.push(session.title !== name ? session.title : undefined);
       if (session.cost > 0) parts.push(cost(session.cost));
       break;
   }
@@ -364,7 +371,7 @@ export const openCount = (session: Session): number =>
 
 /** A finished turn's notice: "Done after 4m", and " · 2 open" when it left work open (#404). */
 export function finishedDetail(session: Session, seconds?: number): string {
-  const done = seconds ? S.finishedAfter(duration(seconds)) : S.finishedNotice;
+  const done = asksYou(session) ? S.asksYou : seconds ? S.finishedAfter(duration(seconds)) : S.finishedNotice;
   const open = openCount(session);
   return open ? `${done} · ${S.handoffOpen(open)}` : done;
 }

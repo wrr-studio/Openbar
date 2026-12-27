@@ -4,7 +4,7 @@
 // Sample sessions for designing the section in a plain browser (?sessions).
 
 import type { AwayLine } from "./away";
-import type { Session, Snapshot } from "./types";
+import type { Handoff, Session, Snapshot } from "./types";
 
 function base(over: Partial<Session> & Pick<Session, "id" | "project" | "phase">): Session {
   const t = Date.now() / 1000;
@@ -400,12 +400,132 @@ export function demoSnapshot(): Snapshot {
       hooksInstalled: true,
     };
   }
+  // ?sessions&sentence: turns that ended, each with its one sentence (#658).
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).has("sentence")) {
+    const ended = demoSentences(t);
+    return {
+      sessions: [sessions[0], ...ended.slice(0, 2), sessions[2], ...ended.slice(2)],
+      counts: { waiting: 1, asking: 2, working: 1, workingCodex: 0, limited: 0, finished: 2 },
+      previews: true,
+      hooksInstalled: true,
+    };
+  }
   return {
     sessions,
     counts: { waiting: 2, working: 2, workingCodex: 1, limited: 1, finished: 1 },
     previews: true,
     hooksInstalled: true,
   };
+}
+
+/** Finished turns with their sentences (#658): a question the agent waits on, an offer, a worked-out one, a recap. */
+function demoSentences(t: number): Session[] {
+  const checks: Handoff["checks"] = [{ kind: "test", label: "npm test", outcome: "passed", exitCode: 0 }];
+  const handoff = (files: string[], openCount = 0): Handoff => ({
+    changed: files.map((path, i) => ({ path, added: 12 + i * 5, removed: 3 + i })),
+    changedCount: files.length,
+    added: files.reduce((sum, _, i) => sum + 12 + i * 5, 0),
+    removed: files.reduce((sum, _, i) => sum + 3 + i, 0),
+    checks,
+    open: Array.from({ length: openCount }, (_, i) => ({ source: "reply" as const, text: `Step ${i + 1}` })),
+    openCount,
+    replyRead: true,
+  });
+  const line = "TL;DR?: Fixed the login redirect and the tests pass. Should the old links redirect too?";
+  return [
+    base({
+      id: "w1",
+      project: "web-app",
+      phase: "finished",
+      phaseSince: t - 40,
+      turnStarted: t - 280,
+      turnEndedAt: t - 40,
+      turnCompleted: true,
+      branch: "fix/login",
+      title: "Login redirect loops",
+      asks: true,
+      needsAnswer: true,
+      handoff: handoff(["src/auth/middleware.ts", "src/auth/cookie.ts", "tests/login.test.ts", "docs/auth.md"], 2),
+      sentence: {
+        said: "Fixed the login redirect and the tests pass.",
+        ask: "Should the old links redirect too?",
+        source: "agent",
+        lines: [line],
+      },
+      lastText: `The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place and added a test for both names.\n\n${line}`,
+      chat: [
+        {
+          id: 1,
+          role: "user",
+          text: "The login page loops after signing in, can you fix it?",
+          at: t - 280,
+          endsTurn: false,
+        },
+        {
+          id: 2,
+          role: "assistant",
+          text: `The middleware read the old cookie name, so every signed-in request was sent back to the login page. I renamed it in one place and added a test for both names.\n\n${line}`,
+          at: t - 40,
+          endsTurn: true,
+        },
+      ],
+      edits: { added: 78, removed: 18, touched: [t - 200, t - 150, t - 90, t - 60] },
+    }),
+    base({
+      id: "w2",
+      provider: "codex",
+      project: "sklep",
+      phase: "finished",
+      phaseSince: t - 95,
+      turnStarted: t - 400,
+      turnEndedAt: t - 95,
+      turnCompleted: true,
+      branch: "main",
+      title: "Cennik",
+      asks: true,
+      handoff: handoff(["src/prices.ts"]),
+      sentence: {
+        said: "Ceny w koszyku liczą się już z rabatem.",
+        ask: "Zrobić od razu commit?",
+        source: "reply",
+      },
+      lastText: "Ceny w koszyku liczą się już z rabatem.\n\nZrobić od razu commit?",
+      edits: { added: 12, removed: 3, touched: [t - 120] },
+    }),
+    base({
+      id: "w3",
+      project: "data-pipeline",
+      phase: "finished",
+      phaseSince: t - 200,
+      turnStarted: t - 900,
+      turnEndedAt: t - 200,
+      turnCompleted: true,
+      branch: "feat/backfill",
+      title: "Backfill the events table",
+      handoff: handoff(["jobs/backfill.py", "jobs/events.sql", "tests/test_backfill.py"]),
+      sentence: {
+        said: "The backfill now runs in batches of ten thousand rows and picks up where it stopped after an error, with the progress kept in its own table.",
+        source: "reply",
+      },
+      lastText:
+        "The backfill now runs in batches of ten thousand rows and picks up where it stopped after an error, with the progress kept in its own table. I tried it on a copy of last month's data and compared the counts.",
+      edits: { added: 51, removed: 12, touched: [t - 500, t - 400, t - 300] },
+      cost: 1.24,
+    }),
+    base({
+      id: "w4",
+      provider: "gemini",
+      project: "docs",
+      phase: "idle",
+      phaseSince: t - 1500,
+      turnStarted: t - 2000,
+      turnEndedAt: t - 1500,
+      branch: "main",
+      title: "Install page",
+      sentence: { said: "The install page has the Windows steps.", source: "recap" },
+      lastText: "The install page now has the Windows steps, with the same pictures as the Mac ones.",
+    }),
+  ];
 }
 
 /**
@@ -449,6 +569,13 @@ export function demoOnly(): Session[] {
 
 /** The away card's tiles for the samples (?sessions&away). */
 export function demoAwayLines(): AwayLine[] {
+  // ?sessions&sentence&away: with a sentence on each (#658).
+  if (typeof location !== "undefined" && new URLSearchParams(location.search).has("sentence"))
+    return [
+      { id: "w1", outcome: "asking", files: 4, added: 78, removed: 18, open: 2 },
+      { id: "w2", outcome: "asking", files: 1, added: 12, removed: 3 },
+      { id: "w3", outcome: "finished", files: 3, added: 51, removed: 12 },
+    ];
   return [
     { id: "a1", outcome: "waiting", files: 2, added: 18, removed: 3 },
     { id: "d5", outcome: "limited", files: 1, added: 9, removed: 0 },

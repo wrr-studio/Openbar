@@ -772,5 +772,12 @@ extension NotchClaudeSessionStrings {
         $0.endedMark = "종료됨"
         $0.endedReply = "에이전트가 종료되었습니다. 실행 중으로 남긴 것은 아래에 있습니다."
         $0.runningGuess = "에이전트 아래에 있지 않음: 세션의 폴더와 시작 시간으로 일치시켰습니다. 실행 중인 곳에서 중지하세요."
+        $0.asksYou = "질문이 있음"
+        $0.shortSummary = "짧은 요약"
+        $0.shortSummaryCaption = "끝난 턴마다 한 문장으로 무엇을 했는지, 세션이 무엇을 필요로 하는지 보여 줍니다."
+        $0.shortSummaryFound = "있을 때만"
+        $0.shortSummaryAsk = "에이전트에게 요청"
+        $0.shortSummaryAskCaption = "프롬프트마다 에이전트에게 답변 끝에 Openbar용 한 줄을 써 달라고 요청합니다. 토큰을 조금 쓰며, 그 줄은 터미널에도 보입니다."
+        $0.shortSummaryPreviewsFormat = "먼저 ‘%@’을(를) 켜세요."
     }
 }

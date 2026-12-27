@@ -91,18 +91,22 @@ pub fn goes(hide_code: bool, previews: bool, remote: bool) -> bool {
     !hide_code && previews && !remote
 }
 
-/// Claude Code's answer to its UserPromptSubmit hook that adds the hint to
-/// what the model reads.
-pub fn hook_reply() -> Vec<u8> {
+/// Claude Code's answer to its UserPromptSubmit hook that adds what the
+/// model reads out of sight: the hint, the request for one sentence (#658),
+/// or both.
+pub fn hook_reply(texts: &[&str]) -> Vec<u8> {
     serde_json::to_vec(&json!({
-        "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": HINT}
+        "hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit",
+            "additionalContext": texts.join("\n\n")
+        }
     }))
     .unwrap_or_default()
 }
 
-/// The answer to one of Claude Code's hooks: the hint, when it is the
-/// prompt of a session that the phone sent it in the last minute.
-pub fn reply_to(payload: &[u8], origins: &mut PhoneOrigins, at: f64) -> Option<Vec<u8>> {
+/// The hint, when a Claude Code hook tells of the prompt of a session that
+/// the phone sent it in the last minute.
+pub fn hint_for(payload: &[u8], origins: &mut PhoneOrigins, at: f64) -> Option<&'static str> {
     if origins.is_empty() {
         return None;
     }
@@ -112,14 +116,21 @@ pub fn reply_to(payload: &[u8], origins: &mut PhoneOrigins, at: f64) -> Option<V
     }
     let session = json.get("session_id")?.as_str()?;
     let prompt = json.get("prompt")?.as_str()?;
-    origins.take(session, prompt, at).then(hook_reply)
+    origins.take(session, prompt, at).then_some(HINT)
 }
 
-/// Whether a part of a prompt, as an agent gives it back, is the hint: it
-/// never shows among the person's words.
+/// Whether a part of a prompt, as an agent gives it back, is what the island
+/// added, the hint or the request for one sentence (#658): it never shows
+/// among the person's words.
 pub fn is_hint(text: &str) -> bool {
     let text = text.trim();
-    text == HINT || EARLIER.contains(&text)
+    match text.strip_suffix(super::sentence::REQUEST) {
+        Some(rest) if rest.trim().is_empty() => true,
+        rest => {
+            let text = rest.unwrap_or(text).trim();
+            text == HINT || EARLIER.contains(&text)
+        }
+    }
 }
 
 /// Words with every run of spaces and line breaks as one space.
@@ -226,7 +237,7 @@ mod tests {
         let mut origins = PhoneOrigins::default();
         let at = 1000.0;
         assert_eq!(
-            reply_to(&hook("s1", "hi", "UserPromptSubmit"), &mut origins, at),
+            hint_for(&hook("s1", "hi", "UserPromptSubmit"), &mut origins, at),
             None,
             "nothing from the phone, no hint"
         );
@@ -247,24 +258,24 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                reply_to(&hook(session, prompt, event), &mut origins, at),
+                hint_for(&hook(session, prompt, event), &mut origins, at),
                 None,
                 "{why}"
             );
         }
-        let reply = reply_to(
+        let hint = hint_for(
             &hook("s1", "Show me the\nresult", "UserPromptSubmit"),
             &mut origins,
             at + 59.0,
         )
         .expect("the phone's prompt");
-        let answer: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+        let answer: serde_json::Value = serde_json::from_slice(&hook_reply(&[hint])).unwrap();
         assert_eq!(
             answer,
             json!({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": HINT}})
         );
         assert_eq!(
-            reply_to(
+            hint_for(
                 &hook("s1", "Show me the result", "UserPromptSubmit"),
                 &mut origins,
                 at
@@ -275,7 +286,7 @@ mod tests {
         origins.note("s1", "late", at);
         assert!(!origins.take("s1", "late", at + 61.0));
         assert!(origins.is_empty(), "a minute on, it's forgotten");
-        assert_eq!(reply_to(b"not json", &mut origins, at), None);
+        assert_eq!(hint_for(b"not json", &mut origins, at), None);
     }
 
     #[test]

@@ -34,7 +34,9 @@ Each channel picks what it hears of: **needs permission**, **asks a
 question**, **finishes a turn**, **stops on an error**, **hits a plan limit**,
 **continued after the limit** (Openbar sent `continue` once the limit reset;
 see Settings › Sessions › Continue after the limit resets). Both bots start
-with all six.
+with all six. A turn that ends on a question the agent marked as one it can't
+go on without counts as **asks a question** (see [the sentence when a turn
+ends](session-sentence.md)); any other question at the end is a finished turn.
 
 **Don't send code** is per channel. With it on, a message holds only the
 agent, the project, the session's name and the kind of request ("wants to run

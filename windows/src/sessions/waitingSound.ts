@@ -7,6 +7,7 @@
 // tab is in front (#210).
 
 import { hidesAutoApproval } from "./presentation";
+import { asksYou } from "./sentence";
 import { isWaiting, type Session } from "./types";
 import { SOUND_KEYS, soundsMuted, type SessionSoundPrefs, type SoundEventKind } from "./soundPreferences";
 
@@ -120,6 +121,12 @@ export class SessionSoundEvents {
   private seen = new Map<string, true>();
   constructor(private readonly since = Date.now() / 1000) {}
 
+  /** The other sound of the same turn's end, finished or its question, was told of already. */
+  private ended({ session, kind, id }: SessionSoundEvent): boolean {
+    const other = kind === "finished" ? "question" : kind === "question" ? "finished" : undefined;
+    return other !== undefined && this.seen.has(JSON.stringify([session, other, id]));
+  }
+
   arrived(sessions: readonly Session[], autoAllow: Record<string, boolean>): SessionSoundEvent[] {
     const result: SessionSoundEvent[] = [];
     const remember = (event: SessionSoundEvent) => {
@@ -146,7 +153,8 @@ export class SessionSoundEvents {
       if (s.startedAt !== undefined)
         remember({ session: s.id, kind: "started", id: String(s.startedAt), at: s.startedAt });
       const terminal = terminalSound(s);
-      if (terminal) remember(terminal);
+      // One sound for the end of a turn, though its last words may come a moment after it.
+      if (terminal && !this.ended(terminal)) remember(terminal);
     }
     this.initialized = true;
     return result;
@@ -161,8 +169,14 @@ export function terminalSound(s: Session): SessionSoundEvent | null {
     return { session: s.id, kind: "limit", id: String(s.limitStop.at), at: s.limitStop.at };
   if (s.failedAt !== undefined && s.failedAt >= began && s.turnEndedAt !== undefined && s.failedAt <= s.turnEndedAt)
     return { session: s.id, kind: "error", id: String(s.failedAt), at: s.failedAt };
+  // A question the agent can't go on without rings as one; an offer ends the turn (#658).
   if (s.turnCompleted && s.turnEndedAt !== undefined && s.turnEndedAt >= began)
-    return { session: s.id, kind: "finished", id: String(s.turnEndedAt), at: s.turnEndedAt };
+    return {
+      session: s.id,
+      kind: asksYou(s) && s.needsAnswer ? "question" : "finished",
+      id: String(s.turnEndedAt),
+      at: s.turnEndedAt,
+    };
   return null;
 }
 

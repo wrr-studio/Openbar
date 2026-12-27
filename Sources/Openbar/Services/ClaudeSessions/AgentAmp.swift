@@ -118,6 +118,17 @@ export default function openbarIsland(amp) {
     return Boolean(rule) && rule.action === "ask";
   };
   const clip = (text) => (typeof text === "string" ? text.slice(0, LIMIT) : undefined);
+  // A long reply keeps its last paragraph too, where its one line or its question is (#658).
+  const clipReply = (text) => {
+    if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+    const whole = text.trimEnd();
+    const at = whole.lastIndexOf("\n\n");
+    const end = whole.slice(at + 2).trim();
+    if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+    const start = clip(text).slice(0, LIMIT - end.length - 8);
+    const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+    return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+  };
   const sleep = (ms) =>
     new Promise((resolve) => {
       const timer = setTimeout(resolve, ms);
@@ -161,6 +172,14 @@ export default function openbarIsland(amp) {
       });
       if (!wait) socket.setTimeout(3000, () => socket.destroy());
     });
+
+  // The last line the island asks a finished turn for (#658), when it wants one and a person
+  // sits at this Amp. The prompt waits for it a second at most.
+  const lastLine = async (thread, text) => {
+    const event = { kind: "line", session: thread.id, directory, text: clip(text) };
+    const answer = await Promise.race([send(event, true), sleep(1000)]);
+    return answer && typeof answer.line === "string" && answer.line ? answer.line : undefined;
+  };
 
   const post = (thread, event) => {
     void send({ session: thread.id, directory, ...event }, false);
@@ -265,13 +284,13 @@ export default function openbarIsland(amp) {
     }
   });
 
-  amp.on("agent.start", (event) => {
+  amp.on("agent.start", async (event) => {
     const thread = track(event.thread && event.thread.id);
-    if (thread) {
-      post(thread, { kind: "prompt", text: clip(event.message) });
-      post(thread, { kind: "status", status: "busy" });
-    }
-    return {};
+    if (!thread) return {};
+    post(thread, { kind: "prompt", text: clip(event.message) });
+    post(thread, { kind: "status", status: "busy" });
+    const line = await lastLine(thread, event.message);
+    return line ? { message: { content: line, display: false } } : {};
   });
 
   amp.on("tool.call", (event) => {
@@ -353,7 +372,7 @@ export default function openbarIsland(amp) {
         : "";
       if (said) text = said;
     }
-    if (text) post(thread, { kind: "reply", text: clip(text) });
+    if (text) post(thread, { kind: "reply", text: clipReply(text) });
     if (event.status === "error") post(thread, { kind: "error" });
     else post(thread, { kind: "status", status: "idle" });
   });

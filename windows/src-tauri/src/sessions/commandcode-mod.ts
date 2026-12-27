@@ -23,6 +23,17 @@ const ANSWERED = "Continue with the user's answers in mind.";
 const DECLINED = "User declined to answer questions";
 
 const clip = (text, limit = LIMIT) => (typeof text === "string" ? text.slice(0, limit) : undefined);
+// A long reply keeps its last paragraph too, where its one line or its question is (#658).
+const clipReply = (text) => {
+  if (typeof text !== "string" || text.length <= LIMIT) return clip(text);
+  const whole = text.trimEnd();
+  const at = whole.lastIndexOf("\n\n");
+  const end = whole.slice(at + 2).trim();
+  if (at < 0 || end.length > 600 || end.includes("```")) return clip(text);
+  const start = clip(text).slice(0, LIMIT - end.length - 8);
+  const open = (start.match(/^[ \t]*```/gm) || []).length % 2;
+  return start + (open ? "\n```\n" : "") + "…\n\n" + end;
+};
 const scalars = (text) => [...text].length;
 const sleep = (ms) =>
   new Promise((resolve) => {
@@ -142,6 +153,17 @@ export default function openbarIsland(cmd) {
   const post = (event) => {
     if (!state || stopped) return;
     void send({ session: state.id, directory: state.directory, ...event }, false);
+  };
+
+  // The last line the island asks a finished turn for (#658), when it wants one and a person
+  // sits here, which it tells by these arguments. A run's prompt waits for it a second at
+  // most, and every round of the run gets the same words.
+  let line = Promise.resolve(undefined);
+  const lastLine = async (text) => {
+    if (!state || stopped) return undefined;
+    const event = { kind: "line", session: state.id, directory: state.directory, text: clip(text) };
+    const answer = await Promise.race([send({ ...event, args: process.argv }, true), sleep(1000)]);
+    return answer && typeof answer.line === "string" && answer.line ? answer.line : undefined;
   };
 
   // What the island needs to list the session, told again whenever it is reached anew.
@@ -382,7 +404,7 @@ export default function openbarIsland(cmd) {
     planned.clear();
     const result = event.result || {};
     const text = (typeof result.finalText === "string" && result.finalText.trim()) || state.text;
-    if (text) post({ kind: "reply", text: clip(text) });
+    if (text) post({ kind: "reply", text: clipReply(text) });
     state.text = undefined;
     // A prompt queued meanwhile starts the next run at once.
     let idle = true;
@@ -454,9 +476,13 @@ export default function openbarIsland(cmd) {
     transformInput: (event) => {
       const text = event && typeof event.text === "string" ? event.text.trim() : "";
       // The person's own words; slash commands are Command Code's, not a prompt.
-      if (state && text && !text.startsWith("/")) post({ kind: "prompt", text: clip(text) });
+      if (state && text && !text.startsWith("/")) {
+        post({ kind: "prompt", text: clip(text) });
+        line = lastLine(text);
+      }
       return undefined;
     },
+    appendSystemPrompt: () => line,
     onPermissionRequest,
     beforeToolCall,
   });

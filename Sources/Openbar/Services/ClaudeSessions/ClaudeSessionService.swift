@@ -1303,7 +1303,8 @@ final class ClaudeSessionService: ObservableObject {
         if session.provider == .codex {
             // Codex takes replies through its server: nothing is typed into
             // the terminal, and images go as the files they are.
-            let hint = hinted ? PhoneHint.text : nil
+            let texts = [hinted ? PhoneHint.text : nil, SessionSentenceRequest.hint(for: reply)].compactMap { $0 }
+            let hint = texts.isEmpty ? nil : texts.joined(separator: "\n\n")
             queue.async { [self] in
                 let owner = codexOwner(session.id)
                 let sent = owner?.reply(session.id, text: reply, images: images, hint: hint) ?? false
@@ -2536,7 +2537,7 @@ final class ClaudeSessionService: ObservableObject {
             let deadline = Date().addingTimeInterval(CodexSessionClient.retry * 3)
             while !client.connected, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
         }
-        let asked = client.reviveThread(thread, prompt: prompt, images: images) { error in
+        let asked = client.reviveThread(thread, prompt: prompt, images: images, hint: SessionSentenceRequest.hint(for: prompt)) { error in
             completion(error.map { $0.isEmpty ? text.codexFailed : $0 })
         }
         if !asked { completion(text.codexNotStarted) }
@@ -2594,7 +2595,7 @@ final class ClaudeSessionService: ObservableObject {
             while !client.connected, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
         }
         let asked = client.startThread(cwd: folder, model: model, effort: effort, prompt: prompt, images: images,
-                                       safeCommands: safeCommands) { error in
+                                       safeCommands: safeCommands, hint: SessionSentenceRequest.hint(for: prompt)) { error in
             finish(error.map { $0.isEmpty ? text.codexFailed : $0 })
         }
         if !asked { finish(text.codexNotStarted) }
@@ -3097,10 +3098,19 @@ final class ClaudeSessionService: ObservableObject {
             let chain = ClaudePaneLink.ancestry(of: connection.peer)
             let envelope = AgentHookMessage.isEnvelope(payload)
             if envelope ? !AgentHookMessage.waits(payload) : !ClaudeHookMessage.isPermissionRequest(payload) {
-                // A prompt from the phone: Claude Code reads, out of sight, that
-                // the person reads its replies there (#497). Answered here and
-                // now, like the bare close it takes the place of.
-                connection.finish(envelope ? nil : PhoneHint.reply(to: payload, origins: .shared, now: delivered))
+                // A prompt: Claude Code reads, out of sight, that the person
+                // reads its replies on the phone, for one sent from there
+                // (#497), and the request for a last line for the island
+                // (#658). Answered here and now, like the bare close it takes
+                // the place of.
+                if envelope {
+                    // Another agent's prompt takes the request in its own form.
+                    connection.finish(SessionSentenceRequest.shared.answer(agent: payload, from: connection.peer))
+                } else {
+                    let texts = [PhoneHint.hint(for: payload, origins: .shared, now: delivered),
+                                 SessionSentenceRequest.shared.answer(to: payload)].compactMap { $0 }
+                    connection.finish(texts.isEmpty ? nil : PhoneHint.hookReply(texts))
+                }
             }
             self?.queue.async { self?.receive(payload, from: connection, at: delivered, chain: chain) }
         }
@@ -4314,6 +4324,9 @@ final class ClaudeSessionService: ObservableObject {
         // process numbers are the host's, so none of the lookups above apply.
         records += remoteSnapshots.keys.sorted().flatMap { remoteSnapshots[$0]?.records ?? [] }
         engine.ingest(records: records, now: now)
+        SessionSentenceRequest.shared.note(records)
+        SessionSentenceRequest.shared.note(hidden: Set(published.lazy.filter(\.isHidden).map(\.id)),
+                                           relays: Set(remoteLinks.values.compactMap(\.peer)), shown: shownAgents)
         listBackgroundJobs(now: now)
         ticks += 1
         let sideFiles = ticks % Self.sideFilesEvery == 1
@@ -4665,9 +4678,12 @@ final class ClaudeSessionService: ObservableObject {
         // approval rule's (#513), and all of a Grok session's that goes on
         // without asking (#602).
         let auto = SessionAutoMode.shared.settings
-        let byRule = ApprovalRules.ruleAsks(NotchClaudeSessionsSupport.sorted(
-            withBackground(claude, now: now) + codexSessions + agentSessions + fromCowork.sessions + (sample.map { [$0] } ?? [])
-        ).map { withLiveBranch($0, now: now) }, ruled: &ruled, now: now) { session, ask in
+        // What each turn that ended did and wants (#658), before the sort: one
+        // that ended on a question goes above the other finished ones.
+        let gathered = withBackground(claude, now: now) + codexSessions + agentSessions + fromCowork.sessions + (sample.map { [$0] } ?? [])
+        stopped = ClaudeSessionStop.stillStopped(stopped, in: gathered)
+        let everyone = SessionSentence.decorate(gathered, mode: .current(), now: now, stopped: Set(stopped.keys))
+        let byRule = ApprovalRules.ruleAsks(NotchClaudeSessionsSupport.sorted(everyone).map { withLiveBranch($0, now: now) }, ruled: &ruled, now: now) { session, ask in
             // The sample session only shows what a card looks like.
             guard session.id != ClaudeSessionSample.id else { return nil }
             let ruling = ApprovalRules.ruling(agent: session.provider, cwd: session.cwd, permission: ask,

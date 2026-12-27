@@ -39,6 +39,13 @@ enum AwayEvent: String, CaseIterable, Codable, Hashable {
     /// The event a request is: a question, or anything else that waits for a yes.
     static func of(_ ask: ClaudePermission) -> AwayEvent { ask.asksQuestions ? .question : .permission }
 
+    /// The event a turn's end is, for the session as it stands: one that ended
+    /// on a question the agent can't go on without is a question (#658), as
+    /// its sound is.
+    static func of(_ kind: SessionSoundKind, _ session: ClaudeSession) -> AwayEvent? {
+        kind == .finished && session.endsAsking && session.needsAnswer ? .question : of(kind)
+    }
+
     /// The event a session's end is, as the island's sounds tell them apart.
     static func of(_ kind: SessionSoundKind) -> AwayEvent? {
         switch kind {

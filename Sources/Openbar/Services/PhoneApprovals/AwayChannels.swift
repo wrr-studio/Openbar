@@ -160,7 +160,7 @@ enum AwayNotices {
         }
         let last = session.turnText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let detail = !hideCode && kind == .finished && !last.isEmpty ? cut(last, more: "The rest is on the computer.") : nil
-        return AwayNotice(kind: .ended, event: AwayEvent.of(kind), agent: session.provider.displayName,
+        return AwayNotice(kind: .ended, event: AwayEvent.of(kind, session), agent: session.provider.displayName,
                           project: session.project, session: name, summary: summary, detail: detail, silent: silent)
     }
 

@@ -43,11 +43,13 @@ struct NotchSessionWaitingSound {
             if let at = session.startedAt {
                 candidates.append(Event(session: session.id, kind: .started, id: String(at.timeIntervalSince1970), at: at))
             }
-            if let terminal = Self.terminal(session) { candidates.append(terminal) }
+            // One sound for the end of a turn, though its last words may come
+            // a moment after it (#658).
+            if let ending = Self.ending(session), !ended(ending) { candidates.append(ending) }
         }
         var result: [Event] = []
         for event in candidates {
-            let key = "\(event.session.utf8.count):\(event.session):\(event.kind.rawValue):\(event.id)"
+            let key = Self.key(event, as: event.kind)
             guard seenEvents.insert(key).inserted else { continue }
             eventOrder.append(key)
             if eventOrder.count > 4096 { seenEvents.remove(eventOrder.removeFirst()) }
@@ -55,6 +57,28 @@ struct NotchSessionWaitingSound {
         }
         eventsInitialized = true
         return result
+    }
+
+    private static func key(_ event: Event, as kind: SessionSoundKind) -> String {
+        "\(event.session.utf8.count):\(event.session):\(kind.rawValue):\(event.id)"
+    }
+
+    /// The other sound of the same turn's end, finished or its question, was
+    /// told of already.
+    private func ended(_ event: Event) -> Bool {
+        switch event.kind {
+        case .finished: return seenEvents.contains(Self.key(event, as: .question))
+        case .question: return seenEvents.contains(Self.key(event, as: .finished))
+        default: return false
+        }
+    }
+
+    /// How the end of a turn sounds: a question the agent can't go on without
+    /// rings as one, and an offer as the end it is (#658).
+    static func ending(_ session: ClaudeSession) -> Event? {
+        guard let terminal = terminal(session) else { return nil }
+        guard terminal.kind == .finished, session.asksYou, session.needsAnswer else { return terminal }
+        return Event(session: terminal.session, kind: .question, id: terminal.id, at: terminal.at)
     }
 
     static func terminal(_ session: ClaudeSession) -> Event? {
@@ -77,6 +101,8 @@ struct NotchSessionWaitingSound {
     static func current(_ event: Event, _ session: ClaudeSession) -> Bool {
         switch event.kind {
         case .started:
+            return true
+        case .question where ending(session).map({ $0.kind == .question && $0.id == event.id }) == true:
             return true
         case .permission, .question:
             // Heard by its wait, the hook may name it before the sound plays

@@ -64,6 +64,7 @@ const SAVED = {
   claudeAccounts: [{ path: "/home/ada/.claude-work", name: "Work", manual: true }],
   progressStyle: "bar",
   contextUse: false,
+  shortSummary: "ask",
   awayCard: false,
   awayMinutes: 30,
   remindPermission: true,

@@ -984,6 +984,8 @@ enum DefaultsKey {
     /// The plan limits show beside the sessions, read by the AI section's
     /// reader, which then runs for them even with that section off.
     static let notchSessionsLimits = "notchSessionsLimits"
+    /// One sentence when a turn ends (#658): "off", "found" or "ask".
+    static let notchSessionsShortSummary = "notchSessionsShortSummary"
     /// Continue after the limit resets (#511): "off", "ask" or "always", and the reply typed then.
     static let notchSessionsContinueAfterLimit = "notchSessionsContinueAfterLimit"
     static let notchSessionsContinueAfterLimitText = "notchSessionsContinueAfterLimitText"
@@ -1835,6 +1837,7 @@ enum Defaults {
         DefaultsKey.notchSessionsSidebarHidden: false,
         DefaultsKey.notchSessionsBuddies: true,
         DefaultsKey.notchSessionsLimits: true,
+        DefaultsKey.notchSessionsShortSummary: "found",
         DefaultsKey.notchSessionsContinueAfterLimit: "off",
         DefaultsKey.notchSessionsContinueAfterLimitText: "continue",
         DefaultsKey.notchSessionsProgressStyle: "ring",

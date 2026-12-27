@@ -12,9 +12,10 @@ import { currentStripLimit } from "../sessions/stripLimit";
 import { useAgents } from "../agents/store";
 import { displayName, finishedDetail, openCount, WAITING_TINT } from "../sessions/format";
 import { noticePicture } from "../sessions/agentPictures";
+import { asksYou, sentenceFacts } from "../sessions/sentence";
 import { S } from "../sessions/strings";
 import type { Session, SessionEvent } from "../sessions/types";
-import { geometryOf, modulesOf, useIsland } from "./store";
+import { geometryOf, modulesOf, type Notice, useIsland } from "./store";
 import { configuredIdleContent } from "./idle";
 import { subscribeBattery } from "./battery";
 import { followTrayBattery } from "./trayBattery";
@@ -180,7 +181,13 @@ function syncSessionsActivity() {
   );
   const island = useIsland.getState();
   const empty =
-    counts.working + counts.waiting + (counts.limited ?? 0) + counts.finished + (counts.scheduled ?? 0) === 0;
+    counts.working +
+      counts.waiting +
+      (counts.limited ?? 0) +
+      counts.finished +
+      (counts.asking ?? 0) +
+      (counts.scheduled ?? 0) ===
+    0;
   if (empty || !shown("sessions") || !useSessions.getState().prefs.live) {
     lastLimitShare = null;
     island.setActivity("sessions", null);
@@ -246,7 +253,11 @@ function presentSessionEvent(event: SessionEvent, told: boolean): boolean {
   if (
     !mayAttract(
       session,
-      event.kind === "needsInput" ? "question" : event.kind === "finished" ? "finished" : "permission",
+      event.kind === "needsInput" || (event.kind === "finished" && asksYou(session) && session.needsAnswer)
+        ? "question"
+        : event.kind === "finished"
+          ? "finished"
+          : "permission",
     )
   )
     return true;
@@ -338,9 +349,18 @@ function namesAsk(request: WaitingRequest): boolean {
   return !expanded && !!notice?.asks?.some((ask) => ask.session === request.session && samePrompt(ask, request));
 }
 
+/** What the turn did and wants, under its notice (#658), with the figures before a worked-out one. */
+function noticeSentence(session: Session): Notice["sentence"] {
+  const sentence = session.sentence;
+  if (!sentence) return undefined;
+  return { facts: sentenceFacts(session) || undefined, said: sentence.said, ask: sentence.ask };
+}
+
 /** A session's notice: its name and what it asks for, or how its turn ended. */
-function showSessionNotice(event: SessionEvent, session: Session, image?: string): boolean {
-  const open = event.kind === "finished" ? openCount(session) : 0;
+export function showSessionNotice(event: SessionEvent, session: Session, image?: string): boolean {
+  const finished = event.kind === "finished";
+  const open = finished ? openCount(session) : 0;
+  const asks = finished && asksYou(session);
   const detail =
     event.kind === "needsPermission"
       ? `${S.permissionNotice} · ${session.permission?.summary ?? event.tool}`
@@ -353,7 +373,12 @@ function showSessionNotice(event: SessionEvent, session: Session, image?: string
     kind: "sessions",
     title: displayName(session, useSessions.getState().names[session.id]),
     detail: detail.replace(/ · $/, ""),
-    accent: open ? { text: S.handoffOpen(open), color: WAITING_TINT } : undefined,
+    accent: asks
+      ? { text: detail, color: WAITING_TINT }
+      : open
+        ? { text: S.handoffOpen(open), color: WAITING_TINT }
+        : undefined,
+    sentence: finished ? noticeSentence(session) : undefined,
     priority: 2,
     duration: 6,
     opens: "sessions",

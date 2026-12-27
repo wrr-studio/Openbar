@@ -54,6 +54,23 @@ export function HandFill({ size = 14, style, className }: GlyphProps) {
 }
 
 /** The four-pointed sparkle, filled: a session at work beside its count. */
+/** A turn that ended on a question (#658; the Mac's questionmark.circle.fill). */
+export function QuestionFill({ size = 14, style, className }: GlyphProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" style={style} className={className} aria-hidden>
+      <circle cx="12" cy="12" r="11" fill="currentColor" />
+      <path
+        d="M8.7 9.3c0-1.9 1.5-3.1 3.4-3.1s3.4 1.2 3.4 3c0 2.3-3.3 2.5-3.3 4.9"
+        fill="none"
+        stroke="#000"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+      />
+      <circle cx="12.1" cy="17.6" r="1.5" fill="#000" />
+    </svg>
+  );
+}
+
 export function SparkleFill({ size = 14, style, className }: GlyphProps) {
   useLocale();
   return (

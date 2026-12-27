@@ -11,7 +11,7 @@ import { Circle, Clock } from "lucide-react";
 import { useLocale } from "../i18n";
 import type { CSSProperties } from "react";
 
-import { CheckCircleFill, GaugeFill, HandFill, MARK_SCALE, markOf, SparkleFill } from "./glyphs";
+import { CheckCircleFill, GaugeFill, HandFill, QuestionFill, MARK_SCALE, markOf, SparkleFill } from "./glyphs";
 import { edgeInset, type Geometry, stripMarkRoom } from "../island/geometry";
 import { SessionsSide } from "./SessionsSide";
 import type { Size } from "../island/motion";
@@ -22,6 +22,7 @@ import { FINISHED_TINT, LIMITED_TINT, providerTint, SCHEDULED_TINT, WAITING_TINT
 import { S } from "./strings";
 import { useSessions } from "./store";
 import { presentedSnapshot } from "./presentation";
+import { asksYou } from "./sentence";
 import { useExternal, waitingQuestions, withQuestions } from "./external";
 import { StripTasksRing } from "./progress/TaskProgress";
 import { currentStripLimit, type StripLimit } from "./stripLimit";
@@ -55,11 +56,13 @@ export function ClockMark({
 export function countItems(counts: Counts) {
   return [
     { n: counts.waiting, Icon: HandFill, tint: WAITING_TINT },
+    // Turns that ended on a question (#658).
+    { n: counts.asking ?? 0, Icon: QuestionFill, tint: WAITING_TINT },
     ...PROVIDERS.map((p) => ({ n: workingOf(counts, p), Icon: SparkleFill, tint: providerTint(p) })),
     { n: counts.limited ?? 0, Icon: GaugeFill, tint: LIMITED_TINT },
     { n: counts.finished, Icon: SparkleFill, tint: FINISHED_TINT },
     // What the finished turns left open (#404): a hollow ring in the color of waiting work.
-    { n: counts.finished > 0 ? (counts.open ?? 0) : 0, Icon: OpenRing, tint: WAITING_TINT },
+    { n: counts.finished + (counts.asking ?? 0) > 0 ? (counts.open ?? 0) : 0, Icon: OpenRing, tint: WAITING_TINT },
     // Sessions to start later (#512): a small clock, last.
     { n: counts.scheduled ?? 0, Icon: ClockMark, tint: SCHEDULED_TINT },
   ].filter((i) => i.n > 0);
@@ -142,9 +145,8 @@ function StackedMarks({ front, behind }: { front: Provider; behind: Provider }) 
 
 /** Opens the Sessions page, on the first waiting session when there is one. */
 export function openSessions() {
-  const waiting = presentedSnapshot(useSessions.getState()).sessions.find(
-    (s) => !s.quiet && (s.permission || s.phase.startsWith("waiting")),
-  );
+  const sessions = presentedSnapshot(useSessions.getState()).sessions.filter((s) => !s.quiet);
+  const waiting = sessions.find((s) => s.permission || s.phase.startsWith("waiting")) ?? sessions.find(asksYou);
   const opened = useIsland.getState().activateActivity("sessions");
   if (opened && waiting) useSessions.getState().focus(waiting.id);
 }
@@ -182,20 +184,25 @@ function SessionsLandscape({ geometry, size }: { geometry: Geometry; size: Size 
   const stacked = stacks(counts);
   // Nothing works and the plan stopped something: that comes before a result.
   const limited = !working && counts.waiting <= 0 && (counts.limited ?? 0) > 0;
+  // Nothing works or waits, and a turn ended on a question (#658).
+  const asking = !working && counts.waiting <= 0 && (counts.asking ?? 0) > 0;
   // Nothing runs yet, only starts scheduled for later (#512).
-  const onlyLater = !working && counts.waiting <= 0 && !limited && counts.finished <= 0 && (counts.scheduled ?? 0) > 0;
+  const onlyLater =
+    !working && counts.waiting <= 0 && !limited && !asking && counts.finished <= 0 && (counts.scheduled ?? 0) > 0;
   const Mark =
     counts.waiting > 0
       ? HandFill
-      : limited
-        ? GaugeFill
-        : onlyLater
-          ? ClockMark
-          : !working
-            ? CheckCircleFill
-            : markOf(agents[0] ?? "claude");
+      : asking
+        ? QuestionFill
+        : limited
+          ? GaugeFill
+          : onlyLater
+            ? ClockMark
+            : !working
+              ? CheckCircleFill
+              : markOf(agents[0] ?? "claude");
   const markTint =
-    counts.waiting > 0
+    counts.waiting > 0 || asking
       ? WAITING_TINT
       : working
         ? undefined
@@ -218,7 +225,9 @@ function SessionsLandscape({ geometry, size }: { geometry: Geometry; size: Size 
           "--strip-ring": `${Math.min(18, room + 1)}px`,
         } as CSSProperties
       }
-      aria-label={S.title}
+      // In words too, not in color alone (#658).
+      aria-label={asking ? `${S.title}: ${S.asksYou}` : S.title}
+      title={asking ? S.asksYou : undefined}
       onClick={openSessions}
     >
       <span

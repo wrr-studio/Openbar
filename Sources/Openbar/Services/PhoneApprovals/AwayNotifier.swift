@@ -259,7 +259,7 @@ final class AwayNotifier: ObservableObject {
             let turn = session.turnStarted.map { String($0.timeIntervalSince1970) } ?? ending.id
             let id = "\(session.id)\u{1}\(turn)"
             current.insert(id)
-            guard endsReady, away, !ends.contains(id), let event = AwayEvent.of(ending.kind) else { continue }
+            guard endsReady, away, !ends.contains(id), let event = AwayEvent.of(ending.kind, session) else { continue }
             let delivery = PhoneAway.delivery(session, event: event)
             guard delivery != .skip else { continue }
             let name = service.displayName(session)

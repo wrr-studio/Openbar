@@ -772,5 +772,12 @@ extension NotchClaudeSessionStrings {
         $0.endedMark = "Terminada"
         $0.endedReply = "Su agente ha salido; lo que dejó en ejecución está abajo."
         $0.runningGuess = "No está bajo su agente: se asoció por la carpeta y la hora de inicio de la sesión. Detenlo donde se ejecuta."
+        $0.asksYou = "Tiene una pregunta"
+        $0.shortSummary = "Resumen breve"
+        $0.shortSummaryCaption = "Una frase por cada turno terminado: qué se hizo y qué necesita la sesión de ti."
+        $0.shortSummaryFound = "Cuando lo haya"
+        $0.shortSummaryAsk = "Pedírselo al agente"
+        $0.shortSummaryAskCaption = "Cada prompt pide también al agente que termine su respuesta con una línea para Openbar. Gasta algunos tokens y la línea se ve también en el terminal."
+        $0.shortSummaryPreviewsFormat = "Activa antes «%@»."
     }
 }

@@ -600,6 +600,14 @@ pub fn as_session(local: &LocalSession, policy: ContentPolicy) -> Session {
             .rev()
             .find(|m| m.role == ChatRole::Assistant)
             .map(|m| m.text.clone());
+        // The rollout ends on the agent's words: that turn is over (#658).
+        if transcript.working_since.is_none()
+            && let Some(last) = session.chat.last()
+            && last.role == ChatRole::Assistant
+        {
+            session.turn_ended_at = Some(last.at);
+            session.turn_done = true;
+        }
     }
     session
 }

@@ -133,6 +133,8 @@ private struct SessionListSettings: View {
             buddiesRow
                 .settingsSectionAnchor(.notchSessionBuddies)
             SettingsSubSwitch(text.contentPreview, caption: text.contentPreviewHint, isOn: $previews)
+            // One sentence for each finished turn (#658), read from the replies.
+            SessionSentenceSettings()
             // The card on return (#215).
             SettingsSubSwitch(text.awayCard, caption: text.awayCardHint, isOn: $awayCard)
             if awayCard { breakAfter }

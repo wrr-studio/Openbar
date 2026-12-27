@@ -107,7 +107,7 @@ struct NotchClaudeSessionAvatar: View {
                     }
                 }
         } else {
-            NotchClaudeSessionBadge(phase: session.phase, provider: session.provider, size: badge)
+            NotchClaudeSessionBadge(phase: session.look, provider: session.provider, size: badge)
         }
     }
 }
@@ -199,7 +199,7 @@ struct NotchClawdDressButton: View {
             .help(text.dressUp)
             .accessibilityLabel(text.dressUp(name))
         } else {
-            NotchClaudeSessionBadge(phase: session.phase, provider: session.provider, size: badge)
+            NotchClaudeSessionBadge(phase: session.look, provider: session.provider, size: badge)
         }
     }
 }

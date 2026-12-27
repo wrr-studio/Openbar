@@ -14,7 +14,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::file_diff;
 use super::models::{
     ContentPolicy, HookEvent, HookFact, Permission, Question, Time, ToolUse, canonical_json,
-    preview, str_of, tool_summary, trim,
+    str_of, tool_summary, trim,
 };
 use super::plan_modes::{self, PlanMode};
 use super::transcript::REPLY_LIMIT;
@@ -222,7 +222,7 @@ impl HookMessage {
             "TaskCreated" | "TaskCompleted" => HookEvent::TeamTasks,
             "Stop" => {
                 let text = if policy.previews {
-                    preview(str_of(json.get("last_assistant_message")), REPLY_LIMIT)
+                    super::models::reply(str_of(json.get("last_assistant_message")), REPLY_LIMIT)
                 } else {
                     None
                 };
