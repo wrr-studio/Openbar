@@ -58,8 +58,13 @@ export const Springs = {
 export const OVERSHOOT_LIMIT = 12;
 /** Sides closer than this to their targets read as settled. */
 export const SETTLED_DISTANCE = 0.5;
-/** Departing content has faded out by 0.16 s; the view swaps it at 0.2 s. */
-export const DEPARTURE_HIDDEN = 0.2;
+/**
+ * Content that leaves fades for this long (seconds). A side that shrinks waits
+ * for it, or the outline would cut through texts still in sight.
+ */
+export const LEAVING = 0.12;
+/** An outline this close to its size on either side has room for its content. */
+const CLEAR = 6;
 
 export function sideSpring(from: number, to: number, width: boolean, steady = false): Spring {
   if (steady && width) return Springs.steadyWidth;
@@ -102,6 +107,24 @@ export function arrivalTime(from: Size, to: Size): number {
   while (time < 2 && !sides.every(([a, b, w]) => springProgress(sideSpring(a, b, w), time) >= 0.99)) {
     time += step;
   }
+  return time;
+}
+
+/**
+ * When every growing side has room for content laid out at `to`: from then on
+ * nothing in it is cut off. A line as tall as a `closed` island also waits for
+ * a taller one to close in, after what it replaces (LEAVING): its ears and
+ * corners are larger.
+ */
+export function clearTime(from: Size, to: Size, closed = false): number {
+  const step = 1 / 240;
+  const cut = (time: number) => {
+    const size = sizeAt(time, from, to);
+    if (to.width - size.width > 2 * CLEAR || to.height - size.height > CLEAR) return true;
+    return closed && sizeAt(time - LEAVING, from, to).height - to.height > CLEAR;
+  };
+  let time = 0;
+  while (time < 2 && cut(time)) time += step;
   return time;
 }
 
@@ -154,15 +177,10 @@ export class MotionTimeline {
     readonly offset: number,
   ) {}
 
-  static create(from: Size, to: Size, begin: number, steady = false, offset = 0): MotionTimeline {
-    return new MotionTimeline(
-      [{ begin, from: from.width, to: to.width }],
-      [{ begin, from: from.height, to: to.height }],
-      begin,
-      from,
-      steady,
-      offset,
-    );
+  /** `hold`: how long a shrinking side stays before it moves. */
+  static create(from: Size, to: Size, begin: number, steady = false, offset = 0, hold = 0): MotionTimeline {
+    const leg = (start: number, end: number) => ({ begin: end < start ? begin + hold : begin, from: start, to: end });
+    return new MotionTimeline([leg(from.width, to.width)], [leg(from.height, to.height)], begin, from, steady, offset);
   }
 
   get target(): Size {
@@ -211,10 +229,10 @@ export class MotionTimeline {
   }
 
   /** This motion headed for `size` from `time` on, or null when a side turns back. */
-  continued(size: Size, time: number): MotionTimeline | null {
+  continued(size: Size, time: number, hold = 0): MotionTimeline | null {
     if (this.steady || this.offset !== 0) return null;
-    const width = continuedLegs(this.widthLegs, size.width, time);
-    const height = continuedLegs(this.heightLegs, size.height, time);
+    const width = continuedLegs(this.widthLegs, size.width, time, hold);
+    const height = continuedLegs(this.heightLegs, size.height, time, hold);
     if (!width || !height) return null;
     return new MotionTimeline(width, height, time, this.sizeAt(time), this.steady, this.offset);
   }
@@ -234,11 +252,11 @@ export class MotionTimeline {
   }
 }
 
-function continuedLegs(legs: Leg[], end: number, time: number): Leg[] | null {
+function continuedLegs(legs: Leg[], end: number, time: number, hold: number): Leg[] | null {
   const last = legs.at(-1);
   if (!last || end === last.to) return legs;
   const moving = legs.find((leg) => leg.from !== leg.to);
   const heading = moving ? moving.to - moving.from : 0;
   if (heading !== 0 && end > last.to !== heading > 0) return null;
-  return [...legs, { begin: time, from: last.to, to: end }];
+  return [...legs, { begin: end < last.to ? time + hold : time, from: last.to, to: end }];
 }

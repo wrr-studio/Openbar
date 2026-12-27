@@ -13,6 +13,7 @@ import { DrawnOffset, DrawnSize } from "./DrawnSize";
 import { gridLength } from "./grid";
 import { surfaceOffset, type IslandEdge, type IslandPosition } from "../placement";
 import { onLinux } from "../../shared/platform";
+import { clearTime, LEAVING } from "../motion";
 
 interface Layer {
   /** Stable for the layer's life, so turning to leave does not remount it. */
@@ -22,10 +23,11 @@ interface Layer {
   width: number;
   height: number;
   leaving: boolean;
+  /** Its size changed while it was shown. */
+  resized?: boolean;
 }
 
 const EASE_OUT = "cubic-bezier(0, 0, 0.58, 1)";
-const EASE_IN = "cubic-bezier(0.42, 0, 1, 1)";
 const EASE_IN_OUT = "cubic-bezier(0.42, 0, 0.58, 1)";
 
 function reducedMotion() {
@@ -42,38 +44,52 @@ function blur(px: number): Keyframe {
   return onLinux() ? {} : { filter: `blur(${px}px)` };
 }
 
-export function animateIn(el: Pick<HTMLElement, "animate">, kind: ContentTransition, gallery: boolean) {
+/** Whether the content before stays to fade out under the new one. */
+export function keepsOld(kind: ContentTransition | undefined): boolean {
+  return kind === "replace" || kind === "depart";
+}
+
+/**
+ * `clear`: the milliseconds until the growing outline has room for the content.
+ * It is laid out at its final size, so in sight any sooner it is cut off.
+ */
+export function animateIn(el: Pick<HTMLElement, "animate">, kind: ContentTransition, gallery: boolean, clear = 0) {
   if (reducedMotion() && kind !== "none") {
     el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], { duration: 200 });
     return;
   }
   if (gallery && kind === "reveal") {
+    const wait = Math.max(90, clear);
+    const duration = Math.max(360, wait + 200);
     el.animate(
       [
         { opacity: 0, transform: "translateY(4px)" },
-        { opacity: 0, offset: 0.25, transform: "translateY(4px)", easing: EASE_OUT },
+        { opacity: 0, offset: wait / duration, transform: "translateY(4px)", easing: EASE_OUT },
         { opacity: 1, transform: "translateY(0)" },
       ],
-      { duration: 360 },
+      { duration },
     );
     return;
   }
   switch (kind) {
-    case "reveal":
-      // [0, 0, 1] at [0, 0.35, 1] of 450 ms; blur 12 → 6 → 0 (none on Linux); scale 0.86 → 1 from the top centre.
+    case "reveal": {
+      const wait = Math.max(0.35 * 450, clear);
+      const duration = Math.max(450, wait + 200);
+      // [0, 0, 1] at [0, 0.35, 1] of 450 ms, or once the outline has room; blur 12 → 6 → 0 (none on Linux); scale 0.86 → 1 from the top centre.
       el.animate(
         [
           { opacity: 0, ...blur(12), easing: "linear" },
-          { opacity: 0, ...blur(6), offset: 0.35, easing: EASE_OUT },
+          { opacity: 0, ...blur(6), offset: wait / duration, easing: EASE_OUT },
           { opacity: 1, ...blur(0) },
         ],
-        { duration: 450 },
+        { duration },
       );
       el.animate([{ transform: "scale(0.86)" }, { transform: "scale(1)" }], {
         duration: 450,
         easing: "cubic-bezier(0.22, 1, 0.36, 1)",
       });
       break;
+    }
     case "dismiss":
       el.animate(
         [
@@ -85,7 +101,12 @@ export function animateIn(el: Pick<HTMLElement, "animate">, kind: ContentTransit
       );
       break;
     case "replace":
-      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: EASE_IN_OUT });
+      el.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 180,
+        delay: clear,
+        fill: "backwards",
+        easing: EASE_IN_OUT,
+      });
       break;
     case "depart":
       // Swapped in at 200 ms, fading in over 140 ms from 260 ms.
@@ -99,16 +120,24 @@ export function animateIn(el: Pick<HTMLElement, "animate">, kind: ContentTransit
   }
 }
 
-function animateOut(el: HTMLElement, kind: ContentTransition): number {
-  if (kind === "replace") {
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: EASE_IN_OUT, fill: "forwards" });
-    return 180;
+/** `shrinks`: the outline closes in once this content is out of sight (LEAVING). */
+function animateOut(el: HTMLElement, kind: ContentTransition, shrinks: boolean): number {
+  if (!keepsOld(kind)) return 0;
+  if (reducedMotion()) {
+    // The outline is at its new size at once.
+    el.style.visibility = "hidden";
+    return 0;
   }
-  if (kind === "depart") {
-    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: EASE_IN, fill: "forwards" });
-    return 200;
-  }
-  return 0;
+  const duration = shrinks || kind === "depart" ? LEAVING * 1000 : 180;
+  // From what is in sight: it may leave before it has come in.
+  const { opacity } = getComputedStyle(el);
+  el.animate([{ opacity }, { opacity: 0 }], { duration, easing: EASE_IN_OUT, fill: "forwards" });
+  return kind === "depart" ? 200 : duration;
+}
+
+/** Whether what is shown under `key` is a closed strip, laid out in the outline as it is drawn. */
+function followsOutline(key: string): boolean {
+  return !/^(expanded|notice|noticePreview|peek|dropHint):?/.test(key);
 }
 
 export function ContentStage(props: {
@@ -138,9 +167,10 @@ export function ContentStage(props: {
     lastKey.current = contentKey;
     const id = nextId.current++;
     pendingIn.current = { id, kind: transition };
-    const keepsOld = transition === "replace" || transition === "depart";
     setLayers((current) => [
-      ...current.filter((l) => keepsOld && l.key === previous && !l.leaving).map((l) => ({ ...l, leaving: true })),
+      ...current
+        .filter((l) => keepsOld(transition) && l.key === previous && !l.leaving)
+        .map((l) => ({ ...l, leaving: true })),
       { id, key: contentKey, node: children, width, height, leaving: false },
     ]);
   }
@@ -154,7 +184,11 @@ export function ContentStage(props: {
     (top.node !== children || top.width !== width || top.height !== height)
   ) {
     setLayers((current) =>
-      current.map((l) => (l.key === contentKey && !l.leaving ? { ...l, node: children, width, height } : l)),
+      current.map((l) =>
+        l.key === contentKey && !l.leaving
+          ? { ...l, node: children, width, height, resized: l.resized || l.width !== width || l.height !== height }
+          : l,
+      ),
     );
   }
 
@@ -163,11 +197,15 @@ export function ContentStage(props: {
     if (!pending) return;
     pendingIn.current = null;
     const entering = refs.current.get(pending.id);
-    if (entering) animateIn(entering, pending.kind, contentKey === "expanded:sections");
+    const to = { width, height };
+    const clear =
+      drawn && !followsOutline(contentKey) ? 1000 * clearTime(drawn, to, !contentKey.startsWith("expanded:")) : 0;
+    const shrinks = !!drawn && (to.width < drawn.width || to.height < drawn.height);
+    if (entering) animateIn(entering, pending.kind, contentKey === "expanded:sections", clear);
     for (const layer of layers) {
       if (!layer.leaving) continue;
       const el = refs.current.get(layer.id);
-      const wait = el ? animateOut(el, pending.kind) : 0;
+      const wait = el ? animateOut(el, pending.kind, shrinks) : 0;
       setTimeout(() => setLayers((current) => current.filter((l) => l.id !== layer.id)), wait);
     }
   }, [contentKey, layers]);
@@ -175,9 +213,12 @@ export function ContentStage(props: {
   return (
     <>
       {layers.map((layer) => {
-        // Compact views share the surface's live dimensions, including their
-        // centering. Expanded pages keep a stable layout during reveal.
-        const size = !layer.leaving && !layer.key.startsWith("expanded:") && drawn ? drawn : layer;
+        // The closed strips share the surface's live dimensions, including
+        // their centering. Everything else keeps a stable layout: a notice's
+        // sentence would wrap anew in every frame. A notice already in sight
+        // follows the outline to its new size.
+        const follows = followsOutline(layer.key) || (layer.resized && !layer.key.startsWith("expanded:"));
+        const size = !layer.leaving && follows && drawn ? drawn : layer;
         const offset = offsetOf
           ? offsetOf(size)
           : surfaceOffset({ width, height }, size, props.edge ?? "top", props.position);

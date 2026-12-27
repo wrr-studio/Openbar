@@ -11,14 +11,21 @@ const WINDOWS =
 
 afterEach(() => vi.unstubAllGlobals());
 
-function framesOf(kind: ContentTransition, agent: string) {
+function framesOf(kind: ContentTransition, agent: string, clear = 0) {
   vi.stubGlobal("navigator", { userAgent: agent });
   vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
   const frames: Keyframe[][] = [];
   const el = { animate: (keyframes: Keyframe[]) => (frames.push(keyframes), {} as Animation) };
-  animateIn(el, kind, false);
+  animateIn(el, kind, false, clear);
   return frames;
 }
+
+it("keeps the content out of sight until the outline has room for it", () => {
+  const [soon] = framesOf("reveal", WINDOWS);
+  const [late] = framesOf("reveal", WINDOWS, 225);
+  expect(soon[1]).toMatchObject({ opacity: 0, offset: 0.35 });
+  expect(late[1]).toMatchObject({ opacity: 0, offset: 0.5 });
+});
 
 const blurred = (frames: Keyframe[][]) => frames.flat().filter((frame) => "filter" in frame);
 

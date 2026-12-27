@@ -547,6 +547,28 @@ export function edgeHitShape(geometry: Geometry, size: Size, edge: Edge = "top")
   };
 }
 
+/**
+ * How far in from either end a row of an island of `size` keeps clear of its
+ * outline: past a notch's ears or a capsule's shoulders, and `gap` from the
+ * rounded corners it reaches. The row lies `from` to `to` deep, counted from
+ * the screen edge the island is on; `radius` rounds the row's own corners.
+ */
+export function rowInset(geometry: Geometry, size: Size, row: { from: number; to: number }, gap: number, radius = 0) {
+  const body = geometry.floatingGap !== null ? capsuleBody(size.width, size.height, geometry.floatingGap) : null;
+  const notch = notchMetrics(size.width, size.height, geometry.input);
+  const side = body?.x ?? notch.s;
+  const corner =
+    (body
+      ? Math.min(capsuleRadius(body.height) * factor(geometry.input.roundness, 200), body.height / 2, body.width / 2)
+      : notch.b) - radius;
+  // A notch is rounded away from the edge only, a capsule on both sides.
+  const far = (body ? body.y + body.height : size.height) - row.to;
+  const drop = corner - (body ? Math.min(far, row.from - body.y) : far);
+  const reach = corner - gap;
+  if (reach <= 0 || drop <= 0) return side + gap;
+  return Math.max(side + gap, side + corner - (reach > drop ? Math.sqrt(reach * reach - drop * drop) : 0));
+}
+
 /** Keep content inside the chosen contour, including its bottom corners. */
 export function contentInsets(geometry: Geometry, size: Size) {
   const body = geometry.floatingGap !== null ? capsuleBody(size.width, size.height, geometry.floatingGap) : null;

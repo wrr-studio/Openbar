@@ -36,7 +36,7 @@ import {
   NoticeTile,
   NoticeView,
   noticeTileLayout,
-  noticeSize,
+  noticeLayout,
   Peek,
   Resting,
 } from "./views/Closed";
@@ -306,7 +306,7 @@ export function Island() {
         ? state.settings.sideNotices === "card"
           ? noticeTileLayout(state.notice, geometry).size
           : noticeColumnLayout(state.notice, geometry).size
-        : noticeSize(state.notice, geometry)
+        : noticeLayout(state.notice, geometry, edge).size
     : undefined;
   const battery = useBattery((s) => s.battery);
   const playing = useMusic((s) => s.playback?.isPlaying ?? false);
@@ -409,6 +409,8 @@ export function Island() {
     previous.current = shown;
   }
 
+  const contentKey = shown.kind === "activity" || shown.kind === "picker" ? "compact:activity" : shown.key;
+
   // Bubbles slide out once the island has arrived at its open size.
   const closedSize = useRef<Size>(shown.size);
   useLayoutEffect(() => {
@@ -439,7 +441,7 @@ export function Island() {
       break;
     case "notice":
       content = !side ? (
-        <NoticeView notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} />
+        <NoticeView notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} edge={edge} />
       ) : state.settings.sideNotices === "card" ? (
         <NoticeTile notice={state.notice!} geometry={geometry} size={inner(shown.size, along, side)} edge={edge} />
       ) : (
@@ -513,9 +515,11 @@ export function Island() {
         edge={edge}
         position={position}
         smoothPosition={smoothPosition}
+        contentKey={contentKey}
+        transition={transition.current}
       >
         <ContentStage
-          contentKey={shown.kind === "activity" || shown.kind === "picker" ? "compact:activity" : shown.key}
+          contentKey={contentKey}
           transition={transition.current}
           width={shown.size.width}
           height={shown.size.height}
