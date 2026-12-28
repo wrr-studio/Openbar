@@ -14,6 +14,7 @@ enum TerminalApprovalTests {
         suite.run("terminal approvals: versions") { versions(suite) }
         suite.run("terminal approvals: keys") { keys(suite) }
         suite.run("terminal approvals: gemini") { gemini(suite) }
+        suite.run("terminal approvals: the dialog names the whole subject") { dialogs(suite) }
         suite.run("terminal approvals: copilot") { copilot(suite) }
         suite.run("terminal approvals: answered in the agent") { settled(suite) }
         suite.run("terminal approvals: agents the island never answers") { never(suite) }
@@ -21,6 +22,48 @@ enum TerminalApprovalTests {
 
     typealias T = AgentHookSessionTests
     typealias A = AgentTerminalApprovals
+
+    /// Dialogs both agents drew, and the cards that may answer them (#671):
+    /// the same cases as terminal_approvals.rs.
+    static func dialogs(_ suite: TestSuite) {
+        let path = "windows/src-tauri/src/sessions/terminal_dialog_cases.json"
+        guard let data = FileManager.default.contents(atPath: path),
+              let shared = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let screens = shared["screens"] as? [String: [String]], let cases = shared["cases"] as? [[String: Any]],
+              cases.count > 80 else { return suite.expect(false, "cases readable at \(path)") }
+        for one in cases {
+            guard let name = one["name"] as? String, let lines = screens[one["screen"] as? String ?? ""],
+                  let subject = one["subject"] as? String, let folder = one["folder"] as? String,
+                  let always = one["always"] as? Bool, let shows = one["shows"] as? Bool else {
+                suite.expect(false, "a case reads whole: \(one["name"] ?? "?")")
+                continue
+            }
+            suite.expect(A.dialogShows(one["agent"] as? String == "gemini" ? .gemini : .copilot, always: always, lines: lines,
+                                       subject: subject, folder: folder) == shows, name)
+        }
+        typealias D = TerminalDialog
+        suite.expect(D.relative("/w/app/src/a.ts", to: "/w/app") == "src/a.ts"
+                     && D.relative("/w/other/a.ts", to: "/w/app/") == "../other/a.ts"
+                     && D.relative("/w/application/a.ts", to: "/w/app") == "../application/a.ts"
+                     && D.relative("src/a.ts", to: "/w/app") == "src/a.ts", "a file's path from the session's folder")
+        func named(_ header: String) -> Bool { D.geminiHeader(header, width: 60, names: "src/a.ts") }
+        suite.expect(named("? Edit  src/a.ts: one => two") && !named("? WriteFile  Writing to src/a.tsx")
+                     && !named("? WriteFile  Writing to lib/src/a.ts") && !named("? Edit  lib/src/a.ts: one => two")
+                     && !named("? WriteFile  Writing to src/a.t…"),
+                     "Gemini's first row names the file whole")
+        suite.expect(named("? Edit  Create src/a.ts".padding(toLength: 53, withPad: " ", startingAt: 0) + "2 of 11")
+                     && !named("? WriteFile  Writing to src/a.ts  1 of 2") && !named("? WriteFile  Writing to src\\a.ts"),
+                     "a count of the calls that wait stands at the row's very end")
+    }
+
+    /// A dialog about `touch g1.txt`, the command in a frame of its own.
+    static func drawn(_ below: [String]) -> [String] {
+        func framed(_ rows: [String], _ width: Int) -> [String] {
+            let line = String(repeating: "─", count: width + 2)
+            return ["╭\(line)╮"] + rows.map { "│ " + $0.padding(toLength: width, withPad: " ", startingAt: 0) + " │" } + ["╰\(line)╯"]
+        }
+        return framed(framed(["touch g1.txt"], 36) + below, 70)
+    }
 
     static func versions(_ suite: TestSuite) {
         suite.expect(A.supports(.gemini, version: "0.72.1") && A.supports(.gemini, version: "0.66.0")
@@ -99,36 +142,34 @@ enum TerminalApprovalTests {
         suite.expect(!A.geminiAllowsAlways(settings: settings, folder: "/anywhere"), "settings that can't be read offer nothing")
 
         // The dialog on the terminal's screen, read just before keys are pressed (Gemini 0.72.1, Copilot 1.0.122).
-        let geminiScreen = ["│ ? Shell  touch g1.txt", "│ Allow execution of [Shell]?", "│ ● 1. Allow once",
-                            "│   2. Allow for this session", "│   3. No, suggest changes (esc)", "╰────╯"]
-        let editorScreen = ["│ ● 1. Allow once", "│   2. Modify with external editor", "│   3. No, suggest changes (esc)"]
+        func shows(_ provider: ClaudeSessionProvider, always: Bool, lines: [String]) -> Bool? {
+            A.dialogShows(provider, always: always, lines: lines, subject: "touch g1.txt", folder: "/w")
+        }
+        let geminiScreen = drawn(["Allow execution of [Shell]?", "", "● 1. Allow once", "  2. Allow for this session",
+                                  "  3. No, suggest changes (esc)"])
+        let editorScreen = drawn(["Allow execution of [Shell]?", "", "● 1. Allow once", "  2. Modify with external editor",
+                                  "  3. No, suggest changes (esc)"])
         let idle = [" >   Type your message or @path/to/file", " workspace (/directory)"]
-        let copilotScreen = ["│ Do you want to run this command?", "│ ❯ 1. Yes",
-                             "│   2. Yes, and don't ask again for `rm` in this directory", "│   3. No, and tell Copilot what to do differently (Esc to stop)"]
+        let copilotScreen = drawn(["", "Do you want to run this command?", "", "❯ 1. Yes",
+                                   "  2. Yes, and don't ask again for `touch` in this directory"])
+        let copilotOnce = drawn(["", "Do you want to run this command?", "", "❯ 1. Yes", "  2. No (Esc)"])
         let copilotIdle = ["❯", " ← open sidebar · Interactive · Manual Approval · / commands · ? help"]
-        suite.expect(A.dialogShows(.gemini, always: true, lines: geminiScreen) == true
-                     && A.dialogShows(.gemini, always: false, lines: editorScreen) == true
-                     && A.dialogShows(.gemini, always: true, lines: editorScreen) == false
-                     && A.dialogShows(.gemini, always: false, lines: idle) == false,
+        suite.expect(shows(.gemini, always: true, lines: geminiScreen) == true
+                     && shows(.gemini, always: false, lines: editorScreen) == true
+                     && shows(.gemini, always: true, lines: editorScreen) == false
+                     && shows(.gemini, always: false, lines: idle) == false,
                      "Gemini's dialog must still be up, with its second choice allowing again for Always")
-        suite.expect(A.dialogShows(.copilot, always: true, lines: copilotScreen) == true
-                     && A.dialogShows(.copilot, always: true, lines: ["│ ❯ 1. Yes", "│   2. No (Esc)"]) == false
-                     && A.dialogShows(.copilot, always: false, lines: copilotIdle) == false
-                     && A.dialogShows(.claude, always: false, lines: copilotScreen) == false,
+        suite.expect(shows(.copilot, always: true, lines: copilotScreen) == true
+                     && shows(.copilot, always: true, lines: copilotOnce) == false
+                     && shows(.copilot, always: false, lines: copilotOnce) == true
+                     && shows(.copilot, always: false, lines: copilotIdle) == false
+                     && shows(.claude, always: false, lines: copilotScreen) == false,
                      "so must Copilot's")
-        suite.expect(A.dialogShows(.copilot, always: false, lines: ["C:\\vors\\work>", ""]) == nil
-                     && A.dialogShows(.gemini, always: false, lines: []) == nil,
+        suite.expect(shows(.copilot, always: false, lines: ["C:\\vors\\work>", ""]) == nil
+                     && shows(.gemini, always: false, lines: []) == nil,
                      "a screen showing nothing of the agent (a console's other buffer) leaves the check to its log")
-        suite.expect(A.dialogShows(.gemini, always: false, lines: geminiScreen + idle + Array(repeating: "output", count: 40)) != true,
+        suite.expect(shows(.gemini, always: false, lines: geminiScreen + idle + Array(repeating: "output", count: 40)) != true,
                      "only the bottom of the screen counts: an old dialog scrolled up is none")
-        suite.expect(A.dialogShows(.gemini, always: false, lines: geminiScreen, subject: "touch g1.txt") == true
-                     && A.dialogShows(.gemini, always: false, lines: geminiScreen, subject: "rm -rf build") == false
-                     && A.dialogShows(.copilot, always: false, lines: copilotScreen + ["│ rm made1.txt"], subject: "rm made1.txt") == true,
-                     "the dialog must name what the card asks about: another call's dialog is none")
-        suite.expect(A.screenNeedle("/w/app/src/package.ts") == "package.ts" && A.screenNeedle("C:\\w\\a.ts") == "a.ts"
-                     && A.screenNeedle("npm run build -- --watch --verbose\nmore") == "npm run build -- --w",
-                     "a file by its name, a command by its start")
-
         // Its version, from the package its script belongs to, links followed.
         let package = folder.appending(path: "lib/node_modules/@google/gemini-cli")
         try? FileManager.default.createDirectory(at: package.appending(path: "bundle"), withIntermediateDirectories: true)

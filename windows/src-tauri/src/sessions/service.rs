@@ -4228,6 +4228,7 @@ impl Service {
                                 always,
                                 &lines,
                                 &subject,
+                                &entry.cwd,
                             )
                         });
                     let pressed = hosts::process::is_running(entry.pid as u32)

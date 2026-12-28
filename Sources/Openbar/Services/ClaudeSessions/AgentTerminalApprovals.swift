@@ -92,32 +92,28 @@ enum AgentTerminalApprovals {
     /// console's main buffer while a full-screen program draws on another
     /// (Copilot CLI on Windows): then the session's log is the check.
     /// `subject` is what the card asks about: the dialog must name it too,
-    /// so a card never answers another call's dialog that opened meanwhile.
-    static func dialogShows(_ provider: ClaudeSessionProvider, always: Bool, lines: [String], subject: String = "") -> Bool? {
-        let bottom = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.suffix(30)
+    /// whole, so a card never answers another call's dialog that opened
+    /// meanwhile (#671). `folder` is the session's, which Gemini names files
+    /// from.
+    static func dialogShows(_ provider: ClaudeSessionProvider, always: Bool, lines: [String], subject: String,
+                            folder: String) -> Bool? {
+        let rows = lines.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let bottom = rows.suffix(30)
         func has(_ choice: String) -> Bool { bottom.contains { $0.contains(choice) } }
-        let needle = screenNeedle(subject)
-        let named = needle.isEmpty || has(needle)
+        // A card with nothing to compare, as for a tool without arguments, names none.
+        let asked = !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         switch provider {
         case .gemini:
+            let named = asked && TerminalDialog(rows, choice: "1. Allow once")?.geminiNames(subject, folder: folder) == true
             let shown = named && has("1. Allow once") && (!always || has("2. Allow"))
             return shown || ["1. Allow once", "Type your message", "workspace (/directory)", "? for shortcuts", "esc to cancel"].contains(where: has)
                 ? shown : nil
         case .copilot:
+            let named = asked && TerminalDialog(rows, choice: "1. Yes")?.copilotNames(subject) == true
             let shown = named && has("1. Yes") && (!always || has("2. Yes, and"))
             return shown || ["1. Yes", "Do you want", "esc to cancel", "/ commands", "ctrl+e", "Copilot"].contains(where: has) ? shown : nil
         default: return false
         }
-    }
-
-    /// The part of a card's subject a dialog shows whole on one line, however
-    /// narrow the terminal: a file's name, or a command's first 20 characters.
-    static func screenNeedle(_ subject: String) -> String {
-        let line = subject.split(whereSeparator: \.isNewline).first.map(String.init)?
-            .trimmingCharacters(in: .whitespaces) ?? ""
-        let name = !line.contains(" ") && (line.contains("/") || line.contains("\\"))
-            ? String(line.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last ?? Substring(line)) : line
-        return String(name.prefix(20))
     }
 
     // MARK: Gemini CLI
@@ -353,5 +349,213 @@ extension ClaudePermission {
         copy.inAgentDialog = inAgentDialog
         copy.risk = risk
         return copy
+    }
+}
+
+/// What a dialog on the screen says above its choices: the text in its
+/// frame, a row at a time, and how many columns that text has. The same as
+/// `Dialog` in terminal_approvals.rs; both run `terminal_dialog_cases.json`.
+struct TerminalDialog {
+    let rows: [String]
+    let width: Int
+
+    /// The dialog whose first choice is the last one on the screen. Nil when
+    /// its frame isn't there whole, as when its top is scrolled away.
+    init?(_ screen: [String], choice: String) {
+        guard let end = screen.lastIndex(where: { $0.contains(choice) }) else { return nil }
+        self.init(frame: screen[..<end])
+    }
+
+    /// The frame these rows end in, its last row still inside.
+    private init?(frame rows: ArraySlice<String>) {
+        guard let top = rows.lastIndex(where: { !$0.hasPrefix("│") }), let width = Self.width(rows[top]) else { return nil }
+        var texts: [String] = []
+        for row in rows[(top + 1)...] {
+            guard let text = Self.framed(row) else { return nil }
+            texts.append(text)
+        }
+        self.rows = texts
+        self.width = width
+    }
+
+    /// The text of the last frame inside the dialog above `end`: a command,
+    /// a path or an address. A row that isn't framed, or a frame cut before
+    /// it closes ("↓ 27 more lines below"), makes it nil.
+    private func inner(_ end: Int) -> TerminalDialog? {
+        guard let bottom = rows[..<end].lastIndex(where: { !$0.isEmpty }),
+              rows[bottom].hasPrefix("╰"), rows[bottom].hasSuffix("╯") else { return nil }
+        return TerminalDialog(frame: rows[..<bottom])
+    }
+
+    /// Where the paragraph that ends just before `end` starts.
+    private func paragraph(_ end: Int) -> Int {
+        rows[..<end].lastIndex(where: \.isEmpty).map { $0 + 1 } ?? 0
+    }
+
+    /// Gemini frames a command. It names a file in its first row, from the
+    /// session's folder, and lists what it fetches.
+    func geminiNames(_ subject: String, folder: String) -> Bool {
+        func asks(_ question: String) -> Int? { rows.lastIndex { $0.hasPrefix(question) } }
+        if let at = asks("Allow execution of [") {
+            // Gemini wraps a command two columns before its frame ends.
+            return inner(at).map { Self.shows($0.rows[...], width: $0.width - 2, subject) } ?? false
+        }
+        if asks("Apply this change?") != nil {
+            return rows.first.map { Self.geminiHeader($0, width: width, names: Self.relative(subject, to: folder)) } ?? false
+        }
+        guard let at = asks("Do you want to proceed?") else { return false }
+        let listed = rows[paragraph(at)..<at].map { $0.trimmingCharacters(in: .whitespaces) }
+        guard listed.first == "URLs to fetch:" else { return Self.shows(listed[...], width: width, subject) }
+        let list = Self.lines(subject.trimmingCharacters(in: .whitespacesAndNewlines)).map { "- " + $0 }.joined(separator: "\n")
+        return Self.shows(listed[1...], width: width, list)
+    }
+
+    /// Copilot frames a command, a path or an address, and names a file it
+    /// writes in its question.
+    func copilotNames(_ subject: String) -> Bool {
+        guard let last = rows.lastIndex(where: { !$0.isEmpty }) else { return false }
+        let start = paragraph(last + 1)
+        if rows[start].hasPrefix("Do you want to run this ") || rows[start].hasPrefix("Do you want to allow this") {
+            return inner(start).map { Self.shows($0.rows[...], width: $0.width, subject) } ?? false
+        }
+        return ["create", "edit"].contains {
+            Self.shows(rows[start...last], width: width, "Do you want to \($0) \(subject)?")
+        }
+    }
+
+    /// The columns a frame leaves for its text, from its top row.
+    private static func width(_ top: String) -> Int? {
+        guard top.hasPrefix("╭"), top.hasSuffix("╮"), top.count >= 4,
+              top.dropFirst().dropLast().allSatisfy({ $0 == "─" }) else { return nil }
+        return top.count - 4
+    }
+
+    /// The text of a row in a frame, without the frame and its padding.
+    private static func framed(_ row: String) -> String? {
+        guard row.count >= 2, row.hasPrefix("│"), row.hasSuffix("│") else { return nil }
+        var text = Array(row.unicodeScalars.dropFirst().dropLast())
+        if text.first == " " { text.removeFirst() }
+        return string(trimmedEnd(text[...]))
+    }
+
+    // MARK: Comparing
+
+    private typealias Scalars = ArraySlice<Unicode.Scalar>
+
+    private static func string(_ scalars: Scalars) -> String {
+        var text = String.UnicodeScalarView()
+        text.append(contentsOf: scalars)
+        return String(text)
+    }
+
+    private static func blank(_ scalar: Unicode.Scalar) -> Bool { scalar == " " || scalar == "\t" }
+    private static func trimmedStart(_ text: Scalars) -> Scalars { text.drop(while: blank) }
+    private static func trimmedEnd(_ text: Scalars) -> Scalars {
+        text[..<(text.lastIndex { !blank($0) }.map { $0 + 1 } ?? text.startIndex)]
+    }
+
+    private static func lines(_ text: String) -> [String] {
+        text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+    }
+
+    /// Whether `rows`, `width` columns wide, show `text` from its first
+    /// character to its last and nothing else, but for empty rows and spaces
+    /// around it. A long line may go on in the next row, but only where its
+    /// next word had no room left, and inside a word only in a full row or
+    /// where Copilot breaks one: rows that break elsewhere are another
+    /// command, over several lines or with a space more. A row's end hides
+    /// the spaces there: one is what a wrap takes, more can't be told, so
+    /// they don't match. A line break just where a wrap would come looks the
+    /// same as the wrap on any screen.
+    static func shows(_ rows: ArraySlice<String>, width: Int, _ text: String) -> Bool {
+        // Copilot breaks a word after these, and between wide letters.
+        func breaks(_ scalar: Unicode.Scalar) -> Bool { scalar == "-" || scalar == "/" || scalar == "!" || isWide(scalar) }
+        guard let top = rows.firstIndex(where: { !$0.isEmpty }), let bottom = rows.lastIndex(where: { !$0.isEmpty }) else { return false }
+        // Copilot draws the return of a Windows line break.
+        let returns = text.range(of: "\r\n", options: .literal) != nil
+        var drawn = rows[top...bottom].map { row -> Scalars in
+            var scalars = Array(row.unicodeScalars)[...]
+            if returns, scalars.last == "\u{240D}" { scalars.removeLast() }
+            return trimmedEnd(scalars)
+        }[...]
+        for (index, line) in lines(text.trimmingCharacters(in: CharacterSet(charactersIn: " \t\r\n"))).enumerated() {
+            guard var shown = drawn.popFirst() else { return false }
+            if index == 0 { shown = trimmedStart(shown) }
+            guard var rest = after(trimmedEnd(Array(line.unicodeScalars)[...]), shown) else { return false }
+            while !rest.isEmpty {
+                let next = trimmedStart(rest)
+                let gap = rest.count - next.count, used = cells(shown)
+                let word = next.prefix { !blank($0) }
+                let full = used + (next.first.map(isWide) == true ? 1 : 0) >= width
+                if gap > 1 || (gap == 0 && !full && shown.last.map(breaks) != true) || used + gap + cells(word) <= width {
+                    return false
+                }
+                guard let row = drawn.popFirst(), !row.isEmpty, let left = after(next, row) else { return false }
+                rest = left
+                shown = row
+            }
+        }
+        return drawn.isEmpty
+    }
+
+    /// What of `text` is left after `row`, nil where they differ. Spaces
+    /// count one by one; a tab is drawn as any number of them.
+    private static func after(_ text: Scalars, _ row: Scalars) -> Scalars? {
+        var text = text, row = row
+        while let scalar = row.first {
+            if blank(scalar) {
+                let run = text.prefix(while: blank), drawn = row.prefix(while: blank)
+                guard !run.isEmpty, run.contains("\t") || run.count == drawn.count else { return nil }
+                text = text.dropFirst(run.count)
+                row = row.dropFirst(drawn.count)
+            } else {
+                guard text.first == scalar else { return nil }
+                text = text.dropFirst()
+                row = row.dropFirst()
+            }
+        }
+        return text
+    }
+
+    /// The columns a text takes.
+    private static func cells(_ text: Scalars) -> Int { text.reduce(0) { $0 + (isWide($1) ? 2 : 1) } }
+
+    /// Whether a letter takes two columns, as Chinese, Japanese and Korean
+    /// ones and emoji do.
+    private static func isWide(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x1100...0x115F, 0x2E80...0xA4CF, 0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE6F, 0xFF00...0xFF60,
+             0xFFE0...0xFFE6, 0x1F300...0x1FAFF, 0x20000...0x3FFFD,
+             0x231A...0x231B, 0x23E9...0x23EC, 0x23F0, 0x23F3, 0x25FD...0x25FE, 0x2614...0x2615, 0x2648...0x2653,
+             0x267F, 0x2693, 0x26A1, 0x26AA...0x26AB, 0x26BD...0x26BE, 0x26C4...0x26C5, 0x26CE, 0x26D4, 0x26EA,
+             0x26F2...0x26F3, 0x26F5, 0x26FA, 0x26FD, 0x2705, 0x270A...0x270B, 0x2728, 0x274C, 0x274E,
+             0x2753...0x2755, 0x2757, 0x2795...0x2797, 0x27B0, 0x27BF, 0x2B1B...0x2B1C, 0x2B50, 0x2B55: return true
+        default: return false
+        }
+    }
+
+    // MARK: Gemini's files
+
+    /// Whether the first row of Gemini's dialog for an edit, in a dialog
+    /// `width` columns wide, names this file, and whole: it cuts a path over 35 characters
+    /// ("src/.../src/sessions/service.rs"), which could then be another file's.
+    static func geminiHeader(_ header: String, width: Int, names file: String) -> Bool {
+        guard header.hasPrefix("?") else { return false }
+        var text = header.dropFirst().trimmingCharacters(in: .whitespaces)
+        // "1 of 2" stands at the row's very end while more calls wait.
+        if cells(Array(header.unicodeScalars)[...]) == width, let count = text.range(of: #" {2}\d+ of \d+$"#, options: .regularExpression) {
+            text = text[..<count.lowerBound].trimmingCharacters(in: .whitespaces)
+        }
+        if let label = ["WriteFile", "Edit"].first(where: { text.hasPrefix($0) }) { text = String(text.dropFirst(label.count)) }
+        text = text.trimmingCharacters(in: .whitespaces)
+        return text == "Writing to \(file)" || text == "Create \(file)" || text.hasPrefix("\(file): ")
+    }
+
+    /// A file's path from the session's folder, as Gemini writes it.
+    static func relative(_ path: String, to folder: String) -> String {
+        let file = path.split(separator: "/"), home = folder.split(separator: "/")
+        guard path.hasPrefix("/"), !home.isEmpty else { return file.joined(separator: "/") }
+        let shared = zip(file, home).prefix { $0 == $1 }.count
+        return (Array(repeating: "..", count: home.count - shared) + file[shared...]).joined(separator: "/")
     }
 }
