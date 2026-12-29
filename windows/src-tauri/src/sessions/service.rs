@@ -5609,7 +5609,8 @@ fn host_kind(host: &hosts::Host) -> HostKind {
         hosts::Host::Kitty { .. } => HostKind::Kitty,
         hosts::Host::Alacritty { .. } => HostKind::Alacritty,
         hosts::Host::Warp { .. } => HostKind::Warp,
-        hosts::Host::LinuxTab { .. } => HostKind::LinuxTab,
+        // To the person both are a tab of the terminal they know.
+        hosts::Host::LinuxTab { .. } | hosts::Host::OwnWindow { .. } => HostKind::LinuxTab,
         hosts::Host::Orca { .. } => HostKind::Orca,
         hosts::Host::OrcaChat { .. } => HostKind::OrcaChat,
         hosts::Host::App { .. } => HostKind::App,

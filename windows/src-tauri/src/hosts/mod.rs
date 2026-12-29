@@ -106,6 +106,15 @@ pub enum Host {
         name: String,
         app_pid: u32,
     },
+    /// A terminal window Openbar opened itself on Linux, by the socket of the
+    /// helper it runs the agent in, that helper's process and the terminal's
+    /// name. Replies and keys go in through the socket.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    OwnWindow {
+        socket: String,
+        helper: u32,
+        terminal: Option<String>,
+    },
     /// A terminal of Orca (#570), by the handle Orca put in the session's
     /// environment and the data folder of the Orca that runs it, whose file
     /// names the socket Orca answers on (Linux and Windows).
@@ -145,6 +154,7 @@ impl Host {
                 | Host::Alacritty { .. }
                 | Host::Warp { .. }
                 | Host::LinuxTab { .. }
+                | Host::OwnWindow { .. }
                 | Host::Orca { .. }
         ) || matches!(self, Host::JetBrains { ide_pid, .. } if jetbrains::listening(*ide_pid))
             || matches!(self, Host::OrcaChat { session, .. } if orca::takes_messages(session))
@@ -175,6 +185,7 @@ impl Host {
             Host::Warp { .. } => Some("Warp".into()),
             Host::Orca { .. } | Host::OrcaChat { .. } => Some("Orca".into()),
             Host::App { name } | Host::LinuxTab { name, .. } => Some(name.clone()),
+            Host::OwnWindow { terminal, .. } => terminal.clone(),
             Host::Conhost | Host::Unknown => None,
         }
     }
@@ -814,7 +825,8 @@ fn type_reply(
         | Host::Kitty { .. }
         | Host::Alacritty { .. }
         | Host::Warp { .. }
-        | Host::LinuxTab { .. } => {
+        | Host::LinuxTab { .. }
+        | Host::OwnWindow { .. } => {
             crate::linux::hosts::deliver(pid, located, text, images, may_return)
         }
         _ => Err(DeliveryError::Unreachable),
@@ -954,7 +966,7 @@ pub fn takes_keys(host: &Host) -> bool {
     match host {
         Host::WindowsTerminal { .. } | Host::Conhost => cfg!(windows),
         Host::Wezterm { .. } | Host::Zellij { .. } | Host::Herdr { .. } | Host::Orca { .. } => true,
-        Host::Tmux { .. } | Host::Kitty { .. } | Host::LinuxTab { .. } => {
+        Host::Tmux { .. } | Host::Kitty { .. } | Host::LinuxTab { .. } | Host::OwnWindow { .. } => {
             cfg!(target_os = "linux")
         }
         // Into its console on Windows, into its window on Linux (#326, #325).
@@ -1123,7 +1135,8 @@ pub fn press_times(pid: u32, located: &Located, key: Key, times: u32) -> Result<
             | Host::Kitty { .. }
             | Host::Alacritty { .. }
             | Host::Warp { .. }
-            | Host::LinuxTab { .. },
+            | Host::LinuxTab { .. }
+            | Host::OwnWindow { .. },
         ) => crate::linux::hosts::keys(pid, located, key, times),
         (
             Key::Interrupt,
@@ -1159,7 +1172,8 @@ pub fn press_times(pid: u32, located: &Located, key: Key, times: u32) -> Result<
             | Host::Kitty { .. }
             | Host::Alacritty { .. }
             | Host::Warp { .. }
-            | Host::LinuxTab { .. },
+            | Host::LinuxTab { .. }
+            | Host::OwnWindow { .. },
         ) => crate::linux::hosts::interrupt(pid, located),
         _ => Err(DeliveryError::Unreachable),
     }
@@ -1274,7 +1288,8 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
         | Host::Kitty { .. }
         | Host::Alacritty { .. }
         | Host::Warp { .. }
-        | Host::LinuxTab { .. } => crate::linux::hosts::focus(pid, located, cwd),
+        | Host::LinuxTab { .. }
+        | Host::OwnWindow { .. } => crate::linux::hosts::focus(pid, located, cwd),
         // Warp shows the pane's tab in its window, which comes forward (#325).
         #[cfg(windows)]
         Host::Warp { focus, app_pid } => focus_warp(pid, *app_pid, focus, &located.ancestors, cwd),
@@ -1288,7 +1303,9 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
         #[cfg(not(any(windows, target_os = "linux")))]
         Host::Alacritty { .. } | Host::Warp { .. } => false,
         #[cfg(not(target_os = "linux"))]
-        Host::Tmux { .. } | Host::Kitty { .. } | Host::LinuxTab { .. } => false,
+        Host::Tmux { .. } | Host::Kitty { .. } | Host::LinuxTab { .. } | Host::OwnWindow { .. } => {
+            false
+        }
         // A terminal the island can't type into still comes forward.
         Host::App { .. } => platform_raise_host(&located.ancestors, cwd),
         Host::Unknown => false,
@@ -1381,9 +1398,11 @@ pub fn shown(pid: u32, located: &Located) -> Option<bool> {
             orca::chat_shown(&orca_chat(session, user_data), &runtime)
         }
         #[cfg(target_os = "linux")]
-        Host::Tmux { .. } | Host::Kitty { .. } | Host::Alacritty { .. } | Host::Warp { .. } => {
-            crate::linux::hosts::shown(pid, located)
-        }
+        Host::Tmux { .. }
+        | Host::Kitty { .. }
+        | Host::Alacritty { .. }
+        | Host::Warp { .. }
+        | Host::OwnWindow { .. } => crate::linux::hosts::shown(pid, located),
         // Only the bridge plugin knows which tab is selected (#329).
         Host::JetBrains { ide_pid, .. } if jetbrains::listening(*ide_pid) => {
             if !in_front(*ide_pid) {
@@ -1457,6 +1476,7 @@ fn focus_client(client: u32, outer: &Located, cwd: &str) -> bool {
         | Host::Alacritty { .. }
         | Host::Warp { .. }
         | Host::LinuxTab { .. }
+        | Host::OwnWindow { .. }
         | Host::Orca { .. }
         | Host::Wezterm { .. }
         | Host::JetBrains { .. } => focus(client, outer, cwd),
@@ -1683,6 +1703,7 @@ pub fn types_codex(host: &Host) -> bool {
                 | Host::Alacritty { .. }
                 | Host::Warp { .. }
                 | Host::LinuxTab { .. }
+                | Host::OwnWindow { .. }
                 | Host::Orca { .. }
                 | Host::OrcaChat { .. }
                 | Host::Wezterm { .. }

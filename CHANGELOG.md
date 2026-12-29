@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux: a session Openbar opens in a terminal window takes replies whatever terminal that is, also while the window is behind others. Most terminals let no other program type into them, or only with their window in front, so a session started with New session, or with `/new` in Telegram or Discord, could often only be read from there. Ghostty is now among the terminals a new session opens in.
+- Linux: programs Openbar starts no longer get the libraries of its AppImage. On a system newer than the one the AppImage is built on, Codex, Node, Python, `curl`, ffmpeg and Ghostty could fail to start because of them, and git to reach a server over https.
+
 ## [3.20.0] - 2026-12-27
 
 ### Added

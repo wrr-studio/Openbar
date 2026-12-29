@@ -192,7 +192,7 @@ struct Terminal {
     folder: Option<(&'static str, bool)>,
 }
 
-const TERMINALS: [Terminal; 14] = [
+const TERMINALS: [Terminal; 15] = [
     Terminal {
         program: "x-terminal-emulator",
         run: &["-e"],
@@ -232,6 +232,11 @@ const TERMINALS: [Terminal; 14] = [
         program: "wezterm",
         run: &["start", "--"],
         folder: None,
+    },
+    Terminal {
+        program: "ghostty",
+        run: &["-e"],
+        folder: Some(("--working-directory", true)),
     },
     Terminal {
         program: "foot",
@@ -345,13 +350,15 @@ fn in_a_terminal(
         })
 }
 
+/// Opens a terminal on `line`, which Openbar can write to in there
+/// (`own_window.rs`).
 fn spawn_terminal(line: &[String], folder: Option<&str>) -> bool {
     let usual = crate::programs::folder();
     let folder = folder.or(usual.as_deref().and_then(Path::to_str));
     in_a_terminal(
         std::env::var("PATH").ok().as_deref(),
         std::env::var("TERMINAL").ok().as_deref(),
-        line,
+        &crate::linux::own_window::line(line.to_vec()),
         folder,
         |command| match command.env_clear().envs(unmarked()).spawn() {
             Ok(mut child) => {
@@ -734,6 +741,10 @@ mod tests {
         );
         assert_eq!(args("kitty")[..2], ["--directory", "/work/app"]);
         assert_eq!(args("wezterm")[..2], ["start", "--"]);
+        assert_eq!(
+            args("ghostty")[..2],
+            ["--working-directory=/work/app", "-e"]
+        );
         // One with no folder option is started in the folder instead.
         assert_eq!(args("xterm")[0], "-e");
         let none = terminal_line(Path::new("/x/claude"), &[], &[]);
