@@ -9,7 +9,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -248,7 +248,7 @@ fn session(
     missing: bool,
     waits: &Waits,
 ) -> Ended {
-    let mut child: Child = match Command::new(program)
+    let mut child: Child = match crate::programs::command(program)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -456,7 +456,7 @@ fn record_wayland(
         return failed(error, 0.0, false);
     }
     let origin = (monitor.x + area.x, monitor.y + area.y);
-    let grabber = Command::new("wf-recorder")
+    let grabber = crate::programs::command("wf-recorder")
         .args(wf_recorder_arguments(
             origin,
             (area.width, area.height),
@@ -497,6 +497,7 @@ mod tests {
     use super::super::command::fake_program;
     use super::super::pulse::{Kind, Node, Stream};
     use super::*;
+    use std::process::Command;
     use std::sync::mpsc::channel;
     use x11rb::connection::Connection as _;
     use x11rb::protocol::xproto::{

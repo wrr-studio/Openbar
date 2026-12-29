@@ -13,7 +13,7 @@
 //! through the monitor of the default output instead.
 
 use std::io::Read;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -90,7 +90,7 @@ impl Capture {
 
     /// `parec` on `source` (the monitor of an output), narrowed to one stream.
     fn record(source: &str, stream: Option<u32>) -> Option<Self> {
-        let mut command = Command::new("parec");
+        let mut command = crate::programs::command("parec");
         command
             .args([
                 "--raw",

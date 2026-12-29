@@ -13,6 +13,8 @@ use std::path::PathBuf;
 use gtk::gio::{self, prelude::*};
 use zbus::blocking::{Connection, Proxy, connection::Builder};
 
+use crate::programs::launch_context;
+
 fn uri(path: &str) -> String {
     gio::File::for_path(path).uri().to_string()
 }
@@ -20,7 +22,7 @@ fn uri(path: &str) -> String {
 /// Opens each file with the app the desktop has for it.
 pub fn open(paths: &[String]) {
     for path in paths {
-        let _ = gio::AppInfo::launch_default_for_uri(&uri(path), gio::AppLaunchContext::NONE);
+        let _ = gio::AppInfo::launch_default_for_uri(&uri(path), Some(&launch_context()));
     }
 }
 
@@ -28,7 +30,7 @@ pub fn open(paths: &[String]) {
 /// folders); false when nothing could be started. Not `open`: only Debian's
 /// alternatives make that `xdg-open`, Fedora and Arch have none (#190).
 pub fn open_folder(path: &str) -> bool {
-    gio::AppInfo::launch_default_for_uri(&uri(path), gio::AppLaunchContext::NONE).is_ok()
+    gio::AppInfo::launch_default_for_uri(&uri(path), Some(&launch_context())).is_ok()
 }
 
 fn content_type(path: &str) -> Option<String> {
@@ -101,7 +103,7 @@ pub fn open_with(paths: &[String], id: &str) {
     };
     let uris: Vec<String> = paths.iter().map(|p| uri(p)).collect();
     let refs: Vec<&str> = uris.iter().map(String::as_str).collect();
-    let _ = app.launch_uris(&refs, gio::AppLaunchContext::NONE);
+    let _ = app.launch_uris(&refs, Some(&launch_context()));
 }
 
 /// Asks the file manager to show the files, selected, in their folders.
@@ -132,7 +134,7 @@ pub fn reveal(paths: &[String]) {
     for folder in folders {
         let _ = gio::AppInfo::launch_default_for_uri(
             &gio::File::for_path(folder).uri(),
-            gio::AppLaunchContext::NONE,
+            Some(&launch_context()),
         );
     }
 }

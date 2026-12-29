@@ -19,7 +19,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 
 use interprocess::local_socket::{GenericFilePath, Stream, ToFsName, prelude::*};
@@ -598,7 +598,7 @@ struct Shared {
 
 /// Runs the server and relays; the exit code is the server's.
 pub fn run(app: &str, server: &str, arguments: &[String]) -> i32 {
-    let mut command = Command::new(server);
+    let mut command = crate::programs::command(server);
     command
         .args(arguments)
         .stdin(Stdio::piped())

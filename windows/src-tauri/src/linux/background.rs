@@ -55,16 +55,23 @@ pub fn executable() -> Option<PathBuf> {
     )
 }
 
-/// The environment a command gets: the app's, without a session's marks, with
-/// the config folder it acts in, and a terminal type for what draws a screen.
-fn environment(config_home: Option<&str>) -> Vec<(String, String)> {
-    let setting = user().and_then(|user| config_variable(config_home, &user));
-    let mut list: Vec<(String, String)> = std::env::vars()
+/// The app's environment without a session's marks and without a config
+/// folder, which is named where another than the standard one is meant.
+fn unmarked() -> Vec<(String, String)> {
+    crate::programs::environment()
+        .into_iter()
         .filter(|(name, _)| {
             keeps_variable(name)
                 && !name.eq_ignore_ascii_case(super::super::registry::CONFIG_VARIABLE)
         })
-        .collect();
+        .collect()
+}
+
+/// The environment a command gets: the app's, without a session's marks, with
+/// the config folder it acts in, and a terminal type for what draws a screen.
+fn environment(config_home: Option<&str>) -> Vec<(String, String)> {
+    let setting = user().and_then(|user| config_variable(config_home, &user));
+    let mut list = unmarked();
     if let Some(setting) = setting {
         list.push((super::super::registry::CONFIG_VARIABLE.to_owned(), setting));
     }
@@ -80,7 +87,7 @@ fn command(
     config_home: Option<&str>,
     folder: Option<&str>,
 ) -> Command {
-    let mut command = Command::new(executable);
+    let mut command = crate::programs::command(executable);
     command
         .args(arguments)
         .env_clear()
@@ -155,11 +162,14 @@ pub fn claude(
     run_claude(&executable()?, arguments, config_home, folder, timeout)
 }
 
-/// `codex` with these arguments and no window, in the app's environment.
+/// `codex` with these arguments and no window. The server it may start hands
+/// its environment on to every session.
 pub fn codex(arguments: &[String], timeout: Duration) -> Option<Output> {
     let executable = crate::agent_usage::codex_executable()?;
-    let child = Command::new(executable)
+    let child = crate::programs::command(executable)
         .args(arguments)
+        .env_clear()
+        .envs(unmarked())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -336,12 +346,14 @@ fn in_a_terminal(
 }
 
 fn spawn_terminal(line: &[String], folder: Option<&str>) -> bool {
+    let usual = crate::programs::folder();
+    let folder = folder.or(usual.as_deref().and_then(Path::to_str));
     in_a_terminal(
         std::env::var("PATH").ok().as_deref(),
         std::env::var("TERMINAL").ok().as_deref(),
         line,
         folder,
-        |command| match command.spawn() {
+        |command| match command.env_clear().envs(unmarked()).spawn() {
             Ok(mut child) => {
                 // Reaped when the window closes, so it does not linger as a zombie.
                 std::thread::spawn(move || child.wait());

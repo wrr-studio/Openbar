@@ -10,7 +10,7 @@ use super::net::Client;
 use crate::voice::{Problem, SAMPLE_RATE};
 use std::io::Read;
 use std::path::Path;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Stdio};
 use std::time::{Duration, Instant};
 
 /// The default input, as `parec` reads it.
@@ -23,7 +23,7 @@ pub struct Microphone {
 
 impl Microphone {
     pub fn open() -> Result<Microphone, Problem> {
-        let mut child = Command::new("parec")
+        let mut child = crate::programs::command("parec")
             .args([
                 "--raw",
                 "--format=float32le",

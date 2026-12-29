@@ -10,7 +10,7 @@
 //! `ydotool` through the kernel where the compositor has none (KDE).
 
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
 
 /// Whether `program` is on the PATH.
@@ -48,7 +48,7 @@ pub fn watch(on_change: impl Fn() + Send + Sync + 'static) {
 /// `wl-paste --watch`, ended with the app.
 fn watch_with_wl_paste(on_change: &dyn Fn()) {
     use std::os::unix::process::CommandExt;
-    let mut command = Command::new("wl-paste");
+    let mut command = crate::programs::command("wl-paste");
     command
         .args(["--watch", "sh", "-c", "cat >/dev/null; echo"])
         .stdin(Stdio::null())
@@ -203,7 +203,7 @@ mod data_control {
 
 /// The types the copy offers.
 pub fn types() -> Vec<String> {
-    Command::new("wl-paste")
+    crate::programs::command("wl-paste")
         .arg("--list-types")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -221,7 +221,7 @@ pub fn types() -> Vec<String> {
 
 /// The copy as `mime` (the type wl-paste picks for None), at most `limit` bytes.
 pub fn get(mime: Option<&str>, limit: usize) -> Option<Vec<u8>> {
-    let mut command = Command::new("wl-paste");
+    let mut command = crate::programs::command("wl-paste");
     command.arg("--no-newline");
     if let Some(mime) = mime {
         command.args(["--type", mime]);
@@ -236,7 +236,7 @@ pub fn get(mime: Option<&str>, limit: usize) -> Option<Vec<u8>> {
 
 /// Puts `bytes` on the clipboard as `mime`; wl-copy stays behind to serve them.
 pub fn set(mime: &str, bytes: &[u8]) -> bool {
-    let Ok(mut child) = Command::new("wl-copy")
+    let Ok(mut child) = crate::programs::command("wl-copy")
         .args(["--type", mime])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -280,7 +280,7 @@ pub fn ydotool_keys(terminal: bool, named: bool) -> Vec<&'static str> {
 }
 
 fn quietly(program: &str, args: &[&str]) -> bool {
-    Command::new(program)
+    crate::programs::command(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

@@ -5442,7 +5442,7 @@ impl Service {
                 .and_then(|e| super::deepseek::page(e.client.as_deref()))
         };
         if let Some(page) = deepseek_page
-            && tauri_plugin_opener::open_url(page, None::<&str>).is_ok()
+            && crate::programs::open_link(&page)
         {
             self.acknowledge(session);
             return true;
@@ -5463,7 +5463,7 @@ impl Service {
                         &entry.session_id,
                         super::kimi::token(&kimi).as_deref(),
                     );
-                    tauri_plugin_opener::open_url(page, None::<&str>).is_ok()
+                    crate::programs::open_link(&page)
                 };
                 if ok {
                     self.acknowledge(session);
@@ -5490,11 +5490,10 @@ impl Service {
                 ok = if let Some(folder) =
                     found.folder.as_deref().filter(|_| containers::has_editor())
                 {
-                    tauri_plugin_opener::open_url(
-                        containers::editor_url(folder, found.workspace.as_deref()),
-                        None::<&str>,
-                    )
-                    .is_ok()
+                    crate::programs::open_link(&containers::editor_url(
+                        folder,
+                        found.workspace.as_deref(),
+                    ))
                 } else if let Some((socket, pane)) = pane.filter(|_| ok) {
                     background::agent_in_terminal(
                         &engine.binary,
@@ -8363,7 +8362,7 @@ pub async fn sessions_finish_open_pr(
     tauri::async_runtime::spawn_blocking(move || {
         let opened = finish_open_pr(&service, &session_id, &head, branch.as_deref())?;
         if let finish::Opened::Pushed { url: Some(url) } = &opened {
-            let _ = tauri_plugin_opener::open_url(url, None::<&str>);
+            crate::programs::open_link(url);
         }
         Ok(opened)
     })

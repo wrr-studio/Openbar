@@ -13,7 +13,7 @@ pub mod redact;
 pub mod report;
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
@@ -561,7 +561,7 @@ fn version_of(path: &Path, timeout: Duration) -> Option<String> {
 /// What `<path> --version` printed, out and errors; None when it can't run
 /// or takes longer than `timeout`.
 pub(crate) fn version_output(path: &Path, timeout: Duration) -> Option<String> {
-    let mut command = Command::new(path);
+    let mut command = crate::programs::command(path);
     command
         .arg("--version")
         .stdin(Stdio::null())

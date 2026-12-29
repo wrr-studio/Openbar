@@ -642,7 +642,7 @@ pub fn notifications_open(aumid: String) -> bool {
         // The protocol can succeed while Discord stays hidden in the tray.
         // Restore its existing window, or launch its running executable.
         return crate::media::open_player("Discord.exe")
-            || tauri_plugin_opener::open_url("discord://", None::<&str>).is_ok();
+            || crate::programs::open_link("discord://");
     }
     crate::media::open_player(&aumid)
 }

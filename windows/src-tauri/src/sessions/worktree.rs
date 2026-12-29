@@ -308,7 +308,7 @@ pub fn git_fed(
 }
 
 fn git_command(arguments: &[&str], folder: &str) -> Option<Command> {
-    let mut command = Command::new(git_executable()?);
+    let mut command = crate::programs::command(git_executable()?);
     command
         .arg("-C")
         .arg(folder)

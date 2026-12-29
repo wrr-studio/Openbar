@@ -256,8 +256,10 @@ pub fn open(local_id: Option<String>) -> bool {
     {
         return true;
     }
-    gio::AppInfo::default_for_type("text/calendar", false)
-        .is_some_and(|app| app.launch(&[], gio::AppLaunchContext::NONE).is_ok())
+    gio::AppInfo::default_for_type("text/calendar", false).is_some_and(|app| {
+        app.launch(&[], Some(&crate::programs::launch_context()))
+            .is_ok()
+    })
 }
 
 /// The calendars as the page lists them, and the events of each in `range`.

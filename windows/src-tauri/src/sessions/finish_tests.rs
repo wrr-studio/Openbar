@@ -1067,7 +1067,7 @@ fn an_ssh_alias_of_github_is_github() {
 fn a_title_is_the_commits_own() {
     let repo = Repo::new("edge-signed");
     let key = repo.base.join("key").to_string_lossy().into_owned();
-    let made = Command::new("ssh-keygen")
+    let made = std::process::Command::new("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-f", &key])
         .status();
     if !made.is_ok_and(|s| s.success()) {

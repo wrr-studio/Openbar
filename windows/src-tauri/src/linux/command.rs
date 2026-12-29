@@ -6,7 +6,7 @@
 
 use std::ffi::OsStr;
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// Standard output of a command that exited successfully within four seconds.
@@ -16,7 +16,7 @@ pub fn run(
     arguments: &[&str],
     input: Option<&str>,
 ) -> Option<String> {
-    let mut command = Command::new(program);
+    let mut command = crate::programs::command(program);
     command
         .args(arguments)
         .envs(environment.iter().copied())
@@ -76,7 +76,7 @@ pub(super) fn fake_program(dir: &std::path::Path, name: &str, body: &str) -> std
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     // Another test's fork can hold the file open for a moment ("text file busy").
     for _ in 0..200 {
-        if Command::new(&program)
+        if std::process::Command::new(&program)
             .arg("--openbar-probe")
             .status()
             .is_ok()
@@ -93,8 +93,8 @@ pub(super) fn fake_program(dir: &std::path::Path, name: &str, body: &str) -> std
 /// not linger as a zombie.
 #[cfg(target_os = "linux")]
 pub fn spawn(program: &str, args: &[&str]) -> bool {
-    use std::process::{Command, Stdio};
-    match Command::new(program)
+    use std::process::Stdio;
+    match crate::programs::command(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

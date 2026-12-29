@@ -185,7 +185,7 @@ pub fn is_running() -> bool {
 /// Brings the app forward, at the session when it takes a link to it.
 pub fn open(link: Option<&str>) -> bool {
     if let Some(link) = link
-        && tauri_plugin_opener::open_url(link, None::<&str>).is_ok()
+        && crate::programs::open_link(link)
     {
         return true;
     }

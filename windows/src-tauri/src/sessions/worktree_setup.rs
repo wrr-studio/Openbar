@@ -634,7 +634,7 @@ fn environment() -> Variables {
         return list.clone();
     }
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
-    let mut command = Command::new(shell);
+    let mut command = crate::programs::command(shell);
     command.args(["-i", "-l", "-c", "env -0"]);
     // Away from any terminal: an interactive shell would take it over.
     unsafe {
@@ -643,7 +643,6 @@ fn environment() -> Variables {
             Ok(())
         });
     }
-    let own: Variables = std::env::vars().collect();
     let list = super::worktree::output_of(command, Duration::from_secs(5))
         .map(|output| {
             between_nulls(&output.out)
@@ -656,30 +655,9 @@ fn environment() -> Variables {
                 .collect::<Vec<_>>()
         })
         .filter(|list| list.iter().any(|(name, _)| name == "PATH"))
-        .unwrap_or(own);
-    let list = outside_package(list);
+        .unwrap_or_else(crate::programs::environment);
     *loaded = Some((Instant::now(), list.clone()));
     list
-}
-
-/// The environment without what the AppImage's launcher put there: its own
-/// folder, which holds GTK's modules and libraries for this app alone.
-#[cfg(target_os = "linux")]
-fn outside_package(list: Variables) -> Variables {
-    let package = list.iter().find(|(name, _)| name == "APPDIR");
-    let Some(package) = package.map(|(_, folder)| folder.clone()) else {
-        return list;
-    };
-    list.into_iter()
-        .filter(|(name, _)| !matches!(name.as_str(), "APPDIR" | "APPIMAGE" | "ARGV0" | "OWD"))
-        .filter_map(|(name, value)| {
-            if !value.contains(&package) {
-                return Some((name, value));
-            }
-            let kept: Vec<&str> = value.split(':').filter(|p| !p.contains(&package)).collect();
-            (!kept.is_empty()).then(|| (name, kept.join(":")))
-        })
-        .collect()
 }
 
 #[cfg(not(target_os = "linux"))]

@@ -9,7 +9,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Mutex, Once};
 use std::time::Duration;
 
@@ -328,7 +328,7 @@ pub fn subscribe(on_event: impl Fn(Event) + Send + 'static) {
 fn listen(program: PathBuf, retry: Duration, on_event: impl Fn(Event) -> bool) {
     use std::os::unix::process::CommandExt;
     loop {
-        let mut command = Command::new(&program);
+        let mut command = crate::programs::command(&program);
         command
             .arg("subscribe")
             .env("LC_ALL", "C")

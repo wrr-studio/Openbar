@@ -12,7 +12,7 @@
 //! mark in its window's title before a paste (`linux/mark.rs`).
 
 use std::collections::HashMap;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// The pane's focus link.
@@ -58,7 +58,7 @@ pub fn focus_url(environment: &HashMap<String, String>) -> Option<String> {
 /// runs and exits. A program that doesn't exit within a few seconds started a
 /// Warp of its own instead and is stopped.
 pub fn open(program: &std::path::Path, url: &str) -> bool {
-    let mut command = Command::new(program);
+    let mut command = crate::programs::command(program);
     command
         .arg(url)
         .stdin(Stdio::null())
