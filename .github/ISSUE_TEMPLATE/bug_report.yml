@@ -60,7 +60,7 @@ body:
       label: Area
       options:
         - Sessions (Claude Code, Codex and other agents)
-        - Dynamic Island
+        - Island (notch, taskbar or screen edge)
         - Menu bar panel
         - Sound
         - Windows and Dock

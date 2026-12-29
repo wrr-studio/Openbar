@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Frame tools for the README set.
 
+  frames.py stack <in dir> <out dir> <layers json>
+      Lays each layer's frames over the base's, at its place and with round corners.
   frames.py loop <in dir> <out dir> <loop frames> <blend frames>
       Closes a loop without a seam: the first <blend> frames fade from the frames
       rendered after the loop's end into the loop's own first frames, so the last
@@ -12,16 +14,37 @@
       Compares each GIF frame with its source frame and prints the lowest PSNR,
       so a frame left behind by the encoder (a ghost) shows up as a low value.
 """
+import json
 import math
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageSequence
+from PIL import Image, ImageDraw, ImageSequence
 
 
 def frames(d):
     return sorted(Path(d).glob("f*.png"))
+
+
+def stack(src, dst, layers):
+    Path(dst).mkdir(parents=True, exist_ok=True)
+    sheets = [(la, frames(Path(src) / la["name"])) for la in layers]
+    base = frames(Path(src) / "base")
+    if any(len(fs) != len(base) for _, fs in sheets):
+        sys.exit("the layers have different numbers of frames")
+    masks = {}
+    for i, f in enumerate(base):
+        im = Image.open(f).convert("RGB")
+        for la, fs in sheets:
+            top = Image.open(fs[i]).convert("RGB")
+            if top.size not in masks:
+                # Drawn four times larger, for smooth corners.
+                big = Image.new("L", (top.width * 4, top.height * 4), 0)
+                ImageDraw.Draw(big).rounded_rectangle((0, 0, big.width - 1, big.height - 1), la["radius"] * 4, fill=255)
+                masks[top.size] = big.resize(top.size, Image.LANCZOS)
+            im.paste(top, (la["x"], la["y"]), masks[top.size])
+        im.save(Path(dst) / f.name, compress_level=1)
 
 
 def loop(src, dst, n, blend):
@@ -37,7 +60,7 @@ def loop(src, dst, n, blend):
             # smoothstep, so the fade starts and ends gently
             t = t * t * (3 - 2 * t)
             im = Image.blend(tail, im, t)
-        im.save(Path(dst) / f"f{i:05d}.png")
+        im.save(Path(dst) / f"f{i:05d}.png", compress_level=1)
 
 
 def fadeout(src, dst, blend):
@@ -100,7 +123,9 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     cmd, *rest = sys.argv[1:]
-    if cmd == "loop":
+    if cmd == "stack":
+        stack(rest[0], rest[1], json.loads(rest[2]))
+    elif cmd == "loop":
         loop(rest[0], rest[1], int(rest[2]), int(rest[3]))
     elif cmd == "fadeout":
         fadeout(rest[0], rest[1], int(rest[2]))

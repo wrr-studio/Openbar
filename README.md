@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/assets/brand/openbar-hero.gif" width="100%" alt="Openbar. Your coding agents, in the notch. A MacBook on a dark stage with its notch opened into a list of coding agent sessions, and little voxel agents in costumes floating beside it">
+  <img src="docs/assets/brand/openbar-hero.gif" width="100%" alt="Openbar. Keep an eye on every coding agent. Three screens side by side with the same app: on Linux it opens from the side edge, on a Mac from the notch and on Windows from the taskbar, with little voxel agents in costumes above them">
 </p>
 
 https://github.com/user-attachments/assets/309d9aa6-f3ea-4d5f-a578-3115ea008ec3
 
 <p align="center">
-  Openbar lists every session of Claude Code, Codex and 29 other coding agents at the top of your screen.<br>
-  When one needs you, you allow it, answer it or reply from there.
+  Openbar keeps every session of Claude Code, Codex and 29 other coding agents in one list and shows which one needs you.<br>
+  Put it in the notch, in the Windows taskbar or on the edge of any screen, and answer from there.
 </p>
 
 <p align="center">
@@ -43,7 +43,7 @@ https://github.com/user-attachments/assets/309d9aa6-f3ea-4d5f-a578-3115ea008ec3
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/openbar-demo.gif" width="100%" alt="The demo from openbar.run: a MacBook, then a close-up of its notch, where Openbar lists every session, allows a command, approves a plan, sends a reply to the terminal, compacts a long conversation and starts a new agent">
+  <img src="docs/assets/readme/openbar-demo.gif" width="100%" alt="The demo from openbar.run: Openbar lists every session, allows a command, approves a plan, sends a reply to the terminal, compacts a long conversation and starts a new agent">
 </p>
 
 ## What Openbar does
