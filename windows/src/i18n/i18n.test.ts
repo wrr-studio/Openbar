@@ -148,7 +148,7 @@ it("names Linux, not Windows, on Linux where a text has Linux wording (#190)", a
   vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)" });
   try {
     expect(t("windows.settings.general.login")).toBe("Bei der Anmeldung starten");
-    expect(t("windows.settings.brand")).toBe("Dynamische Insel für Linux");
+    expect(t("windows.settings.brand")).toBe("Openbar für Linux");
     // A text without Linux wording stays as it is.
     expect(t("windows.hooks.showInFiles")).toBe("In Dateien zeigen");
     await applyLanguage("en-US");

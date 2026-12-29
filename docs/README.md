@@ -3,12 +3,12 @@
 What Openbar does on each platform, with recordings, and the guides that go deeper. To install it, see the [README](../README.md#install).
 
 <p align="center">
-  <img src="assets/readme/sessions/demo.gif" width="820" alt="Five Claude Code sessions in the Dynamic Island: a permission allowed, a question answered, a reply sent, a conversation enlarged, subagents at work and a Clawd dressed up">
+  <img src="assets/readme/sessions/demo.gif" width="820" alt="Five Claude Code sessions in the island: a permission allowed, a question answered, a reply sent, a conversation enlarged, subagents at work and a Clawd dressed up">
 </p>
 
 ## Sessions
 
-Every agent session on your machine, beside the camera. When one needs you, the island opens with the request in full.
+Every agent session on your machine, in one list. When one needs you, the island opens with the request in full.
 
 <table>
   <tr>
@@ -73,7 +73,7 @@ Every agent session on your machine, beside the camera. When one needs you, the 
 
 Background sessions (`claude --bg`), plan limits and **New session** are there too. Each session started from New session gets [its own git worktree](session-worktrees.md), with your `.env` copied in and your setup command run if you want, so agents working on one repo don't change each other's files. Sessions on [machines you reach over SSH](remote-hosts.md) and [in Docker containers and devcontainers](containers.md) can show up too, with the host's or the container's name on them. See [what each agent allows](more-session-agents.md) and [which terminals replies reach](terminal-hosts.md). Scripts and agents without an integration can post notices and ask yes/no questions in the island with [`openbar notify`, `openbar ask` and `openbar mcp`](island-protocol.md).
 
-## The rest of your Mac
+## More tools on the Mac
 
 Openbar grew out of a full menu bar toolkit, and all of it is still here. Install only the features you use.
 
@@ -102,7 +102,7 @@ From 1 December to 7 January it also snows in the island. Push the drifts with t
 
 ## On Windows 11
 
-The same island, built with Tauri, hangs from the top of a Windows 11 screen. It has its own installer for x64 and arm64.
+The same app, built with Tauri, sits in the Windows 11 taskbar or on an edge of the screen. It has its own installer for x64 and arm64.
 
 <p align="center">
   <img src="../windows/docs/assets/readme/sessions.gif" width="820" alt="The Windows island: the Sessions list, a permission allowed, the session back at work, and a question answered">
