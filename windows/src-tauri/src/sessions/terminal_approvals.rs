@@ -117,23 +117,35 @@ pub fn keys(decision: &Decision, asked: &Permission) -> Option<Vec<Key>> {
 /// None when the text read shows nothing of the agent at all, as a console's
 /// main buffer while a full-screen program draws on another (Copilot CLI on
 /// Windows): then the session's log is the check.
+/// `subject` is what the card asks about, whole, and `folder` the session's,
+/// which Gemini names files from.
 pub fn dialog_shows(
     provider: Provider,
     always: bool,
     lines: &[String],
     subject: &str,
+    folder: &str,
 ) -> Option<bool> {
-    let bottom: Vec<&str> = lines
+    let rows: Vec<&str> = lines
         .iter()
         .map(|l| l.trim())
         .filter(|l| !l.is_empty())
         .collect();
-    let bottom = &bottom[bottom.len().saturating_sub(30)..];
+    let bottom = &rows[rows.len().saturating_sub(30)..];
     let has = |choice: &str| bottom.iter().any(|l| l.contains(choice));
-    // The dialog must name what the card asks about: another call's that
-    // opened meanwhile is never answered with this one's keys.
-    let needle = screen_needle(subject);
-    let named = needle.is_empty() || has(&needle);
+    // The dialog must name what the card asks about, whole: another call's
+    // that opened meanwhile is never answered with this one's keys (#671).
+    // A card with nothing to compare, as for a tool without arguments, names
+    // none.
+    let named = !subject.trim().is_empty()
+        && match provider {
+            Provider::Gemini => Dialog::read(&rows, "1. Allow once")
+                .is_some_and(|d| d.gemini_names(subject, folder)),
+            Provider::Copilot => {
+                Dialog::read(&rows, "1. Yes").is_some_and(|d| d.copilot_names(subject))
+            }
+            _ => false,
+        };
     let (shown, marks): (bool, &[&str]) = match provider {
         Provider::Gemini => (
             named && has("1. Allow once") && (!always || has("2. Allow")),
@@ -162,16 +174,285 @@ pub fn dialog_shows(
     (shown || marks.iter().any(|m| has(m)) || !cfg!(windows)).then_some(shown)
 }
 
-/// The part of a card's subject a dialog shows whole on one line, however
-/// narrow the terminal: a file's name, or a command's first 20 characters.
-pub fn screen_needle(subject: &str) -> String {
-    let line = subject.lines().next().unwrap_or("").trim();
-    let name = if !line.contains(' ') && line.contains(['/', '\\']) {
-        line.rsplit(['/', '\\']).next().unwrap_or(line)
-    } else {
-        line
+/// What a dialog on the screen says above its choices: the text in its frame,
+/// a row at a time, and how many columns that text has.
+#[derive(Debug)]
+struct Dialog {
+    rows: Vec<String>,
+    width: usize,
+}
+
+impl Dialog {
+    /// The dialog whose first choice is the last one on the screen. None when
+    /// its frame isn't there whole, as when its top is scrolled away.
+    fn read(rows: &[&str], choice: &str) -> Option<Self> {
+        let end = rows.iter().rposition(|r| r.contains(choice))?;
+        let top = rows[..end].iter().rposition(|r| !r.starts_with('│'))?;
+        Some(Self {
+            width: frame_width(rows[top])?,
+            rows: rows[top + 1..end]
+                .iter()
+                .map(|r| framed(r))
+                .collect::<Option<_>>()?,
+        })
+    }
+
+    /// The text of the last frame inside the dialog above `end`: a command, a
+    /// path or an address. A row that isn't framed, or a frame cut before it
+    /// closes ("↓ 27 more lines below"), makes it none.
+    fn inner(&self, end: usize) -> Option<Self> {
+        let rows = &self.rows[..end];
+        let bottom = rows.iter().rposition(|r| !r.is_empty())?;
+        if !(rows[bottom].starts_with('╰') && rows[bottom].ends_with('╯')) {
+            return None;
+        }
+        let top = rows[..bottom].iter().rposition(|r| !r.starts_with('│'))?;
+        Some(Self {
+            width: frame_width(&rows[top])?,
+            rows: rows[top + 1..bottom]
+                .iter()
+                .map(|r| framed(r))
+                .collect::<Option<_>>()?,
+        })
+    }
+
+    /// The paragraph that ends just before `end`, and where it starts.
+    fn paragraph(&self, end: usize) -> (usize, &[String]) {
+        let rows = &self.rows[..end];
+        let start = rows.iter().rposition(|r| r.is_empty()).map_or(0, |i| i + 1);
+        (start, &rows[start..])
+    }
+
+    /// Gemini frames a command. It names a file in its first row, from the
+    /// session's folder, and lists what it fetches.
+    fn gemini_names(&self, subject: &str, folder: &str) -> bool {
+        let asks = |question: &str| self.rows.iter().rposition(|r| r.starts_with(question));
+        if let Some(at) = asks("Allow execution of [") {
+            // Gemini wraps a command two columns before its frame ends.
+            self.inner(at)
+                .is_some_and(|b| shows(&b.rows, b.width.saturating_sub(2), subject))
+        } else if asks("Apply this change?").is_some() {
+            self.rows
+                .first()
+                .is_some_and(|header| gemini_header_names(header, self.width, subject, folder))
+        } else if let Some(at) = asks("Do you want to proceed?") {
+            let (_, rows) = self.paragraph(at);
+            let rows: Vec<String> = rows.iter().map(|r| r.trim().to_owned()).collect();
+            if rows.first().is_some_and(|r| r == "URLs to fetch:") {
+                let list: Vec<String> = subject
+                    .trim()
+                    .lines()
+                    .map(|url| format!("- {url}"))
+                    .collect();
+                shows(&rows[1..], self.width, &list.join("\n"))
+            } else {
+                shows(&rows, self.width, subject)
+            }
+        } else {
+            false
+        }
+    }
+
+    /// Copilot frames a command, a path or an address, and names a file it
+    /// writes in its question.
+    fn copilot_names(&self, subject: &str) -> bool {
+        let Some(last) = self.rows.iter().rposition(|r| !r.is_empty()) else {
+            return false;
+        };
+        let (start, question) = self.paragraph(last + 1);
+        let first = question[0].as_str();
+        if first.starts_with("Do you want to run this ")
+            || first.starts_with("Do you want to allow this")
+        {
+            return self
+                .inner(start)
+                .is_some_and(|b| shows(&b.rows, b.width, subject));
+        }
+        ["create", "edit"].iter().any(|verb| {
+            let asked = format!("Do you want to {verb} {subject}?");
+            shows(question, self.width, &asked)
+        })
+    }
+}
+
+/// The columns a frame leaves for its text, from its top row.
+fn frame_width(top: &str) -> Option<usize> {
+    let line = top.strip_prefix('╭')?.strip_suffix('╮')?;
+    (line.chars().all(|c| c == '─'))
+        .then(|| line.chars().count().checked_sub(2))
+        .flatten()
+}
+
+/// The text of a row in a frame, without the frame and its padding.
+fn framed(row: &str) -> Option<String> {
+    let text = row.strip_prefix('│')?.strip_suffix('│')?;
+    Some(
+        text.strip_prefix(' ')
+            .unwrap_or(text)
+            .trim_end_matches(blank)
+            .to_owned(),
+    )
+}
+
+/// Whether `rows`, `width` columns wide, show `text` from its first character
+/// to its last and nothing else, but for empty rows and spaces around it. A
+/// long line may go on in the next row, but only where its next word had no
+/// room left, and inside a word only in a full row or where Copilot breaks
+/// one: rows that break elsewhere are another command, over several lines or
+/// with a space more. A row's end hides the spaces there: one is what a wrap
+/// takes, more can't be told, so they don't match. A line break just where a
+/// wrap would come looks the same as the wrap on any screen.
+fn shows(rows: &[String], width: usize, text: &str) -> bool {
+    // Copilot breaks a word after these, and between wide letters.
+    let breaks = |c: char| matches!(c, '-' | '/' | '!') || is_wide(c);
+    // Copilot draws the return of a Windows line break.
+    let returns = text.contains("\r\n");
+    let first = rows.iter().position(|r| !r.is_empty()).unwrap_or(0);
+    let last = rows.iter().rposition(|r| !r.is_empty());
+    let mut rows = rows[first..last.map_or(first, |l| l + 1)].iter().map(|r| {
+        r.strip_suffix('␍')
+            .filter(|_| returns)
+            .unwrap_or(r)
+            .trim_end_matches(blank)
+    });
+    let text = text.trim_matches(|c| blank(c) || c == '\n' || c == '\r');
+    for (index, line) in text.lines().enumerate() {
+        let Some(mut shown) = rows.next() else {
+            return false;
+        };
+        if index == 0 {
+            shown = shown.trim_start_matches(blank);
+        }
+        let Some(mut rest) = after(line.trim_end_matches(blank), shown) else {
+            return false;
+        };
+        while !rest.is_empty() {
+            let next = rest.trim_start_matches(blank);
+            let gap = rest.len() - next.len();
+            let used = cells(shown);
+            let word = next.split(blank).next().unwrap_or(next);
+            let full = used + usize::from(next.starts_with(is_wide)) >= width;
+            if gap > 1
+                || (gap == 0 && !full && !shown.ends_with(breaks))
+                || used + gap + cells(word) <= width
+            {
+                return false;
+            }
+            let Some(row) = rows.next().filter(|r| !r.is_empty()) else {
+                return false;
+            };
+            let Some(left) = after(next, row) else {
+                return false;
+            };
+            (rest, shown) = (left, row);
+        }
+    }
+    rows.next().is_none()
+}
+
+fn blank(c: char) -> bool {
+    c == ' ' || c == '\t'
+}
+
+/// What of `text` is left after `row`, None where they differ. Spaces count
+/// one by one; a tab is drawn as any number of them.
+fn after<'a>(text: &'a str, row: &str) -> Option<&'a str> {
+    let (mut text, mut row) = (text, row);
+    while let Some(c) = row.chars().next() {
+        if blank(c) {
+            let (left, right) = (
+                text.trim_start_matches(blank),
+                row.trim_start_matches(blank),
+            );
+            let run = &text[..text.len() - left.len()];
+            if run.is_empty() || !(run.contains('\t') || run.len() == row.len() - right.len()) {
+                return None;
+            }
+            (text, row) = (left, right);
+        } else {
+            text = text.strip_prefix(c)?;
+            row = &row[c.len_utf8()..];
+        }
+    }
+    Some(text)
+}
+
+/// The columns a text takes.
+fn cells(text: &str) -> usize {
+    text.chars().map(|c| 1 + usize::from(is_wide(c))).sum()
+}
+
+/// Whether a letter takes two columns, as Chinese, Japanese and Korean ones
+/// and emoji do.
+fn is_wide(c: char) -> bool {
+    matches!(u32::from(c),
+        0x1100..=0x115F | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF
+        | 0xFE30..=0xFE6F | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6
+        | 0x1F300..=0x1FAFF | 0x20000..=0x3FFFD
+        | 0x231A..=0x231B | 0x23E9..=0x23EC | 0x23F0 | 0x23F3 | 0x25FD..=0x25FE
+        | 0x2614..=0x2615 | 0x2648..=0x2653 | 0x267F | 0x2693 | 0x26A1
+        | 0x26AA..=0x26AB | 0x26BD..=0x26BE | 0x26C4..=0x26C5 | 0x26CE | 0x26D4
+        | 0x26EA | 0x26F2..=0x26F3 | 0x26F5 | 0x26FA | 0x26FD | 0x2705
+        | 0x270A..=0x270B | 0x2728 | 0x274C | 0x274E | 0x2753..=0x2755 | 0x2757
+        | 0x2795..=0x2797 | 0x27B0 | 0x27BF | 0x2B1B..=0x2B1C | 0x2B50 | 0x2B55)
+}
+
+/// Whether the first row of Gemini's dialog for an edit, in a dialog `width`
+/// columns wide, names this file, and whole: it cuts a path over 35 characters
+/// ("src/.../src/sessions/service.rs"), which could then be another file's.
+fn gemini_header_names(header: &str, width: usize, path: &str, folder: &str) -> bool {
+    let Some(text) = header.strip_prefix('?').map(str::trim) else {
+        return false;
     };
-    name.chars().take(20).collect()
+    // "1 of 2" stands at the row's very end while more calls wait.
+    let text = match text.rsplit_once("  ") {
+        Some((name, count)) if cells(header) == width && is_count(count.trim()) => name.trim_end(),
+        _ => text,
+    };
+    let text = ["WriteFile", "Edit"]
+        .iter()
+        .find_map(|label| text.strip_prefix(label))
+        .unwrap_or(text)
+        .trim_start();
+    // Only a Windows path has `\` between its parts.
+    let windows = |path: &str| path.get(1..2) == Some(":") || path.starts_with("\\\\");
+    let slashes = |text: &str| {
+        if windows(folder) || windows(path) {
+            text.replace('\\', "/")
+        } else {
+            text.to_owned()
+        }
+    };
+    let (text, file) = (slashes(text), relative(&slashes(path), &slashes(folder)));
+    text == format!("Writing to {file}")
+        || text == format!("Create {file}")
+        || text.starts_with(&format!("{file}: "))
+}
+
+fn is_count(text: &str) -> bool {
+    text.split_once(" of ").is_some_and(|(index, total)| {
+        [index, total]
+            .iter()
+            .all(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
+/// A file's path from the session's folder, as Gemini writes it, both with `/`
+/// between their parts.
+fn relative(path: &str, folder: &str) -> String {
+    let parts = |text: &str| -> Vec<String> {
+        let parts = text.split('/').filter(|part| !part.is_empty());
+        parts.map(str::to_owned).collect()
+    };
+    let (file, home) = (parts(path), parts(folder));
+    let absolute = path.starts_with('/') || path.get(1..2) == Some(":");
+    if !absolute || home.is_empty() {
+        return file.join("/");
+    }
+    let shared = file.iter().zip(&home).take_while(|(a, b)| a == b).count();
+    let mut out = vec!["..".to_owned(); home.len() - shared];
+    out.extend_from_slice(&file[shared..]);
+    out.join("/")
 }
 
 /// Whether Gemini's dialog for these details has "Allow for this session"
@@ -681,82 +962,125 @@ mod tests {
         assert_eq!(keys(&Decision::Allow, &question), None);
     }
 
+    /// A dialog's rows in its frame, 40 columns wide, and what it asks about in
+    /// a frame of its own.
+    fn drawn(asked: &str, below: &[&str]) -> Vec<String> {
+        let mut rows = vec![
+            format!("╭{}╮", "─".repeat(38)),
+            format!("│ {asked:<36} │"),
+            format!("╰{}╯", "─".repeat(38)),
+        ];
+        rows.extend(below.iter().map(|r| r.to_string()));
+        let mut out = vec![format!("╭{}╮", "─".repeat(72))];
+        out.extend(rows.iter().map(|r| format!("│ {r:<70} │")));
+        out.push(format!("╰{}╯", "─".repeat(72)));
+        out
+    }
+
     #[test]
     fn the_dialog_must_still_be_on_screen() {
+        const ASKED: &str = "touch g1.txt";
         let lines = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let gemini = lines(&[
-            "│ Allow execution of [Shell]?",
-            "│ ● 1. Allow once",
-            "│   2. Allow for this session",
-            "│   3. No, suggest changes (esc)",
-        ]);
-        let editor = lines(&[
-            "│ ● 1. Allow once",
-            "│   2. Modify with external editor",
-            "│   3. No, suggest changes (esc)",
-        ]);
+        let gemini = |second: &str| {
+            drawn(
+                ASKED,
+                &["Allow execution of [Shell]?", "", "● 1. Allow once", second],
+            )
+        };
+        let copilot = |second: &str| {
+            drawn(
+                ASKED,
+                &[
+                    "",
+                    "Do you want to run this command?",
+                    "",
+                    "❯ 1. Yes",
+                    second,
+                ],
+            )
+        };
+        let session = gemini("  2. Allow for this session");
+        let editor = gemini("  2. Modify with external editor");
+        let again = copilot("  2. Yes, and don't ask again for `touch` in this directory");
+        let shows = |provider, always, screen: &[String]| {
+            dialog_shows(provider, always, screen, ASKED, "/w")
+        };
+        assert_eq!(shows(Provider::Gemini, true, &session), Some(true));
+        assert_eq!(shows(Provider::Gemini, false, &editor), Some(true));
+        assert_eq!(shows(Provider::Gemini, true, &editor), Some(false));
         let idle = lines(&[" >   Type your message or @path/to/file"]);
-        let copilot = lines(&[
-            "│ ❯ 1. Yes",
-            "│   2. Yes, and don't ask again for `rm` in this directory",
-            "│   3. No, and tell Copilot what to do differently (Esc to stop)",
-        ]);
-        assert_eq!(
-            dialog_shows(Provider::Gemini, true, &gemini, ""),
-            Some(true)
-        );
-        assert_eq!(
-            dialog_shows(Provider::Gemini, false, &editor, ""),
-            Some(true)
-        );
-        assert_eq!(
-            dialog_shows(Provider::Gemini, true, &editor, ""),
-            Some(false)
-        );
-        assert_eq!(
-            dialog_shows(Provider::Gemini, false, &idle, ""),
-            Some(false)
-        );
-        assert_eq!(
-            dialog_shows(Provider::Copilot, true, &copilot, ""),
-            Some(true)
-        );
+        assert_eq!(shows(Provider::Gemini, false, &idle), Some(false));
+        assert_eq!(shows(Provider::Copilot, true, &again), Some(true));
+        let no = copilot("  2. No (Esc)");
+        assert_eq!(shows(Provider::Copilot, false, &no), Some(true));
+        assert_eq!(shows(Provider::Copilot, true, &no), Some(false));
         // A Windows console's other buffer shows nothing of the agent: its log
         // is the check there; any other screen read is the one shown.
         assert_eq!(
-            dialog_shows(Provider::Copilot, false, &lines(&["C:\\\\vors>"]), ""),
+            shows(Provider::Copilot, false, &lines(&["C:\\vors>"])),
             if cfg!(windows) { None } else { Some(false) }
         );
-        assert_eq!(
-            dialog_shows(
-                Provider::Copilot,
-                true,
-                &lines(&["│ ❯ 1. Yes", "│   2. No (Esc)"]),
-                ""
-            ),
-            Some(false)
-        );
-        // The dialog must name what the card asks about.
-        assert_eq!(
-            dialog_shows(Provider::Gemini, false, &gemini, "rm -rf build"),
-            Some(false)
-        );
-        assert_eq!(screen_needle("/w/app/src/package.ts"), "package.ts");
-        assert_eq!(screen_needle("C:\\\\w\\\\a.ts"), "a.ts");
-        assert_eq!(
-            screen_needle("npm run build -- --watch --verbose\nmore"),
-            "npm run build -- --w"
-        );
-        assert_eq!(
-            dialog_shows(Provider::Claude, false, &copilot, ""),
-            Some(false)
-        );
-        let mut scrolled = gemini.clone();
+        assert_eq!(shows(Provider::Claude, false, &again), Some(false));
+        let mut scrolled = session.clone();
         scrolled.extend(std::iter::repeat_n("output".to_string(), 40));
-        assert_ne!(
-            dialog_shows(Provider::Gemini, false, &scrolled, ""),
-            Some(true)
+        assert_ne!(shows(Provider::Gemini, false, &scrolled), Some(true));
+    }
+
+    /// Dialogs both agents drew, and the cards that may answer them (#671).
+    #[test]
+    fn the_dialog_must_name_the_whole_subject() {
+        let shared: Value =
+            serde_json::from_str(include_str!("terminal_dialog_cases.json")).unwrap();
+        let cases = shared["cases"].as_array().unwrap();
+        assert!(cases.len() > 80);
+        let wrong: Vec<&str> = cases
+            .iter()
+            .filter(|case| {
+                let text = |key: &str| case[key].as_str().unwrap();
+                let provider = match text("agent") {
+                    "gemini" => Provider::Gemini,
+                    _ => Provider::Copilot,
+                };
+                let screen: Vec<String> =
+                    serde_json::from_value(shared["screens"][text("screen")].clone()).unwrap();
+                dialog_shows(
+                    provider,
+                    case["always"].as_bool().unwrap(),
+                    &screen,
+                    text("subject"),
+                    text("folder"),
+                ) != case["shows"].as_bool()
+            })
+            .map(|case| case["name"].as_str().unwrap())
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn files_read_from_the_folder() {
+        assert_eq!(relative("/w/app/src/a.ts", "/w/app"), "src/a.ts");
+        assert_eq!(relative("/w/other/a.ts", "/w/app/"), "../other/a.ts");
+        assert_eq!(
+            relative("/w/application/a.ts", "/w/app"),
+            "../application/a.ts"
         );
+        assert_eq!(relative("src/a.ts", "/w/app"), "src/a.ts");
+        assert_eq!(relative("C:/w/app/src/a.ts", "C:/w/app"), "src/a.ts");
+        let named = |header: &str| gemini_header_names(header, 60, "/w/src/a.ts", "/w");
+        assert!(named("? Edit  src/a.ts: one => two"));
+        assert!(!named("? WriteFile  Writing to src/a.tsx"));
+        assert!(!named("? WriteFile  Writing to lib/src/a.ts"));
+        assert!(!named("? Edit  lib/src/a.ts: one => two"));
+        assert!(!named("? WriteFile  Writing to src/a.t…"));
+        assert!(named(&format!("{:<53}2 of 11", "? Edit  Create src/a.ts")));
+        assert!(!named("? WriteFile  Writing to src/a.ts  1 of 2"));
+        assert!(!named("? WriteFile  Writing to src\\a.ts"));
+        assert!(gemini_header_names(
+            "? WriteFile  Writing to src\\a.ts",
+            60,
+            "C:\\w\\src\\a.ts",
+            "C:\\w"
+        ));
     }
 
     #[test]

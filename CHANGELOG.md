@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac, Windows and Linux: Allow on a Copilot CLI or Gemini CLI card no longer answers another command's prompt that starts the same way (#671). With two commands waiting at once, the card for `git push origin main` could press the key in the prompt for `git push origin main --force`. Where Openbar can read the terminal's screen, it now compares the whole command, file path or address with the prompt before it presses anything. When the prompt cuts it short, as with a very long command or a file deep in folders in Gemini CLI, Openbar presses nothing, and you answer in the terminal.
+
 ## [3.20.0] - 2026-12-27
 
 ### Added

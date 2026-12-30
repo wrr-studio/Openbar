@@ -985,7 +985,7 @@ final class ClaudeSessionService: ObservableObject {
                     // A screen the Mac reads is the one shown: one with nothing of the agent on it says no.
                     let shown = AgentAider.readsScreen(session.host)
                         ? AgentAider.screen(session.host, pid: session.pid).map {
-                            AgentTerminalApprovals.dialogShows(provider, always: always, lines: $0, subject: subject) ?? false
+                            AgentTerminalApprovals.dialogShows(provider, always: always, lines: $0, subject: subject, folder: cwd) ?? false
                         } : nil
                     guard AgentHookSessions.isAlive(pid), shown != false,
                           ClaudeTerminalReply.press(keys, to: session) == nil else {
