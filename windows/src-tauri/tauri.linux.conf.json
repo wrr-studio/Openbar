@@ -3,7 +3,7 @@
   "version": "1.15.0",
   "bundle": {
     "targets": ["deb", "rpm", "appimage"],
-    "shortDescription": "Dynamic Island for Linux",
+    "shortDescription": "Keep an eye on every coding agent",
     "linux": {
       "deb": {
         "section": "utils",

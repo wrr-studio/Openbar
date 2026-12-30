@@ -8,7 +8,7 @@ cask "openbar" do
 
   url "https://github.com/wrr-studio/OpenBar/releases/download/v#{version}/Openbar-#{version}.dmg"
   name "Openbar"
-  desc "Dynamic Island for the notch with your AI coding agents' sessions"
+  desc "Keeps your AI coding agents' sessions in one list and shows who needs you"
   homepage "https://openbar.run"
 
   # Every Mac release so far is a GitHub pre-release, which the default

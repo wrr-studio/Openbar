@@ -79,12 +79,12 @@ extension FeatureStrings {
 
 extension OnboardingStrings {
     static let enUS = OnboardingStrings(
-        welcomeTitle: "Your agents, in the notch",
+        welcomeTitle: "Keep an eye on every coding agent",
         welcomeBody: "Allow, answer and reply to Claude Code, Codex and others without switching to the terminal.",
         welcomeToolkit: "There’s also a menu bar toolkit, if you want it.",
         setupTitle: "What do you want first?",
         setupAgentsName: "AI agents",
-        setupAgentsDesc: "Every agent session in the notch.",
+        setupAgentsDesc: "Every agent session in one list.",
         setupToolkit: "Or start with the menu bar toolkit",
         setupOneByOne: "Pick features one by one",
         agentsTitle: "Your agents",
@@ -99,7 +99,7 @@ extension OnboardingStrings {
         retry: "Try again",
         permissionsTitle: "What sessions need",
         terminalsTitle: "Your terminals",
-        terminalsBody: "Lets replies from the notch reach the session.",
+        terminalsBody: "Lets replies from Openbar reach the session.",
         voiceTitle: "Voice replies",
         voiceBody: "Lets you say a reply instead of typing it.",
         allow: "Allow",
@@ -126,12 +126,12 @@ extension OnboardingStrings {
     )
 
     static let ptBR = OnboardingStrings(
-        welcomeTitle: "Seus agentes, no notch",
+        welcomeTitle: "Fique de olho em cada agente",
         welcomeBody: "Permita, responda e escreva para o Claude Code, o Codex e outros sem voltar ao terminal.",
         welcomeToolkit: "Também há um kit de ferramentas na barra de menus, se você quiser.",
         setupTitle: "Por onde você quer começar?",
         setupAgentsName: "Agentes de IA",
-        setupAgentsDesc: "Todas as sessões de agentes no notch.",
+        setupAgentsDesc: "Todas as sessões de agentes em uma lista.",
         setupToolkit: "Ou comece pelas ferramentas da barra de menus",
         setupOneByOne: "Escolher recursos um a um",
         agentsTitle: "Seus agentes",
@@ -146,7 +146,7 @@ extension OnboardingStrings {
         retry: "Tentar de novo",
         permissionsTitle: "O que as sessões precisam",
         terminalsTitle: "Seus terminais",
-        terminalsBody: "Para que as respostas do notch cheguem à sessão.",
+        terminalsBody: "Para que as respostas do Openbar cheguem à sessão.",
         voiceTitle: "Respostas por voz",
         voiceBody: "Para você falar a resposta em vez de digitar.",
         allow: "Permitir",
@@ -173,12 +173,12 @@ extension OnboardingStrings {
     )
 
     static let tr = OnboardingStrings(
-        welcomeTitle: "Ajanların çentikte",
+        welcomeTitle: "Tüm ajanların gözünün önünde",
         welcomeBody: "Claude Code, Codex ve diğerlerine terminale geçmeden izin ver, yanıtla ve yaz.",
         welcomeToolkit: "İstersen bir de menü çubuğu araç kiti var.",
         setupTitle: "Önce ne istersin?",
         setupAgentsName: "Yapay zekâ ajanları",
-        setupAgentsDesc: "Tüm ajan oturumları çentikte.",
+        setupAgentsDesc: "Tüm ajan oturumları tek listede.",
         setupToolkit: "Ya da menü çubuğu araç kitiyle başla",
         setupOneByOne: "Özellikleri tek tek seç",
         agentsTitle: "Ajanların",
@@ -193,7 +193,7 @@ extension OnboardingStrings {
         retry: "Tekrar dene",
         permissionsTitle: "Oturumların ihtiyacı olanlar",
         terminalsTitle: "Terminallerin",
-        terminalsBody: "Çentikten yazdığın yanıtlar oturuma ulaşsın diye.",
+        terminalsBody: "Openbar’dan yazdığın yanıtlar oturuma ulaşsın diye.",
         voiceTitle: "Sesli yanıtlar",
         voiceBody: "Yanıtı yazmak yerine söyleyebilmen için.",
         allow: "İzin ver",
@@ -220,12 +220,12 @@ extension OnboardingStrings {
     )
 
     static let ru = OnboardingStrings(
-        welcomeTitle: "Ваши агенты в вырезе экрана",
+        welcomeTitle: "Все ваши агенты на виду",
         welcomeBody: "Разрешайте, отвечайте и пишите Claude Code, Codex и другим, не переключаясь в терминал.",
         welcomeToolkit: "А ещё есть набор инструментов в строке меню, если нужно.",
         setupTitle: "С чего начнём?",
         setupAgentsName: "ИИ-агенты",
-        setupAgentsDesc: "Все сессии агентов в вырезе экрана.",
+        setupAgentsDesc: "Все сессии агентов в одном списке.",
         setupToolkit: "Или начните с инструментов строки меню",
         setupOneByOne: "Выбрать функции по одной",
         agentsTitle: "Ваши агенты",
@@ -240,7 +240,7 @@ extension OnboardingStrings {
         retry: "Повторить",
         permissionsTitle: "Что нужно сессиям",
         terminalsTitle: "Ваши терминалы",
-        terminalsBody: "Чтобы ответы из выреза доходили до сессии.",
+        terminalsBody: "Чтобы ответы из Openbar доходили до сессии.",
         voiceTitle: "Голосовые ответы",
         voiceBody: "Чтобы ответ можно было сказать, а не печатать.",
         allow: "Разрешить",
@@ -267,12 +267,12 @@ extension OnboardingStrings {
     )
 
     static let es = OnboardingStrings(
-        welcomeTitle: "Tus agentes, en el notch",
+        welcomeTitle: "No pierdas de vista a tus agentes",
         welcomeBody: "Permite, responde y escribe a Claude Code, Codex y otros sin volver al terminal.",
         welcomeToolkit: "También hay una caja de herramientas en la barra de menús, si la quieres.",
         setupTitle: "¿Por dónde quieres empezar?",
         setupAgentsName: "Agentes de IA",
-        setupAgentsDesc: "Todas las sesiones de agentes en el notch.",
+        setupAgentsDesc: "Todas las sesiones de agentes en una lista.",
         setupToolkit: "O empieza con las herramientas de la barra de menús",
         setupOneByOne: "Elegir funciones una a una",
         agentsTitle: "Tus agentes",
@@ -287,7 +287,7 @@ extension OnboardingStrings {
         retry: "Reintentar",
         permissionsTitle: "Lo que necesitan las sesiones",
         terminalsTitle: "Tus terminales",
-        terminalsBody: "Para que las respuestas desde el notch lleguen a la sesión.",
+        terminalsBody: "Para que las respuestas desde Openbar lleguen a la sesión.",
         voiceTitle: "Respuestas por voz",
         voiceBody: "Para decir una respuesta en lugar de escribirla.",
         allow: "Permitir",
@@ -314,12 +314,12 @@ extension OnboardingStrings {
     )
 
     static let sk = OnboardingStrings(
-        welcomeTitle: "Tvoji agenti vo výreze",
+        welcomeTitle: "Maj všetkých agentov na očiach",
         welcomeBody: "Povoľuj, odpovedaj a píš Claude Code, Codexu a ďalším bez prepínania do terminálu.",
         welcomeToolkit: "Ak chceš, je tu aj sada nástrojov na lište menu.",
         setupTitle: "Čím chceš začať?",
         setupAgentsName: "AI agenti",
-        setupAgentsDesc: "Všetky relácie agentov vo výreze.",
+        setupAgentsDesc: "Všetky relácie agentov v jednom zozname.",
         setupToolkit: "Alebo začni nástrojmi na lište menu",
         setupOneByOne: "Vybrať funkcie jednotlivo",
         agentsTitle: "Tvoji agenti",
@@ -334,7 +334,7 @@ extension OnboardingStrings {
         retry: "Skúsiť znova",
         permissionsTitle: "Čo relácie potrebujú",
         terminalsTitle: "Tvoje terminály",
-        terminalsBody: "Aby sa odpovede z výrezu dostali do relácie.",
+        terminalsBody: "Aby sa odpovede z Openbaru dostali do relácie.",
         voiceTitle: "Hlasové odpovede",
         voiceBody: "Aby si mohol odpoveď povedať namiesto písania.",
         allow: "Povoliť",
@@ -361,12 +361,12 @@ extension OnboardingStrings {
     )
 
     static let de = OnboardingStrings(
-        welcomeTitle: "Deine Agenten in der Notch",
+        welcomeTitle: "Alle deine Agenten im Blick",
         welcomeBody: "Erlaube, beantworte und schreib Claude Code, Codex und anderen, ohne ins Terminal zu wechseln.",
         welcomeToolkit: "Dazu gibt es Werkzeuge in der Menüleiste, wenn du sie willst.",
         setupTitle: "Womit willst du anfangen?",
         setupAgentsName: "KI-Agenten",
-        setupAgentsDesc: "Alle Agenten-Sitzungen in der Notch.",
+        setupAgentsDesc: "Alle Agenten-Sitzungen in einer Liste.",
         setupToolkit: "Oder starte mit den Werkzeugen der Menüleiste",
         setupOneByOne: "Funktionen einzeln wählen",
         agentsTitle: "Deine Agenten",
@@ -381,7 +381,7 @@ extension OnboardingStrings {
         retry: "Erneut versuchen",
         permissionsTitle: "Was Sitzungen brauchen",
         terminalsTitle: "Deine Terminals",
-        terminalsBody: "Damit Antworten aus der Notch in der Sitzung ankommen.",
+        terminalsBody: "Damit Antworten aus Openbar in der Sitzung ankommen.",
         voiceTitle: "Antworten per Sprache",
         voiceBody: "Damit du eine Antwort sagen kannst, statt sie zu tippen.",
         allow: "Erlauben",
@@ -408,12 +408,12 @@ extension OnboardingStrings {
     )
 
     static let fr = OnboardingStrings(
-        welcomeTitle: "Vos agents, dans l’encoche",
+        welcomeTitle: "Gardez un œil sur vos agents",
         welcomeBody: "Autorisez, répondez et écrivez à Claude Code, Codex et aux autres sans repasser par le terminal.",
         welcomeToolkit: "Il y a aussi une boîte à outils dans la barre des menus, si vous le souhaitez.",
         setupTitle: "Par quoi commencer ?",
         setupAgentsName: "Agents IA",
-        setupAgentsDesc: "Toutes les sessions d’agents dans l’encoche.",
+        setupAgentsDesc: "Toutes les sessions d’agents dans une liste.",
         setupToolkit: "Ou commencez par les outils de la barre des menus",
         setupOneByOne: "Choisir les fonctions une à une",
         agentsTitle: "Vos agents",
@@ -428,7 +428,7 @@ extension OnboardingStrings {
         retry: "Réessayer",
         permissionsTitle: "Ce dont les sessions ont besoin",
         terminalsTitle: "Vos terminaux",
-        terminalsBody: "Pour que les réponses depuis l’encoche arrivent dans la session.",
+        terminalsBody: "Pour que les réponses depuis Openbar arrivent dans la session.",
         voiceTitle: "Réponses vocales",
         voiceBody: "Pour dire une réponse au lieu de la taper.",
         allow: "Autoriser",
@@ -455,12 +455,12 @@ extension OnboardingStrings {
     )
 
     static let it = OnboardingStrings(
-        welcomeTitle: "I tuoi agenti, nel notch",
+        welcomeTitle: "Tieni d’occhio tutti i tuoi agenti",
         welcomeBody: "Consenti, rispondi e scrivi a Claude Code, Codex e agli altri senza passare al terminale.",
         welcomeToolkit: "C’è anche una cassetta degli attrezzi nella barra dei menu, se ti serve.",
         setupTitle: "Da dove vuoi iniziare?",
         setupAgentsName: "Agenti IA",
-        setupAgentsDesc: "Tutte le sessioni degli agenti nel notch.",
+        setupAgentsDesc: "Tutte le sessioni degli agenti in un elenco.",
         setupToolkit: "Oppure inizia dagli strumenti della barra dei menu",
         setupOneByOne: "Scegli le funzioni una per una",
         agentsTitle: "I tuoi agenti",
@@ -475,7 +475,7 @@ extension OnboardingStrings {
         retry: "Riprova",
         permissionsTitle: "Cosa serve alle sessioni",
         terminalsTitle: "I tuoi terminali",
-        terminalsBody: "Così le risposte dal notch arrivano alla sessione.",
+        terminalsBody: "Così le risposte da Openbar arrivano alla sessione.",
         voiceTitle: "Risposte a voce",
         voiceBody: "Così puoi dire una risposta invece di scriverla.",
         allow: "Consenti",
@@ -502,12 +502,12 @@ extension OnboardingStrings {
     )
 
     static let ja = OnboardingStrings(
-        welcomeTitle: "エージェントをノッチに",
+        welcomeTitle: "すべてのエージェントを見守る",
         welcomeBody: "Claude Code や Codex などへの許可・回答・返信を、ターミナルに切り替えずに行えます。",
         welcomeToolkit: "必要ならメニューバーのツールキットも使えます。",
         setupTitle: "まず何から始めますか？",
         setupAgentsName: "AI エージェント",
-        setupAgentsDesc: "すべてのエージェントのセッションをノッチに。",
+        setupAgentsDesc: "すべてのエージェントのセッションを一覧に。",
         setupToolkit: "またはメニューバーのツールキットから",
         setupOneByOne: "機能を個別に選ぶ",
         agentsTitle: "あなたのエージェント",
@@ -522,7 +522,7 @@ extension OnboardingStrings {
         retry: "再試行",
         permissionsTitle: "セッションに必要なもの",
         terminalsTitle: "ターミナル",
-        terminalsBody: "ノッチからの返信をセッションに届けるために使います。",
+        terminalsBody: "Openbarからの返信をセッションに届けるために使います。",
         voiceTitle: "音声で返信",
         voiceBody: "返信を入力する代わりに話せるようにします。",
         allow: "許可",
@@ -549,12 +549,12 @@ extension OnboardingStrings {
     )
 
     static let ko = OnboardingStrings(
-        welcomeTitle: "노치 안의 에이전트",
+        welcomeTitle: "모든 에이전트를 한눈에",
         welcomeBody: "터미널로 전환하지 않고 Claude Code, Codex 등에 허용하고, 답하고, 답장하세요.",
         welcomeToolkit: "원하면 메뉴 막대 도구 모음도 있습니다.",
         setupTitle: "무엇부터 시작할까요?",
         setupAgentsName: "AI 에이전트",
-        setupAgentsDesc: "모든 에이전트 세션을 노치에서.",
+        setupAgentsDesc: "모든 에이전트 세션을 한 목록에서.",
         setupToolkit: "또는 메뉴 막대 도구 모음부터",
         setupOneByOne: "기능을 하나씩 고르기",
         agentsTitle: "내 에이전트",
@@ -569,7 +569,7 @@ extension OnboardingStrings {
         retry: "다시 시도",
         permissionsTitle: "세션에 필요한 것",
         terminalsTitle: "터미널",
-        terminalsBody: "노치에서 보낸 답장이 세션에 닿도록 합니다.",
+        terminalsBody: "Openbar에서 보낸 답장이 세션에 닿도록 합니다.",
         voiceTitle: "음성 답장",
         voiceBody: "답장을 입력하는 대신 말로 할 수 있습니다.",
         allow: "허용",
@@ -596,12 +596,12 @@ extension OnboardingStrings {
     )
 
     static let uk = OnboardingStrings(
-        welcomeTitle: "Ваші агенти у вирізі екрана",
+        welcomeTitle: "Усі ваші агенти на видноті",
         welcomeBody: "Дозволяйте, відповідайте й пишіть Claude Code, Codex та іншим, не перемикаючись у термінал.",
         welcomeToolkit: "А ще є набір інструментів у рядку меню, якщо треба.",
         setupTitle: "З чого почнемо?",
         setupAgentsName: "ШІ-агенти",
-        setupAgentsDesc: "Усі сесії агентів у вирізі екрана.",
+        setupAgentsDesc: "Усі сесії агентів в одному списку.",
         setupToolkit: "Або почніть з інструментів рядка меню",
         setupOneByOne: "Вибрати функції по одній",
         agentsTitle: "Ваші агенти",
@@ -616,7 +616,7 @@ extension OnboardingStrings {
         retry: "Спробувати ще",
         permissionsTitle: "Що потрібно сесіям",
         terminalsTitle: "Ваші термінали",
-        terminalsBody: "Щоб відповіді з вирізу доходили до сесії.",
+        terminalsBody: "Щоб відповіді з Openbar доходили до сесії.",
         voiceTitle: "Голосові відповіді",
         voiceBody: "Щоб відповідь можна було сказати, а не друкувати.",
         allow: "Дозволити",
@@ -642,12 +642,12 @@ extension OnboardingStrings {
         welcomeStatsLink: "Вимкнути в Параметрах"
     )
     static let pl = OnboardingStrings(
-        welcomeTitle: "Twoi agenci w wycięciu",
+        welcomeTitle: "Miej oko na wszystkich agentów",
         welcomeBody: "Zezwalaj, odpowiadaj na pytania i pisz do Claude Code, Codex i innych bez przełączania się do terminala.",
         welcomeToolkit: "Jest też zestaw narzędzi na pasku menu, jeśli go chcesz.",
         setupTitle: "Od czego chcesz zacząć?",
         setupAgentsName: "Agenci AI",
-        setupAgentsDesc: "Wszystkie sesje agentów w wycięciu.",
+        setupAgentsDesc: "Wszystkie sesje agentów na jednej liście.",
         setupToolkit: "Albo zacznij od narzędzi na pasku menu",
         setupOneByOne: "Wybieraj funkcje pojedynczo",
         agentsTitle: "Twoi agenci",
@@ -662,7 +662,7 @@ extension OnboardingStrings {
         retry: "Spróbuj ponownie",
         permissionsTitle: "Czego potrzebują sesje",
         terminalsTitle: "Twoje terminale",
-        terminalsBody: "Pozwala odpowiedziom z wycięcia trafiać do sesji.",
+        terminalsBody: "Pozwala odpowiedziom z Openbara trafiać do sesji.",
         voiceTitle: "Odpowiedzi głosowe",
         voiceBody: "Pozwala powiedzieć odpowiedź zamiast ją wpisywać.",
         allow: "Zezwól",
@@ -689,12 +689,12 @@ extension OnboardingStrings {
     )
 
     static let zhHans = OnboardingStrings(
-        welcomeTitle: "你的智能体，就在刘海里",
+        welcomeTitle: "随时留意每个智能体",
         welcomeBody: "无需切换到终端，就能允许、回答和回复 Claude Code、Codex 等智能体。",
         welcomeToolkit: "需要的话，菜单栏还有一套工具。",
         setupTitle: "想先从哪里开始？",
         setupAgentsName: "AI 智能体",
-        setupAgentsDesc: "所有智能体会话都在刘海里。",
+        setupAgentsDesc: "所有智能体会话都在一个列表里。",
         setupToolkit: "或者从菜单栏工具开始",
         setupOneByOne: "逐个选择功能",
         agentsTitle: "你的智能体",
@@ -709,7 +709,7 @@ extension OnboardingStrings {
         retry: "重试",
         permissionsTitle: "会话需要的权限",
         terminalsTitle: "你的终端",
-        terminalsBody: "让从刘海发出的回复送达会话。",
+        terminalsBody: "让从 Openbar 发出的回复送达会话。",
         voiceTitle: "语音回复",
         voiceBody: "可以说出回复，而不必打字。",
         allow: "允许",
@@ -736,12 +736,12 @@ extension OnboardingStrings {
     )
 
     static let zhTW = OnboardingStrings(
-        welcomeTitle: "你的代理程式，就在瀏海裡",
+        welcomeTitle: "隨時留意每個代理程式",
         welcomeBody: "不必切換到終端機，就能允許、回答及回覆 Claude Code、Codex 等代理程式。",
         welcomeToolkit: "需要的話，選單列還有一套工具。",
         setupTitle: "想先從哪裡開始？",
         setupAgentsName: "AI 代理程式",
-        setupAgentsDesc: "所有代理程式工作階段都在瀏海裡。",
+        setupAgentsDesc: "所有代理程式工作階段都在一個列表裡。",
         setupToolkit: "或從選單列工具開始",
         setupOneByOne: "逐一選擇功能",
         agentsTitle: "你的代理程式",
@@ -756,7 +756,7 @@ extension OnboardingStrings {
         retry: "再試一次",
         permissionsTitle: "工作階段需要的權限",
         terminalsTitle: "你的終端機",
-        terminalsBody: "讓從瀏海送出的回覆傳到工作階段。",
+        terminalsBody: "讓從 Openbar 送出的回覆傳到工作階段。",
         voiceTitle: "語音回覆",
         voiceBody: "可以說出回覆，不必打字。",
         allow: "允許",
@@ -783,12 +783,12 @@ extension OnboardingStrings {
     )
 
     static let zhHK = OnboardingStrings(
-        welcomeTitle: "你的代理程式，就在凹口裡",
+        welcomeTitle: "隨時留意每個代理程式",
         welcomeBody: "毋須切換到終端機，就能允許、回答及回覆 Claude Code、Codex 等代理程式。",
         welcomeToolkit: "需要的話，選單列還有一套工具。",
         setupTitle: "想先從哪裡開始？",
         setupAgentsName: "AI 代理程式",
-        setupAgentsDesc: "所有代理程式工作階段都在凹口裡。",
+        setupAgentsDesc: "所有代理程式工作階段都在一個列表裡。",
         setupToolkit: "或從選單列工具開始",
         setupOneByOne: "逐一選擇功能",
         agentsTitle: "你的代理程式",
@@ -803,7 +803,7 @@ extension OnboardingStrings {
         retry: "再試一次",
         permissionsTitle: "工作階段需要的權限",
         terminalsTitle: "你的終端機",
-        terminalsBody: "讓從凹口送出的回覆傳到工作階段。",
+        terminalsBody: "讓從 Openbar 送出的回覆傳到工作階段。",
         voiceTitle: "語音回覆",
         voiceBody: "可以說出回覆，毋須打字。",
         allow: "允許",

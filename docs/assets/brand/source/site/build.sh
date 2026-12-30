@@ -17,7 +17,7 @@ SITE_DIR="${SITE_DIR:-$(cd "$REPO/.." && pwd)/openbar-site}"
 [ -d "$SITE_DIR" ] && SITE_DIR="$(cd "$SITE_DIR" && pwd)"
 BRAND="$REPO/docs/assets/brand"
 READ="$REPO/docs/assets/readme"
-HERO_MAX=$((5 * 1024 * 1024))
+HERO_MAX=$((13 * 1024 * 1024 / 2))
 DEMO_MAX=$((8 * 1024 * 1024 + 400 * 1024))
 TMP="$(mktemp -d)"
 SERVER=""
@@ -126,9 +126,11 @@ fi
 if want hero; then
   R hero "$TMP/hero" >"$TMP/hero.json"
   read -r FPS LOOP BLEND STILL < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["fps"], d["loop"], d["blend"], d["still"])' "$TMP/hero.json")
-  python3 "$C/frames.py" loop "$TMP/hero" "$TMP/hero-loop" "$LOOP" "$BLEND"
-  gif "$TMP/hero-loop" "$FPS" 1600 "$BRAND/openbar-hero.gif" "$HERO_MAX"
-  # A still with the island open, and the repository's social preview: its top half, 1280 x 640.
+  python3 "$C/frames.py" stack "$TMP/hero" "$TMP/hero-full" "$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["layers"]))' "$TMP/hero.json")"
+  python3 "$C/frames.py" loop "$TMP/hero-full" "$TMP/hero-loop" "$LOOP" "$BLEND"
+  # The README shows it about 1000 px wide.
+  gif "$TMP/hero-loop" "$FPS" 1280 "$BRAND/openbar-hero.gif" "$HERO_MAX"
+  # A still with the islands open, and the repository's social preview: its top half, 1280 x 640.
   python3 - "$TMP/hero-loop/f$(printf %05d "$STILL").png" "$BRAND/openbar-hero.png" "$BRAND/social-preview.png" <<'PY'
 import sys
 from PIL import Image

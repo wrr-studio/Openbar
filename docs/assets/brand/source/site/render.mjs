@@ -8,6 +8,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { CSS, dress, routeSystems } from "./systems.mjs";
 
 const [part, out] = process.argv.slice(2);
 const SITE = (process.env.SITE_URL ?? "http://localhost:4321").replace(/\/$/, "");
@@ -38,35 +39,35 @@ function seeded(seed) {
 }
 
 /**
- * Sets the MacBook's width on the hero (1 = 1000 CSS px), where the site would fit the whole
- * device under the headline. The figures beside it then fill the picture's height instead of
- * reaching down to the device's base, which is out of the picture.
+ * Moves the figures for the README's hero: their places beside the headline and on the screens
+ * (src/scripts/buddies/index.ts, SPOTS and layout()), in the picture's own pixels.
  */
-async function sizeMac(context, scale) {
+async function placeFigures(context, spots) {
   const patches = [
-    // src/scripts/show.ts, measure(), the hero's framing
-    [/s0 = (Math\.min\(vw \* \.6, 880, \(vh - heroBottom - 36\) \/ \.8\) \/ 1e3);/, `s0 = ${scale};`],
-    // src/scripts/buddies/index.ts, layout()
-    [/const macBottom = (y0 \+ \(stageEl\?\.offsetHeight \?\? 800\) \* s0);/, "const macBottom = Math.min(vh, $1);"],
+    [/const SPOTS(: Spot\[\])? = \[[\s\S]*?\n\];/, `const SPOTS = ${JSON.stringify(spots)};`],
+    [/const gutter = [^;]+;/, "const gutter = vw / 2;"],
+    [/const size = clamp\(gutter \* scale, 3\.2, 12\.5\);/, "const size = scale;"],
+    [/b\.x = side === "left" \? inner : gutter - inner;\s*b\.y = y;/, "b.x = side === \"left\" ? across : across - vw / 2; b.y = down;"],
   ];
-  await context.route(/\/src\/scripts\/(show|buddies\/index)\.ts(\?|$)/, async (route) => {
+  await context.route(/\/src\/scripts\/buddies\/index\.ts(\?|$)/, async (route) => {
     const response = await route.fetch();
     let body = await response.text();
-    const [re, to] = route.request().url().includes("buddies") ? patches[1] : patches[0];
-    if (!re.test(body)) throw new Error(`the site's code changed: ${re} no longer matches ${route.request().url()}`);
-    body = body.replace(re, to);
+    for (const [re, to] of patches) {
+      if (!re.test(body)) throw new Error(`the site's code changed: ${re} no longer matches ${route.request().url()}`);
+      body = body.replace(re, to);
+    }
     await route.fulfill({ response, body });
   });
 }
 
-async function open(viewport, { scale = 1, reducedMotion = "no-preference", path = "/", macScale = null } = {}) {
-  const browser = await chromium.launch({ channel: "chrome" });
+async function open(viewport, { scale = 1, reducedMotion = "no-preference", path = "/", prepare = null, args = [] } = {}) {
+  const browser = await chromium.launch({ channel: "chrome", args });
   const context = await browser.newContext({ viewport, deviceScaleFactor: scale, reducedMotion, colorScheme: "dark" });
   // Nothing leaves the machine: no visit counts, no GitHub API.
   await context.route("https://openbar-stats.vercel.app/**", (r) => r.fulfill({ status: 204 }));
   await context.route("https://api.github.com/**", (r) => r.fulfill({ status: 503, body: "{}" }));
   await context.addInitScript(seeded, SEED);
-  if (macScale) await sizeMac(context, macScale);
+  if (prepare) await prepare(context);
   const page = await context.newPage();
   await page.goto(SITE + path, { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
@@ -82,7 +83,7 @@ async function open(viewport, { scale = 1, reducedMotion = "no-preference", path
 }
 
 const screenFrame = (page) => page.frames().find((f) => f.url().includes("/screen"));
-async function waitFor(fn, what, ms = 20000) {
+async function waitFor(fn, what, ms = 90_000) {
   const end = Date.now() + ms;
   for (;;) {
     if (await fn()) return;
@@ -92,71 +93,193 @@ async function waitFor(fn, what, ms = 20000) {
 }
 const pad = (i) => String(i).padStart(5, "0");
 
-// The hero, as the top of openbar.run in 16:9: the lockup where the nav sits, the headline, and
-// the upper part of a larger MacBook with the agents beside it. The demo screen shows a little
-// larger text, so the island reads at README size, and its island opens on the list of sessions,
-// then closes again.
-async function hero() {
-  const W = 1600, H = 900, FPS = 25, LOOP = 8, BLEND = 0.6;
-  const ZOOM = Number(process.env.HERO_ZOOM ?? 1.4);
-  const MAC = Number(process.env.HERO_MAC ?? 1.04);
-  const { browser, page, freeze, tick } = await open({ width: W, height: H + 1 }, { macScale: MAC });
+// The hero: the site's headline over three screens at once, each with the app's own island where
+// people keep it: in the notch on a Mac, in the taskbar on Windows, on the side edge on Linux
+// (systems.mjs). One after another they open, then all close again.
+const SCREENS = [
+  { os: "linux", x: 26, y: 372, w: 500, h: 560, view: 600 },
+  { os: "mac", x: 550, y: 372, w: 500, h: 560, view: 600 },
+  { os: "windows", x: 1074, y: 372, w: 500, h: 500, view: 600 },
+];
+const FIGURES = [
+  { side: "left", character: "clawd", across: 210, down: 205, scale: 10 },
+  { side: "left", character: "gemini", across: 90, down: 92, scale: 5.6 },
+  { side: "left", character: "opencode", across: 352, down: 318, scale: 5.2 },
+  { side: "right", character: "codex", across: 1402, down: 200, scale: 9.6 },
+  { side: "right", character: "clawd", across: 1520, down: 90, scale: 5.6 },
+  { side: "right", character: "copilot", across: 1244, down: 318, scale: 5.2 },
+];
+
+/** A screenshot in stopped time now and then waits for a frame that never comes: a millisecond more brings it. */
+async function still(page, tick, path) {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await page.screenshot({ path, timeout: 4000 });
+    } catch (error) {
+      if (tries === 5) throw error;
+      await tick(1);
+    }
+  }
+}
+
+const HERO = { W: 1600, H: 900, FPS: 20, LOOP: 9, BLEND: 0.6, STILL: 5 };
+/** When each screen's island opens, and when all of them close, in seconds. */
+const OPENS = { mac: 0.6, windows: 1.5, linux: 2.4 };
+const CLOSE = 7.5;
+
+/**
+ * A clock of the page's own for the figures, which only need performance.now() and animation frames:
+ * Chrome on Linux stops answering when a page with WebGL is captured in virtual time.
+ */
+function ownClock() {
+  const realNow = performance.now.bind(performance);
+  const realFrame = requestAnimationFrame.bind(window);
+  let frozen = null;
+  let waiting = [];
+  performance.now = () => frozen ?? realNow();
+  window.requestAnimationFrame = (fn) => (frozen === null ? realFrame(fn) : waiting.push(fn));
+  window.__clock = {
+    freeze: () => void (frozen = realNow()),
+    tick: (ms) =>
+      new Promise((done) => {
+        frozen += ms;
+        const now = waiting;
+        waiting = [];
+        for (const fn of now) fn(frozen);
+        realFrame(() => realFrame(done));
+      }),
+  };
+}
+
+/** The headline, the figures and the empty screens. */
+async function heroBase(dir, shoot) {
+  const { browser, page } = await open(
+    { width: HERO.W, height: HERO.H },
+    {
+      prepare: async (context) => {
+        await context.addInitScript(ownClock);
+        await placeFigures(context, FIGURES);
+      },
+      // The figures are WebGL, which Chrome on Linux draws many times faster on the graphics card.
+      args: process.platform === "linux" ? ["--use-angle=gl", "--ignore-gpu-blocklist"] : [],
+    },
+  );
+  const freeze = () => page.evaluate(() => window.__clock.freeze());
+  const tick = (ms) => page.evaluate((ms) => window.__clock.tick(ms), ms);
   await page.addStyleTag({
     content: `
-      [data-nav], .show-ctas, .show-acts, .skip { display: none !important; }
-      .show-hero { top: 34px !important; }
-      .show-title { font-size: 62px !important; }
-      .show-sub { margin-top: 12px !important; font-size: 17px !important; }
+      [data-nav], .show-ctas, .show-acts, .show-stage, .skip { display: none !important; }
+      .show-hero { top: 40px !important; }
+      .show-title { font-size: 66px !important; }
+      .show-sub { margin-top: 14px !important; font-size: 19px !important; max-width: 40rem !important; }
       .rd-lockup { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0 0 20px; color: var(--color-ink); }
       .rd-lockup .rd-helmet { width: 20px; height: 28px; background: var(--color-ink);
         -webkit-mask: url(/brand/helmet.svg) center / contain no-repeat; mask: url(/brand/helmet.svg) center / contain no-repeat; }
       .rd-lockup .wordmark { font-size: 24px; }
-      .mbp-frame { width: calc(1512px / ${ZOOM}) !important; height: calc(982px / ${ZOOM}) !important;
-        transform: scale(calc(var(--wn) * 0.966 / 1512 * ${ZOOM})) !important; }
+      .rd-screen { position: absolute; z-index: 1; background: #000; border-radius: 16px;
+        box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 0 7px #0d0d0e, 0 0 0 8px rgb(255 255 255 / 0.13), 0 30px 60px rgb(0 0 0 / 0.6); }
+      .buddies { z-index: 2 !important; }
     `,
   });
-  await page.evaluate(() => {
+  await page.evaluate((screens) => {
     const lockup = document.createElement("div");
     lockup.className = "rd-lockup";
     lockup.innerHTML = '<span class="rd-helmet"></span><span class="wordmark">Openbar</span>';
     document.querySelector("[data-hero]").prepend(lockup);
-  });
-  // A new size makes the page measure the hero again without its buttons.
-  await page.setViewportSize({ width: W, height: H });
-  await waitFor(() => screenFrame(page)?.evaluate(() => !!window.__demo).catch(() => false), "the demo screen");
+    for (const s of screens) {
+      const box = document.createElement("div");
+      box.className = "rd-screen";
+      box.style.cssText = `left:${s.x}px;top:${s.y}px;width:${s.w}px;height:${s.h}px`;
+      document.querySelector(".show-pin").append(box);
+    }
+    // The MacBook is out of the picture, and its demo would only cost time.
+    for (const f of document.querySelectorAll("iframe")) f.remove();
+  }, SCREENS);
   await waitFor(() => page.evaluate(() => !!document.querySelector(".buddies:not([hidden])")), "the figures");
-  // The lid has opened and the figures have hopped in.
-  await page.waitForTimeout(3500);
-  const camS = await page.evaluate(() => document.querySelector("[data-stage]").style.getPropertyValue("--cam-s"));
-  if (Math.abs(Number(camS) - MAC) > 1e-6) throw new Error(`the MacBook is at ${camS}, not ${MAC}: the site's show.ts changed`);
-  const screen = screenFrame(page);
-  await screen.evaluate((zoom) => {
-    const { scenes, world } = window.__demo;
-    scenes.sceneSee();
-    // The screen is 1512 / zoom points wide now: both windows sit lower and narrower, side by side,
-    // so the open island has the wallpaper around it and covers only their title bars.
-    const w = Math.round(1512 / zoom);
-    const frames = {
-      "t-pay": { x: 34, y: 300, w: Math.round(w * 0.5) - 44, h: 330 },
-      "t-ledger": { x: Math.round(w * 0.5) + 10, y: 270, w: Math.round(w * 0.5) - 44, h: 320 },
-    };
-    world.useWorld.setState((s) => ({
-      terms: s.terms.map((t) => (frames[t.id] ? { ...t, frame: frames[t.id] } : t)),
-      revision: s.revision + 1,
-    }));
-  }, ZOOM);
+  // The figures have hopped in.
+  await page.waitForTimeout(2500);
+  await freeze();
+  await shoot(page, tick, dir, () => {});
+  await browser.close();
+}
+
+/** One system's screen, its island opening and closing. */
+async function heroScreen(s, dir, shoot) {
+  const k = s.w / s.view;
+  const { browser, page, freeze, tick } = await open(
+    { width: s.view, height: Math.round(s.h / k) },
+    { scale: k, prepare: routeSystems, path: `/screen?still${s.os === "mac" ? "" : `&os=${s.os}`}` },
+  );
+  // The screen sets its own first scene once it is ready; ours goes in after that.
+  await waitFor(() => page.evaluate(() => !!window.__demo?.world.useWorld.getState().sessions.length), `the ${s.os} screen`);
+  await page.waitForTimeout(1500);
+  await page.evaluate((os) => {
+    const { scenes, world, useSessions } = window.__demo;
+    if (os === "windows") {
+      scenes.sceneCalm();
+      world.patchSession(scenes.LEDGER, scenes.CODEX_QUESTION());
+    } else if (os === "linux") {
+      scenes.sceneReply();
+      // Its page then has room for the last reply.
+      world.patchSession(scenes.PAY, { context: undefined, canCompact: false, tasks: undefined, timeline: [] });
+      useSessions.getState().focus(scenes.PAY);
+    } else scenes.sceneSee();
+  }, s.os);
+  await page.evaluate(dress, { os: s.os, css: CSS[s.os], windows: WINDOWS[s.os], island: ISLAND[s.os], icons: ICONS, time: TIME });
+  // A question opens the island by itself; it waits for its moment here.
+  await page.evaluate(() => window.__demo.useIsland.getState().collapse());
   await page.waitForTimeout(800);
   await freeze();
-  const total = Math.round((LOOP + BLEND) * FPS);
-  const at = (s) => Math.round(s * FPS);
-  for (let i = 0; i < total; i++) {
-    if (i === at(0.7)) await screen.evaluate(() => window.__demo.useIsland.getState().pointerEnter());
-    if (i === at(6.5)) await screen.evaluate(() => window.__demo.useIsland.getState().pointerExit());
-    await page.screenshot({ path: join(out, `f${pad(i)}.png`) });
-    await tick(1000 / FPS);
-  }
+  await shoot(page, tick, dir, async (t) => {
+    const opens = t === OPENS[s.os];
+    if (!opens && t !== CLOSE) return;
+    await page.evaluate((opens) => {
+      const island = window.__demo.useIsland.getState();
+      if (island.settings.shellMode === "taskbar") opens ? island.open() : island.collapse();
+      else opens ? island.pointerEnter() : island.pointerExit();
+    }, opens);
+  });
   await browser.close();
-  console.log(JSON.stringify({ fps: FPS, frames: total, loop: at(LOOP), blend: at(BLEND), still: at(4) }));
+}
+
+/** One clock for all three screens. */
+const TIME = Date.now();
+const ICONS = { row: "/src/assets/terminals.svg", width: 840, terminal: [715, 169], code: [715, 273], cursor: [85, 377] };
+const ISLAND = { mac: {}, linux: { position: { x: 1, y: 0.42 } }, windows: { shellMode: "taskbar" } };
+const WINDOWS = {
+  linux: { "t-pay": { x: 40, y: 70, w: 470, h: 300 }, "t-ledger": { x: 96, y: 330, w: 430, h: 300 } },
+  mac: { "t-pay": { x: 26, y: 300, w: 400, h: 330 }, "t-ledger": { x: 250, y: 350, w: 330, h: 330 } },
+  windows: { "t-pay": { x: 24, y: 28, w: 420, h: 300 }, "t-ledger": { x: 200, y: 150, w: 400, h: 280 } },
+};
+
+// The page and each screen are recorded in Chromes of their own, and frames.py stack
+// lays them over each other. STILL=<seconds> records that one frame.
+async function hero() {
+  const { FPS, LOOP, BLEND } = HERO;
+  const at = (s) => Math.round(s * FPS);
+  const total = at(LOOP + BLEND);
+  // PART=base or a system records that part alone.
+  const part = process.env.PART;
+  const only = process.env.STILL ? at(Number(process.env.STILL)) : null;
+  const times = [...Object.values(OPENS), CLOSE];
+  const shoot = async (page, tick, dir, act) => {
+    mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < total; i++) {
+      for (const t of times) if (i === at(t)) await act(t);
+      if (only === null || i === only) await still(page, tick, join(dir, `f${pad(i)}.png`));
+      if (i === only) break;
+      await tick(1000 / FPS);
+    }
+  };
+  const jobs = [["base", () => heroBase(join(out, "base"), shoot)], ...SCREENS.map((s) => [s.os, () => heroScreen(s, join(out, s.os), shoot)])];
+  const queue = jobs.filter(([name]) => !part || name === part);
+  // Two at a time, so a laptop keeps up.
+  const work = async () => {
+    for (let job; (job = queue.shift()); ) await job[1]();
+  };
+  await Promise.all([work(), work()]);
+  const layers = SCREENS.map(({ os, x, y }) => ({ name: os, x, y, radius: 16 }));
+  console.log(JSON.stringify({ fps: FPS, frames: total, loop: at(LOOP), blend: at(BLEND), still: at(HERO.STILL), layers }));
 }
 
 // The download buttons and the X button: the site's own button, with each system's mark,
@@ -295,7 +418,8 @@ async function playDemo(FPS, SPEED, timing) {
   await page.addStyleTag({ content: "[data-nav], .show-ctas, .show-tools, .skip { display: none !important; }" });
   await page.setViewportSize({ width: W, height: H });
   await waitFor(() => screenFrame(page)?.evaluate(() => !!window.__demo).catch(() => false), "the demo screen");
-  await waitFor(() => page.evaluate(() => !!document.querySelector(".buddies:not([hidden])")), "the figures");
+  // The hero right above it in the README has the headline and the figures, so this starts at the first act.
+  await page.evaluate(() => document.querySelectorAll(".buddies").forEach((el) => el.remove()));
   await page.waitForTimeout(3500);
   const stage = await page.evaluate(() => {
     const show = document.querySelector("[data-show]");
@@ -317,19 +441,13 @@ async function playDemo(FPS, SPEED, timing) {
   await freeze();
   let i = 0;
   const step = async (speed = 1) => {
-    if (capture) await page.screenshot({ path: join(out, `f${pad(i)}.png`) });
+    if (capture) await still(page, tick, join(out, `f${pad(i)}.png`));
     i++;
     await tick((1000 * speed) / FPS);
   };
   const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-  // The whole MacBook for a moment, then the camera moves in to the first act.
-  for (let k = 0; k < FPS * 1.2; k++) await step();
-  const to = stage.top + stage.svh * (LEAD + 0.02);
-  const zoomFrames = Math.round(FPS * 2.4);
-  for (let k = 1; k <= zoomFrames; k++) {
-    await scrollY(to * ease(k / zoomFrames));
-    await step();
-  }
+  await scrollY(stage.top + stage.svh * (LEAD + 0.02));
+  for (let k = 0; k < FPS; k++) await tick(1000 / FPS);
   const longest = Math.round((FPS * Number(process.env.ACT_MAX ?? 18)) / SPEED);
   const beat = Math.round((FPS * 1.2) / SPEED);
   const acts = [];
