@@ -164,7 +164,7 @@ fn grab_wayland(rect: Rect) -> Option<Frame> {
         return None;
     }
     let area = format!("{},{} {}x{}", rect.x, rect.y, rect.width, rect.height);
-    let output = std::process::Command::new("grim")
+    let output = crate::programs::command("grim")
         .args(["-g", &area, "-t", "ppm", "-"])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -264,7 +264,7 @@ fn part(picture: &gtk::gdk_pixbuf::Pixbuf, desktop: Rect, rect: Rect) -> Option<
 /// The picture of `rect` cut from Spectacle's picture of the whole desktop (KDE).
 fn grab_with_spectacle(rect: Rect) -> Option<Frame> {
     let file = std::env::temp_dir().join(format!("openbar-grab-{}.png", std::process::id()));
-    let taken = std::process::Command::new("spectacle")
+    let taken = crate::programs::command("spectacle")
         .args(["--background", "--nonotify", "--fullscreen", "--output"])
         .arg(&file)
         .stdin(std::process::Stdio::null())

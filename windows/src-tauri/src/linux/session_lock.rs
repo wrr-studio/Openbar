@@ -256,7 +256,7 @@ fn notifications_inhibited(connection: &Connection) -> Option<bool> {
 
 /// A desktop setting through its own tool: `gsettings get` or `xfconf-query`.
 fn read_setting(program: &str, args: &[&str]) -> Option<String> {
-    let output = std::process::Command::new(program)
+    let output = crate::programs::command(program)
         .args(args)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

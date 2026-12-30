@@ -36,6 +36,7 @@ pub mod mark;
 pub mod net;
 pub mod net_process;
 pub mod ocr;
+pub mod own_window;
 pub mod paths;
 pub mod portal;
 pub mod process;
@@ -188,7 +189,7 @@ fn through_xwayland(env: impl Fn(&str) -> Option<String>) -> bool {
 pub fn before_start() {
     if through_xwayland(|name| std::env::var(name).ok()) {
         // SAFETY: nothing else is running yet, the first thing `run` does.
-        unsafe { std::env::set_var("GDK_BACKEND", "x11") };
+        unsafe { crate::programs::set_for_itself("GDK_BACKEND", "x11") };
     }
     let chosen = |name: &str| std::env::var_os(name).is_some();
     let x11 = on_x11(|name| std::env::var(name).ok());
@@ -198,7 +199,7 @@ pub fn before_start() {
         webkit_settings(chosen, x11, appimage, webkit_version(), nvidia, has_dri3())
     {
         // SAFETY: nothing else is running yet, the first thing `run` does.
-        unsafe { std::env::set_var(name, value) };
+        unsafe { crate::programs::set_for_itself(name, value) };
     }
 }
 

@@ -51,6 +51,7 @@ mod onboarding;
 mod phone;
 mod power_saver;
 mod prefs;
+mod programs;
 mod recorder;
 mod rss;
 mod scratchpad;
@@ -289,7 +290,7 @@ pub fn run() {
                 None => settings::open(app),
             }
         }))
-        .plugin(tauri_plugin_opener::init())
+        .plugin(programs::links())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()

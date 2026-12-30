@@ -446,22 +446,3 @@ fn a_worktree_for_claude_starts_where_claude_would() {
     // A repository with no remote starts from its own last commit.
     assert_eq!(claude_base(&upstream.path(), false), "HEAD");
 }
-
-#[cfg(target_os = "linux")]
-#[test]
-fn a_command_gets_nothing_of_the_appimages_own() {
-    let set = |list: &[(&str, &str)]| -> Vec<(String, String)> {
-        let pairs = list.iter();
-        pairs.map(|(n, v)| ((*n).into(), (*v).into())).collect()
-    };
-    let plain = set(&[("PATH", "/usr/bin"), ("HOME", "/home/me")]);
-    assert_eq!(outside_package(plain.clone()), plain);
-    let packed = set(&[
-        ("APPDIR", "/tmp/.mount_x"),
-        ("APPIMAGE", "/home/me/Openbar.AppImage"),
-        ("GTK_PATH", "/tmp/.mount_x/usr/lib/gtk-3.0"),
-        ("PATH", "/tmp/.mount_x/usr/bin:/usr/bin"),
-        ("HOME", "/home/me"),
-    ]);
-    assert_eq!(outside_package(packed), plain);
-}

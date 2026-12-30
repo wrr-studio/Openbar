@@ -531,7 +531,7 @@ pub struct Ssh {
 
 impl Ssh {
     pub fn spawn(args: &[String]) -> Option<Ssh> {
-        let mut command = Command::new(ssh_binary());
+        let mut command = crate::programs::command(ssh_binary());
         command.args(args);
         Ssh::spawn_command(command)
     }
@@ -784,7 +784,7 @@ pub struct CodexPipe {
 
 impl CodexPipe {
     pub fn open(alias: &str) -> Result<CodexPipe, String> {
-        let mut command = Command::new(ssh_binary());
+        let mut command = crate::programs::command(ssh_binary());
         command.args(one_shot_args(alias));
         CodexPipe::open_command(command)
     }

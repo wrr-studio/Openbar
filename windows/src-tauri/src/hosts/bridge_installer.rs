@@ -8,7 +8,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -386,7 +386,7 @@ fn run_cli(
     folder: &Path,
     timeout: Duration,
 ) -> Result<(), Failure> {
-    let mut command = Command::new(cli);
+    let mut command = crate::programs::command(cli);
     command
         .args(args)
         .current_dir(folder)
@@ -427,7 +427,7 @@ fn end_tree(child: &mut std::process::Child) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = Command::new("taskkill")
+        let _ = std::process::Command::new("taskkill")
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())

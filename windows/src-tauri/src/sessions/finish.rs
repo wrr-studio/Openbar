@@ -10,7 +10,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -1875,7 +1874,7 @@ pub fn gh_executable() -> Option<std::path::PathBuf> {
 }
 
 pub fn run_gh(executable: &Path, arguments: &[&str], folder: &str) -> Option<Output> {
-    let mut command = Command::new(executable);
+    let mut command = crate::programs::command(executable);
     command
         .args(arguments)
         .current_dir(folder)

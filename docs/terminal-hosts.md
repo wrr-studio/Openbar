@@ -96,6 +96,7 @@ first:
 | Warp on Linux (X11) | window, tab and pane | yes | the focus link given to Warp's own program, then the window bearing the mark, then a paste (Ctrl+Shift+V through XTEST) and Return ([below](#warp-325)) | nothing |
 | GNOME Terminal, Konsole and Ghostty 1.4+ on Linux (X11) | window and tab | yes | the terminal is asked over D-Bus to select the session's tab, then the window showing it is found (by a mark in its title for a moment; Konsole says it itself), then a paste (Ctrl+Shift+V through XTEST) and Return ([below](#gnome-terminal-konsole-xfce-terminal-and-ghostty-on-linux-540)) | nothing |
 | Xfce Terminal, and Ghostty before 1.4, on Linux (X11) | window, and the tab when it is the selected one | yes, while the session's tab is the selected one of its window | the same way, without selecting the tab ([below](#gnome-terminal-konsole-xfce-terminal-and-ghostty-on-linux-540)) | nothing |
+| A window Openbar opened itself on Linux (a new session, one brought back), in any terminal but kitty with remote control and WezTerm | window, and the tab where the terminal can be asked for it | yes, also behind other windows and a locked screen | a small program of Openbar's between the terminal and the agent, on a socket of its own ([below](#windows-openbar-opens-on-linux)) | nothing |
 | anything else | app | no, says so ("Replies aren't available in … yet") | | |
 
 The reply is always one bracketed paste per image path and one for the text,
@@ -265,6 +266,7 @@ The sound when a session waits stays quiet when the session's own tab or pane is
 | Alacritty (Mac) | Alacritty is in front and the session's window is its focused one |
 | Alacritty (Windows) | the session's window is the foreground window and not minimised |
 | Alacritty (Linux, X11) | its window is the one the window manager calls active |
+| A window Openbar opened on Linux | the terminal around it is asked as for any session in it |
 | Warp (Mac, Linux on X11) | Warp is in front and its focused (active) window bears the session's title mark, written for a moment through the session's terminal device |
 | Warp (Windows) | Warp's window in front bears the session's console title, marked for a moment, and no other Warp window does; a look while Open marks the title can't tell |
 | Editors, JetBrains IDEs without the plugin, Warp on the Mac or Linux without a focus link or on Wayland, GNOME Terminal, Konsole, Xfce Terminal, Ghostty on Linux, remote and background sessions | can't tell: the sound plays |
@@ -826,6 +828,44 @@ left the panel open with the reason.
 - Which tab is in front (#210) isn't told, so the waiting sound plays as
   before.
 - Wayland (above).
+
+## Windows Openbar opens on Linux
+
+For a new session, one brought back and an attach, Openbar opens a terminal
+window, and which terminal that is, is the person's choice. Most of them type
+for no other program, or only on X11, with the window in front and the screen
+unlocked: a session asked for from a phone couldn't be written to from there.
+So in the windows it opens, Openbar runs the agent in a small program of its
+own.
+
+- **The program** (`linux/own_window/helper.rs`, which `build.rs` compiles)
+  is called with a socket and the agent's command line. It opens a second
+  terminal device and runs the agent on it. Keys, output, the window's size,
+  the terminal's settings and the exit code pass through as they are. It
+  takes about 700 KB of memory.
+- **The app carries it inside** and puts it at `~/.openbar/openbar-window`,
+  again when an update brings another one. Where it can't run (a home folder
+  mounted `noexec`) the window opens without it, and replies go by the
+  terminal as in any other window.
+- **Reply and keys** go in on the socket, `~/.openbar/windows/<id>.sock`,
+  which only the person's account can open: a paste (bracketed once the agent
+  asked its terminal for that, and without control characters), Return, and
+  arrows in the form the agent asked for.
+- **Found** by `OPENBAR_WINDOW`, which names the socket, when the process that
+  answers there is above the session and the session runs on the device that
+  process opened. An editor, a terminal or a multiplexer's server started from
+  the window keeps the variable and isn't in it.
+- **Who may type:** the person's own programs, but not what runs in the
+  window, so that no agent answers its own questions there by accident. It is
+  no wall: a program that sets out to get past it can, as on X11 it can press
+  keys for any window.
+- **kitty with remote control and WezTerm** keep their own way in, which shows
+  what is on the screen as well.
+- **An attach** runs in such a window too, but its session doesn't: that one is
+  written to as every background session is.
+- **Open**, and which tab is in front, are asked of the terminal around it.
+- **Ctrl+Z** would leave the window stopped for good, with no shell to type
+  `fg` in, so the agent goes on.
 
 ## Orca (#570)
 

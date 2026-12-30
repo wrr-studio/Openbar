@@ -34,7 +34,7 @@ impl Conversation {
         remove: &[&str],
         timeout: Duration,
     ) -> Option<Conversation> {
-        let mut command = Command::new(executable);
+        let mut command = crate::programs::command(executable);
         for key in remove {
             command.env_remove(key);
         }

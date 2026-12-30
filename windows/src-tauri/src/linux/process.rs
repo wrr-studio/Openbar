@@ -100,9 +100,24 @@ pub fn metadata(pid: u32) -> Option<Metadata> {
     })
 }
 
+/// The environment the process started with. One that is just starting has a
+/// command line a few milliseconds before it has this, and where it runs is
+/// looked up once.
+fn environment(pid: u32) -> Option<Vec<u8>> {
+    let mut block = std::fs::read(proc(pid, "environ")).ok()?;
+    for _ in 0..10 {
+        if !block.is_empty() || !is_running(pid) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        block = std::fs::read(proc(pid, "environ")).ok()?;
+    }
+    Some(block)
+}
+
 /// The few variables named in `names` from the environment the process started with.
 pub fn environment_values(pid: u32, names: &[&str]) -> HashMap<String, String> {
-    let Ok(block) = std::fs::read(proc(pid, "environ")) else {
+    let Some(block) = environment(pid) else {
         return HashMap::new();
     };
     let mut found = HashMap::new();

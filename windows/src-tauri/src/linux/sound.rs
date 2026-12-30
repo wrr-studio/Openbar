@@ -6,7 +6,7 @@
 //! or PipeWire's, ALSA's, ffmpeg's) is asked to play it, without waiting for it.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Players in the order they are tried, and what each needs besides the file.
 const PLAYERS: [(&str, &[&str]); 4] = [
@@ -54,7 +54,7 @@ fn play_with(
             .map(|dir| Path::new(dir).join(program))
             .find(|candidate| candidate.is_file());
         let Some(found) = found else { continue };
-        let started = Command::new(found)
+        let started = crate::programs::command(found)
             .args(*arguments)
             .arg(file)
             .envs(extra.iter().copied())
@@ -208,7 +208,7 @@ fn spawn_session(file: &Path, cache: &Path, volume: f64) -> Option<std::process:
                 continue;
             }
         }
-        if let Ok(mut child) = Command::new(program)
+        if let Ok(mut child) = crate::programs::command(program)
             .args(session_arguments(program, volume))
             .arg(source)
             .stdin(Stdio::null())

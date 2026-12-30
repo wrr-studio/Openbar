@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use super::{alacritty, kitty, mark, process, tabs, tmux, warp};
+use super::{alacritty, kitty, mark, own_window, process, tabs, tmux, warp};
 use crate::hosts::process::Entry;
 use crate::hosts::{DeliveryError, Host, Located, wezterm, wezterm_host};
 
@@ -225,6 +225,14 @@ fn locate_with(pid: u32, tmux_program: &str, kitten_program: &str) -> Option<Loc
     ) {
         located.host = host;
     }
+    // A window Openbar opened takes replies whatever terminal it is.
+    if let Some(host) = own_window::host(
+        &located,
+        &chain,
+        &process::environment_values(pid, &[own_window::VARIABLE]),
+    ) {
+        located.host = host;
+    }
     // A pane of zellij wins over the terminal around it, once its server runs the session.
     if let Some(host) = crate::hosts::zellij_host(
         &chain,
@@ -354,6 +362,10 @@ pub fn deliver(
             images,
             may_return,
         ),
+        Host::OwnWindow { socket, helper, .. } => {
+            own_window::send(socket, *helper, text, images, may_return)
+                .map_err(|_| DeliveryError::Unreachable)
+        }
         _ => Err(DeliveryError::Unreachable),
     }
 }
@@ -387,6 +399,10 @@ pub fn interrupt(pid: u32, located: &Located) -> Result<(), DeliveryError> {
             crate::hosts::Key::Interrupt,
             1,
         ),
+        Host::OwnWindow { socket, helper, .. } => {
+            own_window::press(socket, *helper, crate::hosts::Key::Interrupt, 1)
+                .map_err(|_| DeliveryError::Unreachable)
+        }
         _ => Err(DeliveryError::Unreachable),
     }
 }
@@ -420,6 +436,9 @@ pub fn keys(
         Host::LinuxTab { name, app_pid } => {
             tabs::press(pid, (name, *app_pid), &located.ancestors, key, times)
         }
+        Host::OwnWindow { socket, helper, .. } => {
+            own_window::press(socket, *helper, key, times).map_err(|_| DeliveryError::Unreachable)
+        }
         _ => Err(DeliveryError::Unreachable),
     }
 }
@@ -439,6 +458,7 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
                             | Host::Herdr { .. }
                             | Host::Warp { .. }
                             | Host::LinuxTab { .. }
+                            | Host::OwnWindow { .. }
                     )
                 {
                     return crate::hosts::focus(client, &outer, cwd);
@@ -471,6 +491,7 @@ pub fn focus(pid: u32, located: &Located, cwd: &str) -> bool {
         Host::LinuxTab { name, app_pid } => {
             tabs::focus(pid, name, *app_pid) || super::x11::raise(&located.ancestors, cwd)
         }
+        Host::OwnWindow { helper, .. } => own_window::focus(*helper, &located.ancestors, cwd),
         _ => false,
     }
 }
@@ -484,6 +505,7 @@ pub fn shown(pid: u32, located: &Located) -> Option<bool> {
         Host::Kitty { window, listen } => kitty::focused(listen, *window, pid),
         Host::Alacritty { window } => alacritty::focused(*window),
         Host::Warp { app_pid, .. } => warp::shown(pid, *app_pid),
+        Host::OwnWindow { helper, .. } => own_window::shown(*helper),
         Host::Tmux { socket, pane } => {
             let client = match tmux::shown(socket, pane, process::terminal_of(pid).as_deref())? {
                 Ok(client) => client,
@@ -497,7 +519,8 @@ pub fn shown(pid: u32, located: &Located) -> Option<bool> {
                 | Host::Wezterm { .. }
                 | Host::Tmux { .. }
                 | Host::Zellij { .. }
-                | Host::Herdr { .. } => crate::hosts::shown(client, &outer),
+                | Host::Herdr { .. }
+                | Host::OwnWindow { .. } => crate::hosts::shown(client, &outer),
                 _ => None,
             }
         }

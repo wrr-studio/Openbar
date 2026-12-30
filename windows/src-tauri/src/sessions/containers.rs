@@ -285,7 +285,7 @@ impl Engine {
 
     #[cfg_attr(not(windows), allow(unused_mut))]
     pub fn command(&self) -> Command {
-        let mut command = Command::new(&self.binary);
+        let mut command = crate::programs::command(&self.binary);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -536,7 +536,7 @@ pub fn has_editor() -> bool {
     }
     #[cfg(not(windows))]
     {
-        Command::new("xdg-mime")
+        crate::programs::command("xdg-mime")
             .args(["query", "default", "x-scheme-handler/vscode"])
             .stderr(Stdio::null())
             .output()

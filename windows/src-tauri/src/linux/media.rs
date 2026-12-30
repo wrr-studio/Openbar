@@ -779,8 +779,10 @@ pub fn open_player(source: &str) -> bool {
         .and_then(|offered| offered.as_ref().map(|ids| ids.contains(source)))
         .unwrap_or(false);
     offered
-        && gio::DesktopAppInfo::new(&format!("{source}.desktop"))
-            .is_some_and(|info| info.launch(&[], gio::AppLaunchContext::NONE).is_ok())
+        && gio::DesktopAppInfo::new(&format!("{source}.desktop")).is_some_and(|info| {
+            info.launch(&[], Some(&crate::programs::launch_context()))
+                .is_ok()
+        })
 }
 
 /// `--music-probe`: what the reader sees, step by step, for diagnosing a machine.

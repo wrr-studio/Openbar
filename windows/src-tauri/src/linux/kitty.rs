@@ -23,8 +23,15 @@ fn kitten(program: &str, listen: &str, arguments: &[&str], input: Option<&str>) 
 /// The whole listing is read: kitty 0.32, which Ubuntu 24.04 ships, answers
 /// `ls --match id:N` with the active window rather than window N.
 pub(super) fn holds_with(program: &str, listen: &str, window: u32, pid: u32) -> bool {
-    kitten(program, listen, &["ls"], None)
-        .is_some_and(|json| pids(&json, window).contains(&u64::from(pid)))
+    kitten(program, listen, &["ls"], None).is_some_and(|json| lists(&json, window, pid))
+}
+
+/// Whether the session is in the window: kitty lists it there, or the helper
+/// of a window Openbar opened, which the session runs in.
+fn lists(json: &str, window: u32, pid: u32) -> bool {
+    let listed = pids(json, window);
+    listed.contains(&u64::from(pid))
+        || super::own_window::helper_of(pid).is_some_and(|by| listed.contains(&u64::from(by)))
 }
 
 /// The processes kitty lists in a window: its shell and what runs in front.
@@ -62,7 +69,7 @@ pub fn focused(listen: &str, window: u32, pid: u32) -> Option<bool> {
 
 pub(super) fn focused_with(program: &str, listen: &str, window: u32, pid: u32) -> Option<bool> {
     let json = kitten(program, listen, &["ls"], None)?;
-    if !pids(&json, window).contains(&u64::from(pid)) {
+    if !lists(&json, window, pid) {
         return None;
     }
     is_focused(&json, window)

@@ -458,7 +458,7 @@ fn hand_over(launcher: &Path, folder: &str, wait: Duration) -> bool {
     if !Path::new(folder).is_dir() {
         return false;
     }
-    let mut command = std::process::Command::new(launcher);
+    let mut command = crate::programs::command(launcher);
     command
         .arg(folder)
         .stdin(std::process::Stdio::null())
