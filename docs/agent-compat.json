@@ -222,8 +222,8 @@
         "url": "https://cursor.com/install",
         "regex": "downloads\\.cursor\\.com/lab/([0-9][0-9.]*-[0-9a-f]+)/"
       },
-      "verified": "2026.12.15-99da7c2",
-      "verifiedFrom": "static check of this release's build on 2026-12-16, not run live: hook events and fields in the cursor-agent package the same as in 2026.12.10-878bda3 (2026.12.14-b001b4d too), except that Claude Code's PostToolUseFailure hooks are now run too, as postToolUseFailure; before that docs/more-session-agents.md: checked against cursor.com/docs/agent/hooks, no version",
+      "verified": "2026.12.29-c9d2c23",
+      "verifiedFrom": "static check of this release's build on 2026-12-30, not run live (Linux, Mac and Windows cursor-agent packages): hooks file, events, fields read, reply and launchers unchanged from 2026.12.23-045d656; MCP tool events now also carry the server's name; static check of this release's build on 2026-12-24, not run live (Linux, Mac and Windows cursor-agent packages): hooks file, events, fields, reply, Claude Code hook mapping, launcher and the Windows PowerShell wrapper unchanged from 2026.12.15-99da7c2; `~/.cursor/hooks.json` still runs with no approval step (the hook executor has a new optional one, which the CLI doesn't set); some payloads can now also carry `agent_id` and `agent_type`, which Openbar doesn't read for Cursor; before that docs/more-session-agents.md: checked against cursor.com/docs/agent/hooks, no version",
       "changelog": {
         "url": "https://cursor.com/changelog"
       }
@@ -240,8 +240,8 @@
         "url": "https://cursor.com/api/download?platform=darwin-universal&releaseTrack=stable",
         "jsonPath": "version"
       },
-      "verified": "3.36.4",
-      "verifiedFrom": "static check of this release's build on 2026-12-23, not run live (3.36.4, and 3.35.19 before it): hooks file, events, fields, reply and the Windows PowerShell wrapper unchanged from 3.35.11, except that a subagent's payloads now also carry `agent_id` and `agent_type`, which Openbar doesn't read for Cursor; a new approval step covers project hook files only, not `~/.cursor/hooks.json`; still Grok Build.app on the Mac, `cursor` on Linux (`grokbuild` also known) and Programs\\cursor\\Cursor.exe on Windows; 3.35.11 static check on 2026-12-18; before that docs/more-session-agents.md: checked against cursor.com/docs/agent/hooks, no version",
+      "verified": "3.37.9",
+      "verifiedFrom": "static check of this release's build on 2026-12-31, not run live (3.37.9): hooks file, events, fields read and reply unchanged from 3.36.19 (code compared on Linux, names on the Mac, Windows installer not opened); prompts now wait for managed and plugin hooks to load, and tool events also carry `mcp_server_name`; static check of this release's build on 2026-12-29, not run live (3.36.19): hooks file, events, fields and reply unchanged from 3.36.4 (code compared on Linux, names on Mac and Windows); hook matchers now take a subagent type's old and new name as one, Openbar's Cursor hooks have none; 3.36.4 static check on 2026-12-23; before that docs/more-session-agents.md: checked against cursor.com/docs/agent/hooks, no version",
       "changelog": {
         "url": "https://cursor.com/changelog"
       },
@@ -352,8 +352,8 @@
         "url": "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json",
         "jsonPath": "version"
       },
-      "verified": "1.6.3",
-      "verifiedFrom": "static check of this release's build on 2026-12-23, not run live (1.6.3): hooks file, events, fields, tool names, decision and transcript unchanged from 1.6.0, with 1.6.1 and 1.6.2 in between each checked unchanged (hooks guide and hooks.proto the same on Mac, Windows and Linux; hook runner, permission and transcript code compile the same on Linux); its importer of Claude Code and Cursor hooks runs only on request and leaves them switched off; before that docs/more-session-agents.md (agy 1.5.9; IDE 2.5.5, app 2.4.3)",
+      "verified": "1.6.7",
+      "verifiedFrom": "`agy` 1.6.7 run live on Linux on 2026-12-31 with a stand-in model and test hooks laid out like Openbar's (not Openbar itself): events, their order and fields the same as in 1.6.6, `ask` still leads to its own permission check; hooks.proto the same on Mac, Windows and Linux; hooks.json now refuses the top-level keys `inherits`, `entries` and `exclude`, which Openbar doesn't write; static check of this release's build on 2026-12-30, not run live (1.6.6): hooks guide and hooks.proto the same as in 1.6.5 on Mac, Windows and Linux; the decision check takes the same values (`ask` included); static check of this release's build on 2026-12-29, not run live (1.6.5): hooks guide and hooks.proto the same as in 1.6.4 on Mac, Windows and Linux; hook parser, runner and transcript code compile the same on Linux; the decision check takes the same values (`ask` included), with a new message for a deny without a reason; 1.6.4 itself unchanged from 1.6.3 on 2026-12-24 (its importer of Claude Code and Cursor hooks is gone); before that docs/more-session-agents.md (agy 1.5.9; IDE 2.5.5, app 2.4.3)",
       "changelog": {
         "url": "https://antigravity.google/changelog"
       }
@@ -369,8 +369,8 @@
         "type": "homebrew",
         "cask": "antigravity"
       },
-      "verified": "2.43.0",
-      "verifiedFrom": "static check of this release's build on 2026-12-23, not run live (2.43.0): hooks file, events, tool names, decision values, transcript format and Antigravity.app (com.google.antigravity) unchanged from 2.42.0, itself unchanged from 2.41.3 on 2026-12-20 (hooks guide byte-identical on Mac, Windows and Linux; hook parser and runner code the same; the payload only gains `lastResponseModel`; Openbar always sends `ask`); its .deb installs /opt/Antigravity/antigravity-app, found since this check; 2.39.0 static check on 2026-12-09: hooks unchanged, file tools renamed (read since #482); before that docs/more-session-agents.md (Antigravity 2.4.3)",
+      "verified": "2.43.1",
+      "verifiedFrom": "static check of this release's build on 2026-12-24, not run live (2.43.1): hooks file, events, payload, tool names, decision values, transcript format, Antigravity.app (com.google.antigravity), Antigravity.exe and the .deb's /opt/Antigravity/antigravity-app unchanged from 2.43.0 (hooks guide and hook protos the same on Mac, Windows and Linux; language server code the same on Mac and Linux, same functions and sizes on Windows); 2.43.0 itself unchanged from 2.42.0 on 2026-12-23 (its payload only gained `lastResponseModel`; Openbar always sends `ask`); 2.39.0 static check on 2026-12-09: hooks unchanged, file tools renamed (read since #482); before that docs/more-session-agents.md (Antigravity 2.4.3)",
       "changelog": {
         "url": "https://antigravity.google/changelog"
       },
@@ -1034,8 +1034,8 @@
         "url": "https://changelog.qoder.com/ide",
         "regex": "<a id=\"([0-9]+\\.[0-9]+\\.[0-9]+)\""
       },
-      "verified": "1.45.0",
-      "verifiedFrom": "static check of this release's build on 2026-12-18, not run live (1.45.0): hook strings in the IDE's language server (Linux and Mac), Qoder IDE.app, com.qoder.ide, the Linux names and the Windows program Programs\\Qoder IDE\\Qoder IDE.exe unchanged from 1.44.1; before that docs/more-session-agents.md (IDE 1.24.2). The Homebrew cask `qoder` it watched before is the Qoder desktop app (com.qoder.app), not the IDE",
+      "verified": "1.47.1",
+      "verifiedFrom": "static check of this release's build on 2026-12-31, not run live (1.47.1): hook strings in the IDE's language server (Linux and Mac) and the app and program names unchanged from 1.46.0; static check of this release's build on 2026-12-25, not run live (1.46.0): hook strings and hook functions in the IDE's language server (Linux and Mac), Qoder IDE.app, com.qoder.ide, the Linux names and the Windows program Programs\\Qoder IDE\\Qoder IDE.exe unchanged from 1.45.0; before that docs/more-session-agents.md (IDE 1.24.2). The Homebrew cask `qoder` it watched before is the Qoder desktop app (com.qoder.app), not the IDE",
       "changelog": {
         "url": "https://changelog.qoder.com/ide"
       },
@@ -1120,8 +1120,8 @@
         "url": "https://api.trae.ai/icube/api/v1/native/version/trae/latest",
         "jsonPath": "data.manifest.darwin.versions.0.version"
       },
-      "verified": "3.6.38",
-      "verifiedFrom": "static check of this release's build on 2026-12-18 (Linux x64 deb and macOS arm64 dmg, build 2.3.119966), not run live (the IDE needs a sign-in): ~/.trae/hooks.json and its {version, hooks} shape, the global hooks switch, the events, payload fields (session_id, cwd, workspace_roots, tool_name, tool_input, tool_use_id, prompt, last_assistant_message, notification_type), Trae's tool names, trae-sandbox, com.trae.app, .trae and the install names unchanged from 3.6.24 (build 2.3.106769); 3.6.38 drops the old ai-agent runtime, so every account runs the harness agent 3.6.24 was verified with; before that docs/more-session-agents.md",
+      "verified": "3.6.46",
+      "verifiedFrom": "static check of this release's build on 2026-12-30 (Linux x64 deb and macOS arm64 dmg, build 2.3.127175), not run live: hooks file, switch, events, field names, trae-sandbox and app names unchanged from 3.6.38; static check of this release's build on 2026-12-18 (Linux x64 deb and macOS arm64 dmg, build 2.3.119966), not run live (the IDE needs a sign-in): ~/.trae/hooks.json and its {version, hooks} shape, the global hooks switch, the events, payload fields (session_id, cwd, workspace_roots, tool_name, tool_input, tool_use_id, prompt, last_assistant_message, notification_type), Trae's tool names, trae-sandbox, com.trae.app, .trae and the install names unchanged from 3.6.24 (build 2.3.106769); 3.6.38 drops the old ai-agent runtime, so every account runs the harness agent 3.6.24 was verified with; before that docs/more-session-agents.md",
       "changelog": {
         "url": "https://docs.trae.ai/ide/changelog"
       }
@@ -1138,8 +1138,8 @@
         "url": "https://lf-cdn.trae.com.cn/obj/trae-com-cn/trae-cli/v2/public/stable/latest.json",
         "jsonPath": "version"
       },
-      "verified": "0.221.0",
-      "verifiedFrom": "the nightly agent check passed at level 2 (run 48355943416, 2026-12-09); before that docs/more-session-agents.md",
+      "verified": "0.226.0",
+      "verifiedFrom": "the nightly agent check passed at level 2 (run 52567078106, 2026-12-29); before that docs/more-session-agents.md",
       "changelog": {
         "url": "https://docs.trae.ai/cli"
       },
@@ -1162,8 +1162,8 @@
         "type": "homebrew",
         "cask": "claude"
       },
-      "verified": "19.56994.1",
-      "verifiedFrom": "static check of this release's Mac and Windows builds on 2026-12-23, not run live (19.56994.1, with Claude Code 2.1.355 inside): Code tab still loads user hooks (settingSources user, project, local); entrypoints, session folders, deep link, bundle id, plan-usage history and the Windows Store data folders (Claude-Data\\<package family>) unchanged from 19.39161.7, itself unchanged from 19.39161.1; the Cowork audit log now also writes permission_withdrawn when a request is dropped unanswered, read since this check; before that docs/more-session-agents.md (with Claude Code 2.1.326 inside)",
+      "verified": "20.10192.1",
+      "verifiedFrom": "static check of this release's Mac and Windows builds on 2026-12-30, not run live (20.10192.1): settingSources, session folders, deep link, bundle id, plan-usage history, Windows data folders and the Cowork audit log's permission lines unchanged from 20.3155.1; static check of this release's Mac and Windows builds on 2026-12-25, not run live (20.3155.1): Code tab still loads user hooks (settingSources user, project, local); entrypoints, session folders, deep link, bundle id, plan-usage history, the Windows data folders (Claude-Data\\<package family>) and the Cowork audit log's permission lines unchanged from 19.56994.1; before that docs/more-session-agents.md (with Claude Code 2.1.326 inside)",
       "changelog": {
         "url": "https://support.claude.com/en/articles/12138966-release-notes"
       },
