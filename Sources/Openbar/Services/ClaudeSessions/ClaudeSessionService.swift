@@ -1578,6 +1578,7 @@ final class ClaudeSessionService: ObservableObject {
         var listed = sessions
         for index in listed.indices where listed[index].background != nil {
             let id = listed[index].id
+            SessionsApart.remember(listed[index])
             guard let job = backgroundJobs.first(where: { $0.sessionID == id }) else { continue }
             listed[index].background?.state = job.state
             if let branch = listed[index].branch { backgroundBranches[id] = branch }
@@ -2118,19 +2119,19 @@ final class ClaudeSessionService: ObservableObject {
     /// Starts Claude Code, Codex or another agent in a folder, in the
     /// background or in the person's terminal, with a model or the agent's
     /// default, and an effort or the model's default (Claude Code, Codex and
-    /// Grok CLI only). With `worktree`, a folder in a git repository gets the
-    /// session its own worktree: Claude Code makes it with `--worktree`, the
-    /// island makes it for the rest. A setup command the person set for the
-    /// repository runs in it first, on a row of the Scheduled list (#639).
-    /// Calls back on the main thread with what went wrong. `images` are
-    /// pictures the phone sent with the prompt (#597).
+    /// Grok CLI only). While another agent uses the folder's checkout, the
+    /// session gets a worktree of its own (#686) unless `sameFolder` says to
+    /// share. A setup command the person set for the repository runs in it
+    /// first, on a row of the Scheduled list (#639). Calls back on the main
+    /// thread with what went wrong. `images` are pictures the phone sent with
+    /// the prompt (#597).
     func startSession(in folder: String, configHome: String?, prompt: String, images: [URL] = [], background: Bool,
                       provider: ClaudeSessionProvider = .claude, model: String? = nil, effort: String? = nil,
-                      worktree: Bool = false, worktreeName: String? = nil, safeCommands: [String] = [],
+                      sameFolder: Bool = false, safeCommands: [String] = [], fromPhone: Bool = false,
                       completion: @escaping (String?) -> Void) {
         let request = SessionSchedule.StartRequest(
             folder: folder, configHome: configHome, prompt: prompt, background: background, agent: provider.rawValue,
-            model: model, effort: effort, worktree: worktree, worktreeName: worktreeName, safeCommands: safeCommands)
+            model: model, effort: effort, sameFolder: sameFolder, safeCommands: safeCommands, fromPhone: fromPhone)
         begin(request, images: images) { begun in
             if case .failed(let problem) = begun { completion(problem) } else { completion(nil) }
         }
@@ -2146,9 +2147,10 @@ final class ClaudeSessionService: ObservableObject {
     }
 
     /// Starts a session as New session asked, now or at its scheduled time
-    /// (#512, `row`): in the worktree `made` names, or its own when it wants
-    /// one, with the ignored files copied and the setup command run first
-    /// (#639). From the main thread, and calls back there.
+    /// (#512, `row`): in the worktree `made` names, else in the folder
+    /// picked, or, while another agent uses that checkout, in a worktree made
+    /// for it first (#686), with the ignored files copied and the setup
+    /// command run (#639). From the main thread, and calls back there.
     private func begin(_ request: SessionSchedule.StartRequest, images: [URL] = [], row: String? = nil,
                        made: SessionSchedule.Setup? = nil, completion: @escaping (Begun) -> Void) {
         let text = FeatureStrings.notchClaudeSessions(L10n.shared.language)
@@ -2162,34 +2164,39 @@ final class ClaudeSessionService: ObservableObject {
         commands.async { [self] in
             var folder = request.folder
             var claudeWorktree: String?
-            /// A worktree made just now for Claude Code, taken back if it doesn't start.
+            /// A worktree made just now, taken back if the agent doesn't start.
             var unused: SessionSchedule.Setup?
+            /// The folder is held for this start, and let go if it fails.
+            var hold: Int?
             let answer: (String?) -> Void = { problem in
                 DispatchQueue.main.async { completion(problem.map(Begun.failed) ?? .started) }
             }
             if let made, FileManager.default.fileExists(atPath: made.folder) {
                 if made.claude { claudeWorktree = made.name } else { folder = made.folder }
-            } else if request.worktree, let root = SessionWorktrees.state(of: folder).root {
-                let name = SessionWorktrees.reserveName(custom: request.worktreeName, prompt: trimmed, root: root)
-                switch prepareWorktree(root: root, name: name, request: request, images: images) {
-                case .claudes: claudeWorktree = name
-                case .failure(let said):
-                    return answer(said.isEmpty ? text.worktreeFailed : "\(text.worktreeFailed): \(said)")
-                case .made(let setup):
-                    guard setup.command.isEmpty, setup.missed.isEmpty else {
-                        showSetup(setup, of: request, row: row)
-                        return DispatchQueue.main.async { completion(.settingUp) }
-                    }
-                    if setup.claude {
-                        claudeWorktree = setup.name
+            } else {
+                let place = SessionsApart.place(folder, for: provider, share: request.sameFolder,
+                                                seats: { queue.sync { latest.compactMap(SessionsApart.Seat.init) } })
+                switch place {
+                case .folder(let id): hold = id
+                case .worktree(let root):
+                    let name = SessionWorktrees.reserveName(custom: nil, prompt: trimmed, root: root)
+                    switch prepareWorktree(root: root, name: name, request: request, images: images) {
+                    case .claudes: claudeWorktree = name
+                    case .failure(let said):
+                        return answer(said.isEmpty ? text.worktreeFailed : "\(text.worktreeFailed): \(said)")
+                    case .made(let setup):
+                        guard setup.command.isEmpty, setup.missed.isEmpty || request.fromPhone else {
+                            showSetup(setup, of: request, row: row)
+                            return DispatchQueue.main.async { completion(.settingUp) }
+                        }
                         unused = setup
-                    } else {
-                        folder = setup.folder
+                        if setup.claude { claudeWorktree = setup.name } else { folder = setup.folder }
                     }
                 }
             }
-            let finish: (String?) -> Void = { [unused] problem in
+            let finish: (String?) -> Void = { [unused, hold] problem in
                 if problem != nil, let unused { SessionWorktrees.takeBack(unused.worktree, base: unused.base) }
+                if problem != nil, let hold { SessionsApart.release(hold) }
                 answer(problem)
             }
             if provider.reportsThroughHooks {
@@ -2217,8 +2224,8 @@ final class ClaudeSessionService: ObservableObject {
             if provider == .codex {
                 if background {
                     return startCodexThread(in: folder, prompt: trimmed, images: images, model: model, effort: effort,
-                                            safeCommands: safeCommands, text: text) { problem in
-                        completion(problem.map(Begun.failed) ?? .started)
+                                            safeCommands: safeCommands, text: text) { [self] problem in
+                        commands.async { finish(problem) }
                     }
                 }
                 guard let executable = CodexCLI.executable() else { return finish(text.codexFailed) }
@@ -2268,18 +2275,22 @@ final class ClaudeSessionService: ObservableObject {
         let made: Result<String, SessionWorktrees.CreateFailure>
         if claude {
             let own = WorktreeSetup.claudeWorktrees(configHome: request.configHome, root: root)
-            if own.hook || (set.copy.isEmpty && set.command.isEmpty) { return .claudes }
-            made = SessionWorktrees.createForClaude(root: root, name: name,
-                                                    base: WorktreeSetup.claudeBase(root, fromHead: own.fromHead))
+            if own.hook || (own.shaped && set.copy.isEmpty && set.command.isEmpty) {
+                SessionWorktrees.excludeWorktrees(root: root)
+                return .claudes
+            }
+            made = SessionWorktrees.createForClaude(root: root, name: name)
         } else {
             made = SessionWorktrees.create(root: root, name: name)
         }
         switch made {
         case .failure(let failure): return .failure(failure.message)
         case .success(let path):
+            // Not every folder picked is in the commit the worktree starts from.
+            let inside = SessionWorktrees.inside(path, for: request.folder, root: root)
             let setup = SessionSchedule.Setup(
-                worktree: path, name: SessionWorktrees.worktreeName(path) ?? name,
-                folder: SessionWorktrees.inside(path, for: request.folder, root: root),
+                worktree: path, name: URL(fileURLWithPath: path).lastPathComponent,
+                folder: FileManager.default.fileExists(atPath: inside) ? inside : path,
                 base: SessionWorktrees.head(path) ?? "", claude: claude, command: set.command,
                 images: images.map(\.path), began: Date().timeIntervalSince1970)
             return .made(Self.withFiles(setup, root: root, own: set.copy))
@@ -2305,7 +2316,8 @@ final class ClaudeSessionService: ObservableObject {
     }
 
     /// Puts a worktree just made on its row, `row` or a new one, and runs its
-    /// setup command, unless a file couldn't be copied: that asks first.
+    /// setup command, unless a file couldn't be copied: that asks first, but
+    /// from the phone there is nobody at the row to ask.
     private func showSetup(_ setup: SessionSchedule.Setup, of request: SessionSchedule.StartRequest, row: String?) {
         queue.async { [self] in
             // Cancelled while its files were copied again.
@@ -2313,7 +2325,7 @@ final class ClaudeSessionService: ObservableObject {
                 commands.async { SessionWorktrees.takeBack(setup.worktree, base: setup.base) }
                 return
             }
-            let problem: SessionSchedule.SetupProblem? = setup.missed.isEmpty ? nil : .copy
+            let problem: SessionSchedule.SetupProblem? = setup.missed.isEmpty || request.fromPhone ? nil : .copy
             let id = later.setUp(row, request, setup, problem: problem, now: Date().timeIntervalSince1970)
             saveSchedule()
             guard problem == nil else { return }
@@ -2351,6 +2363,11 @@ final class ClaudeSessionService: ObservableObject {
                 commands.async { SessionWorktrees.takeBack(setup.worktree, base: setup.base) }
             } else if ending == .exited(0) {
                 launch(request, scheduled: id, completion: nil)
+            } else if request.fromPhone, ending != .stopped, let request = later.takeNow(id) {
+                // The person is away from the row that would ask: the agent
+                // starts in its worktree and can finish the setup itself.
+                saveSchedule()
+                launch(request, scheduled: id, completion: nil)
             }
         }
     }
@@ -2374,7 +2391,7 @@ final class ClaudeSessionService: ObservableObject {
     /// the setup command, with what the repository suggests. Nil outside one.
     func worktreeSetup(of folder: String, configHome: String?, completion: @escaping (WorktreeSetup.Overview?) -> Void) {
         setupLooks.async {
-            let overview = SessionWorktrees.state(of: folder).root.map { WorktreeSetup.overview($0, configHome: configHome) }
+            let overview = SessionFinish.rootOf(folder).map { WorktreeSetup.overview($0, configHome: configHome) }
             DispatchQueue.main.async { completion(overview) }
         }
     }
@@ -2493,12 +2510,16 @@ final class ClaudeSessionService: ObservableObject {
                 guard !prompt.isEmpty || !images.isEmpty else { return finish(text.backgroundNeedsPrompt) }
                 reviveCodexThread(row.id, prompt: prompt, images: images, text: text, completion: finish)
             case (.claude, let mode):
-                // A fork of a session in its own worktree gets one of its own.
+                // A fork of a session in its own worktree gets one of its
+                // own, and so does one of a folder another agent uses (#686).
                 let root = SessionWorktrees.repository(of: row.cwd)
+                let own = SessionWorktrees.worktreeName(row.cwd)
                 var forkWorktree: String?
-                if mode == .fork, let base = SessionWorktrees.worktreeName(row.cwd), FileManager.default.fileExists(atPath: root) {
-                    forkWorktree = SessionWorktrees.reserveName(custom: "\(base)-fork", prompt: "", root: root)
-                    folder = root
+                if mode == .fork, FileManager.default.fileExists(atPath: root),
+                   own != nil || SessionsApart.use(of: folder, queue.sync { latest.compactMap(SessionsApart.Seat.init) }).agent != nil {
+                    SessionWorktrees.excludeWorktrees(root: root)
+                    forkWorktree = SessionWorktrees.reserveName(custom: "\(own ?? "session")-fork", prompt: "", root: root)
+                    if own != nil { folder = root }
                 }
                 guard let executable = ClaudeCLI.shell().executable else { return finish(text.commandFailed) }
                 let arguments = RecentSessions.arguments(.claude, id: row.id, mode: mode, forkWorktree: forkWorktree)
@@ -2570,12 +2591,12 @@ final class ClaudeSessionService: ObservableObject {
         return RecentSessions.commandLine(row.agent, id: row.id, folder: row.cwd, variable: variable)
     }
 
-    /// Whether a folder is in a git repository, and whether its checkout has
-    /// changes a new worktree won't start with, for the New session page.
-    func repositoryState(of folder: String, completion: @escaping (SessionWorktrees.RepoState) -> Void) {
-        commands.async {
-            let state = SessionWorktrees.state(of: folder)
-            DispatchQueue.main.async { completion(state) }
+    /// Whether an agent already uses a folder, for the New session page: a
+    /// session started there now gets a worktree of its own (#686).
+    func folderUse(_ folder: String, completion: @escaping (SessionsApart.FolderUse) -> Void) {
+        setupLooks.async { [self] in
+            let use = SessionsApart.use(of: folder, queue.sync { latest.compactMap(SessionsApart.Seat.init) })
+            DispatchQueue.main.async { completion(use) }
         }
     }
 

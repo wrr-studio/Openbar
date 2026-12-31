@@ -4,10 +4,12 @@
 import Foundation
 
 /// A session's own git worktree, so sessions started on one repository
-/// don't edit each other's files. Claude Code makes its own with
-/// `--worktree <name>` and `claude rm` takes it away; for every other agent
-/// the island makes one in `<repo>/.openbar/worktrees/<name>`, on a branch
-/// `openbar/<name>` from `HEAD`, and removes only those.
+/// don't edit each other's files. Claude Code's are where its `--worktree
+/// <name>` looks for them, in `<repo>/.claude/worktrees/<name>`, and `claude
+/// rm` takes them away; every other agent's are in
+/// `<repo>/.openbar/worktrees/<name>`, on a branch `openbar/<name>`. The
+/// island makes both from `base`, and never removes one that neither it nor
+/// Claude Code made.
 enum SessionWorktrees {
     /// Where the island keeps the worktrees it makes, inside the repository
     /// so the agents' folder trust carries over, and left out of `git status`
@@ -16,25 +18,12 @@ enum SessionWorktrees {
     static let claudeFolder = ".claude/worktrees"
     static let branchPrefix = "openbar/"
     static let claudeBranchPrefix = "worktree-"
+    /// Claude Code leaves its own in `git status`, where an agent at work in
+    /// the folder would add another one's worktree with `git add -A`.
+    static let excluded = ["/.openbar/", "/.claude/worktrees/"]
 
     /// Folders agents keep worktrees in, inside the repository they belong to.
     static let markers = ["/.claude/worktrees/", "/.openbar/worktrees/", "/.gemini/worktrees/"]
-
-    /// What a folder is to git.
-    enum RepoState: Equatable {
-        case notRepo
-        /// Its checkout matches `HEAD`.
-        case clean(root: String)
-        /// It has changes a new worktree, made from `HEAD`, won't have.
-        case dirty(root: String)
-
-        var root: String? {
-            switch self {
-            case .notRepo: return nil
-            case .clean(let root), .dirty(let root): return root
-            }
-        }
-    }
 
     // MARK: Names
 
@@ -185,16 +174,6 @@ enum SessionWorktrees {
         return String(decoding: output.out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Whether a folder is in a git checkout, and whether that checkout has
-    /// changes to tracked files. A bare repository has no checkout.
-    static func state(of folder: String) -> RepoState {
-        guard let lines = text(git(["rev-parse", "--is-inside-work-tree", "--show-toplevel"], in: folder))?
-            .split(separator: "\n").map(String.init),
-              lines.first == "true", let root = lines.dropFirst().first, !root.isEmpty else { return .notRepo }
-        let changes = text(git(["status", "--porcelain", "--untracked-files=no"], in: root)) ?? ""
-        return changes.isEmpty ? .clean(root: root) : .dirty(root: root)
-    }
-
     /// Names in use: worktree folders the agents and the island keep, and
     /// the branches they would make.
     static func takenNames(root: String) -> Set<String> {
@@ -224,18 +203,95 @@ enum SessionWorktrees {
         }
     }
 
-    /// Makes `<root>/.openbar/worktrees/<name>` on a new branch from `HEAD`.
-    /// Should another session have taken the name meanwhile, the next free
-    /// one is used. The worktree's path, or what git said went wrong.
-    static func create(root: String, name: String) -> Result<String, CreateFailure> {
-        excludeOwnFolder(root: root)
-        return add(root: root, folder: ownFolder, branchPrefix: branchPrefix, name: name, base: "HEAD")
+    /// What a branch Openbar made in the folder itself, to commit a
+    /// session's work on, remembers of it in the repository's own config (#686).
+    private static let agentKey = "openbarAgent"
+
+    /// Notes on the branch `name`, just made in `folder`'s own checkout, whose
+    /// work is on it. A worktree is the session's alone, so its branch isn't.
+    static func noteBranch(_ folder: String, _ name: String, agent: ClaudeSessionProvider) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard worktreeName(folder) == nil, branch(folder) == name else { return }
+        _ = git(["config", "branch.\(name).\(agentKey)", agent.rawValue], in: folder)
     }
 
-    /// The worktree `claude --worktree <name>` would make, from `base`, for
-    /// it to open once its setup is done (#639).
-    static func createForClaude(root: String, name: String, base: String) -> Result<String, CreateFailure> {
-        add(root: root, folder: claudeFolder, branchPrefix: claudeBranchPrefix, name: name, base: base)
+    /// The agent whose work Openbar committed on the branch checked out at
+    /// `root`. Another session's commits don't belong on that one.
+    static func branchAgent(_ root: String) -> ClaudeSessionProvider? {
+        guard let branch = branch(root) else { return nil }
+        return text(git(["config", "--get", "branch.\(branch).\(agentKey)"], in: root)).flatMap(ClaudeSessionProvider.init(rawValue:))
+    }
+
+    /// The commit a new worktree starts from: the checkout's own, or, when
+    /// that is only behind the same branch on the remote, the remote's
+    /// (#686). Commits never pushed always come along. With an earlier
+    /// session's branch checked out, the same of the default branch. Without
+    /// an answer from the remote, what was fetched last counts.
+    static func base(_ root: String) -> String {
+        let head = "HEAD"
+        let exists = { (name: String) in git(["rev-parse", "--verify", "--quiet", name], in: root)?.status == 0 }
+        guard let own = branch(root) else { return head }
+        var here = head, branch = own
+        if branchAgent(root) != nil,
+           let main = SessionFinish.defaultBranch(root) ?? ["main", "master"].first(where: { exists("refs/heads/\($0)") }) {
+            here = "refs/heads/\(main)"
+            branch = main
+        }
+        let setting = { (name: String) in
+            text(git(["config", "--get", name], in: root)).flatMap { $0.isEmpty ? nil : $0 }
+        }
+        var remote = "origin", theirs = branch
+        if let named = setting("branch.\(branch).remote"), let merge = setting("branch.\(branch).merge") {
+            remote = named
+            theirs = merge.hasPrefix("refs/heads/") ? String(merge.dropFirst("refs/heads/".count)) : merge
+        }
+        let known = text(git(["remote"], in: root)) ?? ""
+        if known.split(separator: "\n").contains(Substring(remote)) {
+            // Nobody is asked for a password: there may be nobody to answer.
+            let ssh = setting("core.sshCommand") ?? "ssh"
+            _ = git(["fetch", "--quiet", "--no-tags", remote, theirs], in: root, timeout: 5,
+                    extra: ["GIT_SSH_COMMAND": "\(ssh) -o BatchMode=yes", "GIT_ASKPASS": "", "GCM_INTERACTIVE": "never"])
+            let there = "refs/remotes/\(remote)/\(theirs)"
+            // Without a branch of that name here, there is only the remote's.
+            if exists(there), !exists(here) || git(["merge-base", "--is-ancestor", here, there], in: root)?.status == 0 {
+                return there
+            }
+        }
+        return exists(here) ? here : head
+    }
+
+    /// The folder new worktrees of the checkout at `root` go in: the main
+    /// checkout, where Claude Code looks for its own. In a linked one, they
+    /// would be gone with it.
+    private static func home(_ root: String, claude: Bool) -> String {
+        let said = text(git(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], in: root)) ?? ""
+        let folders = said.split(separator: "\n").map(String.init)
+        guard folders.count == 2, folders[0] != folders[1] else { return root }
+        if folders[1].hasSuffix("/.git") { return SessionFinish.rootOf(String(folders[1].dropLast("/.git".count))) ?? root }
+        // Of a bare repository, Claude Code takes the repository's own folder.
+        return claude ? folders[1] : root
+    }
+
+    /// Makes `.openbar/worktrees/<name>` on a new branch from `base`. Should
+    /// another session have taken the name meanwhile, the next free one is
+    /// used. The worktree's path, or what git said went wrong.
+    static func create(root: String, name: String) -> Result<String, CreateFailure> {
+        excludeWorktrees(root: root)
+        let from = commit(base(root), at: root)
+        return add(root: home(root, claude: false), folder: ownFolder, branchPrefix: branchPrefix, name: name, base: from)
+    }
+
+    /// The same where `claude --worktree <name>` looks for it, to open it
+    /// once it is ready (#639).
+    static func createForClaude(root: String, name: String) -> Result<String, CreateFailure> {
+        excludeWorktrees(root: root)
+        let from = commit(base(root), at: root)
+        return add(root: home(root, claude: true), folder: claudeFolder, branchPrefix: claudeBranchPrefix, name: name, base: from)
+    }
+
+    /// The commit `name` stands for at `root`: `HEAD` is another in each checkout.
+    private static func commit(_ name: String, at root: String) -> String {
+        text(git(["rev-parse", "--verify", "--quiet", name], in: root)).flatMap { $0.isEmpty ? nil : $0 } ?? name
     }
 
     private static func add(root: String, folder: String, branchPrefix: String, name: String,
@@ -266,7 +322,7 @@ enum SessionWorktrees {
             return .failure(CreateFailure(message: ""))
         }
         let own = isOwn(cwd)
-        if own { excludeOwnFolder(root: root) }
+        excludeWorktrees(root: root)
         let wanted = branch?.trimmingCharacters(in: .whitespaces) ?? ""
         let branch = !wanted.isEmpty && wanted != "HEAD" ? wanted : (own ? branchPrefix : claudeBranchPrefix) + name
         // git still lists a worktree whose folder is gone until it's pruned.
@@ -284,19 +340,25 @@ enum SessionWorktrees {
         text.split(separator: "\n").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
     }
 
-    /// Keeps the island's folder out of `git status` without touching any
-    /// file the repository shares.
-    static func excludeOwnFolder(root: String) {
+    /// Keeps worktrees out of `git status` without touching any file the
+    /// repository shares.
+    static func excludeWorktrees(root: String) {
         guard let common = text(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: root)), !common.isEmpty
         else { return }
         let info = URL(fileURLWithPath: common).appending(path: "info")
         let file = info.appending(path: "exclude")
-        let current = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-        let line = "/.openbar/"
-        guard !current.split(separator: "\n").contains(where: { $0.trimmingCharacters(in: .whitespaces) == line }) else { return }
+        // The person's own lines stay as they are, whatever encoding they are in.
+        let there = try? Data(contentsOf: file)
+        guard there != nil || !FileManager.default.fileExists(atPath: file.path) else { return }
+        var lines = there ?? Data()
+        let said = Set(String(decoding: lines, as: UTF8.self).split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) })
+        let missing = excluded.filter { !said.contains($0) }
+        guard !missing.isEmpty else { return }
+        if let end = lines.last, end != UInt8(ascii: "\n") { lines.append(UInt8(ascii: "\n")) }
+        lines.append(Data(missing.map { $0 + "\n" }.joined().utf8))
         try? FileManager.default.createDirectory(at: info, withIntermediateDirectories: true)
-        let separator = current.isEmpty || current.hasSuffix("\n") ? "" : "\n"
-        try? (current + separator + line + "\n").write(to: file, atomically: true, encoding: .utf8)
+        try? lines.write(to: file, options: .atomic)
     }
 
     enum RemoveResult: Equatable {
@@ -387,7 +449,8 @@ enum SessionWorktrees {
     static func takeBack(_ path: String, base: String) -> Bool {
         // On a detached `HEAD`, commits may be nowhere else. New files count
         // even when the person's git is set not to show them.
-        guard let folder = worktreeFolder(path), let name = worktreeName(path), FileManager.default.fileExists(atPath: folder),
+        // Only the worktree itself, never one that has this one in it.
+        guard let folder = worktreeFolder(path), folder == path, let name = worktreeName(path), FileManager.default.fileExists(atPath: folder),
               branch(folder) != nil,
               let changes = text(git(["status", "--porcelain", "--untracked-files=normal"], in: folder)), changes.isEmpty
         else { return false }

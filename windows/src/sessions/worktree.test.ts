@@ -4,21 +4,9 @@
 import { describe, expect, it } from "vitest";
 import { problemText } from "./format";
 import { S } from "./strings";
-import { isOwnWorktree, worktreeName, worktreeSlug } from "./worktree";
+import { isOwnWorktree, worktreeName } from "./worktree";
 
 describe("session worktrees", () => {
-  it("names a worktree from the prompt as the Mac and the service do", () => {
-    expect(worktreeSlug("Fix the login bug!")).toBe("fix-the-login-bug");
-    expect(worktreeSlug("  Zażółć gęślą jaźń  ")).toBe("zazolc-gesla-jazn");
-    expect(worktreeSlug("Straße Øre")).toBe("strasse-ore");
-    expect(worktreeSlug("日本語だけ")).toBe("");
-    expect(worktreeSlug("Please refactor the payments worker so retries back off exponentially")).toBe(
-      "please-refactor-the-payments-worker-so",
-    );
-    expect(worktreeSlug("a".repeat(60))).toHaveLength(40);
-    expect(worktreeSlug("--rm -rf /")).toBe("rm-rf");
-  });
-
   it("finds the worktree a session works in", () => {
     expect(worktreeName("C:\\code\\app\\.openbar\\worktrees\\fix-login\\web")).toBe("fix-login");
     expect(worktreeName("/Users/me/app/.claude/worktrees/fix")).toBe("fix");

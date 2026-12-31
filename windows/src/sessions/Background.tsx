@@ -430,8 +430,6 @@ export const REMEMBER = {
   claude: "openbar.newSession.claudeModel",
   codex: "openbar.newSession.codexModel",
   grok: "openbar.newSession.grokModel",
-  /** The agents that start without a worktree of their own, comma-separated. */
-  noWorktree: "openbar.newSession.noWorktree",
   /** The Claude account (config folder) the last session started with (#216). */
   account: "openbar.newSession.claudeAccount",
 } as const;

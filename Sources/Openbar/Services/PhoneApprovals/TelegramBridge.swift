@@ -1284,7 +1284,7 @@ final class TelegramBridge: ObservableObject {
         let picked = pickedModel.map { model in (key: model.key, effort: model.efforts.isEmpty ? nil : pickedEffort ?? "") }
         service.startSession(in: folder.path, configHome: configHome, prompt: prompt,
                              images: Array(pictures.prefix(ClaudeImageAttachments.limit)), background: background,
-                             provider: provider, model: model, effort: effort) { [weak self] problem in
+                             provider: provider, model: model, effort: effort, fromPhone: true) { [weak self] problem in
             MainActor.assumeIsolated {
                 if problem == nil, let picked {
                     NewSessionChoiceStore.remember(agent: provider.rawValue, model: picked.key, effort: picked.effort, for: folder.path)

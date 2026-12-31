@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 MF DEV, Adrian and the Openbar contributors
-// What a new worktree gets before its session starts (#639): the copied files
-// and the setup command on New session's options, and a setup that runs, one
-// that failed and one with a file missing on their rows. Each fits every
-// island size and the side edge, in English and in the longest languages; a
-// file is added and taken away and a command picked as a person would.
+// A session that gets its own copy because another agent uses the folder
+// (#686), and what that copy gets before the session starts (#639): the line,
+// the copied files and the setup command on New session's options, and a setup
+// that runs, one that failed and one with a file missing on their rows. Each
+// fits every island size and the side edge, in English and in the longest
+// languages; the folder is shared and not, a file is added and taken away and
+// a command picked as a person would.
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -31,7 +33,10 @@ export async function checkWorktreeSetup({ send, evaluate, base }) {
     window.prefs=await import('/src/shared/prefs.ts');
     const {bridge}=await import('/src/shared/bridge.ts');
     bridge.sessions.recentFolders=async()=>[{path:'/code/shop',name:'shop'}];
-    bridge.sessions.repoState=async()=>({kind:'clean',root:'/code/shop'});
+    window.user686='codex';
+    bridge.sessions.folderUse=async()=>({repository:true,...(user686?{agent:user686}:{})});
+    window.started686=[];
+    bridge.sessions.start=async(...args)=>{started686.push(args[6]);return 'unavailable'};
     // A service in small: it keeps what is saved and matches by name.
     const there=['.env','.env.local','config/dev.local.json','config/ci.local.json'];
     const brings=(p)=>p==='config/*.local.json'?there.slice(2):there.filter(f=>f===p);
@@ -49,7 +54,7 @@ export async function checkWorktreeSetup({ send, evaluate, base }) {
     const demo=(await import('/src/sessions/demo.ts')).demoSnapshot();
     const now=Date.now()/1000;
     const request=(agent,prompt)=>({folder:'/code/shop',configHome:null,prompt,background:true,agent,
-      model:null,effort:null,worktree:true,worktreeName:null,safeCommands:[]});
+      model:null,effort:null,sameFolder:false,safeCommands:[]});
     const setup=(over)=>({worktree:'/code/shop/.openbar/worktrees/fix',name:'fix',command:'npm ci && npm run db:migrate',
       copied:['.env','config/ci.local.json','config/dev.local.json'],copiedCount:3,missed:[],began:now-42,output:'',code:null,...over});
     const row=(id,agent,project,prompt,state,over,reason)=>({id,at:now-42,limitReset:false,request:request(agent,prompt),
@@ -111,6 +116,10 @@ export async function checkWorktreeSetup({ send, evaluate, base }) {
       await pause(300);
       await evaluate(`document.querySelectorAll('.s-step')[2].click()`);
       await pause(400);
+      await expectFit(`${where} in use`, ".s-new-options", ".s-apart, .s-apart-text, .s-apart button", 4);
+      await shot(`in-use-${language}-${size.key}`);
+      await evaluate(`document.querySelector('.s-apart-settings').click()`);
+      await pause(500);
       await expectFit(
         `${where} options`,
         ".s-new-options",
@@ -121,9 +130,58 @@ export async function checkWorktreeSetup({ send, evaluate, base }) {
     }
   }
 
-  // As a person would: add what is offered, type a file, take one away, pick a command.
+  // The folder is shared for this start alone, and given back.
   await evaluate(`i18n.applyLanguage('en-US')`);
-  await pause();
+  await evaluate(`(async()=>{await prefs.setPrefs({island:{position:{x:0.5,y:0}}});
+    island.setState(s=>({settings:{...s.settings,layout:'spacious'}}))})()`);
+  await pause(500);
+  await evaluate(`document.querySelectorAll('.s-step')[2].click()`);
+  await pause(400);
+  const line = () => evaluate(`document.querySelector('.s-apart-text')?.textContent ?? null`);
+  const cards = () => evaluate(`document.querySelectorAll('.s-setup-card').length`);
+  const startNow = async () => {
+    await evaluate(`document.querySelector('.s-new-start').click()`);
+    await pause(100);
+  };
+  assert.equal(await line(), "Codex uses this folder, so this session gets a copy.");
+  assert.equal(await cards(), 0, "a tap away");
+  assert(await press(".s-apart button", "Setup command"));
+  await pause(500);
+  assert.equal(await cards(), 2);
+  assert(await press(".s-apart button", "Share folder"));
+  await pause(600);
+  assert.equal(await line(), "This session shares the folder with Codex.");
+  assert.equal(await cards(), 0, "nothing to set up in a shared folder");
+  await shot("options-shared");
+  assert(await press(".s-apart button", "Use a copy"));
+  await pause(600);
+  assert.equal(await cards(), 2);
+  await evaluate(`document.querySelectorAll('.s-step')[3].click()`);
+  await pause(400);
+  assert(await evaluate(`document.querySelector('.s-recipe').textContent.includes('Own copy')`));
+  await shot("prompt-copy");
+  await evaluate(`(()=>{const e=document.querySelector('.s-step-prompt');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Fix the coupon');
+    e.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+  await startNow();
+  assert.deepEqual(await evaluate(`started686`), [false]);
+  // The other agent is done meanwhile: the line goes by itself, and nothing is left to pick.
+  await evaluate(`document.querySelectorAll('.s-step')[2].click()`);
+  await pause(400);
+  await evaluate(`(()=>{user686=null;const s=sessions.getState().snapshot;
+    sessions.setState({snapshot:{...s,sessions:s.sessions.map(x=>({...x,phase:'idle'}))}})})()`);
+  await pause(600);
+  assert.equal(await line(), null);
+  assert.equal(await cards(), 0);
+  await shot("options-free");
+  await evaluate(`(()=>{user686='codex';const s=sessions.getState().snapshot;
+    sessions.setState({snapshot:{...s,sessions:s.sessions.map(x=>({...x,phase:'generating'}))}})})()`);
+  await pause(600);
+  assert(await press(".s-apart button", "Setup command"));
+  await pause(500);
+  assert.equal(await cards(), 2);
+
+  // As a person would: add what is offered, type a file, take one away, pick a command.
   const files = () => evaluate(`document.querySelector('.s-setup-note').textContent`);
   assert.equal(await files(), ".env, config/dev.local.json, config/ci.local.json");
   assert(await press(".s-setup-card .is-offer", ".env.local"));
@@ -162,5 +220,5 @@ export async function checkWorktreeSetup({ send, evaluate, base }) {
     await pause(100);
   }
   assert.deepEqual(await evaluate(`asked639`), ["scheduleSetUpAgain b", "scheduleStartNow b", "scheduleCancel b"]);
-  console.log("Worktree setup fits and answers in every size and language.");
+  console.log("A session's own copy and its setup fit and answer in every size and language.");
 }

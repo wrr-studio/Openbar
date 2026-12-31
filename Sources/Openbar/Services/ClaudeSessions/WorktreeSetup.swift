@@ -519,14 +519,14 @@ enum WorktreeSetup {
 
     // MARK: Claude Code's own worktrees
 
-    /// What Claude Code's settings say about the worktrees it makes. It makes
-    /// its own and copies `.worktreeinclude` itself, but knows nothing of the
-    /// person's own list or the command: with either, the island makes the
-    /// worktree Claude Code would have, readies it, and has
-    /// `claude --worktree <name>` open it.
+    /// What Claude Code's settings say about the worktrees it makes. The
+    /// island makes the one Claude Code would have, from the right commit and
+    /// with its files and setup command, and has `claude --worktree <name>`
+    /// open it, unless these settings make it another way.
     struct ClaudeWorktrees: Equatable {
-        /// `worktree.baseRef` is `head`: from the checkout's own last commit.
-        var fromHead = false
+        /// `worktree.symlinkDirectories` or `worktree.sparsePaths`, which only
+        /// Claude Code applies, and only to a worktree it makes.
+        var shaped = false
         /// A `WorktreeCreate` hook makes them instead, and does its own setup.
         var hook = false
     }
@@ -534,32 +534,15 @@ enum WorktreeSetup {
     static func claudeWorktrees(configHome: String?, root: String) -> ClaudeWorktrees {
         let home = configHome ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude").path
         var said = ClaudeWorktrees()
-        // The later file wins, as in Claude Code.
         for file in [home + "/settings.json", root + "/.claude/settings.json", root + "/.claude/settings.local.json"] {
             guard let data = FileManager.default.contents(atPath: file),
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
-            if let base = (json["worktree"] as? [String: Any])?["baseRef"] as? String { said.fromHead = base == "head" }
-            if let hooks = (json["hooks"] as? [String: Any])?["WorktreeCreate"] as? [Any], !hooks.isEmpty { said.hook = true }
+            let lists = { (part: String, key: String) in
+                ((json[part] as? [String: Any])?[key] as? [Any])?.isEmpty == false
+            }
+            if lists("worktree", "symlinkDirectories") || lists("worktree", "sparsePaths") { said.shaped = true }
+            if lists("hooks", "WorktreeCreate") { said.hook = true }
         }
         return said
-    }
-
-    /// The commit Claude Code would start a worktree from: the remote's
-    /// default branch, fetched when it is a day old, or `HEAD`.
-    static func claudeBase(_ root: String, fromHead: Bool) -> String {
-        func text(_ arguments: [String]) -> String? {
-            guard let output = SessionWorktrees.git(arguments, in: root, timeout: 10), output.status == 0 else { return nil }
-            let text = String(decoding: output.out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? nil : text
-        }
-        guard !fromHead, let branch = text(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]) else { return "HEAD" }
-        let fetched = text(["rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD"])
-            .flatMap { try? FileManager.default.attributesOfItem(atPath: $0)[.modificationDate] as? Date }
-        if Date().timeIntervalSince(fetched ?? .distantPast) > 24 * 60 * 60, branch.hasPrefix("origin/") {
-            _ = SessionWorktrees.git(["fetch", "--quiet", "origin", String(branch.dropFirst("origin/".count))], in: root, timeout: 5,
-                                     extra: ["GIT_SSH_COMMAND": "ssh -o BatchMode=yes"])
-        }
-        let ref = "refs/remotes/\(branch)"
-        return text(["rev-parse", "--verify", "--quiet", ref + "^{commit}"]) == nil ? "HEAD" : ref
     }
 }

@@ -53,6 +53,12 @@ struct SessionFinishCalls {
         }
     }
 
+    /// Notes whose work is on the branch just made for it in the folder
+    /// itself: the next session there gets a worktree without it (#686).
+    private static func noteBranch(_ branch: String?, in folder: String, of agent: ClaudeSessionProvider) {
+        if let branch { SessionWorktrees.noteBranch(folder, branch, agent: agent) }
+    }
+
     private static func off<T>(_ body: @escaping () -> T) async -> T {
         await withCheckedContinuation { done in
             // git, hooks and GitHub may take minutes: not one of the few threads of Swift's own.
@@ -71,11 +77,21 @@ struct SessionFinishCalls {
         },
         commit: { session, head, files, message, branch in
             guard let (folder, _) = work(session) else { return .failure(.working) }
-            return await off { SessionFinish.commit(folder, head: head, picked: files, message: message, branch: branch) }
+            let agent = session.provider
+            return await off {
+                let done = SessionFinish.commit(folder, head: head, picked: files, message: message, branch: branch)
+                noteBranch(branch, in: folder, of: agent)
+                return done
+            }
         },
         openPR: { session, head, branch in
             guard let (folder, _) = work(session) else { return .failure(.working) }
-            return await off { SessionFinish.openPR(folder, head: head, branch: branch, gh: SessionFinish.gh()) }
+            let agent = session.provider
+            return await off {
+                let done = SessionFinish.openPR(folder, head: head, branch: branch, gh: SessionFinish.gh())
+                noteBranch(branch, in: folder, of: agent)
+                return done
+            }
         },
         log: { session, check in
             guard let (folder, _) = work(session) else { return .failure(.working) }

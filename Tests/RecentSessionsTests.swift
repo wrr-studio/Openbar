@@ -360,7 +360,7 @@ enum RecentSessionsTests {
         git(["init", "-q", "-b", "main"])
         git(["add", "."])
         git(["commit", "-qm", "init"])
-        guard let realRoot = SessionWorktrees.state(of: root.path).root,
+        guard let realRoot = SessionFinish.rootOf(root.path),
               case .success(let path) = SessionWorktrees.create(root: realRoot, name: "fix") else {
             return suite.expect(false, "a worktree to remove")
         }

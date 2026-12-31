@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Vorssaint
 
 // Starts a session in four steps (#270; NotchClaudeNewSessionView.swift):
-// the project, the agent with its account and model, the options (worktree,
-// safe commands, background or console), and the first prompt. The steps sit
+// the project, the agent with its account and model, the options (background
+// or console, safe commands), and the first prompt. The steps sit
 // across the top, Start works from any of them, and each project remembers
 // what it last started with, so a repeat session is: project, prompt, Start.
 
@@ -70,9 +70,9 @@ import {
 } from "./newSessionChoices";
 import { S } from "./strings";
 import { useSessions } from "./store";
-import type { ClaudeAccount, NewSessionModels, Provider, RecentFolder, RepoState } from "./types";
+import type { ClaudeAccount, NewSessionModels, Provider, RecentFolder } from "./types";
 import { HOOK_AGENTS, isHookAgent, PROVIDER_NAMES, PROVIDERS, SHORT_NAMES } from "./types";
-import { worktreeSlug } from "./worktree";
+import { FolderInUse, useFolderUse } from "./FolderInUse";
 import { useWorktreeSetup, WorktreeSetupOptions } from "./WorktreeSetup";
 
 const STEPS = ["project", "agent", "options", "prompt"] as const;
@@ -110,24 +110,13 @@ function stepTitle(step: Step): string {
 }
 
 /** A switch the size of the island's others. */
-function Switch({
-  on,
-  label,
-  disabled,
-  onChange,
-}: {
-  on: boolean;
-  label: string;
-  disabled?: boolean;
-  onChange: (on: boolean) => void;
-}) {
+function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       aria-label={label}
-      disabled={disabled}
       className={`s-switch${on ? " is-on" : ""}`}
       onClick={() => onChange(!on)}
     >
@@ -143,17 +132,13 @@ function Option({
   on,
   help,
   control,
-  inline,
   children,
 }: {
   icon: ReactNode;
-  /** Left out when `inline` takes its place. */
-  title?: string;
+  title: string;
   on: boolean;
   help?: string;
   control?: ReactNode;
-  /** Sits between the name and the control, taking the room left. */
-  inline?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -162,8 +147,8 @@ function Option({
         <span key={on ? "on" : "off"} className={`s-new-option-icon${on ? " is-on" : ""}`} aria-hidden>
           {icon}
         </span>
-        {title ? <span className="s-new-option-title">{title}</span> : null}
-        {inline ?? <span className="s-new-option-gap" />}
+        <span className="s-new-option-title">{title}</span>
+        <span className="s-new-option-gap" />
         {control}
       </div>
       {children}
@@ -198,7 +183,6 @@ export function NewSession() {
     codex: remembered(REMEMBER.codex),
     grok: remembered(REMEMBER.grok),
   }));
-  const [noWorktree, setNoWorktree] = useState(() => remembered(REMEMBER.noWorktree));
   const [lastAccount, setLastAccount] = useState(() => remembered(REMEMBER.account));
   // This project's choices.
   const [agentChoice, setAgentChoice] = useState<Provider | null>(null);
@@ -208,7 +192,8 @@ export function NewSession() {
   const [effortChoices, setEffortChoices] = useState<Record<string, string>>({});
   const [lastEfforts, setLastEfforts] = useState(() => readLastEfforts());
   const [accountChoice, setAccountChoice] = useState<string | null>(null);
-  const [worktreeChoice, setWorktreeChoice] = useState<boolean | null>(null);
+  /** This start goes into the folder even while another agent uses it (#686). */
+  const [sameFolder, setSameFolder] = useState(false);
   const [inBackground, setInBackground] = useState(true);
   const [safeOn, setSafeOn] = useState(true);
   const [suggested, setSuggested] = useState<SafeEntry[]>([]);
@@ -218,9 +203,6 @@ export function NewSession() {
   const [newCommand, setNewCommand] = useState("");
   const [refused, setRefused] = useState(false);
   const [accounts, setAccounts] = useState<ClaudeAccount[]>([]);
-  const [worktreeNameText, setWorktreeNameText] = useState("");
-  /** What the folder picked is to git; null while it's being asked. */
-  const [repository, setRepository] = useState<RepoState | null>(null);
   const promptField = useRef<HTMLTextAreaElement>(null);
   const folderList = useRef<HTMLDivElement>(null);
   const [highlight, setHighlight] = useState<{ top: number; height: number } | null>(null);
@@ -252,15 +234,10 @@ export function NewSession() {
   const effortShown = shownEffort(model, effort);
   const needsPrompt = background && prompt.trim() === "" && !fromPicture;
   const canStart = chosen !== null && !starting;
-  const wantsWorktree = worktreeChoice ?? !noWorktree.split(",").includes(agent);
-  const isRepository = repository !== null && repository.kind !== "notRepo";
-  const usesWorktree = wantsWorktree && isRepository;
-  const worktreeNote =
-    repository?.kind === "notRepo"
-      ? S.worktreeNotRepo
-      : repository?.kind === "dirty" && wantsWorktree
-        ? S.worktreeFromHead
-        : null;
+  const folderUse = useFolderUse(chosen?.path ?? null);
+  const inRepository = folderUse?.repository !== false;
+  const usedBy = folderUse?.agent ?? null;
+  const getsCopy = usedBy !== null && !sameFolder;
   const shownAccounts = accounts.filter((a) => !a.hidden);
   const picksAccount = agent === "claude" && shownAccounts.length > 1;
   const account =
@@ -268,10 +245,10 @@ export function NewSession() {
   const configHome = shownAccounts.length > 1 ? (account?.path ?? chosen?.configHome) : chosen?.configHome;
   // What the repository's new worktrees get before the agent starts (#639).
   const setup = useWorktreeSetup(chosen?.path ?? null, (agent === "claude" ? configHome : null) ?? null);
-  const setupApplies = usesWorktree && !(agent === "claude" && setup.overview?.claudeHook);
+  const setupApplies = getsCopy && !(agent === "claude" && setup.overview?.claudeHook);
   const offersSafe = offersSafeCommands(agent);
-  const visibleSuggested = shownSuggested(suggested, repository?.kind !== "notRepo");
-  const safe = listOf(safeOn, agent, suggested, safeOff, safeCustom, repository?.kind !== "notRepo");
+  const visibleSuggested = shownSuggested(suggested, inRepository);
+  const safe = listOf(safeOn, agent, suggested, safeOff, safeCustom, inRepository);
 
   useEffect(() => {
     void bridge.sessions.recentFolders().then((found) => {
@@ -284,11 +261,9 @@ export function NewSession() {
 
   useEffect(() => {
     const path = chosen?.path;
-    setRepository(null);
     if (!path) return;
     let gone = false;
     // An answer for a folder no longer picked is old news.
-    void bridge.sessions.repoState(path).then((state) => !gone && setRepository(state ?? { kind: "notRepo" }));
     void bridge.sessions.safeCommands(path).then((found) => !gone && setSuggested(found ?? (inTauri ? [] : DEMO_SAFE)));
     return () => {
       gone = true;
@@ -354,12 +329,11 @@ export function NewSession() {
     setModelChoices(saved?.models ?? {});
     setEffortChoices(saved?.efforts ?? {});
     setAccountChoice(saved?.account ?? null);
-    setWorktreeChoice(saved?.worktree ?? null);
     setInBackground(saved?.background ?? true);
     setSafeOn(saved?.safe ?? true);
     setSafeOff(saved?.safeOff ?? []);
     setSafeCustom(saved?.safeCustom ?? []);
-    setWorktreeNameText("");
+    setSameFolder(false);
     setProblem(null);
     return saved !== null;
   }
@@ -426,7 +400,6 @@ export function NewSession() {
       account: picksAccount ? account?.id : (accountChoice ?? undefined),
       models: { ...modelChoices, [agent]: modelValue },
       efforts: keepsEffort ? { ...effortChoices, [effortSlot]: effortValue } : effortChoices,
-      worktree: wantsWorktree,
       background: inBackground,
       safe: safeOn,
       safeOff,
@@ -449,12 +422,6 @@ export function NewSession() {
         remember(REMEMBER.account, account.path);
         setLastAccount(account.path);
       }
-      const off = new Set(noWorktree.split(",").filter(Boolean));
-      if (wantsWorktree) off.delete(agent);
-      else off.add(agent);
-      const value = [...off].sort().join(",");
-      remember(REMEMBER.noWorktree, value);
-      setNoWorktree(value);
     }
   };
 
@@ -470,8 +437,7 @@ export function NewSession() {
       background,
       agent,
       starts.model,
-      usesWorktree,
-      worktreeNameText.trim() || null,
+      sameFolder,
       safe,
       starts.effort,
       (pictures ?? []).map((picture) => picture.path),
@@ -504,8 +470,7 @@ export function NewSession() {
         background,
         agent,
         ...starts,
-        worktree: usesWorktree,
-        worktreeName: worktreeNameText.trim() || null,
+        sameFolder,
         safeCommands: safe,
       },
       pick.at,
@@ -658,30 +623,6 @@ export function NewSession() {
     </div>
   );
 
-  const worktreeOption = (
-    <Option
-      icon={<GitBranch size={13} />}
-      title={usesWorktree ? undefined : S.ownWorktree}
-      on={usesWorktree}
-      help={S.ownWorktreeHelp}
-      control={<Switch on={usesWorktree} label={S.ownWorktree} disabled={!isRepository} onChange={setWorktreeChoice} />}
-      inline={
-        usesWorktree ? (
-          <input
-            className="s-worktree-input s-new-option-field"
-            value={worktreeNameText}
-            placeholder={worktreeSlug(prompt) || S.worktreeNamePlaceholder}
-            aria-label={S.worktreeNamePlaceholder}
-            spellCheck={false}
-            onChange={(event) => setWorktreeNameText(event.target.value)}
-          />
-        ) : undefined
-      }
-    >
-      {worktreeNote ? <span className="s-new-option-note">{worktreeNote}</span> : null}
-    </Option>
-  );
-
   const safeOption = offersSafe ? (
     <Option
       icon={<ShieldCheck size={13} />}
@@ -806,15 +747,12 @@ export function NewSession() {
     </Option>
   );
 
-  // Worktree and run mode are one line each, so they share a row and the
-  // page fits the island without scrolling.
   const optionsPage = (
     <div className="s-new-options">
-      <div className="s-new-option-row">
-        {worktreeOption}
-        {runOption}
-      </div>
-      {usesWorktree ? <WorktreeSetupOptions setup={setup} claude={agent === "claude"} /> : null}
+      {runOption}
+      <FolderInUse by={usedBy} agent={agent} shared={sameFolder} onShare={setSameFolder}>
+        {setup.overview ? <WorktreeSetupOptions setup={setup} claude={agent === "claude"} /> : null}
+      </FolderInUse>
       {safeOption}
     </div>
   );
@@ -880,8 +818,10 @@ export function NewSession() {
             " · ",
           ),
         )}
-        {usesWorktree ? recipeChip("options", <GitBranch size={11} />, S.worktreeMark) : null}
-        {setupApplies && setup.command.trim()
+        {getsCopy && !later
+          ? recipeChip("options", <GitBranch size={11} />, S.ownCopy, S.folderInUse(SHORT_NAMES[usedBy]))
+          : null}
+        {setupApplies && !later && setup.command.trim()
           ? recipeChip(
               "options",
               <Wrench size={11} />,

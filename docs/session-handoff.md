@@ -30,7 +30,7 @@ A strip under the chips takes the finished work from uncommitted files to a merg
 
 - **See changes** shows every uncommitted change in the checkout, by the same rules as `/diff` from the phone.
 - **Commit** opens a message filled in from the session's name. The files the session changed are ticked; the others are listed and left out. New files that are hidden or named like a secret are never offered. Your own git identity, signing and hooks apply, and nothing is added to the message.
-- On the default branch or a detached `HEAD`, a new branch comes first.
+- On the default branch or a detached `HEAD`, a new branch comes first. In the folder itself, new sessions then [get a worktree](session-worktrees.md#when-a-folder-is-in-use) until you switch back to the default branch, so they don't add to this one.
 - **Commit and open PR** also pushes the branch and opens a draft through your own `gh`. A pull request the branch already has is picked up. Without `gh`, or on another host, the branch is pushed, the host's own page opens when it has one, and the strip says it can't follow the checks.
 - When a hook refuses the commit, its last line shows and **Send to** the agent hands it the output.
 - **Checks** shows each check of the pull request as it runs. GitHub is asked when the strip opens (and once more half a minute later) and while a check runs and the strip is on screen, at most every 30 seconds, and less often when it asks for a pause.
@@ -39,7 +39,7 @@ A strip under the chips takes the finished work from uncommitted files to a merg
 
 The same steps come to a linked phone, as messages with buttons in the session's thread: see [Notifications away from the computer](away-notifications.md#finishing-the-work).
 
-Nothing is committed, pushed or sent without a click. Openbar never force pushes, merges, skips hooks, changes git settings or pushes to the default branch. The strip is hidden for sessions on remote hosts and in containers.
+Nothing is committed, pushed or sent without a click. Openbar never force pushes, merges, skips hooks, changes git settings or pushes to the default branch. It keeps one note in the repository's own git config, `branch.<name>.openbarAgent`, for a branch it made in the folder itself: whose work is on it. Git deletes the note with the branch. The strip is hidden for sessions on remote hosts and in containers.
 
 ## What counts as a check
 

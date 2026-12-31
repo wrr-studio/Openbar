@@ -13,6 +13,7 @@
 pub mod accounts;
 pub mod agent_colors;
 pub mod aider;
+pub mod apart;
 pub mod attachments;
 pub mod auto_mode;
 pub mod background;

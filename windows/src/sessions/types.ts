@@ -764,8 +764,8 @@ export interface StartRequest {
   agent: Provider;
   model: string | null;
   effort: string | null;
-  worktree: boolean;
-  worktreeName: string | null;
+  /** In the folder even while another agent uses it (#686). */
+  sameFolder: boolean;
   safeCommands: string[];
 }
 
@@ -963,8 +963,12 @@ export function workingOf(counts: Counts, provider: Provider): number {
   return Math.min(Math.max(0, others[provider]), total);
 }
 
-/** What a folder is to git, for the New session page (worktree.rs). */
-export type RepoState = { kind: "notRepo" } | { kind: "clean"; root: string } | { kind: "dirty"; root: string };
+/** What a folder is to a session about to start there (apart.rs FolderUse). */
+export interface FolderUse {
+  repository: boolean;
+  /** The agent that uses its checkout: a new session gets a worktree of its own. */
+  agent?: Provider;
+}
 
 /** How removing a session or its worktree went. */
 export type WorktreeRemoval = { kind: "done" } | { kind: "unsaved" } | { kind: "failed"; message: string };

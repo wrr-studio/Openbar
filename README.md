@@ -51,7 +51,7 @@ https://github.com/user-attachments/assets/309d9aa6-f3ea-4d5f-a578-3115ea008ec3
 - Permission requests, questions and plans open in the island with the full command or diff.
 - A reply you type or speak lands in the session's own terminal or editor.
 - Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI, Cursor, Pi, Mistral Vibe, Devin CLI, Google Antigravity, Grok CLI, ZCode, Hermes, Qwen Code, Factory Droid, Cline, Kimi Code, Kiro CLI, OpenClaw, Goose, Aider, Amp, DeepSeek Harness, CodeBuddy, Command Code, MiniMax Code CLI, MiMo Code, Oh My Pi, Qoder, Kilo Code and Trae share one list.
-- Each session you start from the island gets its own git worktree.
+- Start a session in a folder another agent is working in, and it gets its own git worktree.
 - Any script or agent can post a notice or ask a question in the island: `openbar notify "Deploy done"`, `if openbar ask "Ship it?"; then …`, or `openbar mcp` for MCP clients ([how](docs/island-protocol.md)).
 - Prompts, replies and files stay on your machine, unless you turn on notifications away from the computer (Telegram and Discord). Openbar sends one anonymous usage ping a day, which you can switch off ([privacy](docs/PRIVACY.md)).
 - A menu bar toolkit comes with it: a volume mixer, a system monitor, clipboard history and more.

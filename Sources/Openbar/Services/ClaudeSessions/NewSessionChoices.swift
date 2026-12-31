@@ -4,7 +4,7 @@
 import Foundation
 
 /// What New session last started with in one project (#270): its agent,
-/// account, model, effort, worktree, safe commands and where it ran. Every
+/// account, model, effort, safe commands and where it ran. Every
 /// field is optional, so a later field reads as unset in an older entry.
 struct NewSessionChoices: Codable, Equatable {
     var agent: String?
@@ -15,7 +15,6 @@ struct NewSessionChoices: Codable, Equatable {
     /// The effort per agent and model (#289), by `effortKey`; "" is the
     /// model's default.
     var efforts: [String: String]?
-    var worktree: Bool?
     var background: Bool?
     var safe: Bool?
     /// Suggested commands turned off.

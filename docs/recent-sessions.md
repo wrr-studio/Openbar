@@ -36,7 +36,7 @@ Checked on 2026-12-03 with Claude Code 2.1.318 and codex-cli 0.170.0, against re
 | Listed | every config folder (#216): `projects/<folder>/<id>.jsonl` | `$CODEX_HOME/sessions/…/rollout-*.jsonl`, plus the homes in Settings → AI Agents → Codex accounts | `~/.grok/sessions/<folder>/<id>/summary.json` (or `GROK_HOME`) | not yet |
 | Resume | `claude --resume <id>` in your terminal | `codex resume <id>` in your terminal | `grok --resume=<id>` in your terminal | |
 | Resume in background | `claude --bg --resume <id>`; it shows up as a background session waiting for your reply | threads the island started through Codex's app server: `thread/resume`, then a turn with the message the tray asks for | no: Grok CLI has no background sessions | |
-| Fork | `claude --resume <id> --fork-session`, plus `--worktree <name>-fork` when the session had its own worktree | `codex fork <id>` in the same folder | `grok --resume=<id> --fork-session` in the same folder | |
+| Fork | `claude --resume <id> --fork-session`, plus `--worktree <name>-fork` when the session had its own worktree or [another agent uses the folder](session-worktrees.md#when-a-folder-is-in-use) | `codex fork <id>` in the same folder | `grok --resume=<id> --fork-session` in the same folder | |
 | Copy resume command | `cd <folder> && [CLAUDE_CONFIG_DIR=…] claude --resume <id>` | `cd <folder> && [CODEX_HOME=…] codex resume <id>` | `cd <folder> && grok --resume=<id>` | |
 
 On Windows the copied command is PowerShell: `Set-Location -LiteralPath '<folder>'; claude '--resume' '<id>'`, with `$env:` for the folder variable.

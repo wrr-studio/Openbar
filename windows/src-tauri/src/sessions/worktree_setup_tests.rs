@@ -403,46 +403,74 @@ fn a_long_output_keeps_its_end() {
 }
 
 #[test]
-fn claudes_settings_say_where_its_worktrees_start() {
+fn claudes_settings_say_who_makes_its_worktrees() {
     let home = Place::new("claude-home");
-    let Some(place) = repository("claude-base") else {
+    let Some(place) = repository("claude-settings") else {
         return;
     };
     let read = || claude_worktrees(Some(&home.path()), &place.path());
     assert_eq!(read(), ClaudeWorktrees::default());
-    home.write("settings.json", r#"{"worktree":{"baseRef":"head"}}"#);
-    assert!(read().from_head);
+    home.write(
+        "settings.json",
+        r#"{"worktree":{"baseRef":"head","symlinkDirectories":[]}}"#,
+    );
+    assert_eq!(read(), ClaudeWorktrees::default());
+    home.write(
+        "settings.json",
+        r#"{"worktree":{"symlinkDirectories":["node_modules"]}}"#,
+    );
+    assert!(read().shaped && !read().hook);
     place.write(
         ".claude/settings.local.json",
-        r#"{"worktree":{"baseRef":"fresh"},"hooks":{"WorktreeCreate":[{"hooks":[]}]}}"#,
+        r#"{"hooks":{"WorktreeCreate":[{"hooks":[]}]}}"#,
     );
-    let said = read();
-    assert!(!said.from_head && said.hook);
+    assert!(read().hook);
 }
 
 #[test]
-fn a_worktree_for_claude_starts_where_claude_would() {
+fn a_worktree_starts_from_the_newer_of_the_folder_and_its_remote() {
     let Some(upstream) = repository("upstream") else {
         return;
     };
     let place = Place::new("clone");
     let folder = place.path();
     git(&["clone", "-q", &upstream.path(), "."], &folder, LOOK).unwrap();
-    let there = worktree::head(&folder).unwrap();
-    place.write("local.txt", "a commit of this computer's own");
-    place.commit();
-    let here = worktree::head(&folder).unwrap();
-    assert_ne!(there, here);
-    assert_eq!(claude_base(&folder, true), "HEAD");
-    let base = claude_base(&folder, false);
-    let worktree = worktree::create_for_claude(&folder, "fix", &base).unwrap();
-    assert_eq!(worktree::head(&worktree).as_deref(), Some(there.as_str()));
-    assert_eq!(worktree::branch(&worktree).as_deref(), Some("worktree-fix"));
-    assert!(
-        worktree
-            .replace('\\', "/")
-            .ends_with("/.claude/worktrees/fix")
-    );
+    let head = |at: &str| worktree::head(at).unwrap();
+    let made = |name: &str| {
+        let made = worktree::create_for_claude(&folder, name).unwrap();
+        let branch = worktree::branch(&made).unwrap();
+        assert_eq!(branch, format!("worktree-{name}"));
+        assert!(
+            made.replace('\\', "/")
+                .ends_with(&format!("/.claude/worktrees/{name}"))
+        );
+        head(&made)
+    };
+    assert_eq!(made("same"), head(&folder));
+
+    // Only behind: the remote's newer commit, without anyone pulling.
+    upstream.write("app.txt", "newer");
+    upstream.commit();
+    let theirs = head(&upstream.path());
+    assert_ne!(theirs, head(&folder));
+    assert_eq!(made("behind"), theirs);
+    let own = worktree::create(&folder, "behind").unwrap();
+    assert_eq!(head(&own), theirs, "the same for every agent");
+
+    // A commit of this computer's own is never left out.
+    place.write("local.txt", "not pushed");
+    place.git(&["add", "local.txt"]);
+    place.git(&["commit", "-qm", "local"]);
+    let mine = head(&folder);
+    assert_eq!(made("both"), mine);
+
+    // A branch the remote has never seen, and a remote that is gone.
+    place.git(&["checkout", "-q", "-b", "feature"]);
+    assert_eq!(made("unpushed"), mine);
+    place.git(&["checkout", "-q", "-B", "main", "origin/main~1"]);
+    place.git(&["remote", "set-url", "origin", "/not/there"]);
+    assert_eq!(made("offline"), theirs, "what was fetched last");
+
     // A repository with no remote starts from its own last commit.
-    assert_eq!(claude_base(&upstream.path(), false), "HEAD");
+    assert_eq!(worktree::base(&upstream.path()), "HEAD");
 }

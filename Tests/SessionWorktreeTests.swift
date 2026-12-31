@@ -129,7 +129,7 @@ enum SessionWorktreeTests {
             suite.expect(true, "git is not installed here")
             return
         }
-        suite.expect(SessionWorktrees.state(of: root.path) == .notRepo, "a folder that isn't a repository")
+        suite.expect(SessionFinish.rootOf(root.path) == nil, "a folder that isn't a repository")
         let git = { (arguments: [String]) in
             _ = SessionWorktrees.git(["-c", "user.name=t", "-c", "user.email=t@t"] + arguments, in: root.path)
         }
@@ -137,15 +137,11 @@ enum SessionWorktreeTests {
         git(["init", "-q", "-b", "main"])
         git(["add", "."])
         git(["commit", "-qm", "init"])
-        guard let realRoot = SessionWorktrees.state(of: root.appending(path: "web").path).root else {
+        guard let realRoot = SessionFinish.rootOf(root.appending(path: "web").path) else {
             suite.expect(false, "a folder inside the repository is in it")
             return
         }
-        suite.expect(SessionWorktrees.state(of: realRoot) == .clean(root: realRoot), "a clean checkout")
-        try? "untracked\n".write(to: root.appending(path: "new.txt"), atomically: true, encoding: .utf8)
-        suite.expect(SessionWorktrees.state(of: realRoot) == .clean(root: realRoot), "an untracked file isn't a change from HEAD")
         try? "two\n".write(to: root.appending(path: "web/a.txt"), atomically: true, encoding: .utf8)
-        suite.expect(SessionWorktrees.state(of: realRoot) == .dirty(root: realRoot), "an edited file is")
 
         let first = SessionWorktrees.reserveName(custom: nil, prompt: "Fix login", root: realRoot)
         let second = SessionWorktrees.reserveName(custom: nil, prompt: "Fix login", root: realRoot)
@@ -160,7 +156,7 @@ enum SessionWorktreeTests {
         let status = SessionWorktrees.git(["status", "--porcelain"], in: realRoot)
         let listed = status.map { String(decoding: $0.out, as: UTF8.self) } ?? ""
         suite.expect(!listed.contains(".openbar"), "git status of the repository doesn't list it")
-        SessionWorktrees.excludeOwnFolder(root: realRoot)
+        SessionWorktrees.excludeWorktrees(root: realRoot)
         let exclude = (try? String(contentsOfFile: realRoot + "/.git/info/exclude", encoding: .utf8)) ?? ""
         suite.expect(exclude.components(separatedBy: "/.openbar/").count == 2, "excluded once, however often it's asked")
         guard case .success(let again) = SessionWorktrees.create(root: realRoot, name: first) else {

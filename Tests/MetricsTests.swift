@@ -155,6 +155,7 @@ struct MetricsTests {
                 SessionQuietTests.run(suite)
                 SessionRunningTests.run(suite)
                 SessionWorktreeTests.run(suite)
+                SessionsApartTests.run(suite)
                 WorktreeSetupTests.run(suite)
         SessionFinishTests.run(suite)
         PhoneFinishingTests.run(suite)

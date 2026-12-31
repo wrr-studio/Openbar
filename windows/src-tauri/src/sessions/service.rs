@@ -2699,6 +2699,9 @@ impl Service {
     ) -> Vec<Session> {
         for session in &mut sessions {
             let id = session.id.clone();
+            if session.background.is_some() {
+                super::apart::remember(session);
+            }
             let Some(details) = session.background.as_mut() else {
                 continue;
             };
@@ -7649,11 +7652,11 @@ fn new_session_models(config_home: Option<String>) -> NewSessionModels {
 
 /// Starts Claude Code, Codex or another agent in a folder, in the background
 /// or in the person's terminal, with a model or the agent's default, and an
-/// effort or the model's default (Claude Code and Codex only, #289). With
-/// `worktree`, a folder in a git repository gets the session its own
-/// worktree: Claude Code makes it with `--worktree`, the island makes it for
-/// the rest. A setup command the person set for the repository runs in it
-/// first, on a row of the Scheduled list (#639). "notTrusted", "needsPrompt", "codexNotStarted", "unavailable",
+/// effort or the model's default (Claude Code and Codex only, #289). While
+/// another agent uses the folder, the session gets a git worktree of its own
+/// (#686), unless `same_folder` says to share it. A setup command the person
+/// set for the repository runs in it first, on a row of the Scheduled list
+/// (#639). "notTrusted", "needsPrompt", "codexNotStarted", "unavailable",
 /// "worktreeFailed[: what git said]" or the agent's own words when it didn't
 /// start.
 #[tauri::command]
@@ -7667,8 +7670,7 @@ pub async fn sessions_start(
     agent: Option<String>,
     model: Option<String>,
     effort: Option<String>,
-    worktree: Option<bool>,
-    worktree_name: Option<String>,
+    same_folder: Option<bool>,
     safe_commands: Option<Vec<String>>,
     images: Option<Vec<String>>,
 ) -> Result<Option<String>, ()> {
@@ -7681,9 +7683,9 @@ pub async fn sessions_start(
         agent,
         model,
         effort,
-        worktree: worktree.unwrap_or(false),
-        worktree_name,
+        same_folder: same_folder.unwrap_or(false),
         safe_commands: safe_commands.unwrap_or_default(),
+        from_phone: false,
     };
     let images = images.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
@@ -7717,12 +7719,14 @@ pub(crate) fn phone_start(
         agent: Some(agent.key().to_owned()),
         model: model.map(str::to_owned),
         effort: effort.map(str::to_owned),
-        worktree: false,
-        worktree_name: None,
+        same_folder: false,
         safe_commands: Vec::new(),
+        from_phone: true,
     };
-    // In the folder itself, never a worktree, so there is nothing to set up.
-    launch_session(service, request, images, None)
+    match begin_session(service, request, images, None) {
+        Begun::Failed(why) => Some(why),
+        Begun::Started | Begun::SettingUp => None,
+    }
 }
 
 /// How starting a session went.
@@ -7775,15 +7779,20 @@ fn start_scheduled(
 }
 
 /// Starts a session as New session asked, now or at its scheduled time
-/// (#512, `row`): its own worktree first when it wants one, with the ignored
-/// files copied and the setup command run (#639).
+/// (#512, `row`): in the folder picked, or, while another agent uses that
+/// checkout, in a worktree made for it first (#686), with the ignored files
+/// copied and the setup command run (#639).
 fn begin_session(
     service: &Shared,
     request: super::scheduled::StartRequest,
     images: &[String],
     row: Option<&str>,
 ) -> Begun {
-    use super::{worktree, worktree_setup};
+    use super::{apart, worktree, worktree_setup};
+    // Said before a worktree is made for nothing.
+    if needs_prompt(&request, images) {
+        return Begun::Failed("needsPrompt".to_owned());
+    }
     let launched = |setup: Option<&super::scheduled::Setup>| match launch_session(
         service,
         request.clone(),
@@ -7793,28 +7802,26 @@ fn begin_session(
         None => Begun::Started,
         Some(why) => Begun::Failed(why),
     };
-    let root = request
-        .worktree
-        .then(|| worktree::state(&request.folder).root().map(str::to_owned))
-        .flatten();
-    let Some(root) = root else {
-        return launched(None);
+    let agent = request.agent.as_deref();
+    let agent = agent
+        .and_then(models::Provider::from_key)
+        .unwrap_or(models::Provider::Claude);
+    let seats = || apart::seats(&service.inner.lock().unwrap().sessions);
+    let root = match apart::place(&request.folder, agent, request.same_folder, seats) {
+        apart::Place::Worktree(root) => root,
+        apart::Place::Folder(held) => {
+            let begun = launched(None);
+            if matches!(begun, Begun::Failed(_)) {
+                apart::release(held);
+            }
+            return begun;
+        }
     };
-    // Said before a worktree is made for nothing.
-    if needs_prompt(&request, images) {
-        return Begun::Failed("needsPrompt".to_owned());
-    }
     let set = sessions_folder(service)
         .map(|folder| worktree_setup::settings(&folder, &root))
         .unwrap_or_default();
-    let name = worktree::reserve_name(
-        request.worktree_name.as_deref(),
-        request.prompt.trim(),
-        &root,
-    );
-    let claude = !matches!(request.agent.as_deref(), Some(agent)
-        if agent == "codex"
-            || models::Provider::from_key(agent).is_some_and(|p| p.reports_through_hooks()));
+    let name = worktree::reserve_name(None, request.prompt.trim(), &root);
+    let claude = agent == models::Provider::Claude;
     let own = !set.copy.is_empty() || !set.command.is_empty();
     let claudes = if claude {
         worktree_setup::claude_worktrees(request.config_home.as_deref(), &root)
@@ -7822,7 +7829,8 @@ fn begin_session(
         Default::default()
     };
     // Claude Code makes its own and copies `.worktreeinclude` into it.
-    if claude && (!own || claudes.hook) {
+    if claudes.hook || (claudes.shaped && !own) {
+        worktree::exclude_worktrees(&root);
         return launched(Some(&super::scheduled::Setup {
             name,
             folder: request.folder.clone(),
@@ -7831,8 +7839,7 @@ fn begin_session(
         }));
     }
     let made = if claude {
-        let base = worktree_setup::claude_base(&root, claudes.from_head);
-        worktree::create_for_claude(&root, &name, &base)
+        worktree::create_for_claude(&root, &name)
     } else {
         worktree::create(&root, &name)
     };
@@ -7841,9 +7848,15 @@ fn begin_session(
         Err(said) if said.is_empty() => return Begun::Failed("worktreeFailed".to_owned()),
         Err(said) => return Begun::Failed(format!("worktreeFailed: {said}")),
     };
+    // Not every folder picked is in the commit the worktree starts from.
+    let inside = worktree::inside(&path, &request.folder, &root);
     let setup = super::scheduled::Setup {
-        name: worktree::worktree_name(&path).unwrap_or(name),
-        folder: worktree::inside(&path, &request.folder, &root),
+        name: worktree::last_part(&path).unwrap_or(name),
+        folder: if Path::new(&inside).is_dir() {
+            inside
+        } else {
+            path.clone()
+        },
         base: worktree::head(&path).unwrap_or_default(),
         worktree: path,
         claude,
@@ -7853,9 +7866,9 @@ fn begin_session(
         ..Default::default()
     };
     let setup = with_files(setup, &root, &set.copy);
-    if setup.command.is_empty() && setup.missed.is_empty() {
+    if setup.command.is_empty() && (setup.missed.is_empty() || request.from_phone) {
         let begun = launched(Some(&setup));
-        if claude && matches!(begun, Begun::Failed(_)) {
+        if matches!(begun, Begun::Failed(_)) {
             worktree::take_back(&setup.worktree, &setup.base);
         }
         return begun;
@@ -7865,7 +7878,8 @@ fn begin_session(
 }
 
 /// Puts a worktree just made on its row, `row` or a new one, and runs its
-/// setup command, unless a file couldn't be copied: that asks first.
+/// setup command, unless a file couldn't be copied: that asks first, but
+/// from the phone there is nobody at the row to ask.
 fn show_setup(
     service: &Shared,
     row: Option<&str>,
@@ -7873,7 +7887,7 @@ fn show_setup(
     setup: super::scheduled::Setup,
 ) {
     let stop = Arc::new(AtomicBool::new(false));
-    let reason = (!setup.missed.is_empty()).then_some("copy");
+    let reason = (!setup.missed.is_empty() && !request.from_phone).then_some("copy");
     let id = {
         let mut inner = service.inner.lock().unwrap();
         let t = now();
@@ -7961,6 +7975,13 @@ fn run_setup(
             worktree::take_back(&setup.worktree, &setup.base);
         } else if ending.ok() {
             start_scheduled(&service, &id, request);
+        } else if request.from_phone && !matches!(ending, worktree_setup::Ending::Stopped) {
+            // The person is away from the row that would ask: the agent
+            // starts in its worktree and can finish the setup itself.
+            let taken = service.inner.lock().unwrap().schedule.take_now(&id);
+            if let Some(request) = taken {
+                start_scheduled(&service, &id, request);
+            }
         }
     });
 }
@@ -8107,13 +8128,20 @@ pub async fn sessions_safe_commands(
         .map_err(|_| ())
 }
 
-/// Whether a folder is in a git repository, and whether its checkout has
-/// changes a new worktree won't start with, for the New session page.
+/// Whether an agent already uses a folder, for the New session page: a session
+/// started there now gets a worktree of its own (#686).
 #[tauri::command]
-pub async fn sessions_repo_state(folder: String) -> Result<super::worktree::RepoState, ()> {
-    tauri::async_runtime::spawn_blocking(move || super::worktree::state(&folder))
-        .await
-        .map_err(|_| ())
+pub async fn sessions_folder_use(
+    service: tauri::State<'_, Shared>,
+    folder: String,
+) -> Result<super::apart::FolderUse, ()> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let seats = super::apart::seats(&service.inner.lock().unwrap().sessions);
+        super::apart::folder_use(&folder, &seats)
+    })
+    .await
+    .map_err(|_| ())
 }
 
 /// What new worktrees of a folder's repository get (#639): the files copied
@@ -8126,11 +8154,11 @@ pub async fn sessions_worktree_setup(
 ) -> Result<Option<super::worktree_setup::Overview>, ()> {
     let service = service.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let state = super::worktree::state(&folder);
+        let root = finish::root_of(&folder)?;
         let sessions = sessions_folder(&service)?;
         Some(super::worktree_setup::overview(
             &sessions,
-            state.root()?,
+            &root,
             config_home.as_deref(),
         ))
     })
@@ -8339,6 +8367,19 @@ pub async fn sessions_finish_commit(
     .map_err(|_| finish::Problem::Working)?
 }
 
+/// Notes whose work is on the branch just made for it in the folder itself:
+/// the next session there gets a worktree without it (#686).
+fn note_branch(service: &Shared, session: &str, folder: &str, branch: Option<&str>) {
+    let agent = {
+        let inner = service.inner.lock().unwrap();
+        let session = inner.sessions.iter().find(|s| s.id == session);
+        session.map(|s| s.provider)
+    };
+    if let (Some(name), Some(agent)) = (branch, agent) {
+        super::worktree::note_branch(folder, name, agent);
+    }
+}
+
 pub(crate) fn finish_commit(
     service: &Shared,
     session: &str,
@@ -8348,7 +8389,9 @@ pub(crate) fn finish_commit(
     branch: Option<&str>,
 ) -> Result<String, finish::Problem> {
     let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
-    finish::commit(&folder, head, files, message, branch)
+    let done = finish::commit(&folder, head, files, message, branch);
+    note_branch(service, session, &folder, branch);
+    done
 }
 
 /// Pushes the branch and opens its draft pull request, or the host's page
@@ -8380,7 +8423,9 @@ pub(crate) fn finish_open_pr(
     branch: Option<&str>,
 ) -> Result<finish::Opened, finish::Problem> {
     let (folder, _) = finished_work(service, session).ok_or(finish::Problem::Working)?;
-    with_gh(|gh| finish::open_pr(&folder, head, branch, gh))
+    let done = with_gh(|gh| finish::open_pr(&folder, head, branch, gh));
+    note_branch(service, session, &folder, branch);
+    done
 }
 
 /// The end of a failed check's log.
@@ -8708,16 +8753,22 @@ pub(crate) fn resume_recent(
                 revive_codex(service, &row.id, &prompt, images)
             }
             (Agent::Claude, mode) => {
-                // A fork of a session in its own worktree gets one of its own.
+                // A fork of a session in its own worktree gets one of its
+                // own, and so does one of a folder another agent uses (#686).
                 let root = super::worktree::repository_of(&row.cwd).to_owned();
-                let fork_worktree = (mode == Mode::Fork
-                    && super::worktree::worktree_name(&row.cwd).is_some()
-                    && Path::new(&root).is_dir())
-                .then(|| {
-                    let base = super::worktree::worktree_name(&row.cwd).unwrap_or_default();
+                let own = super::worktree::worktree_name(&row.cwd);
+                let taken = || {
+                    let seats = super::apart::seats(&service.inner.lock().unwrap().sessions);
+                    super::apart::folder_use(&place, &seats).agent.is_some()
+                };
+                let apart =
+                    mode == Mode::Fork && Path::new(&root).is_dir() && (own.is_some() || taken());
+                let fork_worktree = apart.then(|| {
+                    let base = own.as_deref().unwrap_or("session");
+                    super::worktree::exclude_worktrees(&root);
                     super::worktree::reserve_name(Some(&format!("{base}-fork")), "", &root)
                 });
-                if fork_worktree.is_some() {
+                if fork_worktree.is_some() && own.is_some() {
                     place = root;
                 }
                 let arguments = super::recent::arguments(

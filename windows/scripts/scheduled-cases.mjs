@@ -40,7 +40,7 @@ export async function checkScheduled({ send, evaluate, base }) {
     const demo=(await import('/src/sessions/demo.ts')).demoSnapshot();
     const now=Date.now()/1000;
     const request=(agent,prompt)=>({folder:'C:/code/${LONG}',configHome:null,prompt,background:true,agent,
-      model:null,effort:null,worktree:true,worktreeName:null,safeCommands:['npm test']});
+      model:null,effort:null,sameFolder:false,safeCommands:['npm test']});
     const working={...demo.sessions.find(s=>s.id==='d1')??demo.sessions[0],id:'work-512',provider:'claude',
       phase:'generating',project:'${LONG}',acceptsReplies:true,permission:undefined,laterAsks:undefined,
       waitingFor:undefined,ended:undefined};

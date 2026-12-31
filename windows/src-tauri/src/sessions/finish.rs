@@ -506,7 +506,7 @@ fn mark_touched(files: &mut [File], folder: &str, root: &str, keys: &HashSet<u64
 }
 
 fn changed_files(
-    checkout: &Checkout,
+    root: &str,
     folder: &str,
     keys: &HashSet<u64>,
 ) -> Option<(Vec<File>, usize, bool)> {
@@ -520,13 +520,32 @@ fn changed_files(
             "--untracked-files=all",
             "--ignore-submodules=dirty",
         ],
-        &checkout.root,
+        root,
     )
     .filter(|o| o.ok)?;
     let (mut files, left_out, conflict) = parse_status(&output.out);
-    mark_touched(&mut files, folder, &checkout.root, keys);
+    mark_touched(&mut files, folder, root, keys);
     files.sort_by_key(|f| !f.touched);
     Some((files, left_out, conflict))
+}
+
+/// The first of `work`, a session's folder in the checkout at `root` and the
+/// keys of the files it changed, with some of those still uncommitted (#686).
+pub fn left_uncommitted(root: &str, work: &[(&str, &HashSet<u64>)]) -> Option<usize> {
+    if work.is_empty() {
+        return None;
+    }
+    let (files, _, _) = changed_files(root, root, &HashSet::new())?;
+    work.iter().position(|(folder, keys)| {
+        let mut files = files.clone();
+        mark_touched(&mut files, folder, root, keys);
+        files.iter().any(|f| f.touched)
+    })
+}
+
+/// The branch the remote merges into, for the checkout at `root`.
+pub fn default_branch(root: &str) -> Option<String> {
+    Checkout::read(root)?.default
 }
 
 /// The step a checkout is at. Files the session never touched don't hold up
@@ -589,7 +608,7 @@ pub fn status(
     gh: Option<Gh>,
 ) -> Option<Status> {
     let checkout = Checkout::read(folder)?;
-    let (mut files, left_out, conflict) = changed_files(&checkout, folder, keys)?;
+    let (mut files, left_out, conflict) = changed_files(&checkout.root, folder, keys)?;
     let ahead = checkout.ahead();
     let address = checkout.address();
     let host = match (&checkout.remote, &address) {
@@ -693,7 +712,7 @@ fn branch_idea(root: &str, name: &str) -> String {
 /// Everything uncommitted in the checkout, file by file.
 pub fn changes(folder: &str) -> Option<Vec<FileDiff>> {
     let checkout = Checkout::read(folder)?;
-    let (files, _, _) = changed_files(&checkout, folder, &HashSet::new())?;
+    let (files, _, _) = changed_files(&checkout.root, folder, &HashSet::new())?;
     let read = crate::phone::diff::collect(folder).ok()?;
     let mut diffs = file_diff::patch("", &read.patch, None);
     for file in &files {
@@ -848,7 +867,7 @@ pub fn commit(
     }
     let (mut checkout, _hold) = begin(folder, head)?;
     let (files, _, conflict) =
-        changed_files(&checkout, folder, &HashSet::new()).ok_or_else(|| failed(""))?;
+        changed_files(&checkout.root, folder, &HashSet::new()).ok_or_else(|| failed(""))?;
     if conflict || checkout.merging() {
         return Err(Problem::Merging);
     }
