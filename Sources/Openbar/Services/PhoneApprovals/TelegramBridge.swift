@@ -150,6 +150,8 @@ final class TelegramBridge: ObservableObject {
     /// When the bot was last asked whether it has threads on.
     private var threadsCheckedAt: Date?
     private var threadsAskedForSettingsAt: Date?
+    /// Settings' ask is queued or waits for its answer.
+    private var askingThreadsForSettings = false
     private var nextText = 0
     /// A session being started from the phone: its folder, then its agent, then its prompt.
     private struct Starting {
@@ -486,6 +488,7 @@ final class TelegramBridge: ObservableObject {
         poll?.cancel()
         poll = nil
         outbox.removeAll()
+        askingThreadsForSettings = false
         owed = [:]
         api?.close()
         api = nil
@@ -2679,10 +2682,14 @@ final class TelegramBridge: ObservableObject {
     /// clears the hint within seconds without sending anything (#688).
     func checkThreadsForSettings(now: Date = Date()) {
         let linked = link != nil && token != nil
-        guard PhoneThreadsCheck.shouldAsk(linked: linked, threads: threads,
+        guard PhoneThreadsCheck.shouldAsk(linked: linked, threads: threads, asking: askingThreadsForSettings,
                                           lastAskedAt: threadsAskedForSettingsAt, now: now) else { return }
         threadsAskedForSettingsAt = now
-        checkThreads()
+        askingThreadsForSettings = true
+        enqueue { [self] in
+            await refreshThreads()
+            askingThreadsForSettings = false
+        }
     }
 
     /// Asks the bot whether it has threads on; a "no" answer is asked again a

@@ -284,7 +284,10 @@ export function BotChannel(props: { channel: BotKind; status: PhoneStatus; onSta
     const poller = createThreadsPoller(() =>
       invoke<PhoneStatus>("phone_check_threads", { channel }).then((next) => setStatusRef.current(next)),
     );
-    const timer = window.setInterval(() => poller.tick(), THREADS_CHECK_EVERY_MS);
+    // A minimized window shows no hint: the timer waits until it is back.
+    const timer = window.setInterval(() => {
+      if (!document.hidden) poller.tick();
+    }, THREADS_CHECK_EVERY_MS);
     const onFocus = () => poller.focus();
     const onVisible = () => {
       if (!document.hidden) poller.focus();
