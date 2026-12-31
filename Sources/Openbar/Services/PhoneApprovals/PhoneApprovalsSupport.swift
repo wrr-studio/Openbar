@@ -1929,3 +1929,19 @@ final class PhoneAnswerLog: @unchecked Sendable {
 
     func clear() { lock.withLock { entries = [:] } }
 }
+
+/// Settings › Phone's Threaded Mode hint (#688): while it shows, the bot is
+/// asked again every few seconds and once when the window gets the focus back
+/// from BotFather. Never once threads are on, never off the hint, and timer
+/// and focus landing close together count as one ask.
+enum PhoneThreadsCheck {
+    static let every: TimeInterval = 5
+    static let minGap: TimeInterval = 3
+
+    static func shouldAsk(linked: Bool, threads: Bool, lastAskedAt: Date?, now: Date) -> Bool {
+        guard linked, !threads else { return false }
+        guard let lastAskedAt else { return true }
+        let since = now.timeIntervalSince(lastAskedAt)
+        return since >= minGap
+    }
+}

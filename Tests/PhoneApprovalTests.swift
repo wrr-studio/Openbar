@@ -146,6 +146,24 @@ enum PhoneApprovalTests {
             }
         }
 
+        suite.run("phone approvals: checking threaded mode while its hint shows (#688)") {
+            let t0 = Date(timeIntervalSince1970: 10_000)
+            suite.expect(PhoneThreadsCheck.shouldAsk(linked: true, threads: false, lastAskedAt: nil, now: t0),
+                         "an open hint asks at once")
+            suite.expect(!PhoneThreadsCheck.shouldAsk(linked: true, threads: false,
+                                                      lastAskedAt: t0, now: t0.addingTimeInterval(2)),
+                         "focus landing on the timer's heels doesn't ask twice")
+            suite.expect(PhoneThreadsCheck.shouldAsk(linked: true, threads: false,
+                                                     lastAskedAt: t0, now: t0.addingTimeInterval(PhoneThreadsCheck.minGap)),
+                         "after the gap it asks again")
+            suite.expect(!PhoneThreadsCheck.shouldAsk(linked: true, threads: true,
+                                                      lastAskedAt: nil, now: t0.addingTimeInterval(60)),
+                         "threads on: never asked from the hint")
+            suite.expect(!PhoneThreadsCheck.shouldAsk(linked: false, threads: false,
+                                                      lastAskedAt: nil, now: t0.addingTimeInterval(60)),
+                         "unlinked: never asked from the hint")
+        }
+
         suite.run("phone approvals: threads and pictures") {
             let defaults = UserDefaults(suiteName: "com.openbar.tests.phone-topics")!
             defaults.removePersistentDomain(forName: "com.openbar.tests.phone-topics")

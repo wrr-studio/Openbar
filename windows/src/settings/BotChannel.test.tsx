@@ -5,7 +5,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type AwayChannel, resolve } from "../shared/prefs";
 import { AwayChannels, WebhookChannel } from "./AwayChannels";
-import { BotChannel, type BotKind, DEMO, demoStep, type PhoneStatus } from "./BotChannel";
+import {
+  BotChannel,
+  type BotKind,
+  DEMO,
+  demoStep,
+  type PhoneStatus,
+  THREADS_CHECK_MIN_GAP_MS,
+  createThreadsPoller,
+  threadsHintShown,
+} from "./BotChannel";
 import { resetSettings } from "./state";
 
 // Server rendering asks Zustand for its initial snapshot; read the test state.
@@ -197,6 +206,76 @@ describe("Discord's bot in Settings (#497)", () => {
     const setup = render(base, "telegram");
     expect(buttons(setup)).toEqual(["Open BotFather", "How to set it up", "Connect"]);
     expect(buttons(render({ ...base, bot: "openbar_bot" }, "telegram"))).toEqual(["Link a phone", "Forget bot"]);
+  });
+});
+
+describe("rechecking Threaded Mode while the Settings › Phone hint shows (#688)", () => {
+  const tg = (over: Partial<PhoneStatus> = {}): PhoneStatus => ({
+    ...base,
+    bot: "openbar_bot",
+    linked: "Ada",
+    threads: false,
+    ...over,
+  });
+
+  it("runs only while Telegram is linked and its threads hint is showing", () => {
+    expect(threadsHintShown("telegram", tg())).toBe(true);
+    expect(threadsHintShown("telegram", tg({ threads: true }))).toBe(false);
+    expect(threadsHintShown("telegram", tg({ linked: null }))).toBe(false);
+    expect(threadsHintShown("discord", tg())).toBe(false);
+  });
+
+  it("spaces out timer and focus asks, never doubles an in-flight ask, and stops for good on stop", async () => {
+    let clock = 10_000;
+    const pending: Array<() => void> = [];
+    let calls = 0;
+    const poller = createThreadsPoller(
+      () => {
+        calls += 1;
+        return new Promise<void>((resolve) => pending.push(resolve));
+      },
+      () => clock,
+    );
+
+    poller.tick();
+    expect(calls).toBe(1);
+    // Timer and focus landing close together ask once; an unfinished ask isn't doubled.
+    clock += THREADS_CHECK_MIN_GAP_MS - 100;
+    poller.focus();
+    poller.tick();
+    expect(calls).toBe(1);
+
+    // Past the gap, a finished ask lets the next one go.
+    clock += 200;
+    pending.shift()!();
+    await Promise.resolve();
+    poller.focus();
+    expect(calls).toBe(2);
+
+    // A failed ask doesn't wedge the poller.
+    poller.stop();
+    pending.shift()!();
+    await Promise.resolve();
+    clock += 60_000;
+    poller.tick();
+    poller.focus();
+    expect(calls).toBe(2);
+
+    // A throwing ask also recovers on the next tick after the gap.
+    let thrown = 0;
+    let t = 100_000;
+    const flaky = createThreadsPoller(
+      () => {
+        thrown += 1;
+        throw new Error("offline");
+      },
+      () => t,
+    );
+    flaky.tick();
+    t += THREADS_CHECK_MIN_GAP_MS;
+    flaky.tick();
+    expect(thrown).toBe(2);
+    flaky.stop();
   });
 });
 

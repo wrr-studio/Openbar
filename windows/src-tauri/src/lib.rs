@@ -436,6 +436,7 @@ pub fn run() {
             sessions::service::sessions_batch_approvals,
             sessions::service::sessions_clear_batch_approvals,
             phone::phone_status,
+            phone::phone_check_threads,
             phone::phone_use_token,
             phone::phone_start_link,
             phone::phone_cancel_link,

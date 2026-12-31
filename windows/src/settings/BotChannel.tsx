@@ -9,7 +9,7 @@
 // per channel.
 
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t, tf, useLocale } from "../i18n";
 import { inTauri } from "../shared/bridge";
 import type { SessionPrefs } from "../shared/prefs";
@@ -130,6 +130,60 @@ export function useBotStatus(channel: BotKind) {
   return [status, setStatus] as const;
 }
 
+/** How often the bot is asked about Threaded Mode while the hint is on screen (#688). */
+export const THREADS_CHECK_EVERY_MS = 5000;
+/** Timer and focus return close together don't ask twice within this gap. */
+export const THREADS_CHECK_MIN_GAP_MS = 3000;
+
+/** True only while Telegram's "turn Threaded Mode on" hint is showing (#688). */
+export function threadsHintShown(channel: BotKind, status: Pick<PhoneStatus, "linked" | "threads">): boolean {
+  return channel === "telegram" && !!status.linked && !status.threads;
+}
+
+export interface ThreadsPoller {
+  tick(): void;
+  focus(): void;
+  stop(): void;
+}
+
+/**
+ * One scheduler for Settings › Phone's Threaded Mode check (#688): `stop`
+ * silences it for good (when the hint goes or the page closes), a check still
+ * in flight isn't doubled, and `minGapMs` keeps a focus return from landing
+ * right on top of a timer ask. Pure of timers and DOM so tests drive it.
+ */
+export function createThreadsPoller(
+  ask: () => Promise<unknown> | void,
+  now: () => number = () => Date.now(),
+  minGapMs = THREADS_CHECK_MIN_GAP_MS,
+): ThreadsPoller {
+  let stopped = false;
+  let busy = false;
+  let last = Number.NEGATIVE_INFINITY;
+  const run = () => {
+    if (stopped || busy) return;
+    const at = now();
+    if (at - last < minGapMs) return;
+    last = at;
+    busy = true;
+    const settle = () => {
+      busy = false;
+    };
+    try {
+      Promise.resolve(ask()).then(settle, settle);
+    } catch {
+      settle();
+    }
+  };
+  return {
+    tick: run,
+    focus: run,
+    stop: () => {
+      stopped = true;
+    },
+  };
+}
+
 /** A problem code from the app (phone/bridge.rs) in the user's words, in the channel's own where they differ. */
 export function problemText(problem: string, channel: BotKind = "telegram"): string {
   const discord = channel === "discord";
@@ -217,6 +271,34 @@ export function BotChannel(props: { channel: BotKind; status: PhoneStatus; onSta
   const w = words(discord);
   const enabled = prefs[keys.enabled];
   const invite = discord ? status.invite : undefined;
+
+  const setStatusRef = useRef(setStatus);
+  setStatusRef.current = setStatus;
+  const hintShown = threadsHintShown(channel, status);
+  useEffect(() => {
+    if (!hintShown || !inTauri) return;
+    // Settings › Phone is open on this expanded card's hint (#688): ask once
+    // now, then every few seconds and when the window gets focus back from
+    // BotFather. Cleanup stops all of it as soon as the hint goes, the card
+    // folds or the page closes, and nothing is sent to the chat.
+    const poller = createThreadsPoller(() =>
+      invoke<PhoneStatus>("phone_check_threads", { channel }).then((next) => setStatusRef.current(next)),
+    );
+    const timer = window.setInterval(() => poller.tick(), THREADS_CHECK_EVERY_MS);
+    const onFocus = () => poller.focus();
+    const onVisible = () => {
+      if (!document.hidden) poller.focus();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    poller.tick();
+    return () => {
+      poller.stop();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [hintShown, channel]);
 
   const call = async (command: string) => {
     if (!inTauri) {

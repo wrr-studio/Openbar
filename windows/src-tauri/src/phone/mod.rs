@@ -931,6 +931,16 @@ pub fn phone_status(channel: Option<String>) -> Status {
     named(channel).map(|b| b.status()).unwrap_or_default()
 }
 
+/// Settings › Phone's Threaded Mode hint asks again while it shows (#688).
+#[tauri::command]
+pub async fn phone_check_threads(channel: Option<String>) -> Status {
+    blocking(channel, |b| {
+        b.check_threads_for_settings();
+        b.status()
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn phone_use_token(token: String, channel: Option<String>) -> Status {
     blocking(channel, move |b| b.use_token(&token)).await

@@ -332,6 +332,17 @@ struct PhoneChannelSection: View {
                 Link(PhoneApprovalStrings.openBotFather, destination: URL(string: "https://t.me/BotFather")!).font(.caption)
                     .buttonStyle(.link)
             }
+            // Only built while the expanded card shows this hint: leaving it
+            // cancels the loop and the focus watch (#688).
+            .task {
+                while !Task.isCancelled {
+                    bridge.checkThreadsForSettings()
+                    try? await Task.sleep(for: .seconds(PhoneThreadsCheck.every))
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                bridge.checkThreadsForSettings()
+            }
         }
     }
 

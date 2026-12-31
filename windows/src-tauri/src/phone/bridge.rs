@@ -1242,6 +1242,9 @@ pub(super) fn lost_thread(reason: &str) -> bool {
 const THREADS_AGAIN: f64 = 60.0;
 /// How often it is asked while it never answered (a start before the network was up).
 const THREADS_UNKNOWN_AGAIN: f64 = 5.0;
+/// While Settings › Phone shows its Threaded Mode hint, `getMe` is asked again
+/// at most this often so a focus return and the timer don't double up (#688).
+const SETTINGS_THREADS_AGAIN: f64 = 4.0;
 /// How often the island is asked again for a figure it didn't draw in time.
 const FIGURE_AGAIN: f64 = 60.0;
 
@@ -1984,6 +1987,37 @@ impl Bridge {
         };
         if due {
             self.ask_threads(transport);
+        }
+    }
+
+    /// Asks whether Threaded Mode came on for Settings › Phone's hint, which
+    /// polls while it is on screen and asks once more when its window gets the
+    /// focus back from BotFather (#688). Only while linked and threads aren't
+    /// working, and at most once every few seconds, so closing the page (and
+    /// asking nothing from the rest of the app) keeps background traffic at
+    /// what it was. Nothing is sent to the chat: only `getMe`.
+    pub fn check_threads_for_settings(&self) {
+        let transport = {
+            let state = self.state.lock().unwrap();
+            let now = self.host.now();
+            let last_ask = match (state.threads_seen, state.threads_failed) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (Some(a), None) => Some(a),
+                (None, Some(b)) => Some(b),
+                (None, None) => None,
+            };
+            let recent = last_ask.is_some_and(|at| now - at < SETTINGS_THREADS_AGAIN);
+            if state.link.is_none()
+                || state.token.is_none()
+                || (state.threads && !state.threads_refused)
+                || recent
+            {
+                return;
+            }
+            state.transport.clone()
+        };
+        if let Some(transport) = transport {
+            self.ask_threads(transport.as_ref());
         }
     }
 
@@ -11032,6 +11066,79 @@ mod tests {
         bridge.sync();
         flush(&bridge);
         assert_eq!(calls(&transport, "getMe").len(), 1);
+    }
+
+    #[test]
+    fn settings_recheck_finds_threads_on_without_sending_a_message_and_stops() {
+        let (bridge, transport, host) = bridge(400.0);
+        bridge.state.lock().unwrap().transport = Some(transport.clone());
+        *transport.topics.lock().unwrap() = true;
+        later(&host, 10.0);
+        bridge.check_threads_for_settings();
+        assert_eq!(calls(&transport, "getMe").len(), 1);
+        assert!(bridge.status().threads, "BotFather's yes shows right away");
+        assert!(
+            sent_messages(&transport).is_empty()
+                && calls(&transport, "createForumTopic").is_empty(),
+            "only getMe went out, nothing to the chat"
+        );
+        later(&host, 10.0);
+        bridge.check_threads_for_settings();
+        assert_eq!(
+            calls(&transport, "getMe").len(),
+            1,
+            "threads on: not asked again"
+        );
+    }
+
+    #[test]
+    fn settings_recheck_spaces_out_its_asks_and_stops_when_unlinked() {
+        let (bridge, transport, host) = bridge(400.0);
+        bridge.state.lock().unwrap().transport = Some(transport.clone());
+        later(&host, 10.0);
+        bridge.check_threads_for_settings();
+        bridge.check_threads_for_settings();
+        assert_eq!(
+            calls(&transport, "getMe").len(),
+            1,
+            "focus and timer close together ask once"
+        );
+        later(&host, 2.0);
+        bridge.check_threads_for_settings();
+        assert_eq!(
+            calls(&transport, "getMe").len(),
+            1,
+            "still within a few seconds"
+        );
+        later(&host, 3.0);
+        bridge.check_threads_for_settings();
+        assert_eq!(
+            calls(&transport, "getMe").len(),
+            2,
+            "a moment later it asks again"
+        );
+
+        *transport.me_offline.lock().unwrap() = true;
+        later(&host, 10.0);
+        bridge.check_threads_for_settings();
+        assert_eq!(
+            calls(&transport, "getMe").len(),
+            3,
+            "the failed ask still counts for spacing"
+        );
+        later(&host, 1.0);
+        bridge.check_threads_for_settings();
+        assert_eq!(calls(&transport, "getMe").len(), 3);
+        *transport.me_offline.lock().unwrap() = false;
+
+        bridge.unlink();
+        later(&host, 30.0);
+        bridge.check_threads_for_settings();
+        assert_eq!(
+            calls(&transport, "getMe").len(),
+            3,
+            "unlinked: nothing more is asked"
+        );
     }
 
     #[test]
