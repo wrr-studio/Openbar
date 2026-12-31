@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac, Windows and Linux: Kimi Code is found when only its desktop app is installed (#687). The app puts no `kimi` command on the computer, so Openbar added no hooks and its sessions didn't show. Its `config.toml`, which the app writes once you sign in, now counts too.
+- Mac, Windows and Linux: the hint in **Settings › Phone** to turn on Threaded Mode goes away by itself within seconds of turning it on in BotFather (#688). It stayed until Openbar next sent something about a session, which by default it doesn't while you are at the computer. Openbar asks Telegram again only while the hint is on screen, and sends nothing to the chat.
+
 ## [3.21.0] - 2026-12-31
 
 ### Changed
@@ -15,7 +20,6 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- Mac, Windows and Linux: the hint in **Settings › Phone** to turn on Threaded Mode goes away by itself within seconds of turning it on in BotFather (#688). It stayed until Openbar next sent something about a session, which by default it doesn't while you are at the computer. Openbar asks Telegram again only while the hint is on screen, and sends nothing to the chat.
 - Linux: a session Openbar opens in a terminal window takes replies whatever terminal that is, also while the window is behind others. Most terminals let no other program type into them, or only with their window in front, so a session started with New session, or with `/new` in Telegram or Discord, could often only be read from there. Ghostty is now among the terminals a new session opens in.
 - Linux: programs Openbar starts no longer get the libraries of its AppImage. On a system newer than the one the AppImage is built on, Codex, Node, Python, `curl`, ffmpeg and Ghostty could fail to start because of them, and git to reach a server over https.
 - Mac, Windows and Linux: Allow on a Copilot CLI or Gemini CLI card no longer answers another command's prompt that starts the same way (#671). With two commands waiting at once, the card for `git push origin main` could press the key in the prompt for `git push origin main --force`. Where Openbar can read the terminal's screen, it now compares the whole command, file path or address with the prompt before it presses anything. When the prompt cuts it short, as with a very long command or a file deep in folders in Gemini CLI, Openbar presses nothing, and you answer in the terminal.
