@@ -774,7 +774,15 @@ enum SessionHandoffCommands {
         if tool == "cargo", args.contains("--no-run") { return nil }
         if ["pytest", "py.test"].contains(tool), args.contains("--collect-only") || args.contains("--collectonly") || args.contains("--co") { return nil }
         if ["jest", "vitest", "npm", "yarn", "pnpm", "bun"].contains(tool) {
-            if args.contains("--listTests") || args.contains("--watch") || args.contains("--watchAll") { return nil }
+            // Jest and Vitest accept both --watch=true and --watch false.
+            for (i, arg) in args.enumerated() {
+                switch arg {
+                case "--listTests=true", "--watch=true", "--watchAll=true": return nil
+                case "--listTests", "--watch", "--watchAll":
+                    if i + 1 == args.count || args[i + 1] != "false" { return nil }
+                default: continue
+                }
+            }
             if tool == "vitest", sub == "watch" { return nil }
         }
         switch tool {

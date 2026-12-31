@@ -1193,7 +1193,11 @@ fn classify_segment(segment: &str, depth: usize, masked: &mut bool) -> Option<Ch
         || (matches!(
             tool.as_str(),
             "jest" | "vitest" | "npm" | "yarn" | "pnpm" | "bun"
-        ) && (has("--listTests") || has("--watch") || has("--watchAll")))
+        ) && args.iter().enumerate().any(|(i, arg)| match *arg {
+            "--listTests=true" | "--watch=true" | "--watchAll=true" => true,
+            "--listTests" | "--watch" | "--watchAll" => args.get(i + 1) != Some(&"false"),
+            _ => false,
+        }))
         || (tool == "vitest" && first == Some("watch"))
     {
         return None;

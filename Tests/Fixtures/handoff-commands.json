@@ -603,6 +603,54 @@
     {
       "command": "pytest --collectonly",
       "kind": null
+    },
+    {
+      "command": "jest --watchAll=true",
+      "kind": null
+    },
+    {
+      "command": "jest --watchAll=false",
+      "kind": "test"
+    },
+    {
+      "command": "jest --watchAll true",
+      "kind": null
+    },
+    {
+      "command": "jest --watchAll false",
+      "kind": "test"
+    },
+    {
+      "command": "jest --listTests=true",
+      "kind": null
+    },
+    {
+      "command": "jest --listTests=false",
+      "kind": "test"
+    },
+    {
+      "command": "jest --listTests true",
+      "kind": null
+    },
+    {
+      "command": "jest --listTests false",
+      "kind": "test"
+    },
+    {
+      "command": "vitest --watch=true",
+      "kind": null
+    },
+    {
+      "command": "vitest --watch=false",
+      "kind": "test"
+    },
+    {
+      "command": "vitest --watch true",
+      "kind": null
+    },
+    {
+      "command": "vitest --watch false",
+      "kind": "test"
     }
   ]
 }
