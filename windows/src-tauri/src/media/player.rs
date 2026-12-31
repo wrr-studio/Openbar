@@ -59,6 +59,8 @@ fn pick(windows: &[Candidate], source: &str, track: &str) -> Option<isize> {
     own.iter()
         .find(|w| super::names_track(&w.title, track))
         .or_else(|| own.iter().find(|w| w.app.eq_ignore_ascii_case(source)))
+        // A profile's window before a web app's, which plays under its own ID.
+        .or_else(|| own.iter().find(|w| w.app.contains(".UserData.")))
         .or_else(|| own.first())
         .map(|w| w.handle)
 }
@@ -275,6 +277,17 @@ mod tests {
         // The song's tab is behind another: the browser still comes forward.
         assert_eq!(pick(&windows, "Chrome", "Else"), Some(1));
         assert_eq!(pick(&windows[1..], "Chrome", ""), Some(2));
+    }
+
+    #[test]
+    fn a_profiles_window_wins_over_a_web_apps() {
+        let windows = [
+            window(1, "Chrome._crx_abc", "Gmail"),
+            window(2, "Chrome.UserData.Profile1", "News - Google Chrome"),
+        ];
+        assert_eq!(pick(&windows, "Chrome", "Song"), Some(2));
+        let private = [window(3, "308046B0AF4A39CB;PrivateBrowsingAUMID", "News")];
+        assert_eq!(pick(&private, "308046B0AF4A39CB", "Song"), Some(3));
     }
 
     #[test]
