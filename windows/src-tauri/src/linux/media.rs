@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager as _, Runtime};
 use zbus::blocking::{Connection, Proxy, connection::Builder};
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
-use super::{Command, NowPlaying, Playback, Shared, Source, is_music_app};
+use super::{Command, NowPlaying, Playback, Shared, Source, is_music_app, names_track};
 
 const PREFIX: &str = "org.mpris.MediaPlayer2.";
 const ROOT: &str = "org.mpris.MediaPlayer2";
@@ -758,11 +758,19 @@ fn raise(connection: &Connection, player: &Seen) -> bool {
     {
         return true;
     }
-    owner_pid(connection, name).is_some_and(|pid| crate::linux::x11::raise(&[pid], ""))
+    // The window showing the song first, when the browser has several.
+    let shows = |title: &str| names_track(title, &player.state.track.title);
+    owner_pid(connection, name).is_some_and(|pid| crate::linux::x11::raise_titled(&[pid], shows))
+        // From Flatpak: the pid is of the proxy between the sandbox and the bus.
+        || crate::linux::x11::raise_app(&player.entry.app, shows)
+        // Brave plays as `com.brave.Browser` in windows of `brave-browser`.
+        || gio::DesktopAppInfo::new(&format!("{}.desktop", player.entry.app))
+            .and_then(|info| info.startup_wm_class())
+            .is_some_and(|class| crate::linux::x11::raise_app(&class, shows))
 }
 
 /// Raises the player if it runs, else starts it, but only if the menu offered it.
-pub fn open_player(source: &str) -> bool {
+pub fn open_player(source: &str, _track: &str) -> bool {
     if !valid_source(source) {
         return false;
     }
@@ -976,7 +984,7 @@ mod tests {
         ] {
             assert!(!valid_source(bad), "{bad:?}");
         }
-        assert!(!open_player("not-in-the-menu-at-all"));
+        assert!(!open_player("not-in-the-menu-at-all", ""));
     }
 
     // The reader against a bus: a private `dbus-daemon` and players written
@@ -1347,6 +1355,6 @@ mod tests {
         let (_, at) = state(&mut entries);
         assert!((at - 20.0).abs() < 2.0, "seek landed at {at}");
         println!("controlled {chosen}: toggle twice and seek to 20 s, now at {at:.1} s");
-        println!("open_player({chosen}) -> {}", open_player(&chosen));
+        println!("open_player({chosen}) -> {}", open_player(&chosen, ""));
     }
 }

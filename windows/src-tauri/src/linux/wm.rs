@@ -314,22 +314,23 @@ pub fn bring_forward(id: u64) -> bool {
     true
 }
 
-/// Focuses the window of the nearest program in `pids`, picked as on X11.
-pub fn raise(pids: &[u32], cwd: &str) -> bool {
+/// Focuses the window `choose` picks, as on X11.
+pub fn raise(choose: impl FnOnce(&[super::x11::Candidate]) -> Option<u32>) -> bool {
     let Some(all) = toplevels() else {
         return false;
     };
-    // `x11::pick` names a window by an X id; here it is the place in the list.
+    // `x11` names a window by an X id; here it is the place in the list.
     let candidates: Vec<super::x11::Candidate> = all
         .iter()
         .enumerate()
         .map(|(i, t)| super::x11::Candidate {
             window: i as u32,
             pid: t.pid,
+            app: t.app_id.clone(),
             title: t.title.clone(),
         })
         .collect();
-    super::x11::pick(&candidates, pids, cwd)
+    choose(&candidates)
         .and_then(|i| all.get(i as usize))
         .is_some_and(|t| focus(t.id))
 }

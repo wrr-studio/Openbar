@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
-use x11rb::properties::WmHints;
+use x11rb::properties::{WmClass, WmHints};
 use x11rb::protocol::Event;
 use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
 use x11rb::protocol::xproto::{
@@ -23,26 +23,47 @@ use x11rb::rust_connection::RustConnection;
 pub struct Candidate {
     pub window: Window,
     pub pid: u32,
+    /// Its class, or on Wayland its app ID.
+    pub app: String,
     pub title: String,
 }
 
-/// The window to raise: of the program nearest the session in `pids`, then
-/// one whose title names the folder, then the topmost. `windows` runs from
-/// the bottom of the stack to the top.
-pub fn pick(windows: &[Candidate], pids: &[u32], cwd: &str) -> Option<Window> {
-    let folder = cwd
-        .trim_end_matches('/')
+/// Whether a window's title names the folder at the end of `cwd`.
+fn names_folder(title: &str, cwd: &str) -> bool {
+    cwd.trim_end_matches('/')
         .rsplit('/')
         .next()
-        .filter(|f| !f.is_empty());
-    pids.iter().find_map(|pid| {
-        let own: Vec<_> = windows.iter().filter(|w| w.pid == *pid).collect();
-        own.iter()
-            .rev()
-            .find(|w| folder.is_some_and(|f| w.title.contains(f)))
-            .or_else(|| own.last())
-            .map(|w| w.window)
-    })
+        .is_some_and(|folder| !folder.is_empty() && title.contains(folder))
+}
+
+/// The window to raise: of the program nearest the session in `pids`, then
+/// one with a `wanted` title, then the topmost. `windows` runs from the
+/// bottom of the stack to the top.
+fn pick(windows: &[Candidate], pids: &[u32], wanted: impl Fn(&str) -> bool) -> Option<Window> {
+    pids.iter()
+        .find_map(|pid| best(windows, |w| w.pid == *pid, &wanted))
+}
+
+/// The same among the windows of the app `app`, whatever their pid.
+fn pick_app(windows: &[Candidate], app: &str, wanted: impl Fn(&str) -> bool) -> Option<Window> {
+    best(
+        windows,
+        |w| !app.is_empty() && w.app.eq_ignore_ascii_case(app),
+        wanted,
+    )
+}
+
+fn best(
+    windows: &[Candidate],
+    mine: impl Fn(&Candidate) -> bool,
+    wanted: impl Fn(&str) -> bool,
+) -> Option<Window> {
+    let own: Vec<_> = windows.iter().filter(|w| mine(w)).collect();
+    own.iter()
+        .rev()
+        .find(|w| wanted(&w.title))
+        .or_else(|| own.last())
+        .map(|w| w.window)
 }
 
 pub fn atom(connection: &RustConnection, name: &str) -> Option<Atom> {
@@ -252,10 +273,26 @@ pub fn active_pid() -> Option<u32> {
     pid_of(&connection, window, atom(&connection, "_NET_WM_PID")?)
 }
 
-/// Raises the window of the nearest program in `pids` that has one.
+/// Raises the window of the nearest program in `pids` that has one, the one
+/// naming the folder `cwd` first.
 pub fn raise(pids: &[u32], cwd: &str) -> bool {
+    raise_titled(pids, |title| names_folder(title, cwd))
+}
+
+/// The same, with a `wanted` title first.
+pub fn raise_titled(pids: &[u32], wanted: impl Fn(&str) -> bool) -> bool {
+    raise_picked(|windows| pick(windows, pids, wanted))
+}
+
+/// Raises a window of the app `app`, one with a `wanted` title first. For a
+/// program in a sandbox, whose windows carry a pid that means nothing outside.
+pub fn raise_app(app: &str, wanted: impl Fn(&str) -> bool) -> bool {
+    raise_picked(|windows| pick_app(windows, app, wanted))
+}
+
+fn raise_picked(choose: impl FnOnce(&[Candidate]) -> Option<Window>) -> bool {
     if super::wm::available() {
-        return super::wm::raise(pids, cwd);
+        return super::wm::raise(choose);
     }
     let Ok((connection, screen)) = RustConnection::connect(None) else {
         return false;
@@ -275,18 +312,28 @@ pub fn raise(pids: &[u32], cwd: &str) -> bool {
     let windows: Vec<Candidate> = cardinals(&connection, root, stacking, AtomEnum::WINDOW)
         .into_iter()
         .filter_map(|window| {
-            let pid = *cardinals(&connection, window, pid, AtomEnum::CARDINAL).first()?;
             Some(Candidate {
                 window,
-                pid,
+                pid: pid_of(&connection, window, pid)?,
+                app: class(&connection, window),
                 title: title(&connection, window, name, utf8),
             })
         })
         .collect();
-    let Some(window) = pick(&windows, pids, cwd) else {
+    let Some(window) = choose(&windows) else {
         return false;
     };
     activate(&connection, root, active, window)
+}
+
+/// The window's class, the second of the two names in `WM_CLASS`.
+fn class(connection: &RustConnection, window: Window) -> String {
+    WmClass::get(connection, window)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .flatten()
+        .map(|names| String::from_utf8_lossy(names.class()).into_owned())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -297,22 +344,48 @@ mod tests {
         Candidate {
             window,
             pid,
+            app: String::new(),
             title: title.into(),
         }
+    }
+
+    // Chrome from Flathub: its windows say pid 2, its player's pid is
+    // xdg-dbus-proxy's (#694).
+    #[test]
+    fn a_sandboxed_app_is_found_by_its_class() {
+        let of = |app: &str, w: Candidate| Candidate {
+            app: app.into(),
+            ..w
+        };
+        let windows = [
+            of("Google-chrome", w(1, 2, "Song - YouTube - Google Chrome")),
+            of("Google-chrome", w(2, 2, "Mail - Google Chrome")),
+            of("Brave-browser", w(3, 2, "Song - Brave")),
+            w(4, 9, "Song"),
+        ];
+        let song = |title: &str| title.contains("Song");
+        assert_eq!(pick(&windows, &[4165], song), None);
+        assert_eq!(pick_app(&windows, "google-chrome", song), Some(1));
+        assert_eq!(pick_app(&windows, "google-chrome", |_| false), Some(2));
+        assert_eq!(pick_app(&windows, "firefox", song), None);
+        assert_eq!(pick_app(&windows, "", song), None);
     }
 
     #[test]
     fn the_nearest_program_wins_and_the_topmost_of_its_windows() {
         let windows = [w(1, 10, "a"), w(2, 20, "b"), w(3, 20, "c")];
-        assert_eq!(pick(&windows, &[30, 20, 10], "/x/app"), Some(3));
-        assert_eq!(pick(&windows, &[10, 20], "/x/app"), Some(1));
-        assert_eq!(pick(&windows, &[99], "/x/app"), None);
+        assert_eq!(pick(&windows, &[30, 20, 10], |_| false), Some(3));
+        assert_eq!(pick(&windows, &[10, 20], |_| false), Some(1));
+        assert_eq!(pick(&windows, &[99], |_| false), None);
     }
 
     #[test]
     fn a_title_naming_the_folder_beats_the_stack() {
         let windows = [w(1, 20, "~/work/app"), w(2, 20, "~/other")];
-        assert_eq!(pick(&windows, &[20], "/home/me/work/app/"), Some(1));
+        let folder = |cwd: &'static str| move |title: &str| names_folder(title, cwd);
+        assert_eq!(pick(&windows, &[20], folder("/home/me/work/app/")), Some(1));
+        assert_eq!(pick(&windows, &[20], folder("/x/none")), Some(2));
+        assert_eq!(pick(&windows, &[20], folder("")), Some(2));
     }
 
     /// By hand on a live X server: OPENBAR_RAISE_PIDS=12,34 cargo test live_raise -- --ignored
