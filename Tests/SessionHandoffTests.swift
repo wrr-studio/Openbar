@@ -30,7 +30,7 @@ enum SessionHandoffTests {
     // MARK: Fixtures
 
     private struct CommandFixture: Decodable {
-        struct Case: Decodable { let command: String; let kind: String? }
+        struct Case: Decodable { let command: String; let kind: String?; let unknown: Bool? }
         let cases: [Case]
     }
 
@@ -52,6 +52,13 @@ enum SessionHandoffTests {
         for item in fixture.cases {
             let kind = SessionHandoffCommands.classify(item.command)?.rawValue
             suite.expect(kind == item.kind, "\(item.command.debugDescription): got \(kind ?? "nil"), expected \(item.kind ?? "nil")")
+            guard let unknown = item.unknown, let mark = SessionHandoffMark.of(
+                tool: "Bash", input: ["command": item.command], previews: false
+            ) else { continue }
+            var ledger = SessionHandoffLedger()
+            ledger.started(tool: "c", mark)
+            ledger.finished(tool: "c", failed: false, exitCode: 0)
+            suite.expect(ledger.checks.first?.outcome == (unknown ? .unknown : .passed), item.command)
         }
         // Where the spec left it open, as the Rust side reads them.
         let agreed: [(String, SessionHandoff.CheckKind?)] = [

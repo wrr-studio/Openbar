@@ -128,10 +128,12 @@ struct SessionHandoffMark: Equatable {
     /// The mark for a shell command, or nil when it runs no check. A command
     /// a shell is handed (`bash -lc '…'`) is named and told apart by itself.
     static func check(_ command: String, previews: Bool) -> SessionHandoffMark? {
-        guard let kind = SessionHandoffCommands.classify(command) else { return nil }
+        var masked = false
+        guard let kind = SessionHandoffCommands.classify(command, masked: &masked) else { return nil }
         let inner = SessionHandoffCommands.inner(command)
         return SessionHandoffMark(check: kind, key: SessionHandoffCommands.key(inner),
-                                  label: previews ? SessionHandoffCommands.label(inner) : nil)
+                                  label: previews ? SessionHandoffCommands.label(inner) : nil,
+                                  unknownOutcome: masked)
     }
 
     /// Without previews only the kind and the keys stay.
@@ -499,15 +501,23 @@ enum SessionHandoffCommands {
     }
 
     static func classify(_ command: String) -> SessionHandoff.CheckKind? {
-        classify(command, depth: 0)
+        var masked = false
+        return classify(command, masked: &masked)
     }
 
     /// Shells nested in shells are followed this deep.
     private static let depthLimit = 4
 
-    private static func classify(_ command: String, depth: Int) -> SessionHandoff.CheckKind? {
-        for segment in segments(command) {
-            if let kind = kind(of: segment, depth: depth) { return kind }
+    static func classify(_ command: String, depth: Int = 0, masked: inout Bool) -> SessionHandoff.CheckKind? {
+        let parts = split(command)
+        for (i, part) in parts.enumerated() {
+            guard let kind = kind(of: part.text, depth: depth, masked: &masked) else { continue }
+            // A fallback may never run. After a check only && preserves a failure
+            // all the way to the exit status reported by the shell.
+            if part.before == "||" || parts.dropFirst(i + 1).contains(where: { $0.before != "&&" }) {
+                masked = true
+            }
+            return kind
         }
         return nil
     }
@@ -515,14 +525,22 @@ enum SessionHandoffCommands {
     /// The command's parts between `&&`, `||`, `;`, `|` and line ends.
     /// Quoted words never split, so `git commit -m "a && b"` is one part.
     static func segments(_ command: String) -> [String] {
-        var parts: [String] = []
+        split(command).map { $0.text }
+    }
+
+    private static func split(_ command: String) -> [(text: String, before: String)] {
+        var parts: [(String, String)] = []
+        var before = ""
         var current = String.UnicodeScalarView()
         var quote: Unicode.Scalar?
         let scalars = Array(command.unicodeScalars)
         var index = 0
-        func close() {
+        func close(_ separator: String = "") {
             let part = String(current).trimmingCharacters(in: .whitespaces)
-            if !part.isEmpty { parts.append(part) }
+            if !part.isEmpty {
+                parts.append((part, before))
+                before = separator
+            }
             current = String.UnicodeScalarView()
         }
         while index < scalars.count {
@@ -544,10 +562,10 @@ enum SessionHandoffCommands {
                 quote = scalar
                 current.append(scalar)
             case "&" where next == "&", "|" where next == "|":
-                close()
+                close(scalar == "&" ? "&&" : "||")
                 index += 1
             case ";", "|", "\n", "\r":
-                close()
+                close(String(scalar))
             default:
                 current.append(scalar)
             }
@@ -669,9 +687,37 @@ enum SessionHandoffCommands {
         return current
     }
 
-    static func kind(of segment: String) -> SessionHandoff.CheckKind? { kind(of: segment, depth: 0) }
+    // Only exec and compose run/exec have a named container or service before
+    // the command. A detached invocation reports startup, not a check result.
+    private static func dockerCommand(_ words: [String]) -> [String]? {
+        var rest = words.dropFirst()
+        let compose = rest.first == "compose"
+        if compose {
+            rest = rest.dropFirst()
+            let values: Set<String> = ["-f", "--file", "-p", "--project-name", "--profile", "--project-directory", "--env-file"]
+            while let arg = rest.first, arg.hasPrefix("-") {
+                if arg == "--dry-run" || arg == "--help" { return nil }
+                rest = rest.dropFirst(values.contains(arg) ? 2 : 1)
+            }
+        }
+        guard rest.first == "exec" || (compose && rest.first == "run") else { return nil }
+        rest = rest.dropFirst()
+        let values: Set<String> = ["-e", "--env", "--env-file", "-u", "--user", "-w", "--workdir", "--index",
+                                   "--name", "-v", "--volume", "-p", "--publish", "-l", "--label", "--pull"]
+        while let arg = rest.first, arg.hasPrefix("-") {
+            if ["-d", "--detach", "--detach=true", "--help", "--dry-run", "--entrypoint"].contains(arg)
+                || arg.hasPrefix("--entrypoint=") { return nil }
+            rest = rest.dropFirst(values.contains(arg) ? 2 : 1)
+        }
+        return rest.count >= 2 ? Array(rest.dropFirst()) : nil
+    }
 
-    private static func kind(of segment: String, depth: Int) -> SessionHandoff.CheckKind? {
+    static func kind(of segment: String) -> SessionHandoff.CheckKind? {
+        var masked = false
+        return kind(of: segment, depth: 0, masked: &masked)
+    }
+
+    private static func kind(of segment: String, depth: Int, masked: inout Bool) -> SessionHandoff.CheckKind? {
         var words = words(segment)
         while let first = words.first, isAssignment(first) { words.removeFirst() }
         // Wrappers that only run the command after them.
@@ -679,7 +725,11 @@ enum SessionHandoffCommands {
         while unwrapped, let first = words.first {
             unwrapped = false
             let tool = base(first)
-            if wrappers.contains(tool) {
+            if tool == "docker" {
+                guard let command = dockerCommand(words) else { return nil }
+                words = command
+                unwrapped = true
+            } else if wrappers.contains(tool) {
                 words.removeFirst()
                 let values = wrapperValues[tool] ?? []
                 while let next = words.first, next.hasPrefix("-") || (tool == "env" && isAssignment(next)) {
@@ -711,13 +761,22 @@ enum SessionHandoffCommands {
         }
         // A shell handed a command runs that command.
         if let command = shellCommand(words) {
-            return depth < depthLimit ? classify(command, depth: depth + 1) : nil
+            return depth < depthLimit ? classify(command, depth: depth + 1, masked: &masked) : nil
         }
         guard let first = words.first else { return nil }
         let tool = base(first)
         let args = Array(words.dropFirst())
         let plain = args.filter { !$0.hasPrefix("-") && !$0.hasPrefix("+") }
         let sub = plain.first
+        // Discovery, compilation without execution and explicit watch modes
+        // do not report a completed test run. Bare vitest can run once in CI.
+        if args.contains("--help") { return nil }
+        if tool == "cargo", args.contains("--no-run") { return nil }
+        if ["pytest", "py.test"].contains(tool), args.contains("--collect-only") || args.contains("--collectonly") || args.contains("--co") { return nil }
+        if ["jest", "vitest", "npm", "yarn", "pnpm", "bun"].contains(tool) {
+            if args.contains("--listTests") || args.contains("--watch") || args.contains("--watchAll") { return nil }
+            if tool == "vitest", sub == "watch" { return nil }
+        }
         switch tool {
         case "npm", "yarn", "pnpm", "bun":
             return packageScript(tool, args)
