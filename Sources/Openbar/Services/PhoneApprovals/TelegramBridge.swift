@@ -149,6 +149,9 @@ final class TelegramBridge: ObservableObject {
     private var madeAt: [String: Date] = [:]
     /// When the bot was last asked whether it has threads on.
     private var threadsCheckedAt: Date?
+    private var threadsAskedForSettingsAt: Date?
+    /// Settings' ask is queued or waits for its answer.
+    private var askingThreadsForSettings = false
     private var nextText = 0
     /// A session being started from the phone: its folder, then its agent, then its prompt.
     private struct Starting {
@@ -485,6 +488,7 @@ final class TelegramBridge: ObservableObject {
         poll?.cancel()
         poll = nil
         outbox.removeAll()
+        askingThreadsForSettings = false
         owed = [:]
         api?.close()
         api = nil
@@ -522,6 +526,7 @@ final class TelegramBridge: ObservableObject {
         albumFlush = [:]
         madeAt = [:]
         threadsCheckedAt = nil
+        threadsAskedForSettingsAt = nil
         spoken = [:]
         steps = [:]
         stepsCheck?.cancel()
@@ -2669,6 +2674,21 @@ final class TelegramBridge: ObservableObject {
     private func checkThreads() {
         enqueue { [self] in
             await refreshThreads()
+        }
+    }
+
+    /// Settings › Phone's hint is showing: asks `getMe` again, a few seconds
+    /// between two asks at most, so turning Threaded Mode on in BotFather
+    /// clears the hint within seconds without sending anything (#688).
+    func checkThreadsForSettings(now: Date = Date()) {
+        let linked = link != nil && token != nil
+        guard PhoneThreadsCheck.shouldAsk(linked: linked, threads: threads, asking: askingThreadsForSettings,
+                                          lastAskedAt: threadsAskedForSettingsAt, now: now) else { return }
+        threadsAskedForSettingsAt = now
+        askingThreadsForSettings = true
+        enqueue { [self] in
+            await refreshThreads()
+            askingThreadsForSettings = false
         }
     }
 

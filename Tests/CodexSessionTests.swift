@@ -1209,7 +1209,9 @@ enum CodexSessionTests {
         daemon.send(["id": resume?["id"] ?? 0, "result": ["thread": t1]])
         suite.expect(eventually { client.snapshot(now: Date(), previews: false).sessions.map(\.id) == ["t1", "t2"] },
                      "the island shows the person's threads, not Codex's helpers")
-        suite.expect(client.owns("t3") && client.owns("t1") && !client.owns("nope"), "the client owns its threads")
+        // The helper's answer comes last and is never shown, so the list above doesn't wait for it.
+        suite.expect(eventually { client.owns("t3") } && client.owns("t1") && !client.owns("nope"),
+                     "the client owns its threads")
         let shown = client.snapshot(now: Date(), previews: true).sessions
         suite.expect(shown.first?.phase == .generating && shown.first?.name == "Fix login" && shown.first?.title == "fix it"
                          && shown.first?.provider == .codex, "the joined thread works")

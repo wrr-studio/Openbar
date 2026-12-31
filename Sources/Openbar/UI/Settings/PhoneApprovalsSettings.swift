@@ -84,6 +84,7 @@ struct PhoneApprovalsSettings: View {
 struct PhoneChannelSection: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var bridge: TelegramBridge
+    @ObservedObject private var window = SettingsWindowVisibility.shared
     @AppStorage private var enabled: Bool
     @AppStorage private var hideCode: Bool
     @AppStorage private var events: String
@@ -331,6 +332,19 @@ struct PhoneChannelSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Link(PhoneApprovalStrings.openBotFather, destination: URL(string: "https://t.me/BotFather")!).font(.caption)
                     .buttonStyle(.link)
+            }
+            // Only built while the expanded card shows this hint: leaving it
+            // cancels the loop and the focus watch (#688). A closed Settings
+            // window keeps its page, so its visibility stops them too.
+            .task(id: window.isVisible) {
+                while window.isVisible, !Task.isCancelled {
+                    bridge.checkThreadsForSettings()
+                    try? await Task.sleep(for: .seconds(PhoneThreadsCheck.every))
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                guard window.isVisible else { return }
+                bridge.checkThreadsForSettings()
             }
         }
     }
