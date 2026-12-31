@@ -5907,8 +5907,10 @@ pub mod installer {
 
     /// Whether the agent is installed: its command (as New session finds
     /// it), or Cursor's or Antigravity's app; for Pi, its command and the folder Pi makes on
-    /// first run, since other tools take the name `pi` too. A folder like
-    /// `.gemini` or `.copilot` is not enough: other apps make those too.
+    /// first run, since other tools take the name `pi` too; for Kimi Code, its
+    /// `config.toml` too, which the desktop app makes without putting `kimi` on
+    /// the PATH (#687). A folder like `.gemini` or `.copilot` is not enough:
+    /// other apps make those too.
     pub fn is_present(provider: Provider, home: &Path) -> bool {
         if super::command_name(provider)
             .and_then(crate::agent_usage::agent_executable)
@@ -5977,6 +5979,12 @@ pub mod installer {
         // OpenClaw's command can sit where Node's version manager put it; the config its setup makes says it's there.
         if provider == Provider::Openclaw {
             return super::super::openclaw::config(home).is_file();
+        }
+        // The Kimi Code app keeps its own runtime and puts no `kimi` on the
+        // PATH; the `config.toml` it writes (in `KIMI_CODE_HOME` or
+        // `~/.kimi-code`) says it ran here, never made by asking (#687).
+        if provider == Provider::Kimi {
+            return super::super::kimi::config(home).is_file();
         }
         if provider == Provider::Zcode {
             return zcode_apps(home).iter().any(|p| p.is_file());
@@ -11707,6 +11715,37 @@ mod tests {
         assert!(installer::FOLDERS_BY_HAND.contains(&Provider::Kilo));
         // Kilo's config folder, made by kilo or an extension's engine on first run, says it's here.
         assert!(installer::is_present(Provider::Kilo, &home));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn kimi_code_is_found_by_its_config_when_only_the_app_is_installed() {
+        if std::env::var_os("KIMI_CODE_HOME").is_some()
+            || super::command_name(Provider::Kimi)
+                .and_then(crate::agent_usage::agent_executable)
+                .is_some()
+        {
+            return;
+        }
+        let home = std::env::temp_dir().join(format!("ob-kimi-present-{}", rand_id()));
+        std::fs::create_dir_all(&home).unwrap();
+        // Nothing there, and checking makes nothing: `.kimi-code` isn't created.
+        assert!(!installer::is_present(Provider::Kimi, &home));
+        assert!(!home.join(".kimi-code").exists());
+        // The folder alone doesn't say it ran.
+        std::fs::create_dir_all(home.join(".kimi-code")).unwrap();
+        assert!(!installer::is_present(Provider::Kimi, &home));
+        // The config the Kimi Code app writes is enough, and hooks get planned in.
+        let config = home.join(".kimi-code").join("config.toml");
+        std::fs::write(&config, "model = \"k3\"\n").unwrap();
+        assert!(installer::is_present(Provider::Kimi, &home));
+        let (install, remove) =
+            installer::plan(&[Provider::Kimi], &std::collections::HashSet::new(), |_| {
+                installer::State::Missing
+            });
+        assert!(install.contains(&Provider::Kimi) && remove.is_empty());
+        std::fs::remove_file(&config).unwrap();
+        assert!(!installer::is_present(Provider::Kimi, &home));
         let _ = std::fs::remove_dir_all(&home);
     }
 

@@ -476,5 +476,15 @@ enum KimiAgentTests {
         suite.expect(NotchHookAgentMarkPaths.mark(.kimi)?.layers.count == 2
                      && NotchHookAgentMarkPaths.kimiHead.hasPrefix("M"),
                      "its mark draws: the head with its dot, and the bar")
+        let config = AgentKimi.config(home: home).path
+        let defaultConfig = home.appending(path: ".kimi-code/config.toml").path
+        suite.expect(AgentHookInstaller.isPresent(.kimi, home: home, path: nil,
+                                                  isExecutable: { _ in false }, exists: { $0 == config })
+                     && !AgentHookInstaller.isPresent(.kimi, home: home, path: nil,
+                                                     isExecutable: { _ in false }, exists: { _ in false })
+                     && !AgentHookInstaller.isPresent(.kimi, home: home, path: nil,
+                                                     isExecutable: { _ in false }, exists: { $0.hasSuffix(".kimi-code") })
+                     && (ProcessInfo.processInfo.environment["KIMI_CODE_HOME"] != nil || config == defaultConfig),
+                     "with no kimi command, config.toml says Kimi Code is installed, its folder alone doesn't (#687)")
     }
 }

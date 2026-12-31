@@ -246,7 +246,8 @@ enum AgentHookInstaller {
     /// Whether the agent is installed: its command on the login shell's
     /// `PATH` or where its installers put it, or, for Cursor, OpenCode and
     /// Google Antigravity, their app; for Pi, its command and the folder Pi
-    /// makes on first run.
+    /// makes on first run; for Kimi Code, its `config.toml` too, which the
+    /// desktop app makes without putting `kimi` on the PATH (#687).
     /// A folder like `~/.gemini` or `~/.copilot` is not enough: other apps
     /// (Antigravity, VS Code) make those too.
     static func isPresent(_ provider: ClaudeSessionProvider, home: URL, path: String?,
@@ -273,6 +274,10 @@ enum AgentHookInstaller {
         }
         // OpenClaw's command can sit where Node's version manager put it; the folder its setup makes says it's there.
         if provider == .openclaw, exists(AgentOpenClaw.config(home: home).path) {
+            return true
+        }
+        // The Kimi Code app carries its own runtime and puts no `kimi` on PATH; its config says it ran (#687).
+        if provider == .kimi, exists(AgentKimi.config(home: home).path) {
             return true
         }
         // dsh can sit where Node's version manager put it, and its Desktop app carries its own; the home every dsh makes says it's here.
