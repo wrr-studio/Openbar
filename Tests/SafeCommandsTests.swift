@@ -82,11 +82,11 @@ enum SafeCommandsTests {
             defer { defaults.removePersistentDomain(forName: "com.openbar.tests.new-session") }
             defaults.removePersistentDomain(forName: "com.openbar.tests.new-session")
             let start = Date(timeIntervalSince1970: 1_800_000_000)
-            var choices = NewSessionChoices(agent: "codex", models: ["codex": "gpt-x"], worktree: false, background: false,
+            var choices = NewSessionChoices(agent: "codex", models: ["codex": "gpt-x"], background: false,
                                             safe: true, safeOff: ["git log"], safeCustom: ["make check"])
             NewSessionChoiceStore.save(choices, for: "/w/a", now: start, defaults)
             let read = NewSessionChoiceStore.load("/w/a", defaults)
-            suite.expect(read?.agent == "codex" && read?.safeCustom == ["make check"] && read?.worktree == false
+            suite.expect(read?.agent == "codex" && read?.safeCustom == ["make check"] && read?.background == false
                          && read?.used == start, "a project's choices come back")
             suite.expect(NewSessionChoiceStore.load("/w/b", defaults) == nil, "another project has none")
             choices.agent = "claude"
@@ -95,9 +95,9 @@ enum SafeCommandsTests {
             }
             suite.expect(NewSessionChoiceStore.all(defaults).count == NewSessionChoiceStore.limit
                          && NewSessionChoiceStore.load("/w/a", defaults) == nil, "past the limit the least recent goes")
-            let old = #"{"/w/x":{"agent":"claude"}}"#.data(using: .utf8)!
+            let old = #"{"/w/x":{"agent":"claude","worktree":false}}"#.data(using: .utf8)!
             defaults.set(old, forKey: DefaultsKey.notchNewSessionByProject)
-            suite.expect(NewSessionChoiceStore.load("/w/x", defaults)?.safe == nil, "an older entry reads its missing fields as unset")
+            suite.expect(NewSessionChoiceStore.load("/w/x", defaults)?.safe == nil, "an older entry reads without a field that is gone (#686), and its missing ones as unset")
             suite.expect(NewSessionChoiceStore.load("/w/x", defaults)?.efforts == nil, "and has no efforts (#289)")
             let effortKey = NewSessionChoices.effortKey(agent: "codex", model: "gpt-x")
             NewSessionChoiceStore.save(NewSessionChoices(agent: "codex", efforts: [effortKey: "xhigh"]), for: "/w/e", now: start, defaults)

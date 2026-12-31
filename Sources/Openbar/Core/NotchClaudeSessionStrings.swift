@@ -657,12 +657,14 @@ struct NotchClaudeSessionStrings {
     let backgroundOffHelp: String
     let startSession: String
     let folderNotTrusted: String
+    /// Where a new session starts while an agent (`%@`) uses the folder (#686).
+    let folderInUse: String
+    let folderInUseHelp: String
+    let ownCopy: String
+    let folderShared: String
+    let shareFolder: String
+    let separateFolder: String
     /// A session's own git worktree.
-    let ownWorktree: String
-    let ownWorktreeHelp: String
-    let worktreeNamePlaceholder: String
-    let worktreeNotRepo: String
-    let worktreeFromHead: String
     let worktreeFailed: String
     let worktreeMark: String
     let openWorktree: String
@@ -1230,11 +1232,12 @@ extension NotchClaudeSessionStrings {
         backgroundOffHelp: "Agent View is off in Claude Code, so sessions can only start in a terminal.",
         startSession: "Start",
         folderNotTrusted: "Claude Code doesn’t trust this folder yet. Start it in a terminal once and say yes.",
-        ownWorktree: "Own worktree",
-        ownWorktreeHelp: "Runs the session in its own git worktree, so sessions on one project don’t change each other’s files.",
-        worktreeNamePlaceholder: "Worktree name",
-        worktreeNotRepo: "Not a git repo, so the session runs in the folder.",
-        worktreeFromHead: "Uncommitted changes stay here. The worktree starts from the last commit.",
+        folderInUse: "%@ uses this folder, so this session gets a copy.",
+        folderInUseHelp: "The copy is a git worktree, so the two agents don’t change each other’s files. Uncommitted changes stay in the folder.",
+        ownCopy: "Own copy",
+        folderShared: "This session shares the folder with %@.",
+        shareFolder: "Share folder",
+        separateFolder: "Use a copy",
         worktreeFailed: "Couldn’t make a worktree",
         worktreeMark: "Worktree",
         openWorktree: "Open folder",

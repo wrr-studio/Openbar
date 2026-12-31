@@ -37,7 +37,6 @@ struct NotchClaudeNewSessionView: View {
     @AppStorage(DefaultsKey.notchNewSessionClaudeModel) private var lastClaudeModel = ""
     @AppStorage(DefaultsKey.notchNewSessionCodexModel) private var lastCodexModel = ""
     @AppStorage(DefaultsKey.notchNewSessionGrokModel) private var lastGrokModel = ""
-    @AppStorage(DefaultsKey.notchNewSessionNoWorktree) private var noWorktree = ""
     @AppStorage(DefaultsKey.notchSessionsLastAccount) private var lastAccount = ""
     // This project's choices.
     @State private var agentChoice = ""
@@ -48,7 +47,10 @@ struct NotchClaudeNewSessionView: View {
     @State private var lastEfforts: [String: String] = [:]
     /// The Claude account picked for this session; nil follows the last one used.
     @State private var accountChoice: String?
-    @State private var worktreeChoice: Bool?
+    /// This start goes into the folder even while another agent uses it (#686).
+    @State private var sameFolder = false
+    /// What this session's copy gets, opened under the line that says so.
+    @State private var setupOpen = false
     @State private var inBackground = true
     @State private var safeOn = true
     @State private var suggested: [SafeCommands.Entry] = []
@@ -57,9 +59,9 @@ struct NotchClaudeNewSessionView: View {
     @State private var adding = false
     @State private var newCommand = ""
     @State private var commandRefused = false
-    @State private var worktreeName = ""
-    /// What the folder picked is to git; nil while it's being asked.
-    @State private var repository: SessionWorktrees.RepoState?
+    /// What the folder picked is to a session about to start there; nil
+    /// while it's being asked.
+    @State private var folderUse: SessionsApart.FolderUse?
     /// What the repository's new worktrees get before the agent starts (#639).
     @StateObject private var setup = NotchWorktreeSetupModel()
     @FocusState private var promptFocused: Bool
@@ -177,10 +179,14 @@ struct NotchClaudeNewSessionView: View {
     /// The screenshots it was begun with (#659), which go with the first prompt.
     private var pictures: [URL] { service.newStart?.pictures ?? [] }
 
-    private var wantsWorktree: Bool {
-        worktreeChoice ?? !noWorktree.split(separator: ",").contains(Substring(agent.rawValue))
+    /// The agent that uses the folder; nil when it is free.
+    private var usedBy: ClaudeSessionProvider? { folderUse?.agent }
+    private var getsCopy: Bool { usedBy != nil && !sameFolder }
+
+    /// Changes when an agent begins or ends its work, not on every tool.
+    private var stirred: [String] {
+        service.sessions.map { "\($0.id):\($0.phase.isActive || $0.phase.isWaiting)" }
     }
-    private var isRepository: Bool { repository?.root != nil }
 
     private struct SetupSource: Equatable {
         let folder: String?
@@ -195,30 +201,15 @@ struct NotchClaudeNewSessionView: View {
     /// The setup command a session started now waits for.
     private var setupCommand: String? {
         let command = WorktreeSetup.cleanedCommand(setup.command)
-        let applies = usesWorktree && !(agent == .claude && setup.overview?.claudeHook == true)
+        let applies = getsCopy && !(agent == .claude && setup.overview?.claudeHook == true)
         return applies && !command.isEmpty ? command : nil
-    }
-    private var usesWorktree: Bool { wantsWorktree && isRepository }
-
-    private var worktreePlaceholder: String {
-        let slug = SessionWorktrees.slug(prompt)
-        return slug.isEmpty ? text.worktreeNamePlaceholder : slug
-    }
-
-    private var worktreeNote: String? {
-        switch repository {
-        case .none: return nil
-        case .notRepo?: return text.worktreeNotRepo
-        case .dirty?: return wantsWorktree ? text.worktreeFromHead : nil
-        case .clean?: return nil
-        }
     }
 
     private var offersSafeCommands: Bool { SafeCommands.supports(agent) }
 
     /// What the project suggests; git's three only in a repository.
     private var shownSuggested: [SafeCommands.Entry] {
-        repository == .notRepo ? suggested.filter { $0.kind != .git } : suggested
+        folderUse?.repository == false ? suggested.filter { $0.kind != .git } : suggested
     }
 
     /// The commands the session starts allowed to run.
@@ -258,8 +249,8 @@ struct NotchClaudeNewSessionView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(motion, value: agent)
         .animation(motion, value: problem)
-        .animation(motion, value: usesWorktree)
-        .animation(motion, value: worktreeNote)
+        .animation(motion, value: usedBy)
+        .animation(motion, value: sameFolder)
         .animation(motion, value: safeOn)
         .notchBand(leading: {
             NotchBandBackButton(title: text.newSession) { service.composingSession = false }
@@ -279,6 +270,7 @@ struct NotchClaudeNewSessionView: View {
             }
         }
         .onChange(of: configHome) { _, _ in loadModels() }
+        .onChange(of: stirred) { _, _ in checkFolder() }
         .onChange(of: setupSource, initial: true) { _, source in setup.load(source.folder, configHome: source.configHome) }
         .onExitCommand { if adding { cancelAdding() } }
         // Escape closes Start at…'s picker before New session (#512).
@@ -509,13 +501,14 @@ struct NotchClaudeNewSessionView: View {
         effortChoices = saved?.efforts ?? [:]
         lastEfforts = NewSessionChoiceStore.lastEfforts()
         accountChoice = saved?.account
-        worktreeChoice = saved?.worktree
         inBackground = saved?.background ?? true
         safeOn = saved?.safe ?? true
         safeOff = Set(saved?.safeOff ?? [])
         safeCustom = saved?.safeCustom ?? []
-        worktreeName = ""
-        checkRepository()
+        sameFolder = false
+        setupOpen = false
+        folderUse = nil
+        checkFolder()
         let path = folder.path
         DispatchQueue.global(qos: .userInitiated).async {
             let found = SafeCommands.suggested(for: path)
@@ -523,11 +516,10 @@ struct NotchClaudeNewSessionView: View {
         }
     }
 
-    private func checkRepository() {
-        guard let path = chosen?.path else { repository = nil; return }
-        repository = nil
-        service.repositoryState(of: path) { state in
-            if chosen?.path == path { repository = state }
+    private func checkFolder() {
+        guard let path = chosen?.path else { return }
+        service.folderUse(path) { use in
+            if chosen?.path == path { folderUse = use }
         }
     }
 
@@ -722,16 +714,10 @@ struct NotchClaudeNewSessionView: View {
     // MARK: 3 · Options
 
     private var optionsPage: some View {
-        // Worktree and run mode are one line each, so they share a row and
-        // the page fits the island without scrolling.
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 6) {
-                worktreeOption
-                runOption
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            if usesWorktree {
-                NotchWorktreeSetupOptions(setup: setup, agent: agent, text: text)
+            runOption
+            if let usedBy {
+                NotchFolderInUse(by: usedBy, agent: agent, shared: $sameFolder, open: $setupOpen, setup: setup, text: text)
                     .transition(.opacity.combined(with: .offset(y: -4)))
             }
             if offersSafeCommands { safeOption.transition(.opacity.combined(with: .offset(y: -4))) }
@@ -739,9 +725,8 @@ struct NotchClaudeNewSessionView: View {
     }
 
     /// One option: its mark, its name and a control, with more below when on.
-    /// Without a name, the control takes the rest of the line.
     private func option<Control: View, Detail: View>(
-        _ symbol: String, _ title: String?, on: Bool, help: String? = nil, fillsHeight: Bool = false,
+        _ symbol: String, _ title: String, on: Bool, help: String? = nil,
         @ViewBuilder control: () -> Control, @ViewBuilder detail: () -> Detail
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -753,20 +738,18 @@ struct NotchClaudeNewSessionView: View {
                     .background((on ? agent.tint.opacity(0.18) : .white.opacity(0.06)),
                                 in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? false : on)
-                if let title {
-                    Text(title)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.9))
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                }
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
                 control()
             }
-            .help(help ?? title ?? "")
+            .help(help ?? title)
             detail()
         }
         .padding(7)
-        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .festiveCard(cornerRadius: 14)
     }
@@ -778,38 +761,6 @@ struct NotchClaudeNewSessionView: View {
             .labelsHidden()
             .tint(agent.tint)
             .accessibilityLabel(label)
-    }
-
-    private var worktreeOption: some View {
-        // When on, the name field takes the title's place on the same line.
-        option("arrow.triangle.branch", usesWorktree ? nil : text.ownWorktree, on: usesWorktree,
-               help: text.ownWorktreeHelp, fillsHeight: true) {
-            HStack(spacing: 6) {
-                if usesWorktree {
-                    TextField(worktreePlaceholder, text: $worktreeName)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .padding(.horizontal, 8)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 24)
-                        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .accessibilityLabel(text.worktreeNamePlaceholder)
-                        .transition(.opacity.combined(with: .offset(x: -6)))
-                }
-                toggle(Binding(get: { usesWorktree }, set: { worktreeChoice = $0 }), label: text.ownWorktree)
-                    .disabled(!isRepository)
-            }
-        } detail: {
-            if let note = worktreeNote {
-                Text(note)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.5))
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .id(note)
-                    .transition(.opacity)
-            }
-        }
     }
 
     private var safeOption: some View {
@@ -941,7 +892,7 @@ struct NotchClaudeNewSessionView: View {
     @ViewBuilder
     private var runOption: some View {
         if canRunInBackground {
-            option(background ? "moon.zzz" : "terminal", background ? text.runInBackground : text.runInTerminal, on: true, fillsHeight: true) {
+            option(background ? "moon.zzz" : "terminal", background ? text.runInBackground : text.runInTerminal, on: true) {
                 HStack(spacing: 2) {
                     mode("moon.zzz", text.runInBackground, selected: inBackground) { inBackground = true }
                     mode("terminal", text.runInTerminal, selected: !inBackground) { inBackground = false }
@@ -950,7 +901,7 @@ struct NotchClaudeNewSessionView: View {
                 .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             } detail: { EmptyView() }
         } else {
-            option("terminal", text.runInTerminal, on: true, fillsHeight: true) { EmptyView() } detail: {
+            option("terminal", text.runInTerminal, on: true) { EmptyView() } detail: {
                 Text(agent.reportsThroughHooks ? text.opensInTerminal(agent.displayName) : text.backgroundOffHelp)
                     .font(.system(size: 10.5))
                     .foregroundStyle(.white.opacity(0.5))
@@ -1057,8 +1008,11 @@ struct NotchClaudeNewSessionView: View {
             }
             .buttonStyle(NotchButtonStyle(cornerRadius: 11))
             .help(text.stepAgent)
-            if usesWorktree { recipeChip(.options, symbol: "arrow.triangle.branch", title: text.worktreeMark) }
-            if let setupCommand {
+            if let usedBy, getsCopy, !later {
+                recipeChip(.options, symbol: "arrow.triangle.branch", title: text.ownCopy,
+                           help: String(format: text.folderInUse, usedBy.shortName))
+            }
+            if let setupCommand, !later {
                 recipeChip(.options, symbol: "wrench.adjustable",
                            title: setupCommand.count > 34 ? "\(setupCommand.prefix(33))…" : setupCommand,
                            help: "\(text.worktreeSetupCommand): \(setupCommand)")
@@ -1067,7 +1021,7 @@ struct NotchClaudeNewSessionView: View {
             recipeChip(.options, symbol: background ? "moon.zzz" : "terminal",
                        title: background ? text.runInBackground : text.runInTerminal)
         }
-        .animation(motion, value: usesWorktree)
+        .animation(motion, value: getsCopy)
         .animation(motion, value: safeList.count)
     }
 
@@ -1222,8 +1176,8 @@ struct NotchClaudeNewSessionView: View {
         let safe = safeList
         let keep = choiceKeeper(for: chosen)
         service.startSession(in: chosen.path, configHome: configHome, prompt: prompt, images: pictures, background: background,
-                             provider: agent, model: starts.model, effort: starts.effort, worktree: usesWorktree,
-                             worktreeName: worktreeName, safeCommands: safe) { failure in
+                             provider: agent, model: starts.model, effort: starts.effort, sameFolder: sameFolder,
+                             safeCommands: safe) { failure in
             starting = false
             problem = failure
             guard failure == nil else { return }
@@ -1247,7 +1201,7 @@ struct NotchClaudeNewSessionView: View {
         let request = SessionSchedule.StartRequest(
             folder: chosen.path, configHome: agent == .claude ? configHome : chosen.configHome, prompt: prompt,
             background: background, agent: agent.rawValue, model: starts.model, effort: starts.effort,
-            worktree: usesWorktree, worktreeName: worktreeName, safeCommands: safeList)
+            sameFolder: sameFolder, safeCommands: safeList)
         let keep = choiceKeeper(for: chosen)
         service.scheduleStart(request, at: at, limitReset: limitReset) { id in
             starting = false
@@ -1272,13 +1226,12 @@ struct NotchClaudeNewSessionView: View {
             agent: agent.rawValue, account: picksAccount ? account?.id : accountChoice,
             models: modelChoices.merging([agent.rawValue: modelKey.wrappedValue]) { _, new in new },
             efforts: keepsEffort ? effortChoices.merging([effortStoreKey: effortValue]) { _, new in new } : effortChoices,
-            worktree: wantsWorktree, background: inBackground, safe: safeOn,
+            background: inBackground, safe: safeOn,
             safeOff: safeOff.sorted(), safeCustom: safeCustom)
         let agent = agent
         let knowsModels = !models.isEmpty
         let picksAccount = picksAccount
         let accountPath = account?.path
-        let wantsWorktree = wantsWorktree
         return {
             NewSessionChoiceStore.save(choices, for: chosen.path)
             // The last choices of all projects, for a project started for the first time.
@@ -1288,9 +1241,6 @@ struct NotchClaudeNewSessionView: View {
             if agent == .grok, knowsModels { lastGrokModel = choices.models?[agent.rawValue] ?? lastGrokModel }
             if keepsEffort { NewSessionChoiceStore.rememberEffort(effortValue, for: effortStoreKey) }
             if picksAccount, let path = accountPath { lastAccount = path }
-            var off = Set(noWorktree.split(separator: ",").map(String.init))
-            if wantsWorktree { off.remove(agent.rawValue) } else { off.insert(agent.rawValue) }
-            noWorktree = off.sorted().joined(separator: ",")
         }
     }
 }

@@ -52,9 +52,11 @@ pub struct StartRequest {
     pub agent: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
-    pub worktree: bool,
-    pub worktree_name: Option<String>,
+    /// In the folder even while another agent uses it (#686).
+    pub same_folder: bool,
     pub safe_commands: Vec<String>,
+    /// Asked for from the phone, so nobody is there to answer for its setup.
+    pub from_phone: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -718,7 +720,7 @@ mod tests {
             agent: Some("codex".into()),
             model: Some("gpt-5.5".into()),
             effort: Some("high".into()),
-            worktree: true,
+            same_folder: true,
             safe_commands: vec!["cargo test".into()],
             ..StartRequest::default()
         }
@@ -760,7 +762,7 @@ mod tests {
         assert_eq!(kept.agent.as_deref(), Some("codex"));
         assert_eq!(kept.model.as_deref(), Some("gpt-5.5"));
         assert_eq!(kept.effort.as_deref(), Some("high"));
-        assert!(kept.worktree && kept.background);
+        assert!(kept.same_folder && kept.background);
         assert_eq!(kept.safe_commands, vec!["cargo test".to_owned()]);
         assert!(schedule.start(&id).unwrap().limit_reset);
     }

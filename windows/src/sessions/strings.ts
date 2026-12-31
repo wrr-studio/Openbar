@@ -70,20 +70,23 @@ export const S = {
   safeCount(count: number) {
     return count === 1 ? t("windows.sessions.safeCountOne") : tf("windows.sessions.safeCount", String(count));
   },
-  get ownWorktree() {
-    return t("notchClaudeSessions.ownWorktree");
+  folderInUse(agent: string) {
+    return tf("notchClaudeSessions.folderInUse", agent);
   },
-  get ownWorktreeHelp() {
-    return t("notchClaudeSessions.ownWorktreeHelp");
+  get folderInUseHelp() {
+    return t("notchClaudeSessions.folderInUseHelp");
   },
-  get worktreeNamePlaceholder() {
-    return t("notchClaudeSessions.worktreeNamePlaceholder");
+  get ownCopy() {
+    return t("notchClaudeSessions.ownCopy");
   },
-  get worktreeNotRepo() {
-    return t("notchClaudeSessions.worktreeNotRepo");
+  folderShared(agent: string) {
+    return tf("notchClaudeSessions.folderShared", agent);
   },
-  get worktreeFromHead() {
-    return t("notchClaudeSessions.worktreeFromHead");
+  get shareFolder() {
+    return t("notchClaudeSessions.shareFolder");
+  },
+  get separateFolder() {
+    return t("notchClaudeSessions.separateFolder");
   },
   get worktreeFailed() {
     return t("notchClaudeSessions.worktreeFailed");

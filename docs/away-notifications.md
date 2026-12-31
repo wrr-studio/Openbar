@@ -108,7 +108,8 @@ answer the new one.
   the agent, then, for Claude Code, Codex and Grok CLI, the model and its effort,
   then send the prompt: words, up to five pictures, or both. The model and effort
   it last started with come first, marked ✓; a model that takes no effort
-  skips that step. On the Mac it starts the way the island's New session would
+  skips that step. While another agent uses that folder, the session gets
+  [a copy of its own](session-worktrees.md). On the Mac it starts the way the island's New session would
   in that folder, with its last account and background choice, and the model
   and effort picked become the folder's last ones there too. On Windows and
   Linux the phone keeps its own last picks (New session's choices stay in the

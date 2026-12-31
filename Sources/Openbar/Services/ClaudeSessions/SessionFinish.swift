@@ -251,6 +251,9 @@ enum SessionFinish {
         }
     }
 
+    /// The branch the remote merges into, for the checkout at `root`.
+    static func defaultBranch(_ root: String) -> String? { Checkout(root)?.defaultBranch }
+
     /// Names no push goes to, whatever the remote says its default is.
     static func isDefaultName(_ branch: String) -> Bool { branch == "main" || branch == "master" }
 
@@ -309,14 +312,25 @@ enum SessionFinish {
         }
     }
 
-    private static func changedFiles(_ checkout: Checkout, folder: String,
+    private static func changedFiles(_ root: String, folder: String,
                                      keys: Set<UInt64>) -> (files: [File], leftOut: Int, conflict: Bool)? {
         guard let output = git(["-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=all",
-                                "--ignore-submodules=dirty"], checkout.root), output.status == 0 else { return nil }
+                                "--ignore-submodules=dirty"], root), output.status == 0 else { return nil }
         var found = parseStatus(output.out)
-        markTouched(&found.files, folder: folder, root: checkout.root, keys: keys)
+        markTouched(&found.files, folder: folder, root: root, keys: keys)
         found.files = found.files.filter(\.touched) + found.files.filter { !$0.touched }
         return found
+    }
+
+    /// The first of `work`, a session's folder in the checkout at `root` and
+    /// the keys of the files it changed, with some of those still uncommitted (#686).
+    static func leftUncommitted(_ root: String, _ work: [(folder: String, keys: Set<UInt64>)]) -> Int? {
+        guard !work.isEmpty, let found = changedFiles(root, folder: root, keys: []) else { return nil }
+        return work.firstIndex { one in
+            var files = found.files
+            markTouched(&files, folder: one.folder, root: root, keys: one.keys)
+            return files.contains(where: \.touched)
+        }
     }
 
     /// The step a checkout is at. Files the session never touched don't hold
@@ -426,7 +440,7 @@ enum SessionFinish {
     /// do. Unless it looks here alone, GitHub is asked for the branch's pull
     /// request; without it, what was last heard is used.
     static func status(_ folder: String, keys: Set<UInt64> = [], name: String, look: Look = .online, gh: GH?) -> Status? {
-        guard let checkout = Checkout(folder), let found = changedFiles(checkout, folder: folder, keys: keys) else { return nil }
+        guard let checkout = Checkout(folder), let found = changedFiles(checkout.root, folder: folder, keys: keys) else { return nil }
         let ahead = checkout.ahead
         let address = checkout.address
         let host: Host = checkout.remote == nil ? .none : address?.isGitHub == true ? .github : .other
@@ -474,7 +488,7 @@ enum SessionFinish {
 
     /// Everything uncommitted in the checkout, file by file.
     static func changes(_ folder: String) -> [ClaudeFileDiff]? {
-        guard let checkout = Checkout(folder), let files = changedFiles(checkout, folder: folder, keys: [])?.files,
+        guard let checkout = Checkout(folder), let files = changedFiles(checkout.root, folder: folder, keys: [])?.files,
               case .success(let read) = PhoneDiff.collect(in: folder) else { return nil }
         var diffs = ClaudeFileDiffs.patch(path: "", read.patch)
         for file in files {
@@ -545,7 +559,7 @@ enum SessionFinish {
         let message = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { return .failure(.emptyMessage) }
         return acting(folder, head) { checkout in
-            guard let found = changedFiles(checkout, folder: folder, keys: []) else { return .failure(.failed("")) }
+            guard let found = changedFiles(checkout.root, folder: folder, keys: []) else { return .failure(.failed("")) }
             if found.conflict || checkout.merging { return .failure(.merging) }
             // Only what git lists as changed now: a file that went back to how it
             // was drops out, and one kept out for its name can't be asked for.

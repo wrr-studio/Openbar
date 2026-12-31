@@ -2869,34 +2869,6 @@
 }
 
 /* A worktree of the session's own (SessionWorktrees.swift). */
-.s-worktree-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.s-worktree-toggle:disabled {
-  opacity: 0.45;
-}
-
-.s-worktree-box {
-  display: inline-grid;
-  place-items: center;
-  width: 12px;
-  height: 12px;
-  border-radius: 3.5px;
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
-  color: #fff;
-  transition:
-    background 160ms ease,
-    border-color 160ms ease;
-}
-
-.s-worktree-box.is-on {
-  border-color: var(--agent-tint, #d97757);
-  background: var(--agent-tint, #d97757);
-}
-
 .s-worktree-input {
   flex: 1;
   min-width: 0;
@@ -2936,9 +2908,6 @@
 @media (prefers-reduced-motion: reduce) {
   .s-worktree-input {
     animation: none;
-  }
-  .s-worktree-box {
-    transition: none;
   }
 }
 
@@ -3892,13 +3861,6 @@
 
 .s-new-option-gap {
   flex: 1;
-}
-
-.s-new-option-field {
-  flex: 1;
-  min-width: 0;
-  height: 24px;
-  animation: s-safe-chip-in 220ms var(--ease-spring);
 }
 
 .s-switch {
@@ -5119,6 +5081,82 @@
 .s-later-swap {
   display: grid;
   place-items: center;
+}
+
+/* Another agent uses the folder (#686): the two marks stand apart, and come
+ * together when this start shares the folder. */
+.s-apart-wrap {
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.s-apart {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.s-apart-pair {
+  flex: none;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.s-apart-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+  transition: transform 360ms var(--ease-spring);
+}
+
+.s-apart.is-shared .s-apart-mark:first-child {
+  transform: translateX(5px);
+}
+
+.s-apart.is-shared .s-apart-mark:last-child {
+  transform: translateX(-5px);
+}
+
+.s-apart-settings {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: rgba(255, 255, 255, 0.5);
+  transition:
+    background 200ms ease,
+    color 200ms ease;
+}
+
+.s-apart-settings:hover,
+.s-apart-settings.is-open {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.s-apart-settings:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 1px;
+}
+
+.s-apart-text {
+  flex: 1;
+  min-width: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s-apart-mark,
+  .s-apart-settings {
+    transition: none;
+  }
 }
 
 /* A new worktree's setup (#639): its two cards on New session's options. */

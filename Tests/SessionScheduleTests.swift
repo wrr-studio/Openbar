@@ -18,8 +18,7 @@ enum SessionScheduleTests {
 
     static func request(_ prompt: String = "fix the tests", background: Bool = true) -> S.StartRequest {
         S.StartRequest(folder: "/x/shop", configHome: "/x/.claude-work", prompt: prompt, background: background,
-                       agent: "codex", model: "gpt-6-luna", effort: "low", worktree: true, worktreeName: "later",
-                       safeCommands: ["npm test"])
+                       agent: "codex", model: "gpt-6-luna", effort: "low", sameFolder: true, safeCommands: ["npm test"])
     }
 
     static func run(_ suite: TestSuite) {

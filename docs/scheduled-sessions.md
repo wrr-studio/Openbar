@@ -11,9 +11,9 @@ On the Mac, Windows and Linux, with the same rules, layout and wording.
 - **Today** or **Tomorrow**, with the hour and minute. The fields take typed digits, and the arrow keys and the wheel step them like a clock (Shift steps the minutes by 15).
 - **When my limit resets**, shown as the reset's time, when Openbar knows it for the agent and account picked. It is read from the same limits the AI section and the Sessions strip show, nothing new is asked of the agent: the latest reset among the windows that ran out, since the work waits for all of them, or with none run out, the five-hour window's next reset. The session starts a minute after it, as Continue after the limit resets (#511) does, so the limit has surely lifted. Claude Code, Codex and Grok CLI report limits (Grok's is its plan's week or month; a limit in money never counts); other agents offer only a time.
 
-**Start at 14:30** saves it. Everything New session would have started with is kept: the folder, agent, account, model, effort, worktree and its name, safe commands, Background or Terminal, and the first prompt. The project also remembers these choices, as Start does. A background session still needs a first prompt.
+**Start at 14:30** saves it. Everything New session would have started with is kept: the folder, agent, account, model, effort, safe commands, whether to share the folder, Background or Terminal, and the first prompt. The project also remembers these choices, as Start does. A background session still needs a first prompt.
 
-At its time, Openbar starts it through the same path Start takes, so it gets the same arguments, worktree and safe commands, and shows up in Sessions, in the tray and in [away notifications](away-notifications.md) like any session started by hand.
+At its time, Openbar starts it through the same path Start takes, so it gets the same arguments and safe commands, and [a worktree of its own](session-worktrees.md) if another agent uses the folder at that moment. It shows up in Sessions, in the tray and in [away notifications](away-notifications.md) like any session started by hand.
 
 ### The Scheduled list
 

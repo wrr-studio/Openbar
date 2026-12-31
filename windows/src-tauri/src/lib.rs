@@ -489,7 +489,7 @@ pub fn run() {
             sessions::service::sessions_recent_folders,
             sessions::service::sessions_pick_folder,
             sessions::service::sessions_start,
-            sessions::service::sessions_repo_state,
+            sessions::service::sessions_folder_use,
             sessions::service::sessions_worktree_setup,
             sessions::service::sessions_worktree_setup_save,
             sessions::service::sessions_safe_commands,

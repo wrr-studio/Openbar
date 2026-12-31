@@ -22,7 +22,6 @@ export interface NewSessionChoices {
   models?: Partial<Record<Provider, string>>;
   /** The effort per agent and model (#289), by `effortKey`; "" is the model's default. */
   efforts?: Record<string, string>;
-  worktree?: boolean;
   background?: boolean;
   safe?: boolean;
   /** Suggested commands turned off. */

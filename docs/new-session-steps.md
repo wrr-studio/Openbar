@@ -4,7 +4,7 @@
 
 1. **Project**: where the agent works.
 2. **Agent**: Claude Code, Codex or another agent, with its account, model and effort.
-3. **Options**: its own worktree with [the files copied into it and a setup command](session-worktrees.md#setting-up-a-new-worktree-639), safe commands, and Background or Terminal.
+3. **Options**: Background or Terminal, and safe commands. While another agent uses the project's folder, a line says that this session [gets a copy of its own](session-worktrees.md).
 4. **Prompt**: the first thing to say.
 
 Start works from any step. A background session needs a first prompt, so Start goes to step 4 when the prompt is still empty.
@@ -13,7 +13,7 @@ On step 4, Start reads **Start now**, and **Start at…** beside it starts the s
 
 ## What each project remembers
 
-Each project keeps what it last started with: agent, account, model per agent, effort per agent and model, worktree on or off, Background or Terminal, and its safe commands. A project started before shows a small arrow in the list, and picking it goes straight to the prompt. For a repeat session you pick the project, type the prompt and press Start.
+Each project keeps what it last started with: agent, account, model per agent, effort per agent and model, Background or Terminal, and its safe commands. A project started before shows a small arrow in the list, and picking it goes straight to the prompt. For a repeat session you pick the project, type the prompt and press Start.
 
 A project with nothing saved starts from the last choices of any project, as New session did before.
 
@@ -74,6 +74,6 @@ The matcher is shared: `windows/src-tauri/src/sessions/safe_command_cases.json` 
 
 ## Motion
 
-Pages slide in from the side they lie on. The step pill, tiles, switches and chips spring when they change, and the agent's mark over the prompt lights up once there is something to send. With Reduce motion on, pages only fade and nothing springs.
+Pages slide in from the side they lie on. The step pill, tiles, switches and chips spring when they change, the two agents on the line about the folder slide together when you share it, and the agent's mark over the prompt lights up once there is something to send. With Reduce motion on, pages only fade and nothing springs.
 
-The pages have no scroll bar. Options keeps worktree and Background or Terminal on one row so the page fits the island. If many custom safe commands make it longer, it scrolls and the top and bottom edges fade out.
+The pages have no scroll bar. Options shows what a copy gets only after a click, so the page fits the island. If many custom safe commands make it longer, it scrolls and the top and bottom edges fade out.

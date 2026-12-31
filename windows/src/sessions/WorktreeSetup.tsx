@@ -261,7 +261,7 @@ function CommandCard({ setup, overview }: { setup: WorktreeSetupState; overview:
   );
 }
 
-/** Both cards, under the worktree switch. `claude` when Claude Code is picked. */
+/** Both cards, under the line that says a session gets a copy. `claude` when Claude Code is picked. */
 export function WorktreeSetupOptions({ setup, claude }: { setup: WorktreeSetupState; claude: boolean }) {
   const { overview } = setup;
   if (!overview) return null;

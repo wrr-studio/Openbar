@@ -23,6 +23,7 @@ enum WorktreeSetupTests {
         suite.run("worktree setup: links never lead out") { links(suite, repository) }
         suite.run("worktree setup: what the page shows") { overview(suite, repository) }
         suite.run("worktree setup: Claude Code's worktrees") { claude(suite, repository) }
+        suite.run("worktree setup: where a worktree starts") { base(suite, repository) }
         suite.run("worktree setup: the command") { command(suite) }
         suite.run("worktree setup: stopping the command") { stopping(suite) }
     }
@@ -220,29 +221,41 @@ enum WorktreeSetupTests {
     }
 
     static func claude(_ suite: TestSuite, _ repository: [String: Any]) {
-        let upstream = Place(repository), place = Place(), home = Place()
+        let place = Place(repository), home = Place()
         func settings() -> WorktreeSetup.ClaudeWorktrees { WorktreeSetup.claudeWorktrees(configHome: home.path, root: place.path) }
+        suite.expect(settings() == .init(), "no settings, no hook")
+        home.write("settings.json", #"{"worktree":{"baseRef":"head","symlinkDirectories":[]}}"#)
+        suite.expect(settings() == .init(), "where it starts is the island's to say")
+        home.write("settings.json", #"{"worktree":{"symlinkDirectories":["node_modules"]}}"#)
+        suite.expect(settings() == .init(shaped: true), "the person's own settings")
+        place.write(".claude/settings.local.json", #"{"hooks":{"WorktreeCreate":[{"hooks":[]}]}}"#)
+        suite.expect(settings() == .init(shaped: true, hook: true), "and the repository's")
+    }
+
+    /// Where a worktree starts (#686): never behind the remote, never
+    /// without the person's own commits.
+    static func base(_ suite: TestSuite, _ repository: [String: Any]) {
+        let upstream = Place(repository), place = Place()
+        suite.expect(SessionWorktrees.base(upstream.path) == "HEAD", "no remote: from the last commit")
         place.git("clone", "-q", upstream.path, ".")
-        suite.expect(settings() == WorktreeSetup.ClaudeWorktrees(), "no settings, no hook")
-        home.write("settings.json", #"{"worktree":{"baseRef":"head"}}"#)
-        suite.expect(settings().fromHead, "the person's own settings")
-        let there = SessionWorktrees.head(place.path)
-        place.write("local.txt", "a commit of this Mac's own")
-        place.commit()
-        suite.expect(there != nil && there != SessionWorktrees.head(place.path), "a commit the remote lacks")
-        suite.expect(WorktreeSetup.claudeBase(place.path, fromHead: true) == "HEAD", "from the last commit when asked")
-        let base = WorktreeSetup.claudeBase(place.path, fromHead: false)
-        guard case .success(let made) = SessionWorktrees.createForClaude(root: place.path, name: "fix", base: base) else {
+        upstream.write("theirs.txt", "a commit this Mac lacks")
+        upstream.commit()
+        let newer = SessionWorktrees.head(upstream.path)
+        guard case .success(let made) = SessionWorktrees.createForClaude(root: place.path, name: "fix") else {
             suite.expect(false, "a worktree for Claude Code")
             return
         }
-        suite.expect(SessionWorktrees.head(made) == there, "from the remote's branch, as Claude Code does")
+        suite.expect(newer != nil && SessionWorktrees.head(made) == newer, "behind the remote: from the remote's commit")
         suite.expect(SessionWorktrees.branch(made) == "worktree-fix" && made.hasSuffix("/.claude/worktrees/fix"),
                      "with the name and place Claude Code gives it")
-        suite.expect(WorktreeSetup.claudeBase(upstream.path, fromHead: false) == "HEAD", "no remote: from the last commit")
-        place.write(".claude/settings.local.json",
-                    #"{"worktree":{"baseRef":"fresh"},"hooks":{"WorktreeCreate":[{"hooks":[]}]}}"#)
-        suite.expect(settings() == WorktreeSetup.ClaudeWorktrees(fromHead: false, hook: true), "the repository's settings win")
+        place.write("local.txt", "a commit of this Mac's own")
+        place.commit()
+        let own = SessionWorktrees.head(place.path)
+        guard case .success(let second) = SessionWorktrees.create(root: place.path, name: "next") else {
+            suite.expect(false, "a worktree for another agent")
+            return
+        }
+        suite.expect(own != nil && SessionWorktrees.head(second) == own, "commits never pushed always come along")
     }
 
     // MARK: The command

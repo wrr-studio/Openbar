@@ -1125,10 +1125,6 @@ enum DefaultsKey {
     /// The effort New session last started each agent's model at (#289),
     /// a dictionary by `NewSessionChoices.effortKey`; "" is the default.
     static let notchNewSessionEfforts = "notchNewSessionEfforts"
-    /// The agents New session starts without a worktree of their own, by
-    /// `ClaudeSessionProvider` raw value, comma-separated; every other agent
-    /// gets one.
-    static let notchNewSessionNoWorktree = "notchNewSessionNoWorktree"
     /// What New session last started with in each project, by its path,
     /// as JSON (`NewSessionChoices`, #270). Paths belong to this Mac, so it
     /// stays out of settings backups.

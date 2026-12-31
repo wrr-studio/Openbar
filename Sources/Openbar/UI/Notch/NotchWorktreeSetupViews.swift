@@ -58,7 +58,7 @@ final class NotchWorktreeSetupModel: ObservableObject {
     }
 }
 
-/// The copied files and the setup command, under the worktree switch.
+/// The copied files and the setup command, under the line that says a session gets a copy (`NotchFolderInUse`).
 struct NotchWorktreeSetupOptions: View {
     @ObservedObject var setup: NotchWorktreeSetupModel
     let agent: ClaudeSessionProvider

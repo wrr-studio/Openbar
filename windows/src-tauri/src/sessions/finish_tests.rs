@@ -964,7 +964,7 @@ fn clean_up_takes_only_its_own_worktree() {
         &outer,
         "origin/main",
     ]);
-    worktree::exclude_own_folder(&outer);
+    worktree::exclude_worktrees(&outer);
     std::fs::write(Path::new(&outer).join("a.txt"), "unsaved work of foo\n").unwrap();
     let inner = worktree::create(&outer, "bar").unwrap();
     std::fs::write(Path::new(&inner).join("b.txt"), "two\n").unwrap();

@@ -52,13 +52,15 @@ struct SessionSchedule {
         var agent: String?
         var model: String?
         var effort: String?
-        var worktree: Bool
-        var worktreeName: String?
+        /// In the folder even while another agent uses it (#686).
+        var sameFolder: Bool
         var safeCommands: [String]
+        /// Asked for from the phone, so nobody is there to answer for its setup.
+        var fromPhone: Bool
 
         init(folder: String, configHome: String? = nil, prompt: String, background: Bool, agent: String? = nil,
-             model: String? = nil, effort: String? = nil, worktree: Bool = false, worktreeName: String? = nil,
-             safeCommands: [String] = []) {
+             model: String? = nil, effort: String? = nil, sameFolder: Bool = false,
+             safeCommands: [String] = [], fromPhone: Bool = false) {
             self.folder = folder
             self.configHome = configHome
             self.prompt = prompt
@@ -66,9 +68,9 @@ struct SessionSchedule {
             self.agent = agent
             self.model = model
             self.effort = effort
-            self.worktree = worktree
-            self.worktreeName = worktreeName
+            self.sameFolder = sameFolder
             self.safeCommands = safeCommands
+            self.fromPhone = fromPhone
         }
 
         init(from decoder: Decoder) throws {
@@ -80,9 +82,9 @@ struct SessionSchedule {
             agent = try c.decodeIfPresent(String.self, forKey: .agent)
             model = try c.decodeIfPresent(String.self, forKey: .model)
             effort = try c.decodeIfPresent(String.self, forKey: .effort)
-            worktree = try c.decodeIfPresent(Bool.self, forKey: .worktree) ?? false
-            worktreeName = try c.decodeIfPresent(String.self, forKey: .worktreeName)
+            sameFolder = try c.decodeIfPresent(Bool.self, forKey: .sameFolder) ?? false
             safeCommands = try c.decodeIfPresent([String].self, forKey: .safeCommands) ?? []
+            fromPhone = try c.decodeIfPresent(Bool.self, forKey: .fromPhone) ?? false
         }
 
         var provider: ClaudeSessionProvider { agent.flatMap(ClaudeSessionProvider.init(rawValue:)) ?? .claude }

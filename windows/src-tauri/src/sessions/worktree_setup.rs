@@ -893,15 +893,15 @@ pub fn run(
 
 // MARK: Claude Code's own worktrees
 
-/// What Claude Code's settings say about the worktrees it makes. It makes
-/// its own and copies `.worktreeinclude` itself, but knows nothing of the
-/// person's own list or the command: with either, the island makes the
-/// worktree Claude Code would have, readies it, and has
-/// `claude --worktree <name>` open it.
+/// What Claude Code's settings say about the worktrees it makes. The island
+/// makes the one Claude Code would have, from the right commit and with its
+/// files and setup command, and has `claude --worktree <name>` open it,
+/// unless these settings make it another way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ClaudeWorktrees {
-    /// `worktree.baseRef` is `head`: from the checkout's own last commit.
-    pub from_head: bool,
+    /// `worktree.symlinkDirectories` or `worktree.sparsePaths`, which only
+    /// Claude Code applies, and only to a worktree it makes.
+    pub shaped: bool,
     /// A `WorktreeCreate` hook makes them instead, and does its own setup.
     pub hook: bool,
 }
@@ -912,7 +912,6 @@ pub fn claude_worktrees(config_home: Option<&str>, root: &str) -> ClaudeWorktree
         .or_else(|| crate::hooks::installer::home_dir().map(|h| h.join(".claude")));
     let project = Path::new(root).join(".claude");
     let mut said = ClaudeWorktrees::default();
-    // The later file wins, as in Claude Code.
     for file in [
         home.map(|h| h.join("settings.json")),
         Some(project.join("settings.json")),
@@ -927,78 +926,15 @@ pub fn claude_worktrees(config_home: Option<&str>, root: &str) -> ClaudeWorktree
         else {
             continue;
         };
-        if let Some(base) = json.pointer("/worktree/baseRef").and_then(Value::as_str) {
-            said.from_head = base == "head";
-        }
-        said.hook |= json
-            .pointer("/hooks/WorktreeCreate")
-            .and_then(Value::as_array)
-            .is_some_and(|hooks| !hooks.is_empty());
+        let lists = |at: &str| {
+            json.pointer(at)
+                .and_then(Value::as_array)
+                .is_some_and(|list| !list.is_empty())
+        };
+        said.shaped |= lists("/worktree/symlinkDirectories") || lists("/worktree/sparsePaths");
+        said.hook |= lists("/hooks/WorktreeCreate");
     }
     said
-}
-
-/// The commit Claude Code would start a worktree from: the remote's default
-/// branch, fetched when it is a day old, or `HEAD`.
-pub fn claude_base(root: &str, from_head: bool) -> String {
-    let quick = Duration::from_secs(10);
-    let default = || {
-        git(
-            &[
-                "symbolic-ref",
-                "--quiet",
-                "--short",
-                "refs/remotes/origin/HEAD",
-            ],
-            root,
-            quick,
-        )
-        .filter(|o| o.ok)
-        .map(|o| String::from_utf8_lossy(&o.out).trim().to_owned())
-        .filter(|name| !name.is_empty())
-    };
-    let Some(branch) = (!from_head).then(default).flatten() else {
-        return "HEAD".to_owned();
-    };
-    let fetched = git(
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            "FETCH_HEAD",
-        ],
-        root,
-        quick,
-    )
-    .filter(|o| o.ok)
-    .and_then(|o| std::fs::metadata(String::from_utf8_lossy(&o.out).trim()).ok())
-    .and_then(|about| about.modified().ok())
-    .and_then(|at| at.elapsed().ok())
-    .is_some_and(|age| age < Duration::from_secs(24 * 60 * 60));
-    if !fetched && let Some(name) = branch.strip_prefix("origin/") {
-        let _ = super::worktree::git_with(
-            &["fetch", "--quiet", "origin", name],
-            root,
-            Duration::from_secs(5),
-            &[("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")],
-        );
-    }
-    let there = git(
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("refs/remotes/{branch}^{{commit}}"),
-        ],
-        root,
-        quick,
-    )
-    .is_some_and(|o| o.ok);
-    if there {
-        format!("refs/remotes/{branch}")
-    } else {
-        "HEAD".to_owned()
-    }
 }
 
 #[cfg(test)]

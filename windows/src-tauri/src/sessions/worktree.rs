@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Vorssaint
 
 //! A session's own git worktree, so sessions started on one repository
-//! don't edit each other's files. Claude Code makes its own with
-//! `--worktree <name>` and `claude rm` takes it away; for every other agent
-//! the island makes one in `<repo>/.openbar/worktrees/<name>`, on a branch
-//! `openbar/<name>` from `HEAD`, and removes only those. The same rules as
-//! the Mac's `SessionWorktrees`.
+//! don't edit each other's files. Claude Code's are where its `--worktree
+//! <name>` looks for them, in `<repo>/.claude/worktrees/<name>`, and `claude
+//! rm` takes them away; every other agent's are in
+//! `<repo>/.openbar/worktrees/<name>`, on a branch `openbar/<name>`. The
+//! island makes both from `base`, and never removes one that neither it nor
+//! Claude Code made. The same rules as the Mac's `SessionWorktrees`.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -17,6 +18,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use super::background::Output;
+use super::models::Provider;
 
 /// Where the island keeps the worktrees it makes, inside the repository so
 /// the agents' folder trust carries over, and left out of `git status`
@@ -25,6 +27,9 @@ pub const OWN_FOLDER: &str = ".openbar/worktrees";
 pub const CLAUDE_FOLDER: &str = ".claude/worktrees";
 pub const BRANCH_PREFIX: &str = "openbar/";
 pub const CLAUDE_BRANCH_PREFIX: &str = "worktree-";
+/// Claude Code leaves its own in `git status`, where an agent at work in the
+/// folder would add another one's worktree with `git add -A`.
+const EXCLUDED: [&str; 2] = ["/.openbar/", "/.claude/worktrees/"];
 
 /// Folders agents keep worktrees in, inside the repository they belong to,
 /// with `/` for a separator.
@@ -33,30 +38,6 @@ pub const MARKERS: [&str; 3] = [
     "/.openbar/worktrees/",
     "/.gemini/worktrees/",
 ];
-
-/// What a folder is to git, as the New session page needs it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum RepoState {
-    NotRepo,
-    /// Its checkout matches `HEAD`.
-    Clean {
-        root: String,
-    },
-    /// It has changes a new worktree, made from `HEAD`, won't have.
-    Dirty {
-        root: String,
-    },
-}
-
-impl RepoState {
-    pub fn root(&self) -> Option<&str> {
-        match self {
-            RepoState::NotRepo => None,
-            RepoState::Clean { root } | RepoState::Dirty { root } => Some(root),
-        }
-    }
-}
 
 // MARK: Names
 
@@ -183,6 +164,12 @@ pub fn worktree_name(cwd: &str) -> Option<String> {
     let (_, end) = marker_at(cwd)?;
     let name = cwd[end..].split(['/', '\\']).next()?;
     (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// The name of the worktree at `path` itself, whatever it is in.
+pub fn last_part(path: &str) -> Option<String> {
+    let mut parts = path.rsplit(['/', '\\']);
+    parts.find(|p| !p.is_empty()).map(str::to_owned)
 }
 
 /// The worktree's folder, where the session's own may be deeper inside it.
@@ -406,37 +393,6 @@ pub fn last_line(text: &str) -> String {
     text.lines().last().unwrap_or("").trim().to_owned()
 }
 
-/// Whether a folder is in a git checkout, and whether that checkout has
-/// changes to tracked files. A bare repository has no checkout.
-pub fn state(folder: &str) -> RepoState {
-    let Some(answer) = text(git(
-        &["rev-parse", "--is-inside-work-tree", "--show-toplevel"],
-        folder,
-        QUICK,
-    )) else {
-        return RepoState::NotRepo;
-    };
-    let mut lines = answer.lines();
-    let (Some("true"), Some(root)) = (lines.next(), lines.next()) else {
-        return RepoState::NotRepo;
-    };
-    let root = root.trim().to_owned();
-    if root.is_empty() {
-        return RepoState::NotRepo;
-    }
-    let changes = text(git(
-        &["status", "--porcelain", "--untracked-files=no"],
-        &root,
-        QUICK,
-    ))
-    .unwrap_or_default();
-    if changes.is_empty() {
-        RepoState::Clean { root }
-    } else {
-        RepoState::Dirty { root }
-    }
-}
-
 fn existing_names(root: &str) -> std::collections::HashSet<String> {
     let mut taken = std::collections::HashSet::new();
     for folder in [CLAUDE_FOLDER, OWN_FOLDER, ".gemini/worktrees"] {
@@ -504,18 +460,144 @@ pub fn reserve_name(custom: Option<&str>, prompt: &str, root: &str) -> String {
     picked
 }
 
-/// Makes `<root>/.openbar/worktrees/<name>` on a new branch from `HEAD`.
-/// Should another session have taken the name meanwhile, the next free one
-/// is used. The worktree's path, or what git said went wrong.
-pub fn create(root: &str, name: &str) -> Result<String, String> {
-    exclude_own_folder(root);
-    add(root, OWN_FOLDER, BRANCH_PREFIX, name, "HEAD")
+/// What a branch Openbar made in the folder itself, to commit a session's
+/// work on, remembers of it in the repository's own config (#686).
+const AGENT: &str = "openbarAgent";
+
+/// Notes on the branch `name`, just made in `folder`'s own checkout, whose
+/// work is on it. A worktree is the session's alone, so its branch isn't.
+pub fn note_branch(folder: &str, name: &str, agent: Provider) {
+    if is_made(folder) || branch(folder).as_deref() != Some(name.trim()) {
+        return;
+    }
+    let setting = format!("branch.{}.{AGENT}", name.trim());
+    let _ = git(&["config", &setting, agent.key()], folder, QUICK);
 }
 
-/// The worktree `claude --worktree <name>` would make, from `base`, for it to
-/// open once its setup is done (#639).
-pub fn create_for_claude(root: &str, name: &str, base: &str) -> Result<String, String> {
-    add(root, CLAUDE_FOLDER, CLAUDE_BRANCH_PREFIX, name, base)
+/// The agent whose work Openbar committed on the branch checked out at
+/// `root`. Another session's commits don't belong on that one.
+pub fn branch_agent(root: &str) -> Option<Provider> {
+    let setting = format!("branch.{}.{AGENT}", branch(root)?);
+    Provider::from_key(&text(git(&["config", "--get", &setting], root, QUICK))?)
+}
+
+/// The commit a new worktree starts from: the checkout's own, or, when that
+/// is only behind the same branch on the remote, the remote's (#686). Commits
+/// never pushed always come along. With an earlier session's branch checked
+/// out, the same of the default branch. Without an answer from the remote,
+/// what was fetched last counts.
+pub fn base(root: &str) -> String {
+    const HERE: &str = "HEAD";
+    let exists = |name: &str| {
+        git(&["rev-parse", "--verify", "--quiet", name], root, QUICK).is_some_and(|o| o.ok)
+    };
+    let default = || {
+        let named = super::finish::default_branch(root);
+        let local = |b: &&str| exists(&format!("refs/heads/{b}"));
+        named.or_else(|| {
+            ["main", "master"]
+                .iter()
+                .find(|b| local(b))
+                .map(|b| (*b).to_owned())
+        })
+    };
+    let (mut here, branch) = match branch(root) {
+        None => return HERE.to_owned(),
+        Some(own) => match branch_agent(root).and_then(|_| default()) {
+            Some(default) => (format!("refs/heads/{default}"), default),
+            None => (HERE.to_owned(), own),
+        },
+    };
+    let setting =
+        |name: &str| text(git(&["config", "--get", name], root, QUICK)).filter(|v| !v.is_empty());
+    let own = |what: &str| setting(&format!("branch.{branch}.{what}"));
+    let (remote, theirs) = match (own("remote"), own("merge")) {
+        (Some(remote), Some(merge)) => {
+            let theirs = merge.strip_prefix("refs/heads/").unwrap_or(&merge);
+            (remote, theirs.to_owned())
+        }
+        _ => ("origin".to_owned(), branch.clone()),
+    };
+    let there = format!("refs/remotes/{remote}/{theirs}");
+    let known = text(git(&["remote"], root, QUICK)).unwrap_or_default();
+    if known.lines().any(|r| r == remote) {
+        // Nobody is asked for a password: there may be nobody to answer.
+        let ssh = setting("core.sshCommand").unwrap_or_else(|| "ssh".to_owned());
+        let _ = git_with(
+            &["fetch", "--quiet", "--no-tags", &remote, &theirs],
+            root,
+            Duration::from_secs(5),
+            &[
+                ("GIT_SSH_COMMAND", &format!("{ssh} -o BatchMode=yes")),
+                ("GIT_ASKPASS", ""),
+                ("GCM_INTERACTIVE", "never"),
+            ],
+        );
+        // Without a branch of that name here, there is only the remote's.
+        let behind = || git(&["merge-base", "--is-ancestor", &here, &there], root, QUICK);
+        if exists(&there) && (!exists(&here) || behind().is_some_and(|o| o.ok)) {
+            return there;
+        }
+    }
+    if !exists(&here) {
+        here = HERE.to_owned();
+    }
+    here
+}
+
+/// The folder new worktrees of the checkout at `root` go in: the main
+/// checkout, where Claude Code looks for its own. In a linked one, they would
+/// be gone with it.
+fn home(root: &str, claude: bool) -> String {
+    let asked = &[
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-dir",
+        "--git-common-dir",
+    ];
+    let said = text(git(asked, root, QUICK)).unwrap_or_default();
+    let mut lines = said.lines().map(str::trim);
+    let (Some(own), Some(common)) = (lines.next(), lines.next()) else {
+        return root.to_owned();
+    };
+    if own == common {
+        return root.to_owned();
+    }
+    match common.strip_suffix("/.git") {
+        Some(main) => super::finish::root_of(main).unwrap_or_else(|| root.to_owned()),
+        // Of a bare repository, Claude Code takes the repository's own folder.
+        None if claude => common.to_owned(),
+        None => root.to_owned(),
+    }
+}
+
+/// Makes `.openbar/worktrees/<name>` on a new branch from `base`. Should
+/// another session have taken the name meanwhile, the next free one is used.
+/// The worktree's path, or what git said went wrong.
+pub fn create(root: &str, name: &str) -> Result<String, String> {
+    exclude_worktrees(root);
+    let from = commit_of(root, &base(root));
+    add(&home(root, false), OWN_FOLDER, BRANCH_PREFIX, name, &from)
+}
+
+/// The same where `claude --worktree <name>` looks for it, to open it once
+/// it is ready (#639).
+pub fn create_for_claude(root: &str, name: &str) -> Result<String, String> {
+    exclude_worktrees(root);
+    let from = commit_of(root, &base(root));
+    let home = home(root, true);
+    add(&home, CLAUDE_FOLDER, CLAUDE_BRANCH_PREFIX, name, &from)
+}
+
+/// The commit `name` stands for at `root`: `HEAD` is another in each checkout.
+fn commit_of(root: &str, name: &str) -> String {
+    text(git(
+        &["rev-parse", "--verify", "--quiet", name],
+        root,
+        QUICK,
+    ))
+    .filter(|c| !c.is_empty())
+    .unwrap_or_else(|| name.to_owned())
 }
 
 fn add(
@@ -562,9 +644,7 @@ pub fn recreate(cwd: &str, branch: Option<&str>) -> Result<String, String> {
         return Err(String::new());
     }
     let own = is_own(cwd);
-    if own {
-        exclude_own_folder(&root);
-    }
+    exclude_worktrees(&root);
     let branch = branch
         .map(str::trim)
         .filter(|b| !b.is_empty() && *b != "HEAD")
@@ -611,9 +691,9 @@ pub fn recreate(cwd: &str, branch: Option<&str>) -> Result<String, String> {
     }
 }
 
-/// Keeps the island's folder out of `git status` without touching any file
-/// the repository shares.
-pub fn exclude_own_folder(root: &str) {
+/// Keeps worktrees out of `git status` without touching any file the
+/// repository shares.
+pub fn exclude_worktrees(root: &str) {
     let Some(common) = text(git(
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
         root,
@@ -624,18 +704,32 @@ pub fn exclude_own_folder(root: &str) {
     };
     let info = Path::new(&common).join("info");
     let file = info.join("exclude");
-    let current = std::fs::read_to_string(&file).unwrap_or_default();
-    let line = "/.openbar/";
-    if current.lines().any(|l| l.trim() == line) {
+    // The person's own lines stay as they are, whatever encoding they are in.
+    let there = match std::fs::read(&file) {
+        Ok(there) => there,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(_) => return,
+    };
+    let said = String::from_utf8_lossy(&there);
+    let missing: Vec<_> = EXCLUDED
+        .into_iter()
+        .filter(|line| !said.lines().any(|l| l.trim() == *line))
+        .collect();
+    if missing.is_empty() {
         return;
     }
-    let _ = std::fs::create_dir_all(&info);
-    let separator = if current.is_empty() || current.ends_with('\n') {
+    let start = if there.is_empty() || there.ends_with(b"\n") {
         ""
     } else {
         "\n"
     };
-    let _ = std::fs::write(&file, format!("{current}{separator}{line}\n"));
+    let _ = std::fs::create_dir_all(&info);
+    let more = format!("{start}{}\n", missing.join("\n"));
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file);
+    let _ = file.and_then(|mut file| std::io::Write::write_all(&mut file, more.as_bytes()));
 }
 
 /// How removing a session or its worktree went, as the page reads it.
@@ -719,6 +813,10 @@ pub fn take_back(path: &str, base: &str) -> bool {
     let Some(name) = worktree_name(path) else {
         return false;
     };
+    // Only the worktree itself, never one that has this one somewhere in it.
+    if worktree_folder(path).is_none_or(|made| comparable(&made) != comparable(path)) {
+        return false;
+    }
     // On a detached `HEAD`, commits may be nowhere else.
     if !Path::new(path).is_dir() || branch(path).is_none() {
         return false;
@@ -985,7 +1083,6 @@ mod tests {
         let root = base.join("repo");
         std::fs::create_dir_all(root.join("web")).unwrap();
         let root_text = root.to_string_lossy().into_owned();
-        assert_eq!(state(&root_text), RepoState::NotRepo);
         let run = |args: &[&str]| {
             let mut all = vec!["-c", "user.name=t", "-c", "user.email=t@t"];
             all.extend_from_slice(args);
@@ -995,14 +1092,9 @@ mod tests {
         run(&["init", "-q", "-b", "main"]);
         run(&["add", "."]);
         run(&["commit", "-qm", "init"]);
-        let found = state(&root.join("web").to_string_lossy());
-        let real = found
-            .root()
-            .expect("a folder in the repository is in it")
-            .to_owned();
-        assert_eq!(found, RepoState::Clean { root: real.clone() });
+        let real = super::super::finish::root_of(&root.join("web").to_string_lossy())
+            .expect("a folder in the repository is in it");
         std::fs::write(root.join("web/a.txt"), "two\n").unwrap();
-        assert_eq!(state(&real), RepoState::Dirty { root: real.clone() });
 
         let first = reserve_name(None, "Fix login", &real);
         let second = reserve_name(None, "Fix login", &real);
@@ -1024,9 +1116,19 @@ mod tests {
         assert_eq!(branch(&path).as_deref(), Some("openbar/fix-login"));
         let listed = text(git(&["status", "--porcelain"], &real, QUICK)).unwrap_or_default();
         assert!(!listed.contains(".openbar"), "{listed}");
-        exclude_own_folder(&real);
+        exclude_worktrees(&real);
         let exclude = std::fs::read_to_string(Path::new(&real).join(".git/info/exclude")).unwrap();
         assert_eq!(exclude.matches("/.openbar/").count(), 1);
+        // The person's own lines stay, in whatever encoding they are.
+        let file = root.join(".git/info/exclude");
+        std::fs::write(&file, b"# caf\xe9").unwrap();
+        exclude_worktrees(&real);
+        let said = std::fs::read(&file).unwrap();
+        assert!(said.starts_with(b"# caf\xe9\n/.openbar/\n"));
+        let claudes = create_for_claude(&real, "claudes").unwrap();
+        let listed = text(git(&["status", "--porcelain"], &real, QUICK)).unwrap_or_default();
+        assert!(!listed.contains(".claude"), "{listed}");
+        assert!(take_back(&claudes, &head(&claudes).unwrap()));
         let again = create(&real, &first).expect("a taken name still gets a worktree");
         assert!(again.ends_with("fix-login-3"), "{again}");
 
