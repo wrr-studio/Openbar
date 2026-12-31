@@ -252,7 +252,8 @@ with the agent:
 
 A command answers in the thread you send it in, and the test message goes to
 the main chat. Settings says whether threads are on; turning Threaded Mode on
-while Openbar runs takes effect within a minute. With **Show previews** off
+while Openbar runs takes effect within a minute, or within seconds while
+Settings › Phone shows the hint to turn it on. With **Show previews** off
 or **Don't send code** on, the agent's words don't come, and the end of a
 turn just says "Done."; with Show previews off a step names its tool alone,
 and with Don't send code on no steps come. The switch that keeps a card per
