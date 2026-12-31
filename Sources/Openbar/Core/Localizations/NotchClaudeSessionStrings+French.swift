@@ -165,7 +165,7 @@ extension NotchClaudeSessionStrings {
         startSession: "Démarrer",
         folderNotTrusted: "Claude Code ne fait pas encore confiance à ce dossier. Lancez-le une fois dans un terminal et répondez oui.",
         folderInUse: "%@ utilise ce dossier, cette session aura donc sa propre copie.",
-        folderInUseHelp: "La copie est un worktree git : les deux agents ne modifient pas les fichiers l’un de l’autre. Les changements non commités restent dans le dossier.",
+        folderInUseHelp: "La copie est un worktree git : les deux agents ne modifient pas les fichiers l’un de l’autre. Les changements non commités restent dans le dossier.",
         ownCopy: "Copie dédiée",
         folderShared: "Cette session partage le dossier avec %@.",
         shareFolder: "Partager le dossier",

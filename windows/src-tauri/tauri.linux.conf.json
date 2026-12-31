@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "bundle": {
     "targets": ["deb", "rpm", "appimage"],
     "shortDescription": "Keep an eye on every coding agent",
