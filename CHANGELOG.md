@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-31
+
 ### Changed
 
 - Mac, Windows and Linux: Openbar decides by itself whether a new session needs a git worktree (#686). The **Own worktree** switch and the name field are gone from New session. A session starts in the folder you picked, and gets a worktree only while another agent uses that folder: one that is at work there, or one that finished and left its changes uncommitted, or on a branch Openbar made for them. New session then says so in one line, where **Share folder** starts that session in the folder anyway. Scheduled sessions decide the same way at their time. Sessions started with `/new` in Telegram or Discord, which always ran in the folder, now get a worktree too when it is in use. [How it works](docs/session-worktrees.md).
