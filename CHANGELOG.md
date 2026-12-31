@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
-- Windows: a click on the album cover in Music brings the browser forward when the song plays in Brave, Vivaldi, Opera, Firefox or a web app (#694). It said "Could not open the music player": Openbar took the name Windows gives such a player for a program's name. With several browser windows open, the one showing the song comes forward. Firefox is now called Firefox there, not 308046B0AF4A39CB.
+- Windows: a click on the album cover in Music brings the browser forward when the song plays in Brave, Vivaldi, Opera, Firefox or a web app (#694). It said "Could not open the music player": Openbar took the name Windows gives such a player for a program's name. With several browser windows open, the one showing the song comes forward. Firefox in its usual folder is now called Firefox there, not 308046B0AF4A39CB.
 - Linux: the same click brings Chrome, Brave and other browsers from Flatpak forward, where it failed too, and picks the window showing the song (#694).
 - Mac: the cover in Music opens the player again while a song plays, not only while nothing does (#694).
 - Mac, Windows and Linux: Kimi Code is found when only its desktop app is installed (#687). The app puts no `kimi` command on the computer, so Openbar added no hooks and its sessions didn't show. Its `config.toml`, which the app writes once you sign in, now counts too.

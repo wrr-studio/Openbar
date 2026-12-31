@@ -674,7 +674,8 @@ fn track_of(state: &MediaState, source: &str) -> String {
 }
 
 /// Whether a window's title names the song: a browser puts there the title
-/// of the tab in front. A song of a letter or two would match by chance.
+/// of the tab in front. A song of a Latin letter or two would match by chance;
+/// two Chinese characters are a whole title.
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub(crate) fn names_track(window: &str, track: &str) -> bool {
     let plain = |text: &str| {
@@ -682,7 +683,7 @@ pub(crate) fn names_track(window: &str, track: &str) -> bool {
         words.join(" ").to_lowercase()
     };
     let track = plain(track);
-    track.chars().count() > 2 && plain(window).contains(&track)
+    track.len() > 2 && plain(window).contains(&track)
 }
 
 /// Commands wait on the player, so they run off the main thread.
@@ -803,6 +804,7 @@ mod tests {
     fn a_window_names_a_song_whatever_its_case_and_spacing() {
         assert!(names_track("(3) My  SONG - YouTube - Brave", "My Song"));
         assert!(names_track("Zażółć GĘŚLĄ - Opera", "zażółć gęślą"));
+        assert!(names_track("晴天 - YouTube - Google Chrome", "晴天"));
         assert!(!names_track("Mail - Brave", "My Song"));
         assert!(!names_track("Google Chrome", "Go"));
         assert!(!names_track("Google Chrome", ""));

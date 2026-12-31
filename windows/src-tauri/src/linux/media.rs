@@ -748,7 +748,7 @@ fn owner_pid(connection: &Connection, name: &str) -> Option<u32> {
 
 /// Brings a running player forward: it is asked to raise itself, and a player
 /// that cannot (a browser) has its window raised through the window manager.
-fn raise(connection: &Connection, player: &Seen) -> bool {
+fn raise(connection: &Connection, player: &Seen, track: &str) -> bool {
     let name = player.entry.name.as_str();
     let root = all_properties(connection, name, ROOT).unwrap_or_default();
     if root.get("CanRaise").and_then(|v| flag(v)) == Some(true)
@@ -758,8 +758,8 @@ fn raise(connection: &Connection, player: &Seen) -> bool {
     {
         return true;
     }
-    // The window showing the song first, when the browser has several.
-    let shows = |title: &str| names_track(title, &player.state.track.title);
+    // The window showing `track` first, when the browser has several.
+    let shows = |title: &str| names_track(title, track);
     owner_pid(connection, name).is_some_and(|pid| crate::linux::x11::raise_titled(&[pid], shows))
         // From Flatpak: the pid is of the proxy between the sandbox and the bus.
         || crate::linux::x11::raise_app(&player.entry.app, shows)
@@ -769,15 +769,15 @@ fn raise(connection: &Connection, player: &Seen) -> bool {
             .is_some_and(|class| crate::linux::x11::raise_app(&class, shows))
 }
 
-/// Raises the player if it runs, else starts it, but only if the menu offered it.
-pub fn open_player(source: &str, _track: &str) -> bool {
+/// Raises the player if it runs, the window that shows `track` first, else starts it, but only if the menu offered it.
+pub fn open_player(source: &str, track: &str) -> bool {
     if !valid_source(source) {
         return false;
     }
     if let Some(bus) = connection()
         && let Ok(seen) = snapshot(&bus, &mut HashMap::new())
         && let Some(player) = instance(&seen, source)
-        && raise(&bus, player)
+        && raise(&bus, player, track)
     {
         return true;
     }
@@ -1233,7 +1233,7 @@ mod tests {
             owner_pid(&client, &seen[0].entry.name),
             Some(std::process::id())
         );
-        assert!(raise(&client, &seen[0]));
+        assert!(raise(&client, &seen[0], ""));
         assert_eq!(
             log.lock().unwrap().last().map(String::as_str),
             Some("Raise")

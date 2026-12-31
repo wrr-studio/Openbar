@@ -30,6 +30,8 @@ struct Candidate {
     title: String,
     /// The player's program made it.
     program: bool,
+    /// Kept above all others, as a browser's picture-in-picture is.
+    floating: bool,
 }
 
 /// Whether a window going by `app` is the player's. A browser names the
@@ -46,12 +48,14 @@ fn belongs(app: &str, source: &str) -> bool {
 
 /// The window to bring forward, of `windows` from the topmost down. Those
 /// that go by the player's own ID come before others of its program (a web
-/// app before the browser that runs it), then the one showing the song.
+/// app before the browser that runs it), then the one showing the song. One
+/// that floats is in sight already, so it comes last.
 fn pick(windows: &[Candidate], source: &str, track: &str) -> Option<isize> {
     let mut own: Vec<_> = windows.iter().filter(|w| belongs(&w.app, source)).collect();
     if own.is_empty() {
         own = windows.iter().filter(|w| w.program).collect();
     }
+    own.sort_by_key(|w| w.floating);
     own.iter()
         .find(|w| super::names_track(&w.title, track))
         .or_else(|| own.iter().find(|w| w.app.eq_ignore_ascii_case(source)))
@@ -65,7 +69,7 @@ fn windows(program: &[u32]) -> Vec<Candidate> {
     use windows::Win32::Foundation::{HWND, LPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GW_OWNER, GWL_EXSTYLE, GetWindow, GetWindowLongW, GetWindowTextW,
-        GetWindowThreadProcessId, IsWindowVisible, WS_EX_TOOLWINDOW,
+        GetWindowThreadProcessId, IsWindowVisible, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
     use windows::core::BOOL;
 
@@ -96,6 +100,7 @@ fn windows(program: &[u32]) -> Vec<Candidate> {
                     app: app_id(hwnd).unwrap_or_default(),
                     title: String::from_utf16_lossy(&text[..length]),
                     program: program.contains(&pid),
+                    floating: GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0,
                 })
             })
             .collect()
@@ -168,7 +173,9 @@ pub fn open_player(source: &str, track: &str) -> bool {
         .map(process::pids_named)
         .unwrap_or_default();
     let show = |pids: &[u32]| pick(&windows(pids), source, track).is_some_and(console::raise);
-    if show(&pids) {
+    // Windows itself brings a Store app forward, below. A closed one can leave
+    // a window behind that counts as visible and shows nothing.
+    if !source.contains('!') && show(&pids) {
         return true;
     }
     if !valid_source(source) {
@@ -234,7 +241,7 @@ mod tests {
             handle,
             app: app.into(),
             title: title.into(),
-            program: false,
+            ..Candidate::default()
         }
     }
 
@@ -268,6 +275,19 @@ mod tests {
         // The song's tab is behind another: the browser still comes forward.
         assert_eq!(pick(&windows, "Chrome", "Else"), Some(1));
         assert_eq!(pick(&windows[1..], "Chrome", ""), Some(2));
+    }
+
+    #[test]
+    fn a_picture_in_picture_does_not_stand_in_for_the_browser() {
+        let windows = [
+            Candidate {
+                floating: true,
+                ..window(1, "Chrome", "Picture in picture")
+            },
+            window(2, "Chrome", "Mail - Google Chrome"),
+        ];
+        assert_eq!(pick(&windows, "Chrome", "Song"), Some(2));
+        assert_eq!(pick(&windows[..1], "Chrome", "Song"), Some(1));
     }
 
     #[test]
