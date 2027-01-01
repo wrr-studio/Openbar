@@ -2248,11 +2248,11 @@ enum PointerInputFeatureTests {
         } ?? []
         let panelSuperKeyCode = panelSuperKeyCase.joined().filter { !$0.isWhitespace }
         let superKeyLinkName = panelSuperKeyCode.range(
-            of: "accessoryTitle:superKeyEnabled?(permissions.accessibility?").map {
+            of: "accessoryTitle:superKeyEnabled?(permissions.accessibilityCoversEveryApp?").map {
             String(panelSuperKeyCode[$0.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
         } ?? ""
         suite.expect(!superKeyLinkName.isEmpty
-                && panelSuperKeyCode.contains("accessoryTitle:superKeyEnabled?(permissions.accessibility"
+                && panelSuperKeyCode.contains("accessoryTitle:superKeyEnabled?(permissions.accessibilityCoversEveryApp"
                     + "?\(superKeyLinkName):superKeyStrings.manageButton):nil,"),
                "the panel Super key row shows its mapping link only while the key is on with "
                    + "Accessibility, keeps Set up… without it, and shows no link while it is off")
@@ -4303,7 +4303,7 @@ enum MiddleClickTrackpadContract {
         panel.middleClick.touchDeviceMissing = false
         suite.expect(panel.middleClickCaption == Strings.enUS.middleClickDragConflict,
                      "the quick controls row falls back to the drag conflict once a trackpad is read")
-        panel.permissions.accessibility = false
+        panel.permissions.accessibilityCoversEveryApp = false
         panel.middleClick.touchDeviceMissing = true
         suite.expect(panel.middleClickCaption.hasPrefix(Strings.enUS.permissionRequired),
                      "a missing Accessibility grant still comes first")
@@ -4312,9 +4312,11 @@ enum MiddleClickTrackpadContract {
                      "a disabled middle click does not show a missing-trackpad warning")
     }
 
+    enum Permissions { static let accessibilityName = Strings.enUS.permissionAccessibility }
+
     class PanelFixture {
         struct Localizer { let s = Strings.enUS }
-        struct PermissionState { var accessibility = true }
+        struct PermissionState { var accessibilityCoversEveryApp = true }
         final class MiddleClickState {
             var touchDeviceMissing = false
             var systemDragGestureConflict = false
