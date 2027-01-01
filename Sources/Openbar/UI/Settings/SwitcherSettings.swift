@@ -34,7 +34,7 @@ struct SwitcherSettings: View {
     /// take-over, or without the Accessibility grant the tap needs, it answers
     /// anyway and keeps answering after secure input ends.
     private var switcherReplacesSystemShortcuts: Bool {
-        switcherEngaged && switcherTakeOverSystemShortcuts && permissions.accessibility
+        switcherEngaged && switcherTakeOverSystemShortcuts && permissions.accessibilityCoversEveryApp
     }
     private var switcherWindowlessAppsSelection: Binding<String> {
         Binding(
@@ -70,7 +70,7 @@ struct SwitcherSettings: View {
                                        excludedAppsKey: DefaultsKey.switcherPreviewExcludedApps)
                 }
                 if switcherEngaged {
-                    if !permissions.accessibility {
+                    if !permissions.accessibilityCoversEveryApp {
                         SettingsCard(title: l10n.s.permissionRequired) {
                             PermissionRow(kind: .accessibility)
                         }

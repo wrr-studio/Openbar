@@ -15,13 +15,21 @@ import UserNotifications
 final class Permissions: ObservableObject {
     static let shared = Permissions()
 
-    @Published private(set) var accessibility = false
+    @Published private(set) var accessibilityScope: AccessibilityScope = .missing
+    /// Given, at least for the apps the person chose.
+    var accessibility: Bool { accessibilityScope.isGranted }
+    /// Given for every app, which features that listen to the keyboard or the
+    /// pointer need.
+    var accessibilityCoversEveryApp: Bool { accessibilityScope.coversEveryApp }
+    var accessibilityIsPartial: Bool { accessibilityScope == .partial }
     @Published private(set) var screenRecording = false
     /// Optional — used to make the uninstaller's scan more thorough by
     /// reaching protected locations, and by Sessions to read agent colors in
     /// projects kept there. There is no API prompt for it; the user grants it
     /// in System Settings.
     @Published private(set) var fullDiskAccess = false
+    /// Only folders the person chose can be read (macOS 27.3).
+    @Published private(set) var fullDiskAccessIsPartial = false
     /// Refreshed inside refresh() only (launch and activation); notifications
     /// have no cheap poll and the portal calls refresh() when it appears.
     @Published private(set) var notifications: NotificationPermissionState = .unknown
@@ -100,7 +108,9 @@ final class Permissions: ObservableObject {
             visibleSurfaceCount: permissionSurfaceDemands.count,
             accessibilityIsNeeded: accessibilityIsNeeded,
             screenRecordingIsNeeded: screenRecordingIsNeeded,
-            accessibilityIsGranted: accessibility,
+            accessibilityIsGranted: accessibilityIsPartial
+                ? !AppFeature.activeFeatures(using: .accessibility).contains(where: \.needsEveryApp)
+                : accessibility,
             screenRecordingIsGranted: screenRecording)
     }
 
@@ -143,9 +153,11 @@ final class Permissions: ObservableObject {
         // app is starting up holds back the menu bar icon, so it moves off
         // and reports back.
         DispatchQueue.global(qos: .utility).async {
-            let granted = Self.probeFullDiskAccess()
+            let access = Self.probeFullDiskAccess()
             DispatchQueue.main.async {
+                let granted = access == .granted, partial = access == .partial
                 if self.fullDiskAccess != granted { self.fullDiskAccess = granted }
+                if self.fullDiskAccessIsPartial != partial { self.fullDiskAccessIsPartial = partial }
             }
         }
     }
@@ -203,10 +215,13 @@ final class Permissions: ObservableObject {
     /// Accessibility and Screen Recording only — free, side-effect-free checks
     /// suitable for frequent polling.
     private func refreshActivePermissions() {
-        let ax = AXIsProcessTrusted()
+        let ax = AccessibilityScope.current()
         let sr = CGPreflightScreenCaptureAccess()
         DispatchQueue.main.async {
-            if self.accessibility != ax { self.accessibility = ax }
+            if self.accessibilityScope != ax {
+                self.accessibilityScope = ax
+                PermissionGuideOverlay.shared.forgetDenied()
+            }
             if self.screenRecording != sr { self.screenRecording = sr }
             // A flip can change which cadence applies (e.g. the last grant
             // landed while the app was in the background).
@@ -231,7 +246,7 @@ final class Permissions: ObservableObject {
     /// missing file would read as "no access" forever, even once granted). The
     /// dependable fallback is to list a protected directory that exists: that
     /// listing is denied without Full Disk Access and succeeds with it.
-    private static func probeFullDiskAccess() -> Bool {
+    private static func probeFullDiskAccess() -> DiskAccess {
         let home = NSHomeDirectory()
         let fm = FileManager.default
 
@@ -241,23 +256,55 @@ final class Permissions: ObservableObject {
         if let handle = FileHandle(forReadingAtPath: tccDB) {
             let ok = (try? handle.read(upToCount: 1)) != nil
             try? handle.close()
-            if ok { return true }
+            if ok { return .granted }
         }
 
         // Works on every version: each of these is gated by Full Disk Access, so
-        // a successful listing (even of an empty directory) means it is granted.
+        // a successful listing (even of an empty directory) means it is granted,
+        // or from macOS 27.3 that this folder was chosen. Folders this Mac
+        // doesn't have say nothing.
         let gatedDirs = fdaGatedDirectories.map { (home as NSString).appendingPathComponent($0) }
-        return gatedDirs.contains { (try? fm.contentsOfDirectory(atPath: $0)) != nil }
+            .filter { fm.fileExists(atPath: $0) }
+        let scoped = PrivacySettings.supportsScopedAccess
+        return DiskAccess.resolve(scoped: scoped,
+                                  preflight: scoped ? DiskAccess.preflight() : nil,
+                                  readable: gatedDirs.map { (try? fm.contentsOfDirectory(atPath: $0)) != nil })
+    }
+
+    /// What macOS calls the permission to work with other apps.
+    static var accessibilityName: String {
+        PrivacySettings.supportsScopedAccess
+            ? FeatureStrings.permissionScope(L10n.shared.language).appControl
+            : L10n.shared.s.permissionAccessibility
+    }
+
+    /// A caption that explains the permission under its old name. The name is
+    /// declined inside some of these sentences, so the sentence is replaced.
+    static func accessibilityCaption(_ caption: String) -> String {
+        PrivacySettings.supportsScopedAccess
+            ? FeatureStrings.permissionScope(L10n.shared.language).uses : caption
     }
 
     /// Shows the system Accessibility prompt (once per TCC reset) and floats
-    /// the little guide card for the System Settings round trip.
-    func requestAccessibility() {
+    /// the little guide card for the System Settings round trip. Chosen apps
+    /// are a valid answer, so the system isn't asked again then: the card says
+    /// what is missing when the feature needs every app, and the page opens to
+    /// change the chosen apps otherwise.
+    func requestAccessibility(everyApp: Bool = true) {
+        if AccessibilityScope.current() == .partial {
+            refreshActivePermissions()
+            if everyApp {
+                PermissionGuideOverlay.shared.show(for: .accessibility, everyApp: true)
+            } else {
+                openAccessibilitySettings()
+            }
+            return
+        }
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         AXIsProcessTrustedWithOptions(options)
         refreshActivePermissions()
         if !accessibility {
-            PermissionGuideOverlay.shared.show(for: .accessibility)
+            PermissionGuideOverlay.shared.show(for: .accessibility, everyApp: everyApp)
         }
     }
 
@@ -429,8 +476,9 @@ final class Permissions: ObservableObject {
     }
 
     private func open(pane: String) {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
-        NSWorkspace.shared.open(url)
+        if !NSWorkspace.shared.open(PrivacySettings.url(for: pane)) {
+            NSWorkspace.shared.open(PrivacySettings.overview)
+        }
     }
 
     // MARK: - Automation (Apple Events)

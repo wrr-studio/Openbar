@@ -549,7 +549,7 @@ struct MouseSettings: View {
                 && AppFeature.mouseButtonShortcuts.isAvailable)
             || (mouseClickDebounceEnabled && AppFeature.mouseClickDebounce.isAvailable)
             || (middleClickEnabled && AppFeature.middleClick.isAvailable)
-        return anyEngaged && !permissions.accessibility
+        return anyEngaged && !permissions.accessibilityCoversEveryApp
     }
 
     private var scrollInversionEnabled: Bool {

@@ -205,7 +205,11 @@ final class AutoQuitService: ObservableObject {
         // liveness signal, are what the refresh below reads anyway, and leave
         // that mode alone; WindowEnumerator probes the same way.
         var windows: CFTypeRef?
-        if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .cannotComplete {
+        let answer = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows)
+        // Left out of the permission (macOS 27.3): nothing could be watched.
+        // Coming to the front asks again, in case it was let in since.
+        if answer == .apiDisabled { retryingApps.remove(pid); return }
+        if answer == .cannotComplete {
             guard attempt < 6 else { retryingApps.remove(pid); return }
             retryingApps.insert(pid)
             let delays = [0.15, 0.4, 1.0, 2.5, 5.0, 10.0]

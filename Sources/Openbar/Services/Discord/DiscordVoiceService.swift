@@ -300,8 +300,12 @@ final class DiscordVoiceReader {
         if !accessiblePIDs.contains(app.pid) {
             // Discord, like every Chromium app, builds its accessibility tree
             // only when asked; this asks without changing anything it shows.
-            AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-            accessiblePIDs.insert(app.pid)
+            if AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue) == .apiDisabled {
+                // Left out of the permission; asked again until it is let in.
+                AppAccess.report(pid: app.pid)
+            } else {
+                accessiblePIDs.insert(app.pid)
+            }
         }
         if let controls, controls.pid == app.pid, Self.isOnScreen(controls.window),
            let state = Self.state(microphone: controls.microphone, headphones: controls.headphones) {

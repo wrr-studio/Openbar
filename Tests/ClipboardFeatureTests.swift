@@ -33,6 +33,7 @@ enum ClipboardFeatureTests {
     final class QuickPasteHost {
         final class App {
             let isTerminated: Bool
+            let processIdentifier = ProcessInfo.processInfo.processIdentifier
             init(isTerminated: Bool) { self.isTerminated = isTerminated }
             func activate(options: [Int]) { host?.events.append("activate") }
         }
@@ -43,7 +44,7 @@ enum ClipboardFeatureTests {
         typealias NSSound = Sound
         final class Access {
             static let shared = Access()
-            func requestAccessibility() { host?.events.append("prompt") }
+            func requestAccessibility(everyApp: Bool = true) { host?.events.append("prompt") }
         }
         typealias Permissions = Access
         final class Queue {

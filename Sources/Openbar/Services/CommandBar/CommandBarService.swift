@@ -2889,10 +2889,11 @@ final class CommandBarService: ObservableObject {
                 NSSound.beep()
             } else {
                 promptedForAccessibility = true
-                Permissions.shared.requestAccessibility()
+                Permissions.shared.requestAccessibility(everyApp: false)
             }
             return
         }
+        AppAccess.reportFrontmost()
         ClipboardHistoryService.shared.copy(entry) { copied in
             guard copied else {
                 NSSound.beep()

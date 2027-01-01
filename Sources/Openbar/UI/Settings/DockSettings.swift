@@ -56,7 +56,7 @@ struct DockSettings: View {
                     WindowPreviewsCard(sizeKey: DefaultsKey.previewSize,
                                        excludedAppsKey: DefaultsKey.windowPreviewExcludedApps)
                 }
-                if needsAccessibility, !permissions.accessibility {
+                if needsAccessibility, !permissions.accessibilityCoversEveryApp {
                     SettingsCard(title: l10n.s.permissionRequired) {
                         PermissionRow(kind: .accessibility)
                     }
@@ -204,7 +204,7 @@ struct DockSettings: View {
 
     private var dockPreviewCaption: String {
         guard dockPreviewEnabled else { return l10n.s.dockPreviewEnableCaption }
-        if !permissions.accessibility { return "\(l10n.s.permissionRequired): \(l10n.s.permissionAccessibility)" }
+        if !permissions.accessibilityCoversEveryApp { return "\(l10n.s.permissionRequired): \(Permissions.accessibilityName)" }
         if !permissions.screenRecording { return "\(l10n.s.permissionRequired): \(l10n.s.permissionScreenRecording)" }
         switch dockPreview.blockedReason {
         case .dockUnavailable: return l10n.s.dockPreviewDockUnavailable

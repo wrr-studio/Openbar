@@ -10,6 +10,8 @@ import QuartzCore
 
 enum WindowLayoutError: Equatable {
     case missingAccessibility
+    /// The app in front is left out of the permission (macOS 27.3).
+    case appDenied(String)
     case noWindow
     case noRestore
     case failed
@@ -232,6 +234,9 @@ final class WindowLayoutService: ObservableObject {
             return finish(.failure(.missingAccessibility))
         }
         guard let target = focusedTarget(for: action) else {
+            if let refusedApp {
+                return finish(.failure(.appDenied(refusedApp.localizedName ?? refusedApp.bundleIdentifier ?? "")))
+            }
             return finish(.failure(.noWindow))
         }
         pruneWindowState(keeping: target.key)
@@ -395,7 +400,12 @@ final class WindowLayoutService: ObservableObject {
         return finish(.failure(.failed))
     }
 
+    /// The app the last action was meant for, when the permission leaves it out.
+    private var refusedApp: NSRunningApplication?
+
     private func focusedTarget(for action: WindowLayoutAction) -> WindowLayoutTarget? {
+        refusedApp = nil
+        var isFirst = true
         let ownBundleID = Bundle.main.bundleIdentifier
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let ownKeyWindow = NSApp.keyWindow
@@ -424,6 +434,7 @@ final class WindowLayoutService: ObservableObject {
                     || (app.activationPolicy == .regular && !app.isHidden
                         && app.bundleIdentifier != ownBundleID)
             else { continue }
+            defer { isFirst = false }
             let axApp = AXUIElementCreateApplication(pid)
             // Bounded AX: a hung app in the MRU list must not stall the main
             // thread (and every event tap) for the default timeout.
@@ -443,6 +454,14 @@ final class WindowLayoutService: ObservableObject {
                                                         onScreenWindowIDs: onScreenWindowIDs,
                                                         capability: action.targetCapability) }).first {
                 return first
+            }
+            // The app the person was in is left out of the permission: the
+            // action was meant for it, so no other app's window may move in
+            // its place.
+            if isFirst, AppAccess.isDenied(pid: pid) {
+                refusedApp = app
+                AppAccess.report(pid: pid)
+                return nil
             }
         }
         return nil

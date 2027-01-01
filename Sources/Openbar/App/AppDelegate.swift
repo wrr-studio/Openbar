@@ -182,12 +182,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         NotificationCenter.default.addObserver(self, selector: #selector(appBecameActive),
                                                name: NSApplication.didBecomeActiveNotification, object: nil)
 
+        AppAccess.onDenied = { PermissionGuideOverlay.shared.showDenied(pid: $0) }
+
         // If Accessibility is granted while the app is running (e.g. during
         // onboarding), bring the input features up without a relaunch.
-        Permissions.shared.$accessibility
+        Permissions.shared.$accessibilityScope
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { _ in
+                // A grant widened from chosen apps lets in apps it skipped.
+                AutoQuitService.shared.suspend()
                 FeatureRuntime.shared.sync([
                     .scrollInverter, .scrollHorizontal, .focusFollowsMouse, .smoothScroll, .linearScroll, .mouseNavigation, .switcher,
                     .dockPreview, .finderCutPaste, .finderRename, .autoQuit, .dockClick,

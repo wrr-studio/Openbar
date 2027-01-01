@@ -97,12 +97,12 @@ struct RadialMenuSettings: View {
                 Text(text.pageTitle)
             }
 
-            if RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibility {
+            if RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibilityCoversEveryApp {
                 Section {
                     PermissionRow(kind: .accessibility)
-                    Text(RadialMenuSupport.usesWindowLayout(currentProfileItems)
+                    Text(Permissions.accessibilityCaption(RadialMenuSupport.usesWindowLayout(currentProfileItems)
                          ? FeatureStrings.windowLayout(l10n.language).missingPermission
-                         : text.permissionCaption)
+                         : text.permissionCaption))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -338,7 +338,7 @@ struct RadialMenuSettings: View {
                 profiles = RadialMenuSupport.assigning(mouseButton: newTrigger,
                                                        to: profiles[pIndex].id, in: profiles)
                 persist()
-                if RadialMenuMouseTrigger.sanitized(newTrigger) != .off, !permissions.accessibility {
+                if RadialMenuMouseTrigger.sanitized(newTrigger) != .off, !permissions.accessibilityCoversEveryApp {
                     permissions.requestAccessibility()
                 }
             }
@@ -373,7 +373,7 @@ struct RadialMenuSettings: View {
                 // One wheel owns the tap: claiming it here releases the others.
                 for index in profiles.indices { profiles[index].trackpadTap = on && index == pIndex }
                 persist()
-                if on, !permissions.accessibility { permissions.requestAccessibility() }
+                if on, !permissions.accessibilityCoversEveryApp { permissions.requestAccessibility() }
             }
         ))
         .disabled(!enabled)
@@ -521,7 +521,7 @@ struct RadialMenuSettings: View {
     }
 
     private func requestAccessibilityIfNeeded(_ on: Bool) {
-        guard on, RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibility else { return }
+        guard on, RadialMenuSupport.needsAccessibility(profiles), !permissions.accessibilityCoversEveryApp else { return }
         permissions.requestAccessibility()
     }
 

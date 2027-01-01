@@ -392,7 +392,7 @@ final class ScreenRecorderService: ObservableObject {
             return false
         }
         guard Permissions.shared.accessibility else {
-            Permissions.shared.requestAccessibility()
+            Permissions.shared.requestAccessibility(everyApp: false)
             return false
         }
         guard RecorderSupport.canStart(freeBytes: RecorderTakeStore.shared.freeBytes()) else {

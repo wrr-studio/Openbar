@@ -36,7 +36,7 @@ struct QuitProtectionSettings: View {
                 Text(strings.intro)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Label(strings.accessibilityCaption, systemImage: "hand.raised.fill")
+                Label(Permissions.accessibilityCaption(strings.accessibilityCaption), systemImage: "hand.raised.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -58,8 +58,8 @@ struct QuitProtectionSettings: View {
                             scope: $closeScope,
                             showFeedback: $closeShowFeedback)
 
-            if (quitEnabled || closeEnabled) && !permissions.accessibility {
-                Section(strings.accessibilityCaption) {
+            if (quitEnabled || closeEnabled) && !permissions.accessibilityCoversEveryApp {
+                Section(Permissions.accessibilityCaption(strings.accessibilityCaption)) {
                     PermissionRow(kind: .accessibility)
                 }
             }

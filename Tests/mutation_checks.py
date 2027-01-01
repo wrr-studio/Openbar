@@ -1171,7 +1171,7 @@ MUTATIONS = [
      "positive infinity main gain is hidden"),
     ("panel Super key link shows the mapping without Accessibility", "pointer-input",
      "Sources/Openbar/UI/MenuPanel/MenuPanelView.swift",
-     "? (permissions.accessibility ? mappingLabel : superKeyStrings.manageButton)",
+     "? (permissions.accessibilityCoversEveryApp ? mappingLabel : superKeyStrings.manageButton)",
      "? mappingLabel",
      "the panel Super key row shows its mapping link only while the key is on with"),
     ("panel Super key link shows the whole caption sentence", "pointer-input",

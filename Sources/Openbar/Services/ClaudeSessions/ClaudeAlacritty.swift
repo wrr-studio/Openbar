@@ -93,6 +93,7 @@ enum ClaudeAlacritty {
             if let index = window(marked: mark, titles: windows.map(title)) { return windows[index] }
             usleep(20_000)
         } while Date() < deadline
+        AppAccess.report(pid: app)
         return nil
     }
 

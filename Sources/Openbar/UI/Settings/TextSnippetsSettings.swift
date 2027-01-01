@@ -35,7 +35,7 @@ struct TextSnippetsSettings: View {
                 Text(text.enableCaption)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if enabled, !permissions.accessibility {
+                if enabled, !permissions.accessibilityCoversEveryApp {
                     PermissionRow(kind: .accessibility)
                 }
                 if enabled {

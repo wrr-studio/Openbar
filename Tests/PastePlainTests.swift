@@ -36,7 +36,7 @@ enum PastePlainTests {
     }
     final class Permissions {
         static let shared = Permissions()
-        func requestAccessibility() {}
+        func requestAccessibility(everyApp: Bool = true) {}
     }
     enum NSSound { static func beep() {} }
     final class Hotkey {

@@ -113,7 +113,7 @@ struct ClipboardSettings: View {
                     Text(text.pasteImageAsFileCaption)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if pasteImageAsFile, !permissions.accessibility {
+                    if pasteImageAsFile, !permissions.accessibilityCoversEveryApp {
                         PermissionRow(kind: .accessibility)
                     }
                 }
@@ -138,7 +138,7 @@ struct ClipboardSettings: View {
                             .foregroundStyle(.orange)
                     }
                     if pastePlainEnabled, !permissions.accessibility {
-                        PermissionRow(kind: .accessibility)
+                        PermissionRow(kind: .accessibility, everyApp: false)
                     }
                 } header: {
                     Text(l10n.s.pastePlainName)

@@ -524,7 +524,10 @@ private struct SelectedPermissionsStep: View {
                             if index > 0 { Divider().padding(.vertical, 12) }
                             VStack(alignment: .leading, spacing: 8) {
                                 PermissionRow(kind: permission == .accessibility
-                                              ? .accessibility : .screenRecording)
+                                              ? .accessibility : .screenRecording,
+                                              everyApp: features.contains {
+                                                  $0.needsEveryApp && $0.onboardingPermissions.contains(.accessibility)
+                                              })
                                 Text(permission.explainer(hub))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)

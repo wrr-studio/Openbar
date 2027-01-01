@@ -63,7 +63,13 @@ enum DiscordReplyService {
             }
             if found == nil { Thread.sleep(forTimeInterval: 0.25) }
         }
-        guard let found else { throw Failure.wrongChat }
+        guard let found else {
+            if AppAccess.isDenied(pid: pid) {
+                AppAccess.report(pid: pid)
+                throw Failure.inspectFailed
+            }
+            throw Failure.wrongChat
+        }
         // Return would send a half-written message there together with the reply.
         guard let existing = attribute(found.editor, kAXValueAttribute) as? String else { throw Failure.inspectFailed }
         guard DiscordReplySupport.isBlank(existing, label: found.label) else { throw Failure.draftInDiscord }

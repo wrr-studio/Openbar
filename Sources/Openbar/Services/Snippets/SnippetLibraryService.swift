@@ -166,6 +166,7 @@ final class SnippetLibraryService: ObservableObject {
             }
             return
         }
+        AppAccess.reportFrontmost()
         let clipboard = TextSnippetSupport.needsClipboard(snippet.replacement)
             ? NSPasteboard.general.string(forType: .string)
             : nil

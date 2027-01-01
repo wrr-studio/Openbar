@@ -96,7 +96,7 @@ struct BrightnessSection: View {
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if brightnessKeysEnabled, !permissions.accessibility {
+                    if brightnessKeysEnabled, !permissions.accessibilityCoversEveryApp {
                         Button {
                             permissions.openAccessibilitySettings()
                         } label: {

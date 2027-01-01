@@ -167,10 +167,10 @@ struct NotchSettings: View {
             }
             if enabled, AppFeature.notch.isAvailable, !(hover && hideUntilHover && !hiddenShowsActivity), !notch.geometry.isNotched, !permissions.accessibility {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(text.menuBarAccessHint)
+                    Text(Permissions.accessibilityCaption(text.menuBarAccessHint))
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    PermissionRow(kind: .accessibility)
+                    PermissionRow(kind: .accessibility, everyApp: false)
                 }
             }
             NotchSettingsTabRow(tab: $tab, language: l10n.language, showsCompanion: features.isAvailable(.notchMascot),
@@ -497,7 +497,7 @@ struct NotchSettings: View {
             let notifications = FeatureStrings.notchNotifications(l10n.language)
             switchRow("bell.slash", notifications.hideSystemBanner, caption: notifications.hideSystemBannerHint,
                       isOn: $dismissNativeNotifications)
-            if notificationsEnabled, !permissions.accessibility { PermissionRow(kind: .accessibility) }
+            if notificationsEnabled, !permissions.accessibilityCoversEveryApp { PermissionRow(kind: .accessibility, everyApp: false) }
         case .downloads:
             NotchDownloadsSettingsControls()
                 .toggleStyle(TrailingSwitchToggleStyle())
@@ -684,7 +684,7 @@ struct NotchSettings: View {
                 }
                 if accessoriesEnabled { Text(FeatureStrings.notchActivities(l10n.language).accessoryDescription).font(.caption).foregroundStyle(.secondary) }
                 if voiceChat { Text(FeatureStrings.notchVoice(l10n.language).hint).font(.caption).foregroundStyle(.secondary) }
-                if enabled, (volume || brightness || keyboardLight || voiceChat), !permissions.accessibility { PermissionRow(kind: .accessibility) }
+                if enabled, (volume || brightness || keyboardLight || voiceChat), !permissions.accessibilityCoversEveryApp { PermissionRow(kind: .accessibility) }
             }
             .settingsSectionAnchor(.notchFeedback, cornerRadius: 16)
             let locked = FeatureStrings.notchLockScreen(l10n.language)

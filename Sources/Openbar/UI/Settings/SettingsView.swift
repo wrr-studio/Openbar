@@ -1136,10 +1136,15 @@ struct PermissionRow: View {
     @ObservedObject private var permissions = Permissions.shared
     @State private var pollingDemandID = UUID()
     let kind: PermissionKind
+    /// Whether what this row stands beside works only with every app allowed.
+    var everyApp = true
+
+    private var partial: Bool { kind == .accessibility && permissions.accessibilityIsPartial }
+    private var scope: PermissionScopeStrings { FeatureStrings.permissionScope(l10n.language) }
 
     private var granted: Bool {
         switch kind {
-        case .accessibility: return permissions.accessibility
+        case .accessibility: return permissions.accessibilityCoversEveryApp
         case .screenRecording: return permissions.screenRecording
         case .microphone: return permissions.microphone == .granted
         }
@@ -1154,7 +1159,7 @@ struct PermissionRow: View {
 
     private var name: String {
         switch kind {
-        case .accessibility: return l10n.s.permissionAccessibility
+        case .accessibility: return Permissions.accessibilityName
         case .screenRecording: return l10n.s.permissionScreenRecording
         case .microphone:
             return FeatureStrings.recorder(l10n.language).microphonePermissionName
@@ -1164,20 +1169,27 @@ struct PermissionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                Image(systemName: partial ? "circle.lefthalf.filled"
+                      : granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                     .foregroundStyle(granted ? .green : .orange)
                 Text(name)
                 Spacer()
-                Text(granted ? l10n.s.permissionGranted : l10n.s.permissionMissing)
+                Text(partial ? scope.partial : granted ? l10n.s.permissionGranted : l10n.s.permissionMissing)
                     .font(.caption)
                     .foregroundStyle(granted ? .green : .orange)
+            }
+            if partial {
+                Text(everyApp ? scope.everyAppNote : scope.partialNote)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if !granted {
                 HStack(spacing: 8) {
                     Button(l10n.s.permissionRequest) {
                         switch kind {
                         case .accessibility:
-                            permissions.requestAccessibility()
+                            permissions.requestAccessibility(everyApp: everyApp)
                         case .screenRecording:
                             permissions.requestScreenRecording()
                         case .microphone:

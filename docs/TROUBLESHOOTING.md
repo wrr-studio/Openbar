@@ -34,7 +34,7 @@ Openbar keeps an eye on Accessibility and Screen Recording, so features tend to 
 
 ### Accessibility
 
-This one powers the scroll direction inverter, Window Layout, the switcher, Dock Preview, Finder cut and paste and quit on close. If they do nothing, open System Settings, Privacy and Security, Accessibility and confirm Openbar is switched on. If you rebuilt the app yourself, its signature can shift and macOS may treat it as a different app, so remove the old Openbar entry with the minus button and grant it again. For steady local signing while you develop, see the [contributing guide](../CONTRIBUTING.md).
+This one powers the scroll direction inverter, Window Layout, the switcher, Dock Preview, Finder cut and paste and quit on close. If they do nothing, open System Settings, Privacy and Security, Accessibility and confirm Openbar is switched on. From macOS 27.3 the page is System & App Protection Override; if you allowed only chosen apps there, features that listen to the keyboard or the pointer stay off until you allow every app. If you rebuilt the app yourself, its signature can shift and macOS may treat it as a different app, so remove the old Openbar entry with the minus button and grant it again. For steady local signing while you develop, see the [contributing guide](../CONTRIBUTING.md).
 
 ### Screen Recording
 
@@ -99,6 +99,9 @@ To wipe Openbar's granted permissions and let macOS ask again from scratch, pick
   tccutil reset Accessibility com.openbar.app
   tccutil reset ScreenCapture com.openbar.app
   ```
+
+  From macOS 27.3, remove Openbar from the list in System & App Protection
+  Override instead of resetting Accessibility.
 
   A self-built Developer variant has its own grants under
   `com.openbar.app.dev`. Resetting is the way out when System Settings

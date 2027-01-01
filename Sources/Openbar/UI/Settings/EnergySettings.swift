@@ -243,7 +243,7 @@ struct EnergySettings: View {
                         Spacer()
                         KeepAwakeMouseJiggleIntervalPicker(selection: $keepAwakeMouseJiggleInterval)
                     }
-                    if !permissions.accessibility {
+                    if !permissions.accessibilityCoversEveryApp {
                         PermissionRow(kind: .accessibility)
                     }
                 }
@@ -355,7 +355,7 @@ struct EnergySettings: View {
                         }
                         if brightnessKeysEnabled || brightnessOSDEnabled
                             || BrightnessSupport.KeyStep.sanitized(brightnessKeyStep) != .standard,
-                           !permissions.accessibility {
+                           !permissions.accessibilityCoversEveryApp {
                             PermissionRow(kind: .accessibility)
                         }
                         Text(strings.externalCaption)

@@ -95,7 +95,9 @@ extension ClaudeWarp {
         }) {
         case .focused: break
         case .several: return doubt(.several)
-        case .none, .elsewhere: return doubt(.notShown)
+        case .none, .elsewhere:
+            AppAccess.report(pid: app.processIdentifier)
+            return doubt(.notShown)
         }
         let session = pid
         let warp = app.processIdentifier

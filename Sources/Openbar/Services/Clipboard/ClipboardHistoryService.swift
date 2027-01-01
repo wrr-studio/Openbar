@@ -1290,10 +1290,11 @@ final class ClipboardHistoryService: ObservableObject {
                 NSSound.beep()
             } else {
                 promptedForAccessibility = true
-                Permissions.shared.requestAccessibility()
+                Permissions.shared.requestAccessibility(everyApp: false)
             }
             return
         }
+        AppAccess.report(pid: app.processIdentifier)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             Self.postPasteShortcut()
         }

@@ -767,12 +767,12 @@ struct UtilitiesSection: View {
     }
 
     private var cleaningNeedsAccessibility: Bool {
-        showCleaning && !permissions.accessibility
+        showCleaning && !permissions.accessibilityCoversEveryApp
     }
 
     private var cleaningCaption: String {
         cleaningNeedsAccessibility
-            ? "\(l10n.s.permissionRequired): \(l10n.s.permissionAccessibility)"
+            ? "\(l10n.s.permissionRequired): \(Permissions.accessibilityName)"
             : l10n.s.cleaningPanelCaption
     }
 
@@ -1405,7 +1405,7 @@ struct QuickControlsSection: View {
 
     private var switcherCaption: String {
         guard switcherEnabled else { return l10n.s.switcherEnableCaption }
-        if !permissions.accessibility { return missingPermission(l10n.s.permissionAccessibility) }
+        if !permissions.accessibilityCoversEveryApp { return missingPermission(Permissions.accessibilityName) }
         if switcherNeedsScreenRecording, !permissions.screenRecording {
             return missingPermission(l10n.s.permissionScreenRecording)
         }
@@ -1414,7 +1414,7 @@ struct QuickControlsSection: View {
 
     private var dockPreviewCaption: String {
         guard dockPreviewEnabled else { return l10n.s.dockPreviewEnableCaption }
-        if !permissions.accessibility { return missingPermission(l10n.s.permissionAccessibility) }
+        if !permissions.accessibilityCoversEveryApp { return missingPermission(Permissions.accessibilityName) }
         if !permissions.screenRecording { return missingPermission(l10n.s.permissionScreenRecording) }
         switch dockPreview.blockedReason {
         case .dockUnavailable: return l10n.s.dockPreviewDockUnavailable
@@ -1424,7 +1424,7 @@ struct QuickControlsSection: View {
     }
 
     private var dockPreviewNeedsAttention: Bool {
-        !permissions.accessibility
+        !permissions.accessibilityCoversEveryApp
             || !permissions.screenRecording
             || dockPreview.blockedReason != nil
     }
@@ -1486,7 +1486,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showScroll,
-                           needsAttention: scrollDirectionEnabled && !permissions.accessibility,
+                           needsAttention: scrollDirectionEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(scrollDirectionEnabled))
                 .onChange(of: scrollDirectionEnabled) { _, enabled in
@@ -1502,7 +1502,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showLinearScroll,
-                           needsAttention: linearScrollEnabled && !permissions.accessibility,
+                           needsAttention: linearScrollEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(linearScrollEnabled))
                 .onChange(of: linearScrollEnabled) { _, enabled in
@@ -1518,7 +1518,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showFocusFollowsMouse,
-                           needsAttention: focusFollowsMouseEnabled && !permissions.accessibility,
+                           needsAttention: focusFollowsMouseEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(focusFollowsMouseEnabled))
                 .onChange(of: focusFollowsMouseEnabled) { _, enabled in
@@ -1534,7 +1534,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseNavigation,
-                           needsAttention: mouseNavigationEnabled && !permissions.accessibility,
+                           needsAttention: mouseNavigationEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(mouseNavigationEnabled))
                 .onChange(of: mouseNavigationEnabled) { _, enabled in
@@ -1550,14 +1550,14 @@ struct QuickControlsSection: View {
                                isEditing: editing,
                                showsDragHandle: true,
                                visibility: $showSwitcher,
-                               needsAttention: switcherEnabled && (!permissions.accessibility
+                               needsAttention: switcherEnabled && (!permissions.accessibilityCoversEveryApp
                                    || (switcherNeedsScreenRecording && !permissions.screenRecording)),
                                permissionButtonTitle: l10n.s.permissionRequest,
                                permissionAction: switcherPermissionAction)
                     .onChange(of: switcherEnabled) { _, enabled in
                         AppSwitcher.shared.syncWithPreferences()
                         guard enabled else { return }
-                        if !permissions.accessibility {
+                        if !permissions.accessibilityCoversEveryApp {
                             grantAccessibility()
                         } else if switcherNeedsScreenRecording, !permissions.screenRecording {
                             grantScreenRecording()
@@ -1576,7 +1576,7 @@ struct QuickControlsSection: View {
                                isEditing: editing,
                                showsDragHandle: true,
                                visibility: $showKeyDebounce,
-                               needsAttention: keyDebounceEnabled && !permissions.accessibility,
+                               needsAttention: keyDebounceEnabled && !permissions.accessibilityCoversEveryApp,
                                permissionButtonTitle: l10n.s.permissionRequest,
                                permissionAction: accessibilityPermissionAction(keyDebounceEnabled))
                     .onChange(of: keyDebounceEnabled) { _, enabled in
@@ -1595,7 +1595,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showCutPaste,
-                           needsAttention: cutPasteEnabled && !permissions.accessibility,
+                           needsAttention: cutPasteEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(cutPasteEnabled))
                 .onChange(of: cutPasteEnabled) { _, enabled in
@@ -1604,7 +1604,8 @@ struct QuickControlsSection: View {
                 }
         case .autoQuit:
             PanelToggleRow(title: l10n.s.autoQuitName,
-                           caption: caption(l10n.s.autoQuitEnableCaption, needsAccessibility: autoQuitEnabled),
+                           caption: caption(l10n.s.autoQuitEnableCaption,
+                                            needsAccessibility: autoQuitEnabled && !permissions.accessibility),
                            systemImage: "xmark.rectangle",
                            isOn: $autoQuitEnabled,
                            isEditing: editing,
@@ -1612,10 +1613,11 @@ struct QuickControlsSection: View {
                            visibility: $showAutoQuit,
                            needsAttention: autoQuitEnabled && !permissions.accessibility,
                            permissionButtonTitle: l10n.s.permissionRequest,
-                           permissionAction: accessibilityPermissionAction(autoQuitEnabled))
+                           permissionAction: accessibilityPermissionAction(autoQuitEnabled && !permissions.accessibility))
                 .onChange(of: autoQuitEnabled) { _, enabled in
                     AutoQuitService.shared.syncWithPreferences()
-                    requestAccessibilityIfNeeded(enabled)
+                    // Quitting on close works in the chosen apps.
+                    requestAccessibilityIfNeeded(enabled && !permissions.accessibility)
                 }
         case .shelf:
             PanelToggleRow(title: l10n.s.shelfName,
@@ -1642,7 +1644,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showWindowMaximize,
-                           needsAttention: windowMaximizeEnabled && !permissions.accessibility,
+                           needsAttention: windowMaximizeEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(windowMaximizeEnabled))
                 .onChange(of: windowMaximizeEnabled) { _, enabled in
@@ -1663,7 +1665,7 @@ struct QuickControlsSection: View {
                 .onChange(of: dockPreviewEnabled) { _, enabled in
                     DockPreviewService.shared.syncWithPreferences()
                     guard enabled else { return }
-                    if !permissions.accessibility {
+                    if !permissions.accessibilityCoversEveryApp {
                         grantAccessibility()
                     } else if !permissions.screenRecording {
                         grantScreenRecording()
@@ -1677,7 +1679,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showDockClick,
-                           needsAttention: dockClickEnabled && !permissions.accessibility,
+                           needsAttention: dockClickEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(dockClickEnabled))
                 .onChange(of: dockClickEnabled) { _, enabled in
@@ -1693,7 +1695,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showDockClickHide,
-                           needsAttention: dockClickHideEnabled && !permissions.accessibility,
+                           needsAttention: dockClickHideEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(dockClickHideEnabled))
                 .onChange(of: dockClickHideEnabled) { _, enabled in
@@ -1709,7 +1711,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showDockClickCycle,
-                           needsAttention: dockClickCycleEnabled && !permissions.accessibility,
+                           needsAttention: dockClickCycleEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(dockClickCycleEnabled))
                 .onChange(of: dockClickCycleEnabled) { _, enabled in
@@ -1725,7 +1727,7 @@ struct QuickControlsSection: View {
                            showsDragHandle: true,
                            visibility: $showMiddleClick,
                            needsAttention: middleClickEnabled
-                               && (!permissions.accessibility || middleClick.touchDeviceMissing),
+                               && (!permissions.accessibilityCoversEveryApp || middleClick.touchDeviceMissing),
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(middleClickEnabled))
                 .onChange(of: middleClickEnabled) { _, enabled in
@@ -1741,7 +1743,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showTextSnippets,
-                           needsAttention: textSnippetsEnabled && !permissions.accessibility,
+                           needsAttention: textSnippetsEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(textSnippetsEnabled),
                            accessoryTitle: textSnippetsEnabled ? snippetStrings.manageButton : nil,
@@ -1777,8 +1779,8 @@ struct QuickControlsSection: View {
             let needsAccessibility = RadialMenuSupport.needsAccessibility(
                 RadialMenuSupport.decodeProfiles(UserDefaults.standard.data(forKey: DefaultsKey.radialMenuProfiles)))
             PanelToggleRow(title: radialStrings.pageTitle,
-                           caption: radialMenuEnabled && needsAccessibility && !permissions.accessibility
-                               ? missingPermission(l10n.s.permissionAccessibility)
+                           caption: radialMenuEnabled && needsAccessibility && !permissions.accessibilityCoversEveryApp
+                               ? missingPermission(Permissions.accessibilityName)
                                : radialStrings.panelCaption,
                            systemImage: "circle.grid.cross",
                            isOn: $radialMenuEnabled,
@@ -1786,7 +1788,7 @@ struct QuickControlsSection: View {
                            showsDragHandle: true,
                            visibility: $showRadialMenu,
                            needsAttention: radialMenuEnabled && needsAccessibility
-                               && !permissions.accessibility,
+                               && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: needsAccessibility
                                ? accessibilityPermissionAction(radialMenuEnabled)
@@ -1817,7 +1819,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseButtonShortcuts,
-                           needsAttention: buttonsEngaged && !permissions.accessibility,
+                           needsAttention: buttonsEngaged && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(buttonsEngaged),
                            accessoryTitle: buttonsEngaged ? buttonStrings.manageButton : nil,
@@ -1854,11 +1856,11 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showSuperKey,
-                           needsAttention: superKeyEnabled && !permissions.accessibility,
+                           needsAttention: superKeyEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(superKeyEnabled),
                            accessoryTitle: superKeyEnabled
-                               ? (permissions.accessibility ? mappingLabel : superKeyStrings.manageButton)
+                               ? (permissions.accessibilityCoversEveryApp ? mappingLabel : superKeyStrings.manageButton)
                                : nil,
                            accessoryAction: {
                                SettingsRouter.shared.page = .superKey
@@ -1900,7 +1902,7 @@ struct QuickControlsSection: View {
                            isEditing: editing,
                            showsDragHandle: true,
                            visibility: $showMouseClickDebounce,
-                           needsAttention: mouseClickDebounceEnabled && !permissions.accessibility,
+                           needsAttention: mouseClickDebounceEnabled && !permissions.accessibilityCoversEveryApp,
                            permissionButtonTitle: l10n.s.permissionRequest,
                            permissionAction: accessibilityPermissionAction(mouseClickDebounceEnabled))
                 .onChange(of: mouseClickDebounceEnabled) { _, enabled in
@@ -1912,7 +1914,7 @@ struct QuickControlsSection: View {
 
     private var middleClickCaption: String {
         guard middleClickEnabled else { return l10n.s.middleClickEnableCaption }
-        if !permissions.accessibility { return missingPermission(l10n.s.permissionAccessibility) }
+        if !permissions.accessibilityCoversEveryApp { return missingPermission(Permissions.accessibilityName) }
         // Without a readable trackpad, turning off three-finger drag would not help yet.
         if middleClick.touchDeviceMissing { return l10n.s.middleClickNoTrackpad }
         if middleClick.systemDragGestureConflict { return l10n.s.middleClickDragConflict }
@@ -1950,8 +1952,8 @@ struct QuickControlsSection: View {
     }
 
     private func caption(_ text: String, needsAccessibility: Bool) -> String {
-        needsAccessibility && !permissions.accessibility
-            ? missingPermission(l10n.s.permissionAccessibility)
+        needsAccessibility && !permissions.accessibilityCoversEveryApp
+            ? missingPermission(Permissions.accessibilityName)
             : text
     }
 
@@ -1960,13 +1962,13 @@ struct QuickControlsSection: View {
     }
 
     private func requestAccessibilityIfNeeded(_ enabled: Bool) {
-        guard enabled, !permissions.accessibility else { return }
+        guard enabled, !permissions.accessibilityCoversEveryApp else { return }
         grantAccessibility()
     }
 
     private var keyDebounceCaption: String {
         guard keyDebounceEnabled else { return l10n.s.keyDebounceCaption }
-        guard permissions.accessibility else { return missingPermission(l10n.s.permissionAccessibility) }
+        guard permissions.accessibilityCoversEveryApp else { return missingPermission(Permissions.accessibilityName) }
         let window = Defaults.sanitizedKeyboardDebounceWindow(keyDebounceWindow)
         return "\(l10n.s.keyDebounceGlobalWindow): \(window) ms"
     }
@@ -2013,7 +2015,7 @@ struct QuickControlsSection: View {
     }
 
     private func accessibilityPermissionAction(_ enabled: Bool) -> (() -> Void)? {
-        guard enabled, !permissions.accessibility else { return nil }
+        guard enabled, !permissions.accessibilityCoversEveryApp else { return nil }
         return { grantAccessibility() }
     }
 
@@ -2046,7 +2048,7 @@ struct QuickControlsSection: View {
 
     private var switcherPermissionAction: (() -> Void)? {
         guard switcherEnabled else { return nil }
-        if !permissions.accessibility {
+        if !permissions.accessibilityCoversEveryApp {
             return { grantAccessibility() }
         }
         if switcherNeedsScreenRecording, !permissions.screenRecording {
@@ -2057,7 +2059,7 @@ struct QuickControlsSection: View {
 
     private var dockPreviewPermissionAction: (() -> Void)? {
         guard dockPreviewEnabled else { return nil }
-        if !permissions.accessibility {
+        if !permissions.accessibilityCoversEveryApp {
             return { grantAccessibility() }
         }
         if !permissions.screenRecording {
@@ -3033,12 +3035,12 @@ struct KeepAwakeCard: View {
     }
 
     private var mouseJiggleNeedsAccessibility: Bool {
-        keepAwakeMouseJiggle && !permissions.accessibility
+        keepAwakeMouseJiggle && !permissions.accessibilityCoversEveryApp
     }
 
     private var mouseJiggleCaption: String {
         mouseJiggleNeedsAccessibility
-            ? "\(l10n.s.permissionRequired): \(l10n.s.permissionAccessibility)"
+            ? "\(l10n.s.permissionRequired): \(Permissions.accessibilityName)"
             : l10n.s.keepAwakeMouseJiggleCaption
     }
 

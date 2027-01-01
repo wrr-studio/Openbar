@@ -46,10 +46,11 @@ final class PastePlainService: ObservableObject {
                 NSSound.beep()
             } else {
                 promptedForAccessibility = true
-                Permissions.shared.requestAccessibility()
+                Permissions.shared.requestAccessibility(everyApp: false)
             }
             return
         }
+        AppAccess.reportFrontmost()
         // Promised content renders when read, so a busy source app would hold
         // the main thread here; the lane answers back on main when it can.
         GeneralPasteboardAccess.shared.async({ Self.plainText(from: .general) }) { [weak self] plain in
