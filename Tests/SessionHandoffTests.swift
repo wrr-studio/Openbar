@@ -52,9 +52,13 @@ enum SessionHandoffTests {
         for item in fixture.cases {
             let kind = SessionHandoffCommands.classify(item.command)?.rawValue
             suite.expect(kind == item.kind, "\(item.command.debugDescription): got \(kind ?? "nil"), expected \(item.kind ?? "nil")")
-            guard let unknown = item.unknown, let mark = SessionHandoffMark.of(
+            guard let unknown = item.unknown else { continue }
+            guard let mark = SessionHandoffMark.of(
                 tool: "Bash", input: ["command": item.command], previews: false
-            ) else { continue }
+            ) else {
+                suite.expect(false, "missing check for \(item.command)")
+                continue
+            }
             var ledger = SessionHandoffLedger()
             ledger.started(tool: "c", mark)
             ledger.finished(tool: "c", failed: false, exitCode: 0)
