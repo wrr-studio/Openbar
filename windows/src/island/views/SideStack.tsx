@@ -153,6 +153,8 @@ function restingSideLengths(geometry: Geometry, idleContent: IdleContent): numbe
       return [restingSideCover(frame.inner), RESTING_SIDE_BARS];
     case "agents":
       return [14, Math.ceil(frame.text * SIDE_LINE)];
+    case "clock":
+      return [Math.ceil(frame.text * SIDE_LINE)];
     case "none":
       return null;
   }

@@ -444,6 +444,9 @@ export const T = {
     get idleContentCaption() {
       return t("windows.settings.content.idleContentCaption");
     },
+    get idleClock() {
+      return t("snippets.dateTimeKindTime");
+    },
     get idleNone() {
       return t("notch.idleNone");
     },

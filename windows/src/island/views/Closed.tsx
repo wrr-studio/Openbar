@@ -4,7 +4,7 @@
 // What the closed island shows: configured idle content, a notice, or the hover
 // preview row (NotchView.surface; spec 01-shell §2.2).
 
-import { useLocale, t } from "../../i18n";
+import { dateTimeFormat, useLocale, t } from "../../i18n";
 
 import {
   Battery,
@@ -18,7 +18,7 @@ import {
   ChevronUp,
   LayoutGrid,
 } from "lucide-react";
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
   alongInset,
   contentInsets,
@@ -59,6 +59,25 @@ import { restingTrack, takesOnlyItsWing } from "../../mascot/motion";
 import { MascotFace, MascotTrackView } from "../../mascot/MascotView";
 import { NOTICE_SIZE } from "../../mascot/model";
 import { wrappedLines } from "../wrapText";
+
+function Clock() {
+  useLocale();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let timer: number | undefined;
+    const tick = () => {
+      setNow(new Date());
+      timer = window.setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <span className="n-idle-clock" aria-hidden="true">
+      {dateTimeFormat({ hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(now)}
+    </span>
+  );
+}
 
 export function Resting(props: { size: Size; geometry: Geometry; idleContent: IdleContent; vertical?: boolean }) {
   useLocale();
@@ -101,13 +120,15 @@ export function Resting(props: { size: Size; geometry: Geometry; idleContent: Id
       ? (size.width - 2 * inset - 5) / 2
       : (size.width - geometry.cameraWidth) / 2 - inset;
   const label =
-    idleContent === "battery" && battery
-      ? `${battery.percent == null ? t("s.batteryLabel") : `${battery.percent}%`}${battery.charging ? t("windows.island.charging") : battery.pluggedIn ? t("windows.island.pluggedIn") : t("windows.island.onBattery")}`
-      : idleContent === "agents"
-        ? t("notchAgents.title")
-        : idleContent === "music" && playback
-          ? `${playback.title}, ${playback.artist}`
-          : undefined;
+    idleContent === "clock"
+      ? t("snippets.dateTimeKindTime")
+      : idleContent === "battery" && battery
+        ? `${battery.percent == null ? t("s.batteryLabel") : `${battery.percent}%`}${battery.charging ? t("windows.island.charging") : battery.pluggedIn ? t("windows.island.pluggedIn") : t("windows.island.onBattery")}`
+        : idleContent === "agents"
+          ? t("notchAgents.title")
+          : idleContent === "music" && playback
+            ? `${playback.title}, ${playback.artist}`
+            : undefined;
   return (
     <button
       type="button"
@@ -123,7 +144,20 @@ export function Resting(props: { size: Size; geometry: Geometry; idleContent: Id
       title={label}
       onClick={() => useIsland.getState().clickClosed()}
     >
-      {idleContent !== "none" && hasWings ? (
+      {idleContent === "clock" && hasWings ? (
+        <>
+          {!capsule && !props.vertical ? (
+            <>
+              <span className="n-idle-wing is-leading">{mascot.side === "right" ? <Clock /> : null}</span>
+              <span className="n-idle-wing">{mascot.side === "right" ? null : <Clock />}</span>
+            </>
+          ) : (
+            <span className="n-idle-wing is-clock">
+              <Clock />
+            </span>
+          )}
+        </>
+      ) : idleContent !== "none" && hasWings ? (
         <>
           <span className="n-idle-wing is-leading" style={{ opacity: aside(true) }}>
             {idleContent === "battery" && battery ? <BatteryIcon size={icon} color={warningColor} aria-hidden /> : null}

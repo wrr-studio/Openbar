@@ -13,7 +13,7 @@ export function configuredIdleContent(settings: IslandSettings): IdleContent {
     const modules = visibleModules(settings.moduleOrder, settings.hiddenModules, (id) => sectionEnabled(settings, id));
     return modules.includes(choice) ? choice : "none";
   }
-  return "none";
+  return choice === "clock" ? "clock" : "none";
 }
 
 /** NotchSupport.visibleIdleContent / NotchService.idleContent. */

@@ -22,12 +22,12 @@ const initial = useIsland.getState();
 afterEach(() => useIsland.setState(initial, true));
 
 describe("idle content preferences", () => {
-  it("defaults to music, accepts the four Mac choices, and rejects invalid saved values", () => {
-    expect(resolve(null).island.idleContent).toBe("music");
-    for (const idleContent of ["none", "battery", "music", "agents"] as const) {
+  it("defaults to clock, accepts the Mac choices plus clock, and rejects invalid saved values", () => {
+    expect(resolve(null).island.idleContent).toBe("clock");
+    for (const idleContent of ["clock", "none", "battery", "music", "agents"] as const) {
       expect(resolve({ island: { idleContent } }).island.idleContent).toBe(idleContent);
     }
-    expect(resolve({ island: { idleContent: "all" as IdleContent } }).island.idleContent).toBe("music");
+    expect(resolve({ island: { idleContent: "all" as IdleContent } }).island.idleContent).toBe("clock");
   });
 
   it("retains unavailable choices, restoring them when the feature returns", () => {
@@ -43,9 +43,10 @@ describe("idle content preferences", () => {
   });
 
   it("requires real playback for music, and never substitutes another idle choice", () => {
-    expect(visibleIdleContent(settings(), battery, false)).toBe("none");
-    expect(visibleIdleContent(settings(), null, true)).toBe("music");
-    expect(visibleIdleContent(settings({ showPlayingMusic: false }), battery, true)).toBe("none");
+    expect(visibleIdleContent(settings(), battery, false)).toBe("clock");
+    expect(visibleIdleContent(settings({ idleContent: "music" }), battery, false)).toBe("none");
+    expect(visibleIdleContent(settings({ idleContent: "music" }), null, true)).toBe("music");
+    expect(visibleIdleContent(settings({ idleContent: "music", showPlayingMusic: false }), battery, true)).toBe("none");
     expect(visibleIdleContent(settings({ idleContent: "none" }), battery, true)).toBe("none");
     expect(visibleIdleContent(settings({ idleContent: "battery" }), null, true)).toBe("none");
     expect(visibleIdleContent(settings({ idleContent: "battery" }), battery, false)).toBe("battery");
