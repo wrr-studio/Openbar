@@ -1584,8 +1584,8 @@ SESSION_MUTATIONS = [
      "Bash `sudo make install` is system, got safe"),
     ("a check keeps its command with previews off", "sessions",
      S + "SessionHandoff.swift",
-     "                                  label: previews ? SessionHandoffCommands.label(inner) : nil)\n",
-     "                                  label: SessionHandoffCommands.label(inner))\n",
+     "label: previews ? SessionHandoffCommands.label(inner) : nil",
+     "label: SessionHandoffCommands.label(inner)",
      "the hook's command is matched in memory and not kept"),
     # #410: notices and questions from `openbar` and scripts.
     ("a hidden folder's question is shown anyway", "sessions",

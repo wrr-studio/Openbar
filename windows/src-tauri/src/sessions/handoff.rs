@@ -127,19 +127,23 @@ pub struct CheckRun {
     pub label: Option<String>,
     /// Left running in the background: its call ending says nothing of how it went.
     pub background: bool,
+    /// Another part of the shell command can mask this check's failure.
+    masked: bool,
 }
 
 impl CheckRun {
     /// The command as stated, shell and all: the kind is read through up
     /// to four shells, and the key and label come from the innermost command.
     pub fn of(command: &str, previews: bool) -> Option<Self> {
-        let kind = classify_command(command)?;
+        let mut masked = false;
+        let kind = classify_within(command, 0, &mut masked)?;
         let inner = shell_inner(command);
         Some(Self {
             kind,
             key: command_key(&inner),
             label: previews.then(|| label(&inner)).filter(|l| !l.is_empty()),
             background: false,
+            masked,
         })
     }
 }
@@ -322,7 +326,7 @@ struct CheckEntry {
     label: Option<String>,
     outcome: Outcome,
     exit_code: Option<i64>,
-    background: bool,
+    unknown_on_success: bool,
     /// Refused, denied or interrupted: how it went stays unknown, whatever
     /// is heard of its call after.
     stopped: bool,
@@ -432,7 +436,7 @@ impl Ledger {
             label: run.label.clone(),
             outcome: Outcome::Running,
             exit_code: None,
-            background: run.background,
+            unknown_on_success: run.background || run.masked,
             stopped: false,
         });
         if self.checks.len() > CHECKS_KEPT {
@@ -459,7 +463,7 @@ impl Ledger {
             .iter_mut()
             .find(|c| c.tool == tool && !c.stopped)
         {
-            check.outcome = if check.background && outcome == Outcome::Passed {
+            check.outcome = if check.unknown_on_success && outcome == Outcome::Passed {
                 Outcome::Unknown
             } else {
                 outcome
@@ -917,21 +921,29 @@ fn basename(word: &str) -> String {
 /// What kind of check a shell command runs, from the first of its parts
 /// that runs one; none for a command that runs no check.
 pub fn classify_command(command: &str) -> Option<CheckKind> {
-    classify_within(command, 0)
+    classify_within(command, 0, &mut false)
 }
 
 /// `depth`: the shells read through to reach this command.
-fn classify_within(command: &str, depth: usize) -> Option<CheckKind> {
-    segments(command)
-        .into_iter()
-        .find_map(|segment| classify_segment(segment, depth))
+fn classify_within(command: &str, depth: usize, masked: &mut bool) -> Option<CheckKind> {
+    let parts = segments(command);
+    for (i, &(segment, before)) in parts.iter().enumerate() {
+        if let Some(kind) = classify_segment(segment, depth, masked) {
+            // A fallback may never run. After a check only && preserves a
+            // failure all the way to the exit status reported by the shell.
+            *masked |= before == "||" || parts[i + 1..].iter().any(|&(_, op)| op != "&&");
+            return Some(kind);
+        }
+    }
+    None
 }
 
 /// A command's parts, split at `&&`, `||`, `;`, `|` and new lines outside
 /// quotes: quoted words never split a command, and a quote never closed
 /// takes the rest of it, as a shell's does. In double quotes `\"` is no
 /// end; outside quotes a backslash is just a character (Windows paths).
-fn segments(command: &str) -> Vec<&str> {
+fn segments(command: &str) -> Vec<(&str, &str)> {
+    let mut before = "";
     let mut parts = Vec::new();
     let mut quote: Option<char> = None;
     let mut start = 0;
@@ -945,21 +957,29 @@ fn segments(command: &str) -> Vec<&str> {
             }
             continue;
         }
-        match c {
-            '\'' | '"' => quote = Some(c),
-            ';' | '|' | '\n' | '\r' => {
-                parts.push(&command[start..at]);
-                start = at + c.len_utf8();
+        let end = match c {
+            '\'' | '"' => {
+                quote = Some(c);
+                continue;
             }
-            '&' if chars.peek().is_some_and(|(_, next)| *next == '&') => {
-                parts.push(&command[start..at]);
+            '&' | '|' if chars.peek().is_some_and(|(_, next)| *next == c) => {
                 chars.next();
-                start = at + 2;
+                at + 2
             }
-            _ => {}
+            ';' | '|' | '\n' | '\r' => at + 1,
+            _ => continue,
+        };
+        let part = command[start..at].trim();
+        if !part.is_empty() {
+            parts.push((part, before));
+            before = &command[at..end];
         }
+        start = end;
     }
-    parts.push(&command[start..]);
+    let last = command[start..].trim();
+    if !last.is_empty() {
+        parts.push((last, before));
+    }
     parts
 }
 
@@ -1039,7 +1059,49 @@ fn skip_flags(mut words: &[String]) -> &[String] {
     words
 }
 
-fn classify_segment(segment: &str, depth: usize) -> Option<CheckKind> {
+/// Skip options and the service or container name. Detached invocations
+/// report startup rather than the result of the command inside.
+fn docker_command(mut args: &[String]) -> Option<&[String]> {
+    let compose = args.first()?.as_str() == "compose";
+    if compose {
+        args = &args[1..];
+        while args.first()?.starts_with('-') {
+            if matches!(args[0].as_str(), "--dry-run" | "--help") {
+                return None;
+            }
+            let takes_value = matches!(
+                args[0].as_str(),
+                "-f" | "--file"
+                    | "-p"
+                    | "--project-name"
+                    | "--profile"
+                    | "--project-directory"
+                    | "--env-file"
+            );
+            args = args.get(1 + usize::from(takes_value)..)?;
+        }
+    }
+    let action = args.first()?.as_str();
+    if action != "exec" && !(compose && action == "run") {
+        return None;
+    }
+    args = &args[1..];
+    while args.first()?.starts_with('-') {
+        let n = match args[0].as_str() {
+            "-d" | "--detach" | "--detach=true" | "--help" | "--dry-run" | "--entrypoint" => {
+                return None;
+            }
+            arg if arg.starts_with("--entrypoint=") => return None,
+            "-e" | "--env" | "--env-file" | "-u" | "--user" | "-w" | "--workdir" | "--index"
+            | "--name" | "-v" | "--volume" | "-p" | "--publish" | "-l" | "--label" | "--pull" => 2,
+            _ => 1,
+        };
+        args = args.get(n..)?;
+    }
+    args.get(1..)
+}
+
+fn classify_segment(segment: &str, depth: usize, masked: &mut bool) -> Option<CheckKind> {
     // Redirections go, with the file a bare `>` names.
     let mut all: Vec<String> = Vec::new();
     let mut skip_next = false;
@@ -1067,9 +1129,10 @@ fn classify_segment(segment: &str, depth: usize) -> Option<CheckKind> {
             // through so many shells.
             _ if words.len() > 2 && runs_given(&head, second.unwrap_or("")) => {
                 return (depth < SHELL_DEPTH)
-                    .then(|| classify_within(&words[2], depth + 1))
+                    .then(|| classify_within(&words[2], depth + 1, masked))
                     .flatten();
             }
+            "docker" => words = docker_command(&words[1..])?,
             "sudo" | "time" | "npx" | "bunx" | "pnpx" | "xvfb-run" | "env" => {
                 words = skip_flags(&words[1..]);
             }
@@ -1121,6 +1184,24 @@ fn classify_segment(segment: &str, depth: usize) -> Option<CheckKind> {
         .filter(|a| !a.starts_with('-') && !a.starts_with('+'))
         .collect();
     let first = plain.first().copied();
+    // A query, compile-only run or explicit watch is not a completed test.
+    // Bare vitest can run once in CI.
+    if has("--help")
+        || (tool == "cargo" && has("--no-run"))
+        || (matches!(tool.as_str(), "pytest" | "py.test")
+            && (has("--collect-only") || has("--collectonly") || has("--co")))
+        || (matches!(
+            tool.as_str(),
+            "jest" | "vitest" | "npm" | "yarn" | "pnpm" | "bun"
+        ) && args.iter().enumerate().any(|(i, arg)| match *arg {
+            "--listTests=true" | "--watch=true" | "--watchAll=true" => true,
+            "--listTests" | "--watch" | "--watchAll" => args.get(i + 1) != Some(&"false"),
+            _ => false,
+        }))
+        || (tool == "vitest" && first == Some("watch"))
+    {
+        return None;
+    }
     use CheckKind::*;
     match tool.as_str() {
         "npm" | "yarn" | "pnpm" | "bun" => package_script(&tool, &args),
@@ -1696,6 +1777,7 @@ mod tests {
     struct CommandCase {
         command: String,
         kind: Option<String>,
+        unknown: Option<bool>,
     }
 
     #[derive(serde::Deserialize)]
@@ -1736,6 +1818,24 @@ mod tests {
             })
             .collect();
         assert!(wrong.is_empty(), "{wrong:#?}");
+        for case in cases.cases {
+            let Some(unknown) = case.unknown else {
+                continue;
+            };
+            let input = json!({"command": case.command});
+            let check = check_of("Bash", input.as_object().unwrap(), false).unwrap();
+            let mut ledgers = Ledgers::default();
+            ledgers.started("c", Seen::Check(check));
+            ledgers.finished("c", Some(false), Some(0));
+            ledgers.end();
+            let turn = ledgers.handoffs(true, None, None, "/p", false).0.unwrap();
+            let expected = if unknown {
+                Outcome::Unknown
+            } else {
+                Outcome::Passed
+            };
+            assert_eq!(turn.checks[0].outcome, expected, "{}", case.command);
+        }
     }
 
     #[test]

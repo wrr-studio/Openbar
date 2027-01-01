@@ -295,7 +295,8 @@
     },
     {
       "command": "cd windows && bun run test 2>&1 | tail -20",
-      "kind": "test"
+      "kind": "test",
+      "unknown": true
     },
     {
       "command": "CI=1 npm test",
@@ -428,6 +429,228 @@
     {
       "command": "bun --cwd windows run typecheck",
       "kind": "typecheck"
+    },
+    {
+      "command": "npm test || true",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "npm test; echo done",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "npm test | tee out.log",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "npm test 2>&1 | tail -20",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "npm test && echo done || true",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "npm test\necho done",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "true || npm test",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "bash -lc 'npm test | tail -5'",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "env CI=1 sh -c 'pytest || true'",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "docker compose exec -T app npm test | tail",
+      "kind": "test",
+      "unknown": true
+    },
+    {
+      "command": "npm test && echo done",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "echo before; npm test",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "cat data | npm test",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "npm test;\n",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "npm test -- \"a|b; c || d\"",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "docker compose run --rm app npm test",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "docker compose exec -T -e CI=1 app npm test",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "docker exec -it -w /src web env CI=1 pytest",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "docker compose -f ci.yml run --rm app sh -c \"cargo test\"",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "vitest run",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "npm test -- --watch=false",
+      "kind": "test",
+      "unknown": false
+    },
+    {
+      "command": "docker exec worker cargo clippy",
+      "kind": "lint",
+      "unknown": false
+    },
+    {
+      "command": "cargo test --no-run",
+      "kind": null
+    },
+    {
+      "command": "pytest --collect-only",
+      "kind": null
+    },
+    {
+      "command": "python -m pytest --co",
+      "kind": null
+    },
+    {
+      "command": "jest --listTests",
+      "kind": null
+    },
+    {
+      "command": "npm test -- --help",
+      "kind": null
+    },
+    {
+      "command": "npx jest --watch",
+      "kind": null
+    },
+    {
+      "command": "jest --watchAll",
+      "kind": null
+    },
+    {
+      "command": "vitest watch",
+      "kind": null
+    },
+    {
+      "command": "docker compose run --rm app",
+      "kind": null
+    },
+    {
+      "command": "docker exec -d app npm test",
+      "kind": null
+    },
+    {
+      "command": "docker run --rm app npm test",
+      "kind": null
+    },
+    {
+      "command": "docker compose up app npm test",
+      "kind": null
+    },
+    {
+      "command": "docker compose --dry-run run app npm test",
+      "kind": null
+    },
+    {
+      "command": "docker exec --detach=true app npm test",
+      "kind": null
+    },
+    {
+      "command": "docker compose run --entrypoint=echo app npm test",
+      "kind": null
+    },
+    {
+      "command": "pytest --collectonly",
+      "kind": null
+    },
+    {
+      "command": "jest --watchAll=true",
+      "kind": null
+    },
+    {
+      "command": "jest --watchAll=false",
+      "kind": "test"
+    },
+    {
+      "command": "jest --watchAll true",
+      "kind": null
+    },
+    {
+      "command": "jest --watchAll false",
+      "kind": "test"
+    },
+    {
+      "command": "jest --listTests=true",
+      "kind": null
+    },
+    {
+      "command": "jest --listTests=false",
+      "kind": "test"
+    },
+    {
+      "command": "jest --listTests true",
+      "kind": null
+    },
+    {
+      "command": "jest --listTests false",
+      "kind": "test"
+    },
+    {
+      "command": "vitest --watch=true",
+      "kind": null
+    },
+    {
+      "command": "vitest --watch=false",
+      "kind": "test"
+    },
+    {
+      "command": "vitest --watch true",
+      "kind": null
+    },
+    {
+      "command": "vitest --watch false",
+      "kind": "test"
     }
   ]
 }

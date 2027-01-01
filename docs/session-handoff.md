@@ -45,6 +45,10 @@ Nothing is committed, pushed or sent without a click. Openbar never force pushes
 
 A shell command counts when it runs a test, build, lint, type check or format check, for example `npm test`, `bun run typecheck`, `pnpm lint`, `tsc`, `vitest`, `swift test`, `./build.sh`, `xcodebuild`, `cargo test`/`build`/`clippy`/`check`, `pytest`, `go test`/`vet`, `make`, `gradle`, `mvn`, `dotnet test`, `rspec`, `mix test` or `deno test`. A leading `cd`, environment variables, `npx`, `bunx`, `uv run`, `poetry run`, `bundle exec` or `timeout` is skipped, and in `a && b | c` the first part that is a check decides. Installs, dev servers and formatters that rewrite files (`prettier --write`, `cargo fmt`) don't count.
 
+A zero exit code can belong to a later command. For `npm test | tail`, `npm test || true` and `npm test; echo done`, Checked shows the test with an unknown result. A reported failure still shows as failed. In `npm test && echo done` a successful exit also means the test passed.
+
+Openbar looks inside `docker exec`, `docker compose exec` and `docker compose run` for the command after the container or service name. Detached invocations, help, test discovery and compile-only test commands are skipped. Explicit watch modes such as `jest --watch` are excluded too. Bare `vitest` still counts because it can run once in CI.
+
 The cases live in `Tests/Fixtures/handoff-commands.json` and `Tests/Fixtures/handoff-replies.json`. The Mac tests and the Windows/Linux tests both read them, so both sides decide the same way.
 
 ## Pass or fail, per agent
