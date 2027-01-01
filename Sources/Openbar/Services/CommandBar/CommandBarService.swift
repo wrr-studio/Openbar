@@ -2889,7 +2889,7 @@ final class CommandBarService: ObservableObject {
                 NSSound.beep()
             } else {
                 promptedForAccessibility = true
-                Permissions.shared.requestAccessibility()
+                Permissions.shared.requestAccessibility(everyApp: false)
             }
             return
         }

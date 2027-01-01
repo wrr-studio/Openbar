@@ -23,7 +23,7 @@ enum RecorderPreparationTests {
         let screenRecording = true
         let accessibility = true
         func requestScreenRecording() {}
-        func requestAccessibility() {}
+        func requestAccessibility(everyApp: Bool = true) {}
     }
     enum QuickToolHUD {
         static var messages = 0

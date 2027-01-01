@@ -979,7 +979,7 @@ private struct PermissionPortalRow: View {
 
     private func request() {
         switch permission {
-        case .accessibility: Permissions.shared.requestAccessibility()
+        case .accessibility: Permissions.shared.requestAccessibility(everyApp: activeFeatures.contains(where: \.needsEveryApp))
         case .screenRecording: Permissions.shared.requestScreenRecording()
         case .fullDiskAccess: Permissions.shared.requestFullDiskAccess()
         case .notifications:

@@ -1290,7 +1290,7 @@ final class ClipboardHistoryService: ObservableObject {
                 NSSound.beep()
             } else {
                 promptedForAccessibility = true
-                Permissions.shared.requestAccessibility()
+                Permissions.shared.requestAccessibility(everyApp: false)
             }
             return
         }

@@ -1357,7 +1357,7 @@ enum CommandBarCatalog {
             return
         }
         guard AXIsProcessTrusted() else {
-            Permissions.shared.requestAccessibility()
+            Permissions.shared.requestAccessibility(everyApp: false)
             return
         }
         CommandBarTyping.post(text: text, attempt: 0)

@@ -15,7 +15,7 @@ struct NotchNotificationsView: View {
         Group {
             if !permissions.accessibility {
                 VStack(alignment: .leading, spacing: 10) {
-                    PermissionRow(kind: .accessibility)
+                    PermissionRow(kind: .accessibility, everyApp: false)
                     Text(text.privacy).font(.callout).foregroundStyle(.white.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)
                 }

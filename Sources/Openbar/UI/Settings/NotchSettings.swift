@@ -170,7 +170,7 @@ struct NotchSettings: View {
                     Text(Permissions.accessibilityCaption(text.menuBarAccessHint))
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    PermissionRow(kind: .accessibility)
+                    PermissionRow(kind: .accessibility, everyApp: false)
                 }
             }
             NotchSettingsTabRow(tab: $tab, language: l10n.language, showsCompanion: features.isAvailable(.notchMascot),

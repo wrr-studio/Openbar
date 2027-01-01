@@ -46,7 +46,7 @@ final class PastePlainService: ObservableObject {
                 NSSound.beep()
             } else {
                 promptedForAccessibility = true
-                Permissions.shared.requestAccessibility()
+                Permissions.shared.requestAccessibility(everyApp: false)
             }
             return
         }

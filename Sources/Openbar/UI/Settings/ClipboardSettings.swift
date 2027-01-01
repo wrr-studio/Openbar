@@ -138,7 +138,7 @@ struct ClipboardSettings: View {
                             .foregroundStyle(.orange)
                     }
                     if pastePlainEnabled, !permissions.accessibility {
-                        PermissionRow(kind: .accessibility)
+                        PermissionRow(kind: .accessibility, everyApp: false)
                     }
                 } header: {
                     Text(l10n.s.pastePlainName)
