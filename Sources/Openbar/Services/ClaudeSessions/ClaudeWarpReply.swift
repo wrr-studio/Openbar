@@ -84,7 +84,10 @@ extension ClaudeWarp {
         }
         // A clipboard that can't be read whole is not pasted through: it couldn't be put back.
         guard let saved = ClaudeAlacritty.Clipboard.save() else { return .unreachable }
-        guard bringForward(pane, app: app) else { return doubt(.notShown) }
+        guard bringForward(pane, app: app) else {
+            AppAccess.report(pid: app.processIdentifier)
+            return doubt(.notShown)
+        }
         marking.lock()
         defer { marking.unlock() }
         let mark = ClaudeAlacritty.newMark()

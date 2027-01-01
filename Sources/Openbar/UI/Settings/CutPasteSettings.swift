@@ -134,7 +134,7 @@ struct CutPasteSettings: View {
                 .settingsFormSectionAnchor(.finderRename)
             }
 
-            if needsAccessibility, !permissions.accessibility {
+            if needsAccessibility, !permissions.accessibilityCoversEveryApp {
                 Section(l10n.s.permissionRequired) {
                     PermissionRow(kind: .accessibility)
                     if AppFeature.finderCutPaste.isAvailable, enabled {

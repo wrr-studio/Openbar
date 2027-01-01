@@ -10,6 +10,8 @@ import QuartzCore
 
 enum WindowLayoutError: Equatable {
     case missingAccessibility
+    /// The app in front is left out of the permission (macOS 27.3).
+    case appDenied(String)
     case noWindow
     case noRestore
     case failed
@@ -232,6 +234,10 @@ final class WindowLayoutService: ObservableObject {
             return finish(.failure(.missingAccessibility))
         }
         guard let target = focusedTarget(for: action) else {
+            if let front = NSWorkspace.shared.frontmostApplication, AppAccess.isDenied(pid: front.processIdentifier) {
+                AppAccess.report(pid: front.processIdentifier)
+                return finish(.failure(.appDenied(front.localizedName ?? front.bundleIdentifier ?? "")))
+            }
             return finish(.failure(.noWindow))
         }
         pruneWindowState(keeping: target.key)
@@ -444,6 +450,9 @@ final class WindowLayoutService: ObservableObject {
                                                         capability: action.targetCapability) }).first {
                 return first
             }
+            // The app in front is left out of the permission: the action was
+            // meant for it, so no other app's window may move in its place.
+            if pid == frontmost, AppAccess.isDenied(pid: pid) { return nil }
         }
         return nil
     }

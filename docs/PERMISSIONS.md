@@ -24,7 +24,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 ## Accessibility
 
-**Why it comes up.** macOS keeps control of keyboard and pointer input, along with the ability to read other apps' windows, behind the Accessibility permission.
+**Why it comes up.** macOS keeps control of keyboard and pointer input, along with the ability to read other apps' windows, behind the Accessibility permission. From macOS 27.3 that permission is called **System & App Protection Override**, and the page named Accessibility holds assistive tools only.
 
 **What uses it.**
 
@@ -46,7 +46,9 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 **If you say no.** These features stay off. Openbar sees the moment you grant the permission and brings them to life with no relaunch.
 
-**Optional.** Yes. macOS shows its prompt the first time a feature needs it, and you can also grant it later in System Settings, under Privacy and Security, Accessibility.
+**Optional.** Yes. macOS shows its prompt the first time a feature needs it, and you can also grant it later in System Settings, under Privacy and Security, Accessibility (System & App Protection Override from macOS 27.3).
+
+**Only some apps (macOS 27.3 and later).** When you add Openbar there, macOS lets you allow every app or click Choose Apps. With chosen apps, Window Layout, quit on close and other features that act on one app work in those apps, and Openbar tells you once when you use one in an app you left out. Features that listen to the keyboard or the pointer, such as the switcher, text snippets, the super key, middle click and quit protection, need every app; Settings says so beside each. To change from chosen apps to every app, remove Openbar from the list and add it again.
 
 ## Screen Recording
 
@@ -150,7 +152,7 @@ Download monitoring watches your Downloads folder, the folders your browsers sav
 
 **If you say no.** The uninstaller still works and scans the places it can reach. It just might not surface files tucked away in protected folders. A subagent from a project in a protected folder keeps the color its Clawd drew at random.
 
-**Optional.** Yes. There is no pop up for Full Disk Access. You add Openbar in System Settings, under Privacy and Security, Full Disk Access, and Openbar opens that pane for you when the feature calls for it.
+**Optional.** Yes. There is no pop up for Full Disk Access. You add Openbar in System Settings, under Privacy and Security, Full Disk Access, and Openbar opens that pane for you when the feature calls for it. From macOS 27.3 you can allow single folders there; the cleaner and the uninstaller then skip the ones you left out.
 
 ## Administrator, one time and optional
 

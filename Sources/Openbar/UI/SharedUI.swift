@@ -56,7 +56,8 @@ struct FullDiskAccessNote: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(l10n.s.uninstallerFDAHint)
+            Text(PrivacySettings.supportsScopedAccess
+                 ? FeatureStrings.permissionScope(l10n.language).diskSteps : l10n.s.uninstallerFDAHint)
                 .font(compact ? .system(size: 9) : .caption2)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

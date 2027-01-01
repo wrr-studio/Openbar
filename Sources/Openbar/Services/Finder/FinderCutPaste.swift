@@ -441,7 +441,11 @@ final class FinderCutPaste: ObservableObject {
         // No cap here: on the system-wide element a timeout is the default for
         // every question this process asks, whoever asks it (#938).
         var focused: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, "AXFocusedUIElement" as CFString, &focused) == .success,
+        let answer = AXUIElementCopyAttributeValue(system, "AXFocusedUIElement" as CFString, &focused)
+        // Finder left out of the permission: what is focused can't be told,
+        // so the shortcut stays the system's.
+        if answer == .apiDisabled { return true }
+        guard answer == .success,
               let focused,
               // Type-check before casting: this runs inside the event tap, so
               // an unexpected CF type must degrade gracefully, never crash.

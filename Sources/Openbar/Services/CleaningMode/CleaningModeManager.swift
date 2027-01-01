@@ -428,8 +428,13 @@ final class CleaningModeManager: ObservableObject {
     private func promptForAccessibility() {
         let strings = L10n.shared.s
         let alert = NSAlert()
-        alert.messageText = strings.cleaningNeedsAxTitle
-        alert.informativeText = strings.cleaningNeedsAxBody
+        if PrivacySettings.supportsScopedAccess {
+            alert.messageText = "\(strings.permissionRequired): \(Permissions.accessibilityName)"
+            alert.informativeText = FeatureStrings.permissionScope(L10n.shared.language).everyAppNote
+        } else {
+            alert.messageText = strings.cleaningNeedsAxTitle
+            alert.informativeText = strings.cleaningNeedsAxBody
+        }
         alert.addButton(withTitle: strings.permissionOpenSettings)
         alert.addButton(withTitle: strings.uninstallerCancel)
         NSApp.activate(ignoringOtherApps: true)

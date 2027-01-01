@@ -246,7 +246,7 @@ private struct MusicBlockingSettings: View {
                     }
             }
             if enabled {
-                if !permissions.accessibility {
+                if !permissions.accessibilityCoversEveryApp {
                     PermissionRow(kind: .accessibility)
                         .padding(.leading, settingsRowTextInset)
                 } else if !musicBlocker.isMonitoring {

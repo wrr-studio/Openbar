@@ -302,6 +302,7 @@ final class DiscordVoiceReader {
             // only when asked; this asks without changing anything it shows.
             AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
             accessiblePIDs.insert(app.pid)
+            AppAccess.report(pid: app.pid)
         }
         if let controls, controls.pid == app.pid, Self.isOnScreen(controls.window),
            let state = Self.state(microphone: controls.microphone, headphones: controls.headphones) {

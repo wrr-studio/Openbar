@@ -560,6 +560,8 @@ if (( TEST )); then
         Sources/Openbar/Core/KeepAwakeStrings.swift
         Sources/Openbar/Core/BluetoothSleepStrings.swift
         Sources/Openbar/Core/PermissionGuideStrings.swift
+        Sources/Openbar/Core/PermissionScopeStrings.swift
+        Sources/Openbar/Core/PermissionSupport.swift
         Sources/Openbar/Core/FanControlStrings.swift
         Sources/Openbar/Core/ConnectedDevicesStrings.swift
         Sources/Openbar/Services/FanControl/FanControlSupport.swift

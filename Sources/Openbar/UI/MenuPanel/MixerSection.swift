@@ -639,7 +639,7 @@ struct MixerOptionsControls: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if preciseVolumeRollerEnabled, !permissions.accessibility {
+            if preciseVolumeRollerEnabled, !permissions.accessibilityCoversEveryApp {
                 Button {
                     Permissions.shared.openAccessibilitySettings()
                 } label: {

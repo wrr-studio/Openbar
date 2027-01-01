@@ -25,7 +25,7 @@ struct KeyboardDebounceSettings: View {
                 Toggle(l10n.s.keyDebounceEnable, isOn: $enabled)
                     .onChange(of: enabled) { _, value in
                         KeyboardDebounceService.shared.syncWithPreferences()
-                        guard value, !permissions.accessibility else { return }
+                        guard value, !permissions.accessibilityCoversEveryApp else { return }
                         permissions.requestAccessibility()
                         permissions.openAccessibilitySettings()
                     }
@@ -107,7 +107,7 @@ struct KeyboardDebounceSettings: View {
             }
             .disabled(!enabled)
 
-            if enabled, !permissions.accessibility {
+            if enabled, !permissions.accessibilityCoversEveryApp {
                 Section(l10n.s.permissionRequired) {
                     PermissionRow(kind: .accessibility)
                 }

@@ -43,7 +43,7 @@ struct MouseButtonShortcutsSection: View {
                     .onChange(of: enabled) { _, on in
                         if !on { stopCapture() }
                         MouseButtonShortcutService.shared.syncWithPreferences()
-                        if on, !permissions.accessibility {
+                        if on, !permissions.accessibilityCoversEveryApp {
                             permissions.requestAccessibility()
                         }
                     }
@@ -80,7 +80,7 @@ struct MouseButtonShortcutsSection: View {
                             spacesButton = 0
                         }
                         MouseButtonShortcutService.shared.syncWithPreferences()
-                        if on, !permissions.accessibility {
+                        if on, !permissions.accessibilityCoversEveryApp {
                             permissions.requestAccessibility()
                         }
                     }
@@ -279,7 +279,7 @@ struct MouseButtonShortcutsSection: View {
         captureFeedback = nil
         capturing = true
         MouseButtonShortcutService.shared.setCapturing(true)
-        if !permissions.accessibility {
+        if !permissions.accessibilityCoversEveryApp {
             permissions.requestAccessibility()
         }
     }
@@ -312,7 +312,7 @@ struct MouseButtonShortcutsSection: View {
         spacesFeedback = nil
         spacesCapturing = true
         MouseButtonShortcutService.shared.setCapturing(true)
-        if !permissions.accessibility {
+        if !permissions.accessibilityCoversEveryApp {
             permissions.requestAccessibility()
         }
     }

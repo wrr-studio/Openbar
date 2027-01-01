@@ -226,6 +226,7 @@ struct MetricsTests {
                 PermissionRiskTests.run(suite)
                 NotchPermissionQueueTests.run(suite)
             }),
+            ("permission-scope", { PermissionScopeTests.run(suite) }),
             ("menu-bar-sessions", { SessionsMenuBarTests.run(suite) }),
             ("file-diffs", { ClaudeFileDiffTests.run(suite) }),
             ("voice-replies", { VoiceReplyTests.run(suite) }),

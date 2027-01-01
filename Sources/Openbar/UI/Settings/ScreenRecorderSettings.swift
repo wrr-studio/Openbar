@@ -59,7 +59,7 @@ struct ScreenRecordingCaptureSettings: View {
                     PermissionRow(kind: .screenRecording)
                 }
                 if !permissions.accessibility {
-                    PermissionRow(kind: .accessibility)
+                    PermissionRow(kind: .accessibility, everyApp: false)
                 }
             } header: {
                 Text(strings.pageTitle)

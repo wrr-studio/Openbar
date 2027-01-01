@@ -29,13 +29,23 @@ struct SuperKeySettings: View {
         ModifierChoice(modifier: .command, symbol: "⌘", name: "Command"),
     ]
 
+    /// The refusal's own words send the person to the Accessibility page,
+    /// which macOS 27.3 keeps for assistive tools.
+    private func failureText(_ failure: SuperKeyMappingFailure) -> String {
+        guard failure == .keyboardTapRefused, PrivacySettings.supportsScopedAccess else {
+            return text.mappingFailure(failure)
+        }
+        let scope = FeatureStrings.permissionScope(l10n.language)
+        return [scope.everyAppNote, scope.appControlPath, scope.stepWiden].joined(separator: "\n")
+    }
+
     var body: some View {
         Form {
             Section(text.pageTitle) {
                 Toggle(text.enableToggle, isOn: $enabled)
                     .onChange(of: enabled) { _, value in
                         SuperKeyService.shared.syncWithPreferences()
-                        guard value, !permissions.accessibility else { return }
+                        guard value, !permissions.accessibilityCoversEveryApp else { return }
                         permissions.requestAccessibility()
                         permissions.openAccessibilitySettings()
                     }
@@ -52,7 +62,7 @@ struct SuperKeySettings: View {
                     .foregroundStyle(.secondary)
                 diagram
                 if enabled, let failure = superKey.mappingFailure {
-                    Label(text.mappingFailure(failure),
+                    Label(failureText(failure),
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.orange)
@@ -87,7 +97,7 @@ struct SuperKeySettings: View {
                 MouseExceptionsList(scope: .superKey)
             }
 
-            if enabled, !permissions.accessibility {
+            if enabled, !permissions.accessibilityCoversEveryApp {
                 Section(l10n.s.permissionRequired) {
                     PermissionRow(kind: .accessibility)
                 }

@@ -113,7 +113,7 @@ struct ClipboardSettings: View {
                     Text(text.pasteImageAsFileCaption)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    if pasteImageAsFile, !permissions.accessibility {
+                    if pasteImageAsFile, !permissions.accessibilityCoversEveryApp {
                         PermissionRow(kind: .accessibility)
                     }
                 }

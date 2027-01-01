@@ -83,9 +83,9 @@ struct AutoQuitSettings: View {
                     .foregroundStyle(.secondary)
             }
 
-            if enabled, !permissions.accessibility {
+            if enabled, !permissions.accessibilityCoversEveryApp {
                 Section(l10n.s.permissionRequired) {
-                    PermissionRow(kind: .accessibility)
+                    PermissionRow(kind: .accessibility, everyApp: false)
                 }
             }
         }

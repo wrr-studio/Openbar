@@ -5415,7 +5415,10 @@ enum ClaudeHostFocus {
         AXUIElementSetMessagingTimeout(element, 0.5)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement] else { return false }
+              let windows = value as? [AXUIElement] else {
+            AppAccess.report(pid: app.processIdentifier)
+            return false
+        }
         let titles = windows.map { window -> String in
             var title: CFTypeRef?
             AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title)
@@ -5482,6 +5485,8 @@ enum ClaudeHostFocus {
                     AXUIElementPerformAction(match, kAXRaiseAction as CFString)
                     AXUIElementSetAttributeValue(element, kAXFocusedWindowAttribute as CFString, match)
                 }
+            } else {
+                AppAccess.report(pid: app.processIdentifier)
             }
         }
         return activated

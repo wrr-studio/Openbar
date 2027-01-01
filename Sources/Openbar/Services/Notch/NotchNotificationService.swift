@@ -87,7 +87,10 @@ final class NotchNotificationService: ObservableObject {
         for name in notifications {
             if AXObserverAddNotification(created, app, name as CFString, context) == .success { attached = true }
         }
-        guard attached else { return }
+        guard attached else {
+            AppAccess.report(pid: nextPID)
+            return
+        }
         pid = nextPID; application = app; observer = created
         cancellation = DispatchWorkItem {}
         reader = NotchNotificationReader(pid: nextPID, cancellation: cancellation)

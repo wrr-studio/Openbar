@@ -777,9 +777,13 @@ struct PermissionsPortalSections: View {
 
     private func status(for permission: AppPermission) -> PermissionPortalRow.Status {
         switch permission {
-        case .accessibility: return permissions.accessibility ? .granted : .missing
+        case .accessibility:
+            if permissions.accessibilityIsPartial { return .partial }
+            return permissions.accessibility ? .granted : .missing
         case .screenRecording: return permissions.screenRecording ? .granted : .missing
-        case .fullDiskAccess: return permissions.fullDiskAccess ? .granted : .missing
+        case .fullDiskAccess:
+            if permissions.fullDiskAccessIsPartial { return .partial }
+            return permissions.fullDiskAccess ? .granted : .missing
         case .filesAndFolders:
             guard AppFeature.cleaner.isAvailable,
                   WhatsAppDownloadSupport.isEnabled else {
@@ -837,7 +841,7 @@ struct PermissionsPortalSections: View {
 }
 
 private struct PermissionPortalRow: View {
-    enum Status { case granted, missing, unknown }
+    enum Status { case granted, partial, missing, unknown }
 
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -865,6 +869,12 @@ private struct PermissionPortalRow: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let scopeNote {
+                    Text(scopeNote)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(usedByLine)
                     .font(.caption)
                     .foregroundStyle(.tertiary)
@@ -891,6 +901,22 @@ private struct PermissionPortalRow: View {
         }
     }
 
+    private var scope: PermissionScopeStrings { FeatureStrings.permissionScope(l10n.language) }
+
+    /// What chosen apps or folders cover, and which features they leave out.
+    private var scopeNote: String? {
+        guard PrivacySettings.supportsScopedAccess, status != .granted else { return nil }
+        switch permission {
+        case .accessibility:
+            guard status == .partial else { return nil }
+            let out = activeFeatures.filter(\.needsEveryApp).map { $0.hubTitle(l10n.s, hub: hub) }
+            guard !out.isEmpty else { return scope.partialNote }
+            return "\(scope.partialNote)\n\(out.joined(separator: ", ")): \(scope.everyAppNote)"
+        case .fullDiskAccess: return scope.diskSteps
+        default: return nil
+        }
+    }
+
     private var usedByLine: String {
         let names = activeFeatures.map { $0.hubTitle(l10n.s, hub: hub) }
         guard !names.isEmpty else { return hub.usedByNone }
@@ -911,7 +937,7 @@ private struct PermissionPortalRow: View {
     private var statusColor: Color {
         switch status {
         case .granted: return PanelMetricColor.green(for: colorScheme)
-        case .missing: return PanelMetricColor.orange(for: colorScheme)
+        case .partial, .missing: return PanelMetricColor.orange(for: colorScheme)
         case .unknown: return .secondary
         }
     }
@@ -919,6 +945,7 @@ private struct PermissionPortalRow: View {
     private var chipText: String {
         switch status {
         case .granted: return hub.statusGranted
+        case .partial: return permission == .fullDiskAccess ? scope.partialFolders : scope.partial
         case .missing: return hub.statusMissing
         case .unknown: return hub.statusUnknown
         }
@@ -1179,9 +1206,12 @@ extension AppFeature {
 extension AppPermission {
     func name(_ hub: FeatureHubStrings) -> String {
         switch self {
-        case .accessibility: return hub.permAccessibility
+        case .accessibility:
+            return PrivacySettings.supportsScopedAccess ? Permissions.accessibilityName : hub.permAccessibility
         case .screenRecording: return hub.permScreenRecording
-        case .fullDiskAccess: return hub.permFullDisk
+        case .fullDiskAccess:
+            return PrivacySettings.supportsScopedAccess
+                ? FeatureStrings.permissionScope(L10n.shared.language).fullDisk : hub.permFullDisk
         case .filesAndFolders: return hub.permFilesAndFolders
         case .notifications: return hub.permNotifications
         case .automationFinder: return hub.permAutomationFinder
