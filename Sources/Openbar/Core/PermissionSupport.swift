@@ -116,7 +116,9 @@ enum AppAccess {
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 0.35)
             var value: CFTypeRef?
-            return AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &value)
+            // Windows, never the role: a Chromium app answers that one by
+            // building its whole accessibility tree from then on (#953).
+            return AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
         }
     }
 }

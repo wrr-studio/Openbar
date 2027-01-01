@@ -1936,7 +1936,8 @@ enum AppManagementFeatureTests {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         suite.expect(autoQuitServiceCode.contains(
-                   "AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .cannotComplete"),
+                   "let answer = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows)")
+                && autoQuitServiceCode.contains("if answer == .cannotComplete {"),
                "AutoQuit probes a watched app for liveness by asking for its windows")
         // The same read reached the application element a second way, up the
         // parent chain of an element that never yields a window. Two files

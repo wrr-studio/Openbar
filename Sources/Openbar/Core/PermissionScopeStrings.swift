@@ -245,7 +245,7 @@ extension PermissionScopeStrings {
         appControl: "시스템 및 앱 보호 기능 오버라이드",
         fullDisk: "전체 디스크 접근 권한",
         stepAdd: "목록에 없으면 +로 Openbar를 추가하세요.",
-        stepChoose: "모든 앱을 허용하거나 '앱 선택'을 클릭해 직접 고르세요.",
+        stepChoose: "모든 앱을 허용하거나 ‘앱 선택’을 클릭해 직접 고르세요.",
         stepConfirm: "암호 또는 Touch ID로 확인한 다음 여기로 돌아오세요.",
         stepWiden: "−로 Openbar를 제거하고 +로 다시 추가한 다음 모든 앱을 허용하세요.",
         staleHint: "이미 목록에 있나요? −로 제거한 다음 다시 추가하세요.",
