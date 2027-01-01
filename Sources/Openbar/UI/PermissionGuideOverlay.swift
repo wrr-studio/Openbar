@@ -35,7 +35,12 @@ final class PermissionGuideOverlay {
     private var deniedShown: Set<String> = []
 
     /// A changed grant makes every earlier notice old news.
-    func forgetDenied() { deniedShown.removeAll() }
+    func forgetDenied() {
+        deniedShown.removeAll()
+        if showsDenied { dismiss() }
+    }
+
+    private var showsDenied = false
 
     /// Says that a feature was used in an app left out of the permission.
     func showDenied(pid: pid_t) {
@@ -44,6 +49,7 @@ final class PermissionGuideOverlay {
               deniedShown.insert(app.bundleIdentifier ?? "\(pid)").inserted else { return }
         present(PermissionDeniedCard(app: app.localizedName ?? app.bundleIdentifier ?? "",
                                      icon: app.icon) { [weak self] in self?.dismiss() })
+        showsDenied = true
         scheduleDismiss(after: 12)
     }
 
@@ -59,6 +65,7 @@ final class PermissionGuideOverlay {
         grantWatcher = nil
         panel?.orderOut(nil)
         panel = nil
+        showsDenied = false
 
         let language = L10n.shared.language
         let guide = FeatureStrings.permissionGuide(language)
@@ -85,10 +92,10 @@ final class PermissionGuideOverlay {
         let granted = kind == .accessibility
             ? Permissions.shared.$accessibilityScope.map { [weak model] scope in
                 // Choosing apps in the page is an answer of its own: the card
-                // stays and says what it covers.
+                // says what it covers, and stays only for a feature that
+                // needs every app.
                 model?.partial = scope == .partial
-                if scope == .partial { model?.stale = false }
-                return scope.coversEveryApp
+                return everyApp ? scope.coversEveryApp : scope.isGranted
             }.eraseToAnyPublisher()
             : Permissions.shared.$screenRecording.eraseToAnyPublisher()
         grantWatcher = granted
@@ -96,7 +103,7 @@ final class PermissionGuideOverlay {
             .filter { $0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                model.granted = true
+                model.granted = !model.partial
                 model.stale = false
                 self?.staleWork?.cancel()
                 // Granted is the end of the wait either way, so the fast
@@ -105,7 +112,7 @@ final class PermissionGuideOverlay {
                 if let self { Permissions.shared.setActivePermissionSurface(self.pollingDemandID, visible: false) }
                 // Screen Recording applies to a fresh process only, so the
                 // card stays with a Relaunch button instead of leaving.
-                if kind == .accessibility { self?.scheduleDismiss(after: 1.6) }
+                if kind == .accessibility { self?.scheduleDismiss(after: model.partial ? 5 : 1.6) }
             }
     }
 
@@ -152,6 +159,7 @@ final class PermissionGuideOverlay {
         grantWatcher = nil
         panel?.orderOut(nil)
         panel = nil
+        showsDenied = false
         Permissions.shared.setActivePermissionSurface(pollingDemandID, visible: false)
     }
 }
@@ -248,7 +256,7 @@ private struct PermissionGuideCard: View {
             .padding(.top, 2)
 
             if let scope, !model.granted {
-                if model.stale {
+                if model.stale, !model.partial {
                     Text(scope.staleHint)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)

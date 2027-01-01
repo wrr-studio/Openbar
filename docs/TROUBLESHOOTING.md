@@ -100,6 +100,9 @@ To wipe Openbar's granted permissions and let macOS ask again from scratch, pick
   tccutil reset ScreenCapture com.openbar.app
   ```
 
+  From macOS 27.3, remove Openbar from the list in System & App Protection
+  Override instead of resetting Accessibility.
+
   A self-built Developer variant has its own grants under
   `com.openbar.app.dev`. Resetting is the way out when System Settings
   shows the permission as granted but the app disagrees — that happens when a

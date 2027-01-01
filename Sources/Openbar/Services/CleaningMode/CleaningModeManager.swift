@@ -100,7 +100,7 @@ final class CleaningModeManager: ObservableObject {
         guard !isActive else { return }
         // Check Accessibility explicitly (same gate the other event taps use) so a
         // missing grant is reported clearly, rather than inferred from a nil tap.
-        guard Permissions.shared.accessibility else {
+        guard Permissions.shared.accessibilityCoversEveryApp else {
             promptForAccessibility()
             return
         }

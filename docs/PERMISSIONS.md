@@ -6,7 +6,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 | Permission | Optional | Powers |
 |---|---|---|
-| Accessibility | Yes | Scroll direction, Window Layout, the app and window switcher, Dock Preview, Dock click to minimize, middle click, paste as plain text, Finder cut and paste, quit on close, radial menu key actions, optional notch notification mirroring and Discord replies, keyboard feedback and Discord microphone status |
+| Accessibility (System & App Protection Override from macOS 27.3) | Yes | Scroll direction, Window Layout, the app and window switcher, Dock Preview, Dock click to minimize, middle click, paste as plain text, Finder cut and paste, quit on close, radial menu key actions, optional notch notification mirroring and Discord replies, keyboard feedback and Discord microphone status |
 | Screen Recording | Yes | Window previews, screenshots, copy text from screen, magnified color picking and screen recordings |
 | System Audio Recording | Yes | Volume mixer, optional live equalizer and system audio capture for recordings |
 | Microphone | Yes | Your voice in a screen recording, or a reply you speak to a session, only while you record it |
@@ -48,7 +48,7 @@ You can review or change every grant in System Settings, under Privacy and Secur
 
 **Optional.** Yes. macOS shows its prompt the first time a feature needs it, and you can also grant it later in System Settings, under Privacy and Security, Accessibility (System & App Protection Override from macOS 27.3).
 
-**Only some apps (macOS 27.3 and later).** When you add Openbar there, macOS lets you allow every app or click Choose Apps. With chosen apps, Window Layout, quit on close and other features that act on one app work in those apps, and Openbar tells you once when you use one in an app you left out. Features that listen to the keyboard or the pointer, such as the switcher, text snippets, the super key, middle click and quit protection, need every app; Settings says so beside each. To change from chosen apps to every app, remove Openbar from the list and add it again.
+**Only some apps (macOS 27.3 and later).** When you add Openbar there, macOS lets you allow every app or click Choose Apps. With chosen apps, Window Layout, pasting, quit on close and other features that act on one app work in those apps. Openbar tells you once when you move a window of an app you left out, paste into it or open a session in it; quit on close and the commands of its menus in the command bar just skip it. Features that listen to the keyboard or the pointer, such as the switcher, text snippets, the super key, middle click and quit protection, need every app; Settings says so beside each. To change from chosen apps to every app, remove Openbar from the list and add it again.
 
 ## Screen Recording
 

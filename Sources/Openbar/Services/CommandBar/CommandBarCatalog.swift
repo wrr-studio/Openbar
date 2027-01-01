@@ -225,7 +225,8 @@ enum CommandBarCatalog {
                    id: String) -> CommandBarEntry {
             let isOn = UserDefaults.standard.bool(forKey: key)
             let needsAccessibility = feature.permissions.contains(.accessibility)
-                && !Permissions.shared.accessibility
+                && !(feature.needsEveryApp ? Permissions.shared.accessibilityCoversEveryApp
+                     : Permissions.shared.accessibility)
             return CommandBarEntry(
                 id: id,
                 title: String(format: isOn ? bar.turnOffFormat : bar.turnOnFormat, name),
@@ -305,8 +306,9 @@ enum CommandBarCatalog {
             else { return nil }
             return role.savedShortcut
         }
-        func accessibilityTrouble() -> CommandBarEntry.Trouble? {
-            Permissions.shared.accessibility ? nil : .needsPermission
+        func accessibilityTrouble(everyApp: Bool = false) -> CommandBarEntry.Trouble? {
+            (everyApp ? Permissions.shared.accessibilityCoversEveryApp : Permissions.shared.accessibility)
+                ? nil : .needsPermission
         }
 
         // Screen tools first: the beat lets the bar leave before capture.
@@ -460,7 +462,7 @@ enum CommandBarCatalog {
                 title: s.cleaningMenuItem,
                 subtitle: area(.cleaningMode, under: s.cleaningMenuItem),
                 icon: .symbol("keyboard"),
-                trouble: accessibilityTrouble(),
+                trouble: accessibilityTrouble(everyApp: true),
                 run: { _ in afterBeat(0.1) { CleaningModeManager.shared.activate() } }))
         }
 
@@ -1360,6 +1362,7 @@ enum CommandBarCatalog {
             Permissions.shared.requestAccessibility(everyApp: false)
             return
         }
+        AppAccess.reportFrontmost()
         CommandBarTyping.post(text: text, attempt: 0)
     }
 

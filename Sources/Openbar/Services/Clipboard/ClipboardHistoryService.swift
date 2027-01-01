@@ -1294,6 +1294,7 @@ final class ClipboardHistoryService: ObservableObject {
             }
             return
         }
+        AppAccess.report(pid: app.processIdentifier)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             Self.postPasteShortcut()
         }

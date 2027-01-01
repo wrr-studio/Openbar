@@ -234,9 +234,8 @@ final class WindowLayoutService: ObservableObject {
             return finish(.failure(.missingAccessibility))
         }
         guard let target = focusedTarget(for: action) else {
-            if let front = NSWorkspace.shared.frontmostApplication, AppAccess.isDenied(pid: front.processIdentifier) {
-                AppAccess.report(pid: front.processIdentifier)
-                return finish(.failure(.appDenied(front.localizedName ?? front.bundleIdentifier ?? "")))
+            if let refusedApp {
+                return finish(.failure(.appDenied(refusedApp.localizedName ?? refusedApp.bundleIdentifier ?? "")))
             }
             return finish(.failure(.noWindow))
         }
@@ -401,7 +400,12 @@ final class WindowLayoutService: ObservableObject {
         return finish(.failure(.failed))
     }
 
+    /// The app the last action was meant for, when the permission leaves it out.
+    private var refusedApp: NSRunningApplication?
+
     private func focusedTarget(for action: WindowLayoutAction) -> WindowLayoutTarget? {
+        refusedApp = nil
+        var isFirst = true
         let ownBundleID = Bundle.main.bundleIdentifier
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let ownKeyWindow = NSApp.keyWindow
@@ -430,6 +434,7 @@ final class WindowLayoutService: ObservableObject {
                     || (app.activationPolicy == .regular && !app.isHidden
                         && app.bundleIdentifier != ownBundleID)
             else { continue }
+            defer { isFirst = false }
             let axApp = AXUIElementCreateApplication(pid)
             // Bounded AX: a hung app in the MRU list must not stall the main
             // thread (and every event tap) for the default timeout.
@@ -450,9 +455,14 @@ final class WindowLayoutService: ObservableObject {
                                                         capability: action.targetCapability) }).first {
                 return first
             }
-            // The app in front is left out of the permission: the action was
-            // meant for it, so no other app's window may move in its place.
-            if pid == frontmost, AppAccess.isDenied(pid: pid) { return nil }
+            // The app the person was in is left out of the permission: the
+            // action was meant for it, so no other app's window may move in
+            // its place.
+            if isFirst, AppAccess.isDenied(pid: pid) {
+                refusedApp = app
+                AppAccess.report(pid: pid)
+                return nil
+            }
         }
         return nil
     }

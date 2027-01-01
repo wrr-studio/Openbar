@@ -2893,6 +2893,7 @@ final class CommandBarService: ObservableObject {
             }
             return
         }
+        AppAccess.reportFrontmost()
         ClipboardHistoryService.shared.copy(entry) { copied in
             guard copied else {
                 NSSound.beep()

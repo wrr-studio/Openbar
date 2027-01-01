@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -99,6 +100,11 @@ enum AppAccess {
     static func report(pid: pid_t) {
         guard isDenied(pid: pid) else { return }
         DispatchQueue.main.async { onDenied(pid) }
+    }
+
+    /// For keys sent to whatever app is in front.
+    static func reportFrontmost() {
+        if let app = NSWorkspace.shared.frontmostApplication { report(pid: app.processIdentifier) }
     }
 
     /// Asks the app itself. An app that is busy or has no window answers with

@@ -108,7 +108,9 @@ final class Permissions: ObservableObject {
             visibleSurfaceCount: permissionSurfaceDemands.count,
             accessibilityIsNeeded: accessibilityIsNeeded,
             screenRecordingIsNeeded: screenRecordingIsNeeded,
-            accessibilityIsGranted: accessibility,
+            accessibilityIsGranted: accessibilityIsPartial
+                ? !AppFeature.activeFeatures(using: .accessibility).contains(where: \.needsEveryApp)
+                : accessibility,
             screenRecordingIsGranted: screenRecording)
     }
 
@@ -285,12 +287,17 @@ final class Permissions: ObservableObject {
 
     /// Shows the system Accessibility prompt (once per TCC reset) and floats
     /// the little guide card for the System Settings round trip. Chosen apps
-    /// are a valid answer, so the system isn't asked again then; the card says
-    /// what is missing when the feature needs every app.
+    /// are a valid answer, so the system isn't asked again then: the card says
+    /// what is missing when the feature needs every app, and the page opens to
+    /// change the chosen apps otherwise.
     func requestAccessibility(everyApp: Bool = true) {
         if AccessibilityScope.current() == .partial {
             refreshActivePermissions()
-            if everyApp { PermissionGuideOverlay.shared.show(for: .accessibility, everyApp: true) }
+            if everyApp {
+                PermissionGuideOverlay.shared.show(for: .accessibility, everyApp: true)
+            } else {
+                openAccessibilitySettings()
+            }
             return
         }
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
