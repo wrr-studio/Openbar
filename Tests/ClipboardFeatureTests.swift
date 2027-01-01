@@ -33,6 +33,7 @@ enum ClipboardFeatureTests {
     final class QuickPasteHost {
         final class App {
             let isTerminated: Bool
+            let processIdentifier = ProcessInfo.processInfo.processIdentifier
             init(isTerminated: Bool) { self.isTerminated = isTerminated }
             func activate(options: [Int]) { host?.events.append("activate") }
         }
