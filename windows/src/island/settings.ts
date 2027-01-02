@@ -29,7 +29,7 @@ export interface QuickButton {
 }
 
 export type OpeningMode = "click" | "hoverPreview" | "hoverExpand" | "hiddenUntilHover";
-export type IdleContent = "none" | "battery" | "music" | "agents";
+export type IdleContent = "clock" | "none" | "battery" | "music" | "agents";
 /** How the agents' figures show on a side edge: moving, standing still, or the agents' marks instead. */
 export type SideFigures = "moving" | "still" | "off";
 export const SIDE_FIGURES: readonly SideFigures[] = ["moving", "still", "off"];
@@ -360,7 +360,7 @@ export const DEFAULT_SETTINGS: IslandSettings = {
   showPlayingMusic: true,
   preferredPlayer: "",
   includeOtherPlayers: true,
-  idleContent: "music",
+  idleContent: "clock",
   sideFigures: "moving",
   sideNotices: "compact",
   lowBatteryTint: false,

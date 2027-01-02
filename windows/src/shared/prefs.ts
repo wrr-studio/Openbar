@@ -408,7 +408,7 @@ const CHOICES: Partial<Record<keyof IslandSettings | keyof SessionPrefs, readonl
   sectionTileStyle: ["classic", "glass"],
   layout: ["compact", "spacious", "custom"],
   opening: ["click", "hoverPreview", "hoverExpand", "hiddenUntilHover"],
-  idleContent: ["none", "battery", "music", "agents"],
+  idleContent: ["clock", "none", "battery", "music", "agents"],
   sideFigures: SIDE_FIGURES,
   sideNotices: SIDE_NOTICES,
   display: ["primary", "cursor", "all"],

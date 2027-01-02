@@ -45,6 +45,14 @@ export async function checkIdleContent({ send, evaluate, base }) {
       wings:[...document.querySelectorAll('.n-idle-wing')].map(e=>({box:r(e),clipped:e.scrollWidth>e.clientWidth+1,
         children:[...e.children].map(r)}))};
   })()`);
+  await evaluate(`setIdle('clock')`);
+  await settle();
+  const clockReading = await reading();
+  assert(clockReading.idle, "Clock is an idle choice");
+  assert(/\d{1,2}:\d{2}/.test(clockReading.text), `Clock shows the time: ${clockReading.text}`);
+  assert(!clockReading.wings.some((wing) => wing.clipped), "The clock fits the resting wings");
+  await evaluate(`setIdle('battery')`);
+  await settle();
 
   for (const silhouette of ["notch", "capsule"]) {
     await evaluate(`prefs.setPrefs({island:{silhouette:'${silhouette}'}})`);
@@ -221,7 +229,7 @@ export async function checkIdleContent({ send, evaluate, base }) {
   await settle();
   assert.deepEqual(
     await evaluate(`[...document.querySelectorAll('[role="listbox"] [role="option"]')].map(e=>e.textContent.trim())`),
-    ["Nothing", "Battery", "Music", "AI Agents"],
+    ["Time", "Nothing", "Battery", "Music", "AI Agents"],
   );
   await evaluate(`[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent.trim()==='Battery').click()`);
   await settle();

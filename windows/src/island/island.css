@@ -271,6 +271,13 @@ input:focus-visible {
   justify-content: flex-end;
 }
 
+.n-idle-clock {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
 .n-idle.is-capsule {
   display: flex;
   justify-content: center;
@@ -580,7 +587,7 @@ input:focus-visible {
   border-radius: 8px;
   background: var(--n-card-fill);
   color: white;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   transition:
     background-color var(--n-card-hover-motion),
@@ -690,7 +697,7 @@ input:focus-visible {
   height: 28px;
   padding: 0 12px;
   border-radius: 14px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
 }
 
@@ -726,7 +733,7 @@ input:focus-visible {
 }
 
 .n-empty-detail {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--n-dim);
 }
 

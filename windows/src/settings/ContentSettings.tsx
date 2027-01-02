@@ -243,6 +243,7 @@ export function ContentSettings() {
             value={island.idleContent}
             onChange={(value) => patch({ island: { idleContent: value } })}
             options={[
+              { value: "clock", label: T.content.idleClock },
               { value: "none", label: T.content.idleNone },
               { value: "battery", label: T.content.idleBattery },
               { value: "music", label: T.content.idleMusic },
