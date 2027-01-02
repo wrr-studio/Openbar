@@ -5064,6 +5064,7 @@ fn session(
         accepts_replies: place.accepts_replies,
         host_name: place.host_name,
         remote: None,
+        windows_folder: None,
         phase,
         phase_since: since,
         wait_seen: None,

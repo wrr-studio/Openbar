@@ -265,6 +265,8 @@ export function Button(props: {
   accent?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  /** The press moves the rows, so a double click's second one would hit another button. */
+  once?: boolean;
 }) {
   useLocale();
   return (
@@ -275,7 +277,7 @@ export function Button(props: {
       // Busy, it takes no press but keeps the keyboard focus.
       aria-disabled={props.busy || undefined}
       aria-busy={props.busy || undefined}
-      onClick={props.busy ? undefined : props.onClick}
+      onClick={props.busy ? undefined : (event) => (props.once && event.detail > 1 ? undefined : props.onClick())}
     >
       {props.children}
     </button>

@@ -212,7 +212,16 @@ fn can_hand_back(session: &Session) -> bool {
 /// How a session is quieted: its own choice first, then its folders.
 pub fn quiet_of(session: &Session, marks: &Marks, rules: &[Rule]) -> Option<Quiet> {
     let own = marks.get(&session.id);
-    let folder = folder_mode(rules, &session.cwd, session.remote.as_deref());
+    let named = folder_mode(rules, &session.cwd, session.remote.as_deref());
+    // One in WSL on a Windows drive is in the same project as from Windows (#657).
+    let shared = session
+        .windows_folder
+        .as_deref()
+        .and_then(|folder| folder_mode(rules, folder, None));
+    let folder = match (named, shared) {
+        (Some(Mode::Hide), _) | (_, Some(Mode::Hide)) => Some(Mode::Hide),
+        (named, shared) => named.or(shared),
+    };
     let (mode, by_folder) = match (own, folder) {
         (Some(Mode::Hide), _) => (Mode::Hide, false),
         (_, Some(Mode::Hide)) => (Mode::Hide, true),
@@ -465,6 +474,23 @@ mod tests {
         ];
         decorate(&mut list, &marks, &[]);
         assert_eq!(SessionCounts::of(&list).waiting, 1);
+    }
+
+    /// One folder on a Windows drive, seen from WSL too (#657): a rule for
+    /// either name holds, and Hide wins.
+    #[test]
+    fn a_windows_folder_is_quiet_from_wsl_too() {
+        let mut session = waiting("s", "/mnt/c/code/app");
+        session.remote = Some("wsl::Ubuntu".into());
+        let windows = rule(r"C:\code\app", None, Mode::Mute);
+        let marks = Marks::default();
+        let quiet = |s: &Session, rules: &[Rule]| quiet_of(s, &marks, rules).map(|q| q.mode);
+        assert_eq!(quiet(&session, std::slice::from_ref(&windows)), None);
+        session.windows_folder = Some(r"C:\code\app".into());
+        let muted = quiet(&session, std::slice::from_ref(&windows));
+        assert_eq!(muted, Some(Mode::Mute));
+        let inside = rule("/mnt/c/code/app", Some("wsl::Ubuntu"), Mode::Hide);
+        assert_eq!(quiet(&session, &[windows, inside]), Some(Mode::Hide));
     }
 
     #[test]

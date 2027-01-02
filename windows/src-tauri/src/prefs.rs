@@ -293,6 +293,12 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, before: Option<&Value>, value: &Val
         service
             .inner()
             .set_containers(crate::sessions::containers::targets_from_prefs(value));
+        // WSL distributions added, off until turned on (#657).
+        if cfg!(windows) {
+            service
+                .inner()
+                .set_wsl(crate::sessions::wsl::targets_from_prefs(value));
+        }
         if before.and_then(|v| v.pointer("/sessions/keepAwakeWhileAgentsWork"))
             != value.pointer("/sessions/keepAwakeWhileAgentsWork")
         {

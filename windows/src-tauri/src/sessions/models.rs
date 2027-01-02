@@ -763,6 +763,10 @@ pub struct Session {
     /// The SSH host it runs on, shown as a badge beside its name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote: Option<String>,
+    /// Its folder as Windows names it, for one in a WSL distribution on a
+    /// Windows drive (#657); the service fills it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub windows_folder: Option<String>,
     pub phase: SessionPhase,
     pub phase_since: Time,
     /// When the island first saw a wait that was already under way, as after
@@ -1929,6 +1933,7 @@ pub(crate) mod tests {
             accepts_replies: true,
             host_name: None,
             remote: None,
+            windows_folder: None,
             phase,
             phase_since: since,
             wait_seen: None,

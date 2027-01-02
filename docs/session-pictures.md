@@ -8,7 +8,7 @@ Take a screenshot and press **Send to session**, the first button of its preview
 
 - One session is picked in advance: the one whose page was open, else the one the captured window belongs to, else the one last at work.
 - Type to filter by name, project or agent, move with the arrow keys, and press Enter to send. Escape closes the list.
-- A session that waits for a permission says so and keeps the picture, so nothing has to be taken again. One on a host or in a container is greyed out: **Takes text only**.
+- A session that waits for a permission says so and keeps the picture, so nothing has to be taken again. One on an SSH host or in a container is greyed out: **Takes text only**.
 - **Add another screenshot** takes one more to go with it, up to five. A capture you call off brings the message back as it was.
 - **New session with this picture**, the last entry, opens New session with the picture, your words and the last project filled in. A session started at a later time can't take pictures, so **Start at…** is missing there.
 - The preview says "Sent to checkout-fix" and closes. When the message can't be sent it stays, with the reason under the field. If the preview was closed meanwhile, a notice says how it went.
@@ -38,7 +38,8 @@ On the Mac, **Draw on the picture** opens the screenshot editor, and **Send to s
 |---|---|
 | Claude Code, Codex | the picture itself |
 | Agents that take only words | the file's path after the words |
-| Sessions on a host or in a container | nothing; the list says so |
+| Sessions in WSL on Windows | the picture, by its path inside WSL (`/mnt/c/…`) |
+| Sessions on an SSH host or in a container | nothing; the list says so |
 
 A picture in an ordinary reply goes the same way (#655).
 

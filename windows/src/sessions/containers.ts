@@ -5,6 +5,8 @@
  * A container's sessions carry `container:folder:<path>` or
  * `container:name:<name>` where an SSH host's carry its alias. */
 
+import { isWsl, wslTitle } from "./wsl";
+
 export const CONTAINER_PREFIX = "container:";
 
 /** A picked container, as the prefs keep it. */
@@ -58,7 +60,8 @@ export function targetOf(info: ContainerInfo): ContainerTarget {
   return info.folder ? { folder: info.folder } : { name: info.name };
 }
 
-/** What a badge or a group shows for a host key, SSH's or a container's. */
+/** What a badge or a group shows for a host key: SSH's, a container's or a WSL distribution's. */
 export function hostTitle(alias: string): string {
+  if (isWsl(alias)) return wslTitle(alias);
   return isContainer(alias) ? containerTitle(alias) : alias;
 }

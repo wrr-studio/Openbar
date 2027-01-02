@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Vorssaint
 #
-# Runs on a remote host Openbar reaches over SSH (issue #189), or inside a
-# container it reaches with `docker exec` (issue #330); the Mac, Windows and
+# Runs on a remote host Openbar reaches over SSH (issue #189), inside a
+# container it reaches with `docker exec` (issue #330), or in a WSL
+# distribution it reaches with `wsl.exe` (issue #657); the Mac, Windows and
 # Linux islands send this same file. Plain POSIX sh, so it runs under dash,
 # bash, busybox ash or macOS sh, whatever the login shell is. Openbar starts
 #
@@ -14,12 +15,13 @@
 # break or a space inside it can't end a field.
 #
 # Modes:
-#   probe <socket> <app> [container]
+#   probe <socket> <app> [container | wsl]
 #                         prepares ~/.openbar, says what the host has
 #   read                  the Claude Code settings and the copy kept at setup
 #   install               writes new settings, keeping the original once
 #   remove                takes the hooks out again
-#   agent                 answers requests until the connection ends
+#   agent [wsl]           answers requests until the connection ends; in a WSL
+#                         distribution each look says a little more (ob_look)
 #   codex                 joins standard input and output to Codex's
 #                         app-server socket (issue #200, Windows islands,
 #                         and containers)
@@ -27,7 +29,8 @@
 #                         and output (issue #330): no socket, port or network
 #
 # Agent requests: snap (N host time, X Codex's socket is there, R records,
-# J transcripts, T new bytes, G gone), paste, enter, focus, ping.
+# J transcripts, T new bytes, G gone), paste, enter, focus, ping; for WSL also
+# waiting, mark and markcodex.
 
 LC_ALL=C
 export LC_ALL
@@ -103,13 +106,34 @@ ob_tmux_of() {
     [ -n "$ob_sock" ] && [ -n "$ob_tty" ]
 }
 
+# The registry files of every Claude Code home here. Those only a running
+# Claude Code's CLAUDE_CONFIG_DIR names (ob_look) are in ob_more, a line each.
+ob_files() {
+    for ob_f in "$HOME"/.claude*/sessions/$1.json "$HOME"/.config/claude/sessions/$1.json; do
+        [ -f "$ob_f" ] && printf '%s\n' "$ob_f"
+    done
+    [ -n "$ob_more" ] || return 0
+    printf '%s\n' "$ob_more" | while IFS= read -r ob_h; do
+        for ob_f in "$ob_h"/sessions/$1.json; do
+            [ -f "$ob_f" ] && printf '%s\n' "$ob_f"
+        done
+    done
+}
+
 ob_records() {
-    for ob_f in "$HOME"/.claude*/sessions/*.json "$HOME"/.config/claude/sessions/*.json; do
-        [ -f "$ob_f" ] || continue
+    ob_files '*' | while IFS= read -r ob_f; do
         ob_pid=${ob_f##*/}
         ob_pid=${ob_pid%.json}
         case $ob_pid in '' | *[!0-9]*) continue ;; esac
         ob_json=$(head -c 65536 "$ob_f" 2>/dev/null) || continue
+        # Two distributions can share one folder on the Windows drive: a
+        # record belongs to the one whose process numbers it was written with.
+        if [ -n "$ob_ns" ]; then
+            case $ob_json in
+            *"$ob_ns"*) ;;
+            *'"pidDomain"'*) continue ;;
+            esac
+        fi
         ob_live "$ob_pid" "$ob_json" || continue
         ob_home=${ob_f%/sessions/*}
         if ob_tmux_of "$ob_pid"; then
@@ -120,6 +144,7 @@ ob_records() {
         echo "R $ob_pid $(ob_field "$ob_json") $(ob_field "$ob_home") $ob_t"
         ob_sid=$(printf %s "$ob_json" | sed -n 's/.*"sessionId":"\([0-9A-Za-z_-]*\)".*/\1/p')
         [ -n "$ob_sid" ] || continue
+        [ -n "$ob_wsl" ] && echo "P $ob_sid $(ob_field "$(ob_tty_of "$ob_pid")") $(ob_editor)"
         for ob_j in "$ob_home"/projects/*/"$ob_sid".jsonl; do
             [ -f "$ob_j" ] && echo "J $ob_sid $(ob_field "$ob_j")"
             break
@@ -143,15 +168,19 @@ ob_tail() {
     echo "T $2 $ob_from $(tail -c +"$((ob_from + 1))" "$ob_path" | head -c 1048576 | ob_b64)"
 }
 
-# Finds the session's pane and checks it still runs that session.
-ob_target() {
+# Finds the registry file (ob_rec) of a session by its process and ID.
+ob_session() {
     case $1 in '' | *[!0-9]*) return 1 ;; esac
     case $2 in '' | *[!0-9A-Za-z_-]*) return 1 ;; esac
-    ob_rec=
-    for ob_f in "$HOME"/.claude*/sessions/"$1".json "$HOME"/.config/claude/sessions/"$1".json; do
-        [ -f "$ob_f" ] && grep -q "\"sessionId\":\"$2\"" "$ob_f" && ob_rec=$ob_f && break
-    done
-    [ -n "$ob_rec" ] || return 1
+    ob_rec=$(ob_files "$1" | while IFS= read -r ob_f; do
+        grep -q "\"sessionId\":\"$2\"" "$ob_f" && printf '%s\n' "$ob_f" && break
+    done)
+    [ -n "$ob_rec" ]
+}
+
+# Finds the session's pane and checks it still runs that session.
+ob_target() {
+    ob_session "$1" "$2" || return 1
     ob_tmux_of "$1" || return 1
     command -v tmux > /dev/null 2>&1 || return 1
     ob_ptty=$(tmux -S "$ob_sock" display-message -p -t "$ob_pane" '#{pane_tty}' 2>/dev/null)
@@ -160,7 +189,141 @@ ob_target() {
 
 ob_waiting() { grep -q '"status":"waiting"' "$ob_rec"; }
 
+# MARK: WSL (issue #657). Everything below reads /proc, which every
+# distribution has; nothing of it runs over SSH or in a container.
+
+# What is set when `agent wsl` starts: homes named by CLAUDE_CONFIG_DIR, the
+# processes asked about them, and this distribution's process namespace.
+ob_wsl=; ob_more=; ob_asked=' '; ob_ns=
+
+ob_look() {
+    ob_busy=no
+    ob_users=
+    # The names programs run under, without starting one per process.
+    for ob_p in $(grep -slxE 'claude|codex' /proc/[0-9]*/comm); do
+        ob_p=${ob_p%/comm}
+        ob_p=${ob_p#/proc/}
+        # dash, bash and busybox all know -O.
+        # shellcheck disable=SC3067
+        if [ ! -O "/proc/$ob_p" ]; then
+            ob_u=$(stat -c %U "/proc/$ob_p" 2>/dev/null)
+            # UNKNOWN is a number without a name, as out of a container.
+            case " $ob_users UNKNOWN " in *" $ob_u "*) ;; *) ob_users="$ob_users $ob_u" ;; esac
+            continue
+        fi
+        # One in a terminal keeps the link; a daemon with none doesn't.
+        ob_on_tty "$ob_p" && ob_busy=yes
+        case $ob_asked in *" $ob_p "*) continue ;; esac
+        ob_asked="$ob_asked$ob_p "
+        ob_h=$(ob_env_of "$ob_p" CLAUDE_CONFIG_DIR)
+        ob_h=${ob_h%/}
+        case $ob_h in
+        "$HOME"/.claude*/*) ;;
+        "$HOME"/.claude* | "$HOME/.config/claude") continue ;;
+        /*) ;;
+        *) continue ;;
+        esac
+        printf '%s\n' "$ob_more" | grep -qxF -- "$ob_h" || ob_more="${ob_more:+$ob_more
+}$ob_h"
+    done
+    echo "L $ob_busy"
+    for ob_u in $ob_users; do echo "O $(ob_field "$ob_u")"; done
+}
+
+ob_env_of() { tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | sed -n "s/^$2=//p" | head -n 1; }
+
+# Whether a process has a terminal (tty_nr in its stat).
+ob_on_tty() {
+    ob_stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+    # shellcheck disable=SC2086
+    set -- ${ob_stat##*) }
+    [ "${5:-0}" != 0 ]
+}
+
+ob_tty_of() {
+    ob_tty=$(readlink "/proc/$1/fd/0" 2>/dev/null)
+    case $ob_tty in /dev/pts/[0-9]* | /dev/tty[0-9]*) printf %s "$ob_tty" ;; esac
+}
+
+# The editor whose server this session's terminal belongs to, from ob_env,
+# which ob_tmux_of read; "-" for a tab of a terminal.
+ob_editor() {
+    case $ob_env in
+    *TERM_PROGRAM=vscode*) ;;
+    *) echo -; return ;;
+    esac
+    case $ob_env in
+    */.cursor-server/*) echo cursor ;;
+    */.windsurf-server/*) echo windsurf ;;
+    */.antigravity-server/*) echo antigravity ;;
+    */.vscodium-server/*) echo vscodium ;;
+    */.vscode-server-insiders/*) echo vscode-insiders ;;
+    */.vscode-server/*) echo vscode ;;
+    *) echo - ;;
+    esac
+}
+
+# Names the terminal a process is in for a moment, as Openbar finds its
+# Windows tab by that title. In tmux, the terminal used last that shows it.
+ob_mark() {
+    if ob_tmux_of "$1"; then
+        ob_tty=$(tmux -S "$ob_sock" list-clients -t "$ob_pane" -F '#{client_activity} #{client_tty}' 2>/dev/null |
+            sort -rn | head -n 1 | cut -d ' ' -f 2-)
+        [ -n "$ob_tty" ] || { echo "F detached $(ob_field "$ob_sock") $ob_pane"; return; }
+    else
+        ob_e=$(ob_editor)
+        [ "$ob_e" = - ] || { echo "F editor $ob_e"; return; }
+        ob_tty=$(ob_tty_of "$1")
+    fi
+    [ -n "$ob_tty" ] && [ -w "$ob_tty" ] || { echo "F unreachable"; return; }
+    # Control characters would end the title early.
+    ob_title=$(ob_unb64 "$2" | tr -d '\000-\037\177')
+    # A terminal that takes no output now (text being selected in it) would
+    # hold this loop, so the write gets a second.
+    printf '\033]0;%s\007' "$ob_title" > "$ob_tty" 2>/dev/null &
+    ob_write=$!
+    (sleep 1; kill "$ob_write") > /dev/null 2>&1 &
+    ob_limit=$!
+    if wait "$ob_write" 2>/dev/null; then echo O; else echo "F unreachable"; fi
+    kill "$ob_limit" 2>/dev/null
+}
+
+# Whether another program has the process's terminal: after Ctrl+Z the shell
+# does, and would run a reply as a command.
+ob_behind() {
+    ob_stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+    # shellcheck disable=SC2086
+    set -- ${ob_stat##*) }
+    [ "$3" != "$6" ]
+}
+
+# The terminal showing a Codex thread: the one that resumed it, else the only
+# one open in its folder.
+ob_codex_of() {
+    case $1 in '' | *[!0-9A-Za-z_-]*) return 1 ;; esac
+    ob_found=
+    for ob_p in $(grep -slx codex /proc/[0-9]*/comm); do
+        ob_p=${ob_p%/comm}
+        ob_p=${ob_p#/proc/}
+        # shellcheck disable=SC3067
+        if [ ! -O "/proc/$ob_p" ] || ! ob_on_tty "$ob_p"; then continue; fi
+        if tr '\0' '\n' < "/proc/$ob_p/cmdline" 2>/dev/null | grep -qxF -- "$1"; then
+            ob_found=$ob_p
+            return
+        fi
+        [ "$(readlink "/proc/$ob_p/cwd" 2>/dev/null)" = "$2" ] && ob_found="$ob_found $ob_p"
+    done
+    # shellcheck disable=SC2086
+    set -- $ob_found
+    ob_found=$1
+    [ $# -eq 1 ]
+}
+
 ob_agent() {
+    if [ "$1" = wsl ]; then
+        ob_wsl=1
+        ob_ns=$(readlink /proc/self/ns/pid 2>/dev/null)
+    fi
     echo "HELLO 1"
     ob_end
     while IFS= read -r ob_line; do
@@ -172,6 +335,7 @@ ob_agent() {
         snap)
             echo "N $(ob_now)"
             if [ -S "$(ob_codex_socket)" ]; then echo "X yes"; else echo "X no"; fi
+            [ -n "$ob_wsl" ] && ob_look
             ob_records
             while IFS= read -r ob_req && [ "$ob_req" != end ]; do
                 # shellcheck disable=SC2086
@@ -212,10 +376,38 @@ ob_agent() {
             fi
             ;;
         ping) echo O ;;
+        waiting)
+            if ! ob_session "$1" "$2"; then
+                echo "F unreachable"
+            elif ob_waiting; then
+                echo "F waiting"
+            elif ob_behind "$1"; then
+                echo "F taken"
+            else
+                echo O
+            fi
+            ;;
+        mark) if ob_session "$1" "$2"; then ob_mark "$1" "$3"; else echo "F unreachable"; fi ;;
+        markcodex)
+            if ob_codex_of "$1" "$(ob_unb64 "$2")"; then ob_mark "$ob_found" "$3"; else echo "F unreachable"; fi
+            ;;
         *) echo "F unknown" ;;
         esac
         ob_end
     done
+}
+
+# The Windows drives and where they are, a line each. A folder of one mounted
+# elsewhere (mount --bind) is that folder, which only mountinfo tells.
+ob_drives() {
+    while read -r _ _ _ ob_r ob_to ob_rest; do
+        ob_from=${ob_rest#*" - "}
+        ob_from=${ob_from#* }
+        ob_from=${ob_from%% *}
+        case $ob_from in [A-Za-z]:*) ;; *) continue ;; esac
+        [ "$ob_r" = / ] || ob_from="${ob_from%"\\134"}$ob_r"
+        printf '%s %s\n' "$ob_from" "$ob_to"
+    done < /proc/self/mountinfo
 }
 
 ob_probe() {
@@ -243,9 +435,11 @@ ob_probe() {
         echo "A no"
     fi
     ob_settings
-    # A container's hooks carry their own marker (ob_relay).
+    # A container's hooks, and a WSL distribution's, carry their own marker (ob_relay).
     ob_kind=remote
-    [ "$3" = container ] && ob_kind=container
+    case $3 in container | wsl) ob_kind=$3 ;; esac
+    # Where the Windows drives are, which wsl.conf can move (issue #657).
+    [ "$3" = wsl ] && echo "D $(ob_drives | ob_b64)"
     case $2 in '' | *[!0-9A-Za-z.-]*) ;; *)
         if [ -f "$ob_file" ] && grep -q "openbar-$ob_kind-hook $2\"" "$ob_file"; then echo "I yes"; else echo "I no"; fi ;;
     esac
@@ -355,8 +549,8 @@ process.stdin.on("end",()=>s.end())' "$ob_sock"
     ob_end
 }
 
-# A container's hooks (issue #330). `docker exec` has no way to forward a
-# socket, so each hook hands its event over through files in a folder only
+# A container's hooks (issue #330), and a WSL distribution's (issue #657).
+# `docker exec` and `wsl.exe` have no way to forward a socket, so each hook hands its event over through files in a folder only
 # this user can open, and this relay, running on the island's
 # `docker exec -i`, passes them on as lines:
 #
@@ -370,8 +564,8 @@ process.stdin.on("end",()=>s.end())' "$ob_sock"
 # ask in its terminal.
 ob_hook_script() {
     cat <<'OB_HOOK'
-# Openbar's hook for this container (issue #330), written by the relay at
-# each connection. It ends at once while no island is connected.
+# Openbar's hook (issues #330 and #657), written by the relay at each
+# connection. It ends at once while no island is connected.
 d=${0%/*}
 a=${0##*/}
 a=${a%.hook}
@@ -379,6 +573,11 @@ q="$d/$a.q"
 p=$(cat "$d/$a.pid" 2>/dev/null) || exit 0
 case $p in '' | *[!0-9]*) exit 0 ;; esac
 kill -0 "$p" 2>/dev/null || exit 0
+# After a crash or `wsl --shutdown` the number may be another program's.
+s=$(cat "/proc/$p/stat" 2>/dev/null)
+b=$(cat "$d/$a.born" 2>/dev/null)
+set -- ${s##*) }
+[ -z "$b" ] || [ "$b" = "${20}" ] || exit 0
 [ -p "$d/$a.fifo" ] || exit 0
 i=$$
 trap 'rm -f "$q/$i.req" "$q/$i.res" "$q/$i.tmp"; exit 0' HUP INT TERM
@@ -410,6 +609,12 @@ ob_relay() {
     rm -f "$ob_q"/* "$ob_fifo"
     mkfifo "$ob_fifo" || { echo "E fifo"; ob_end; return; }
     ob_hook_script > "$ob_d/$1.hook.tmp" && mv -f "$ob_d/$1.hook.tmp" "$ob_d/$1.hook" || { echo "E hook"; ob_end; return; }
+    ob_name=$1
+    ob_stat=$(cat "/proc/$$/stat" 2>/dev/null)
+    # shellcheck disable=SC2086
+    set -- ${ob_stat##*) }
+    echo "${20}" > "$ob_d/$ob_name.born"
+    set -- "$ob_name"
     echo "$$" > "$ob_d/$1.pid"
     echo "HELLO 1"
     ob_end
@@ -430,8 +635,11 @@ ob_relay() {
             mv -f "$ob_q/$2.part" "$ob_q/$2.res"
         done
         # The island went away: no hook waits on this relay any more.
-        rm -f "$ob_d/$ob_app.pid" "$ob_fifo"
-        rm -rf "$ob_q"
+        # Another may have taken over the same home since; then all is its.
+        if [ "$(cat "$ob_d/$ob_app.pid" 2>/dev/null)" = "$$" ]; then
+            rm -f "$ob_d/$ob_app.pid" "$ob_d/$ob_app.born" "$ob_fifo"
+            rm -rf "$ob_q"
+        fi
         kill "$$" 2>/dev/null
     ) <&4 &
     exec 4<&-
@@ -453,7 +661,7 @@ probe) ob_probe "$2" "$3" "$4" ;;
 read) ob_read ;;
 install) ob_install ;;
 remove) ob_remove ;;
-agent) ob_agent ;;
+agent) ob_agent "$2" ;;
 codex) ob_codex ;;
 relay) ob_relay "$2" ;;
 *) echo "E mode"; ob_end ;;

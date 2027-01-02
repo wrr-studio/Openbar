@@ -21,6 +21,7 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { t, tf, useLocale } from "../i18n";
 import { useIsland } from "../island/store";
 import { hostTitle, isContainer } from "./containers";
+import { isWsl } from "./wsl";
 import { bridge } from "../shared/bridge";
 import { canRemoveBackground, canStopBackground, problemText } from "./format";
 import { S } from "./strings";
@@ -48,7 +49,7 @@ export function BackgroundMark() {
 
 /** The SSH host a session runs on, beside its name, so a remote session
  * never passes for one on this PC (sessions/remote.rs); or the container,
- * with a box (#330). */
+ * with a box (#330), or the WSL distribution, with a terminal (#657). */
 export function RemoteHostMark({ alias }: { alias: string }) {
   useLocale();
   const title = hostTitle(alias);
@@ -56,7 +57,18 @@ export function RemoteHostMark({ alias }: { alias: string }) {
   const help = S.hostHelp(alias);
   return (
     <span className="s-remote-mark" title={help} aria-label={help}>
-      {isContainer(alias) ? (
+      {isWsl(alias) ? (
+        <svg viewBox="0 0 16 16" width="9" height="9" aria-hidden>
+          <path
+            d="M1.6 2.8h12.8v10.4H1.6zM4.4 6l2.2 2-2.2 2M8.6 10.2h3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : isContainer(alias) ? (
         <svg viewBox="0 0 16 16" width="9" height="9" aria-hidden>
           <path
             d="M8 1.6 14 4.8v6.4L8 14.4 2 11.2V4.8zM2 4.8l6 3.2 6-3.2M8 8v6.4"

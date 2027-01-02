@@ -479,6 +479,12 @@ fn mark_touched(files: &mut [File], folder: &str, root: &str, keys: &HashSet<u64
     if let Some(own) = format!("{slashed}/").strip_suffix(&prefix) {
         bases.push(own.to_owned());
     }
+    // And as a session in a WSL distribution names it (#657).
+    bases.extend(
+        super::wsl::names_inside(root)
+            .iter()
+            .map(|name| format!("{name}/")),
+    );
     let known = |path: &str| {
         let mut names: Vec<String> = bases.iter().map(|b| format!("{b}{path}")).collect();
         if let Some(inside) = path.strip_prefix(&prefix) {

@@ -79,6 +79,7 @@ first:
 | Orca | window, worktree, tab and pane | yes | Orca's own API on the socket its `orca-runtime.json` names, with the token there: `terminal.send` (a bracketed paste, then Return), `terminal.focus` ([below](#orca-570)) | nothing |
 | Orca's agent chats and bots | window, worktree and the chat's tab | yes | the same API: `agentSession.send`, `agentSession.reveal` ([below](#agent-chats-and-bots-630)) | nothing |
 | tmux on a remote host over SSH ([remote hosts](remote-hosts.md)) | pane and window in the host's tmux | yes | the host's `tmux` through the island's `ssh` link: `paste-buffer -p`, `send-keys Enter` | the host set up in Settings |
+| A terminal tab on WSL ([WSL](wsl.md)) | window and tab | yes | the console whose title takes a mark put on the session's Linux terminal for a moment, then as any tab on Windows; in tmux there, through the distribution's `tmux` | the distribution added in Settings |
 | tmux, in any of these | pane, window, and the terminal attached to it | yes | `tmux -S <socket>` of the pane's own server: `paste-buffer -p`, `send-keys Enter`, `select-window`, `select-pane`, `switch-client` | nothing |
 | zellij 0.44+, in any of these | tab and pane, and the terminal attached to it | yes | `zellij --session <name> action` with the server's own binary: `paste --pane-id`, `send-keys --pane-id … Enter`, `go-to-tab-by-id`, `focus-pane-id` | nothing |
 | Herdr 0.9+, in any of these | workspace, tab and pane, and the terminal attached to it | yes | Herdr's socket API on the pane's `HERDR_SOCKET_PATH`: `pane.send_input` (a paste, bracketed when the pane asks for it), `pane.send_keys`, `pane.focus` | nothing |
@@ -1221,18 +1222,18 @@ compared without spending tokens.
   environment names it with a focus link, which brings it forward, and a
   mark in the title proves it has the keyboard before a paste
   ([above](#warp-325)).
-- **WSL on Windows.** A Claude session inside WSL keeps its registry in the
-  Linux home, which the island doesn't read, and writes a Linux `pidDomain`
-  whose pids aren't Windows pids (`sessions/registry.rs` leaves it out on
-  purpose), so it doesn't show up at all, and neither does a zellij or tmux
-  there. zellij inside WSL is out of reach for the same reason; zellij run
-  natively on Windows (0.44 and later) is reached as above.
+- **WSL on Windows.** Sessions in a distribution added in Settings are
+  reached ([wsl.md](wsl.md)): replies go into tmux there, or into the plain
+  tab whose title takes a mark put on the session's terminal for a moment.
+  The editors' own terminals on WSL aren't typed into yet, and neither is
+  zellij inside WSL; zellij run natively on Windows (0.44 and later) is
+  reached as above.
 - **The VS Code Claude Code panel** (the extension's own chat, not the
   terminal) has no terminal to type into. It is left for a separate issue.
 
 ## Not done
 
-- tmux on Windows (it would come through WSL, above).
+- tmux on Windows outside WSL.
 - zellij on remote hosts: remote sessions are reached through tmux only.
 - Herdr on remote hosts (`herdr --remote`, saved machines): a session there
   is reached like any other remote one.

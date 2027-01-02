@@ -7,6 +7,7 @@ import { FolderX, MinusCircle, Moon } from "lucide-react";
 import { useState } from "react";
 import { getLanguage, useLocale } from "../i18n";
 import type { QuietFolder, SessionPrefs } from "../shared/prefs";
+import { hostTitle } from "../sessions/containers";
 import { withFolder } from "../sessions/quiet";
 import { S as SessionStrings } from "../sessions/strings";
 import { Select } from "./Select";
@@ -66,7 +67,7 @@ export function QuietFolders({ prefs, set }: Props) {
         {folders.map((folder) => (
           <SubRow
             key={`${folder.remote ?? ""}\n${folder.path}`}
-            title={folder.remote ? `${folder.remote}: ${folder.path}` : folder.path}
+            title={folder.remote ? `${hostTitle(folder.remote)}: ${folder.path}` : folder.path}
           >
             <Select<string>
               label={`${S.quietFolders}: ${folder.path}`}

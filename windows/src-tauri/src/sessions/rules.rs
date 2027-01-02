@@ -90,15 +90,27 @@ impl Outcome {
     }
 }
 
+/// Another name for a path, when it has one.
+type Renamed<'a> = dyn Fn(&str) -> Option<String> + 'a;
+
 /// A request as the rules see it.
 pub struct Request<'a> {
     pub agent: Provider,
     pub cwd: &'a str,
     pub home: &'a str,
     pub permission: &'a Permission,
+    /// What Windows calls a path of a session in a WSL distribution, for one
+    /// on a Windows drive (#657): a rule for either name holds.
+    pub windows: Option<&'a Renamed<'a>>,
     /// Follow symbolic links when telling whether a path is in the project:
     /// not for a remote host's session, whose files are elsewhere.
     pub local: bool,
+}
+
+impl Request<'_> {
+    fn on_windows(&self, path: &str) -> Option<String> {
+        self.windows.and_then(|named| named(path))
+    }
 }
 
 /// The rule a request falls under, Deny first, then Ask, then Allow; None
@@ -140,7 +152,12 @@ fn applies(rule: &Rule, request: &Request) -> bool {
         .filter(|f| !f.is_empty())
     {
         None => true,
-        Some(folder) => within(folder, request.cwd, request.home),
+        Some(folder) => {
+            within(folder, request.cwd, request.home)
+                || request
+                    .on_windows(request.cwd)
+                    .is_some_and(|cwd| within(folder, &cwd, request.home))
+        }
     }
 }
 
@@ -210,7 +227,14 @@ fn matches(rule: &Rule, request: &Request) -> bool {
                 return false;
             }
             let root = Paths::new(request.cwd, request.home, false);
-            let hit = |path: &String| path_hits(&rule.pattern, path, &root);
+            let cwd = request.on_windows(request.cwd);
+            let windows_root = Paths::new(cwd.as_deref().unwrap_or("/"), request.home, false);
+            let hit = |path: &String| {
+                path_hits(&rule.pattern, path, &root)
+                    || request
+                        .on_windows(&root.absolute(path))
+                        .is_some_and(|path| path_hits(&rule.pattern, &path, &windows_root))
+            };
             if rule.action == Action::Allow {
                 complete(p) && paths.iter().all(hit)
             } else {
@@ -410,7 +434,13 @@ pub fn rules() -> Vec<Rule> {
 }
 
 /// The rule the current settings put this request under.
-pub fn ruling(agent: Provider, cwd: &str, permission: &Permission, local: bool) -> Option<Outcome> {
+/// `remote` is the host the session runs on, when it isn't this computer.
+pub fn ruling(
+    agent: Provider,
+    cwd: &str,
+    permission: &Permission,
+    remote: Option<&str>,
+) -> Option<Outcome> {
     let rules = rules();
     if rules.is_empty() {
         return None;
@@ -425,7 +455,8 @@ pub fn ruling(agent: Provider, cwd: &str, permission: &Permission, local: bool) 
             cwd,
             home: &home,
             permission,
-            local,
+            windows: Some(&|path| super::wsl::windows_folder(remote, path)),
+            local: remote.is_none(),
         },
     )
 }
@@ -473,6 +504,7 @@ mod tests {
                     cwd,
                     home: "/home/me",
                     permission: &p,
+                    windows: None,
                     local: false,
                 },
             );
@@ -488,6 +520,42 @@ mod tests {
                 assert_eq!(got.unwrap().rule.id, rule, "{}", case["name"]);
             }
         }
+    }
+
+    /// A rule for a Windows folder or file holds for a session in WSL there
+    /// (#657), and a Deny inside an allowed folder still denies.
+    #[test]
+    fn a_rule_for_a_windows_folder_holds_from_wsl() {
+        let rules: Vec<Rule> = serde_json::from_value(serde_json::json!([
+            {"action": "allow", "target": "edit", "pattern": "*", "folder": r"C:\code\app"},
+            {"action": "deny", "target": "edit", "pattern": r"C:\code\app\infra"},
+            {"action": "ask", "target": "edit", "pattern": "docs", "folder": r"C:\code\app"},
+        ]))
+        .unwrap();
+        let named = |path: &str| {
+            path.strip_prefix("/mnt/c")
+                .map(|rest| format!("C:{}", rest.replace('/', "\\")))
+        };
+        let decided = |path: &str, windows: bool| {
+            let p = permission(&serde_json::json!({"tool": "Edit", "text": "x", "paths": [path]}));
+            let request = Request {
+                agent: Provider::Claude,
+                cwd: "/mnt/c/code/app",
+                home: "/home/me",
+                permission: &p,
+                windows: windows.then_some(&named),
+                local: false,
+            };
+            decide(&rules, &request).map(|o| o.action)
+        };
+        let src = "/mnt/c/code/app/src/a.ts";
+        assert_eq!(decided(src, false), None);
+        assert_eq!(decided(src, true), Some(Action::Allow));
+        let infra = "/mnt/c/code/app/infra/x.tf";
+        assert_eq!(decided(infra, true), Some(Action::Deny));
+        assert_eq!(decided("infra/x.tf", true), Some(Action::Deny));
+        let docs = "/mnt/c/code/app/docs/a.md";
+        assert_eq!(decided(docs, true), Some(Action::Ask));
     }
 
     #[test]

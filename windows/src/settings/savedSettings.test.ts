@@ -61,6 +61,11 @@ const SAVED = {
   remoteHosts: ["build-box"],
   containersEnabled: true,
   containers: [{ folder: "/home/ada/api" }, { name: "db", setUp: "3f2a" }],
+  wslEnabled: true,
+  wslDistributions: [
+    { name: "Ubuntu", setUp: true },
+    { name: "Debian", user: "root" },
+  ],
   claudeAccounts: [{ path: "/home/ada/.claude-work", name: "Work", manual: true }],
   progressStyle: "bar",
   contextUse: false,

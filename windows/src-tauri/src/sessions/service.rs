@@ -398,7 +398,14 @@ struct RemoteHosts {
 
 impl RemoteHosts {
     fn is_peer(&self, pid: Option<u32>) -> bool {
-        pid.is_some_and(|pid| self.links.values().any(|l| l.peer() == Some(pid)))
+        self.of_peer(pid).is_some()
+    }
+
+    /// The host whose link's process `pid` is.
+    fn of_peer(&self, pid: Option<u32>) -> Option<&str> {
+        let pid = pid?;
+        let of = |l: &&Arc<remote::Link>| l.peer() == Some(pid);
+        self.links.values().find(of).map(|l| l.alias.as_str())
     }
 }
 
@@ -1346,9 +1353,9 @@ impl Service {
                     .and_then(|e| e.cwd.as_deref())
                     .unwrap_or(""),
                 &asked,
-                !inner
+                inner
                     .remote
-                    .is_peer(connection.as_ref().and_then(|c| c.peer_pid)),
+                    .of_peer(connection.as_ref().and_then(|c| c.peer_pid)),
             )
             && {
                 kept_by_rule = outcome.action == super::rules::Action::Ask;
@@ -2227,6 +2234,8 @@ impl Service {
         // session shows on its row; a host's sessions keep what it said.
         inner.heads.retain(|_, (_, at)| t - *at < HEAD_FRESH * 4.0);
         for session in &mut sessions {
+            session.windows_folder =
+                super::wsl::windows_folder(session.remote.as_deref(), &session.cwd);
             if session.remote.is_some() || session.cwd.is_empty() {
                 continue;
             }
@@ -2299,7 +2308,7 @@ impl Service {
                         session.provider,
                         &session.cwd,
                         ask,
-                        session.remote.is_none(),
+                        session.remote.as_deref(),
                     );
                     OwnAnswer::of(session, ask, ruling, &choices)
                 },
@@ -2588,11 +2597,7 @@ impl Service {
             .map(|status| {
                 let state = match &status.state {
                     None => "off".to_string(),
-                    Some(remote::State::Connecting) => "connecting".into(),
-                    Some(remote::State::Connected { .. }) => "connected".into(),
-                    Some(remote::State::Disconnected { reason }) => {
-                        format!("disconnected: {reason}")
-                    }
+                    Some(state) => state_kind(state),
                 };
                 (status.alias, state)
             })
@@ -2861,8 +2866,8 @@ impl Service {
                     .unwrap_or_default();
             let remote = inner
                 .remote
-                .is_peer(connection.as_ref().and_then(|c| c.peer_pid));
-            let outcome = super::rules::ruling(models::Provider::Claude, &cwd, asked, !remote);
+                .of_peer(connection.as_ref().and_then(|c| c.peer_pid));
+            let outcome = super::rules::ruling(models::Provider::Claude, &cwd, asked, remote);
             kept_by_rule = outcome
                 .as_ref()
                 .is_some_and(|o| o.action == super::rules::Action::Ask);
@@ -4617,6 +4622,13 @@ impl Service {
         // After a stop still clearing the prompt it put back, never into it.
         let keyboard = self.keyboard(session);
         let _turn = keyboard.lock().unwrap_or_else(|e| e.into_inner());
+        // A WSL distribution opens this computer's pictures by its own paths (#657).
+        let inside = match self.pictures_in_wsl(session, images) {
+            Some(Ok(inside)) => Some(inside),
+            Some(Err(refusal)) => return Some(refusal),
+            None => None,
+        };
+        let images = inside.as_deref().unwrap_or(images);
         // A host's Codex takes replies through its own server too, before
         // the host's tmux is looked at.
         if let Some(codex) = self.codex_owner(session) {
@@ -4636,10 +4648,10 @@ impl Service {
             return Some(codex_refusal(&inner.sessions, session));
         }
         // A host can't open this computer's files: said, never left behind.
-        if !images.is_empty() && self.on_another_host(session) {
+        if !images.is_empty() && inside.is_none() && self.on_another_host(session) {
             return Some("unreachable");
         }
-        if let Some(refusal) = self.reply_remote(session, text) {
+        if let Some(refusal) = self.reply_remote(session, text, images) {
             return refusal;
         }
         #[cfg(any(windows, target_os = "linux"))]
@@ -5475,6 +5487,15 @@ impl Service {
                 }
             }
         }
+        if let Some((link, pid)) = self.remote_target(session)
+            && let Some(wsl) = &link.wsl
+        {
+            let ok = self.open_in_wsl(&link, wsl, pid, session);
+            if ok {
+                self.acknowledge(session);
+            }
+            return ok;
+        }
         if let Some((link, pid)) = self.remote_target(session) {
             // Its pane comes forward in the host's tmux; no window here shows it.
             let mut ok = link.focus(pid, session);
@@ -5753,7 +5774,9 @@ impl Service {
             .remote
             .links
             .keys()
-            .filter(|a| !containers::is_container(a) && !wanted.contains(a))
+            .filter(|a| {
+                !containers::is_container(a) && !super::wsl::is_wsl(a) && !wanted.contains(a)
+            })
             .cloned()
             .collect();
         for alias in gone {
@@ -5857,42 +5880,12 @@ impl Service {
                 continue;
             }
             crate::diagnostics::log::info("remote", &format!("container {} added", target.title()));
-            let snapshots = Arc::downgrade(self);
-            let states = Arc::downgrade(self);
-            let hooks_to = Arc::downgrade(self);
             let link = remote::Link::start_container(
                 target,
                 hooks::APP_ID,
-                Arc::new(move |connection| {
-                    if let Some(service) = hooks_to.upgrade() {
-                        service.on_hook(connection);
-                    }
-                }),
-                move |alias, snapshot| {
-                    if let Some(service) = snapshots.upgrade() {
-                        service.ingest_remote(alias, snapshot);
-                    }
-                },
-                move |alias, state| {
-                    crate::diagnostics::log::info(
-                        "remote",
-                        &format!(
-                            "container {} {}",
-                            containers::title_of(alias),
-                            state_kind(state)
-                        ),
-                    );
-                    if let Some(service) = states.upgrade() {
-                        if !matches!(state, remote::State::Connected { .. }) {
-                            let mut inner = service.inner.lock().unwrap();
-                            if inner.remote.snapshots.remove(alias).is_some() {
-                                drop(inner);
-                                service.tick();
-                            }
-                        }
-                        let _ = service.app.emit("sessions-remote-hosts", ());
-                    }
-                },
+                self.hook_sink(),
+                self.on_look(),
+                self.on_link_state("container"),
             );
             // Codex in the container, through `docker exec` to its daemon's socket.
             let ready = Arc::downgrade(&link);
@@ -5918,6 +5911,108 @@ impl Service {
                 .unwrap()
                 .insert(alias.clone(), codex);
             inner.remote.links.insert(alias, link);
+        }
+    }
+
+    /// Starts a link for each WSL distribution added while the switch is on,
+    /// and ends the others (sessions::wsl, docs/wsl.md).
+    pub fn set_wsl(self: &Arc<Self>, wanted: Vec<super::wsl::Target>) {
+        let mut inner = self.inner.lock().unwrap();
+        let aliases: Vec<String> = wanted.iter().map(super::wsl::Target::alias).collect();
+        let gone: Vec<String> = inner
+            .remote
+            .links
+            .keys()
+            .filter(|a| super::wsl::is_wsl(a) && !aliases.contains(a))
+            .cloned()
+            .collect();
+        for alias in gone {
+            self.drop_link(&mut inner, &alias);
+        }
+        for target in wanted {
+            let alias = target.alias();
+            if inner.remote.links.contains_key(&alias) {
+                continue;
+            }
+            crate::diagnostics::log::info("remote", &format!("WSL {} added", target.title()));
+            let link = remote::Link::start_wsl(
+                target,
+                super::wsl::Tool::system(),
+                hooks::APP_ID,
+                self.hook_sink(),
+                self.on_look(),
+                self.on_link_state("WSL"),
+            );
+            // Codex there, through `wsl.exe` to its daemon's socket.
+            let ready = Arc::downgrade(&link);
+            let connector: super::codex::client::Connector = Box::new(move || {
+                let link = ready.upgrade()?;
+                let wsl = link.wsl.as_ref()?;
+                // Taken first: a link that ends from here on ends the pipe too.
+                let over = wsl.over.lock().unwrap().clone();
+                if !link.codex_ready() {
+                    return None;
+                }
+                Some(
+                    remote::CodexPipe::open_wsl(wsl, over)
+                        .map(|pipe| Box::new(pipe) as Box<dyn super::codex::client::Duplex>),
+                )
+            });
+            let wake = self.wake.lock().unwrap().clone();
+            let codex = CodexClient::start_remote(&alias, connector, move || {
+                if let Some(wake) = &wake {
+                    let _ = wake.send(());
+                }
+            });
+            self.remote_codex
+                .lock()
+                .unwrap()
+                .insert(alias.clone(), codex);
+            inner.remote.links.insert(alias, link);
+        }
+    }
+
+    /// Where a relay's hooks go: the same handler as this computer's.
+    fn hook_sink(self: &Arc<Self>) -> remote::HookSink {
+        let service = Arc::downgrade(self);
+        Arc::new(move |connection| {
+            if let Some(service) = service.upgrade() {
+                service.on_hook(connection);
+            }
+        })
+    }
+
+    fn on_look(self: &Arc<Self>) -> impl Fn(&str, remote::Snapshot) + Send + 'static {
+        let service = Arc::downgrade(self);
+        move |alias, snapshot| {
+            if let Some(service) = service.upgrade() {
+                service.ingest_remote(alias, snapshot);
+            }
+        }
+    }
+
+    /// A container or a distribution that went away takes its sessions with
+    /// it; `kind` names it in the log.
+    fn on_link_state(
+        self: &Arc<Self>,
+        kind: &'static str,
+    ) -> impl Fn(&str, &remote::State) + Send + 'static {
+        let service = Arc::downgrade(self);
+        move |alias, state| {
+            crate::diagnostics::log::info(
+                "remote",
+                &format!("{kind} {} {}", remote::host_title(alias), state_kind(state)),
+            );
+            if let Some(service) = service.upgrade() {
+                if !matches!(state, remote::State::Connected { .. }) {
+                    let mut inner = service.inner.lock().unwrap();
+                    if inner.remote.snapshots.remove(alias).is_some() {
+                        drop(inner);
+                        service.tick();
+                    }
+                }
+                let _ = service.app.emit("sessions-remote-hosts", ());
+            }
         }
     }
 
@@ -6024,7 +6119,12 @@ impl Service {
     }
 
     /// None when the session is not on a remote host.
-    fn reply_remote(&self, session: &str, text: &str) -> Option<Option<&'static str>> {
+    fn reply_remote(
+        &self,
+        session: &str,
+        text: &str,
+        images: &[String],
+    ) -> Option<Option<&'static str>> {
         let (link, pid) = {
             let inner = self.inner.lock().unwrap();
             let current = inner.sessions.iter().find(|s| s.id == session)?;
@@ -6048,14 +6148,203 @@ impl Service {
                 None => return Some(Some("unreachable")),
             }
         };
-        if text.trim().is_empty() {
+        if text.trim().is_empty() && images.is_empty() {
             return Some(Some("unreachable"));
         }
-        let refusal = link.type_reply(pid, session, text);
+        let refusal = match &link.wsl {
+            Some(wsl) if self.pane_in(&link.alias, session).is_none() => {
+                self.reply_in_wsl(&link, wsl, pid, session, text, images)
+            }
+            _ => link.type_reply(pid, session, text, images),
+        };
         if refusal.is_none() {
             self.acknowledge(session);
         }
         Some(refusal)
+    }
+
+    /// The tmux socket and pane a host's session runs in, at the last look.
+    fn pane_in(&self, alias: &str, session: &str) -> Option<(String, String)> {
+        let inner = self.inner.lock().unwrap();
+        let snapshot = inner.remote.snapshots.get(alias)?;
+        remote::Link::pane_of(snapshot, session)
+    }
+
+    /// The pictures of a reply as the session's WSL distribution sees them
+    /// (#657). None when it isn't in one; an error when they're out of its reach.
+    fn pictures_in_wsl(
+        &self,
+        session: &str,
+        images: &[String],
+    ) -> Option<Result<Vec<String>, &'static str>> {
+        if images.is_empty() {
+            return None;
+        }
+        let (link, _) = self.remote_target(session)?;
+        let wsl = link.wsl.as_ref()?;
+        let info = link.info.lock().unwrap();
+        let mounts = info.as_ref().map(|i| i.mounts.as_slice()).unwrap_or(&[]);
+        Some(
+            images
+                .iter()
+                .map(|path| super::wsl::linux_path(path, mounts, &wsl.target.name))
+                .collect::<Option<Vec<String>>>()
+                .ok_or("unreachable"),
+        )
+    }
+
+    /// The `wsl.exe` whose console shows a session's terminal (#657). A mark
+    /// put in the terminal's title for a moment tells it from the others.
+    fn console_in_wsl(
+        &self,
+        link: &remote::Link,
+        wsl: &remote::Wsl,
+        terminal: &remote::Terminal,
+    ) -> Result<u32, Option<remote::Unnamed>> {
+        // One at a time: a second mark would take the first for the title to
+        // give back.
+        static ONE: Mutex<()> = Mutex::new(());
+        // Its terminal stays the same while it runs, but tmux can show a
+        // pane elsewhere, and a Codex thread can be resumed elsewhere.
+        let lasting = match terminal {
+            remote::Terminal::Claude { pid, session } => {
+                let inner = self.inner.lock().unwrap();
+                let snapshot = inner.remote.snapshots.get(&link.alias);
+                snapshot
+                    .filter(|s| !s.panes.contains_key(*session))
+                    .and_then(|s| s.places.get(*session)?.tty.clone())
+                    .map(|tty| (*pid, tty))
+            }
+            remote::Terminal::Codex { .. } => None,
+        };
+        let born = |pid: u32| hosts::process::started_at(pid).map(f64::to_bits);
+        let known = lasting
+            .as_ref()
+            .and_then(|key| wsl.consoles.lock().unwrap().get(key).copied());
+        if let Some((pid, at)) = known
+            && born(pid) == Some(at)
+        {
+            return Ok(pid);
+        }
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let candidates = super::wsl::clients(&wsl.target.name);
+        let before = hosts::console_titles(&candidates);
+        let mark = hosts::warp::mark();
+        let found = super::wsl::marked(
+            &candidates,
+            &mark,
+            &|| link.name_terminal(terminal, &mark),
+            &hosts::console_titles,
+            Duration::from_millis(2500),
+        );
+        match found {
+            Ok(pid) => {
+                let title = candidates
+                    .iter()
+                    .position(|c| *c == pid)
+                    .and_then(|at| before[at].clone())
+                    .map(|(_, title)| title);
+                hosts::restore_title(pid, title.unwrap_or_default(), mark);
+                if let (Some(key), Some(at)) = (lasting, born(pid)) {
+                    wsl.consoles.lock().unwrap().insert(key, (pid, at));
+                }
+            }
+            // Something else shows it (screen, an SSH session): the mark goes.
+            Err(None) => {
+                let _ = link.name_terminal(terminal, "");
+            }
+            Err(Some(_)) => {}
+        }
+        found
+    }
+
+    /// Types a reply into the Windows tab a session in WSL is in (#657).
+    fn reply_in_wsl(
+        &self,
+        link: &remote::Link,
+        wsl: &remote::Wsl,
+        pid: i32,
+        session: &str,
+        text: &str,
+        images: &[String],
+    ) -> Option<&'static str> {
+        // The registry is read again right before, as on this computer.
+        if let Some(refusal) = link.refusal(pid, session) {
+            return Some(refusal);
+        }
+        let console =
+            match self.console_in_wsl(link, wsl, &remote::Terminal::Claude { pid, session }) {
+                Ok(console) => console,
+                Err(Some(remote::Unnamed::Refused(why))) => return Some(why),
+                Err(_) => return Some("wslTabNotFound"),
+            };
+        let Some(located) = hosts::locate(console) else {
+            return Some("unreachable");
+        };
+        let before_return = || {
+            let asking = {
+                let inner = self.inner.lock().unwrap();
+                inner.engine.permission(session).is_some()
+                    || inner.pending.values().any(|p| p.session == session)
+            };
+            match link.refusal(pid, session) {
+                Some("waiting") => Err(hosts::DeliveryError::Asked),
+                Some(_) => Err(hosts::DeliveryError::Unreachable),
+                None if asking => Err(hosts::DeliveryError::Asked),
+                None => Ok(()),
+            }
+        };
+        hosts::deliver_checked(console, &located, text, images, &before_return)
+            .err()
+            .map(|error| error.code())
+    }
+
+    /// Brings forward what shows a session in WSL (#657): the editor window
+    /// its terminal is in, its tab, or a new one on a tmux nobody shows.
+    fn open_in_wsl(&self, link: &remote::Link, wsl: &remote::Wsl, pid: i32, session: &str) -> bool {
+        let (cwd, editor) = {
+            let inner = self.inner.lock().unwrap();
+            let Some(current) = inner.sessions.iter().find(|s| s.id == session) else {
+                return false;
+            };
+            let place = inner
+                .remote
+                .snapshots
+                .get(&link.alias)
+                .and_then(|s| s.places.get(session));
+            (current.cwd.clone(), place.and_then(|p| p.editor.clone()))
+        };
+        let open_editor = |editor: &str| {
+            containers::opens(editor)
+                && super::wsl::editor_url(editor, &wsl.target.name, &cwd)
+                    .is_some_and(|url| crate::programs::open_link(&url))
+        };
+        if let Some(editor) = editor {
+            return open_editor(&editor);
+        }
+        let terminal = if self.codex_owner(session).is_some() {
+            remote::Terminal::Codex {
+                thread: session,
+                cwd: &cwd,
+            }
+        } else {
+            remote::Terminal::Claude { pid, session }
+        };
+        if self.pane_in(&link.alias, session).is_some() {
+            link.focus(pid, session);
+        }
+        match self.console_in_wsl(link, wsl, &terminal) {
+            Ok(console) => {
+                hosts::locate(console).is_some_and(|located| hosts::focus(console, &located, &cwd))
+            }
+            Err(Some(remote::Unnamed::Detached(socket, pane))) => background::agent_in_terminal(
+                &super::wsl::Tool::system().program,
+                &super::wsl::attach_args(&wsl.target, &socket, &pane),
+                None,
+            ),
+            Err(Some(remote::Unnamed::Editor(editor))) => open_editor(&editor),
+            Err(_) => false,
+        }
     }
 
     fn remote_statuses(&self, hosts: &[String]) -> Vec<RemoteHostStatus> {
@@ -6069,6 +6358,10 @@ impl Service {
                     state: link.map(|l| l.state.lock().unwrap().clone()),
                     busy: inner.remote.busy.contains(alias),
                     failure: inner.remote.failures.get(alias).cloned(),
+                    users: link
+                        .and_then(|l| l.wsl.as_ref())
+                        .map(|w| w.users.lock().unwrap().clone())
+                        .unwrap_or_default(),
                 }
             })
             .collect()
@@ -6092,47 +6385,22 @@ impl Service {
         let _ = self.app.emit("sessions-remote-hosts", ());
         let run = |mode: &str, input: &[String]| link.one_shot(mode, input);
         let result = if install {
-            let info = link.info.lock().unwrap().clone();
-            let info = match info {
-                Some(info) => Ok(info),
-                None => link
-                    .one_shot(
-                        &format!(
-                            "probe {} {}{}",
-                            remote::socket_name(hooks::APP_ID),
-                            hooks::APP_ID,
-                            if link.is_container() {
-                                " container"
-                            } else {
-                                ""
-                            }
-                        ),
-                        &[],
-                    )
-                    .and_then(|lines| {
-                        remote::probe(&lines).ok_or_else(|| "The host can’t be reached".to_string())
-                    })
-                    .map(|mut info| {
-                        if link.is_container() {
-                            info.client = Some(remote::Client::Relay);
-                        }
-                        info
-                    }),
-            };
-            info.and_then(|info| remote::install_with(&run, &info, hooks::APP_ID))
+            link.look_up()
+                .and_then(|info| remote::install_with(&run, &info, hooks::APP_ID))
         } else {
-            let marker = if link.is_container() {
-                containers::marker(hooks::APP_ID)
-            } else {
-                remote::marker(hooks::APP_ID)
-            };
+            let marker = link.marker();
             remote::remove_with(&run, &marker, hooks::APP_ID)
         };
         if result.is_ok() {
             link.mark_hooks(install);
             // The hooks write to the socket the connection forwards; a fresh
             // one is sure to have it. A container's relay runs on.
-            if install && !link.is_container() {
+            if install && !link.has_relay() {
+                link.reconnect();
+            }
+            // A distribution let go of is looked at again, as one just set up.
+            let connected = matches!(*link.state.lock().unwrap(), remote::State::Connected { .. });
+            if install && link.wsl.is_some() && !connected {
                 link.reconnect();
             }
         }
@@ -6159,6 +6427,17 @@ pub struct RemoteHostStatus {
     state: Option<remote::State>,
     busy: bool,
     failure: Option<String>,
+    /// Other users an agent runs as in a WSL distribution (issue #657).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    users: Vec<String>,
+}
+
+/// The WSL distributions to add (issue #657): none when WSL isn't installed.
+#[tauri::command]
+pub async fn sessions_wsl_list() -> Vec<super::wsl::Distribution> {
+    tauri::async_runtime::spawn_blocking(super::wsl::installed)
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -6224,6 +6503,8 @@ fn state_kind(state: &remote::State) -> String {
         remote::State::Connecting => "connecting".into(),
         remote::State::Connected { .. } => "connected".into(),
         remote::State::Disconnected { reason } => format!("disconnected: {reason}"),
+        remote::State::NotRunning { .. } => "not running".into(),
+        remote::State::Resting { .. } => "no session there, let go".into(),
     }
 }
 
@@ -8468,13 +8749,19 @@ pub async fn sessions_finish_clean_up(
 
 /// Whether any session's agent is at work in the worktree `folder` is in.
 fn worked_in(service: &Shared, folder: &str) -> bool {
-    let place = super::worktree::worktree_folder(folder);
+    let place = |folder: &str| {
+        super::worktree::worktree_folder(folder).map(|f| super::worktree::comparable(&f))
+    };
+    let wanted = place(folder);
     let inner = service.inner.lock().unwrap();
     inner.sessions.iter().any(|s| {
-        s.remote.is_none()
-            && (s.phase.is_active() || s.phase.is_waiting())
-            && place.is_some()
-            && super::worktree::worktree_folder(&s.cwd) == place
+        // One in WSL on a Windows drive works in the same folder (#657).
+        let cwd = match &s.windows_folder {
+            Some(folder) => folder,
+            None if s.remote.is_none() => &s.cwd,
+            None => return false,
+        };
+        (s.phase.is_active() || s.phase.is_waiting()) && wanted.is_some() && place(cwd) == wanted
     })
 }
 

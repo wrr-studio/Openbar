@@ -126,6 +126,15 @@ enum ContainerTests {
         if case .write(_, let keep)? = try? RemoteHookInstaller.removal(current: data, backup: .file(original), bundle: bundle) {
             suite.expect(keep, "and the other way round")
         } else { suite.expect(false, "taking the SSH hooks out leaves the container's") }
+        // The Windows app reaches the same home as a WSL distribution (#657).
+        let wslMarker = RemoteHookInstaller.anyWslMarker + "app"
+        let wsl = ClaudeHookInstaller.installing(into: (try? RemoteHookInstaller.parse(original)) ?? [:],
+                                                 command: "sh x.hook; exit 0 \(wslMarker)", marker: wslMarker)
+        let withSSH = RemoteHookInstaller.installing(into: wsl, command: ssh, bundle: bundle)
+        if case .write(_, let keep)? = try? RemoteHookInstaller.removal(current: try? RemoteHookInstaller.serialize(withSSH),
+                                                                       backup: .file(original), bundle: bundle) {
+            suite.expect(keep, "WSL hooks still there keep the copy")
+        } else { suite.expect(false, "taking the SSH hooks out leaves the WSL ones") }
         let only = ClaudeHookInstaller.installing(into: (try? RemoteHookInstaller.parse(original)) ?? [:], command: command,
                                                   marker: RemoteHookInstaller.containerMarker(bundle: bundle))
         suite.expect((try? RemoteHookInstaller.removal(current: try? RemoteHookInstaller.serialize(only), backup: .file(original),
