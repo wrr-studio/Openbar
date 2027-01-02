@@ -1,0 +1,31 @@
+name: TEMP live r15 run of WSL for 657
+on:
+  push:
+    branches: ["tmp/ci-657-live*"]
+permissions:
+  contents: read
+  statuses: write
+  actions: read
+jobs:
+  live:
+    strategy: { fail-fast: false, matrix: { part: [sleep1, sleep2, sleep3, sleep4, sleep5, noapp1, noapp2, noapp3, noapp4, noapp5] } }
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env: { PYTHONUTF8: 1, GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        timeout-minutes: 12
+        run: |
+          gh run download 53336020859 -n ${{ matrix.part == 'before' && 'win-main' || 'win-app' }} -D app
+          python -m pip -q install websocket-client
+          .tmp657/setup.ps1
+          $u = "Ubuntu-24.04"
+          wsl -d $u -u root -- mkdir -p /home/ada/rig
+          foreach ($f in @(".github/agent-compat/mock_model.py", ".tmp657/model.py", ".tmp657/inside.sh")) { cmd /c "wsl.exe -d $u -u root --exec sh -c `"tr -d '\015' > /home/ada/rig/$(Split-Path $f -Leaf)`" < $($f.Replace('/','\'))" }
+          wsl -d $u -u root -- bash /home/ada/rig/inside.sh
+          $exe = (Get-ChildItem app -Filter *penbar*.exe | Select-Object -First 1).FullName
+          python .tmp657/live.py $exe ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "live-${{ matrix.part }}", path: out, if-no-files-found: ignore }
