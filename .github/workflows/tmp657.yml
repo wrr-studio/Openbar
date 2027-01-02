@@ -1,0 +1,15 @@
+name: TEMP extra checks of 657
+on:
+  push:
+    branches: ["tmp/ci-657-extra*"]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: set -o pipefail; ./build.sh --test 2>&1 | tee mac.txt | tail -60
+      - if: always()
+        run: grep -n -i "fail\|error:" mac.txt | head -60
