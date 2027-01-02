@@ -97,5 +97,10 @@ enum NowPlayingOpenContract {
         suite.expect(events == ["launch:Player.app"], "a player that has quit opens again from its bundle")
         open(nil)
         suite.expect(events.isEmpty, "a player that is neither running nor installed is left alone")
+        let page = (try? String(contentsOfFile: "Sources/Openbar/UI/Notch/NotchMusicView.swift", encoding: .utf8)) ?? ""
+        let player = (page.components(separatedBy: "private func player(").dropFirst().first ?? "")
+            .components(separatedBy: "} titles: {").first ?? ""
+        suite.expect(player.contains("Button { RadialNowPlayingApplication.open(playback.track) } label: {\n                    NotchArtwork("),
+                     "the cover of the song that plays opens its player")
     }
 }

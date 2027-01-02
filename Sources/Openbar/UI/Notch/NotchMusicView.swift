@@ -262,10 +262,16 @@ struct NotchMusicView: View {
     private func player(_ playback: NotchPlayback) -> some View {
         VStack(spacing: 0) {
             head(corner: !band.besideCamera && (showsLyrics || showsQueue || band.pageSectionsButton)) {
-                NotchArtwork(image: service.artwork, size: NotchLayout.musicArtworkSize, source: playback.track)
-                    .scaleEffect(playback.isPlaying || reduceMotion ? 1 : 0.94)
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: playback.isPlaying)
-                    .accessibilityLabel(text.mediaNowPlaying)
+                // The cover brings the player forward: Spotify, or the browser the song plays in.
+                let opens = openTitle(for: playback.track)
+                Button { RadialNowPlayingApplication.open(playback.track) } label: {
+                    NotchArtwork(image: service.artwork, size: NotchLayout.musicArtworkSize, source: playback.track)
+                        .scaleEffect(playback.isPlaying || reduceMotion ? 1 : 0.94)
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: playback.isPlaying)
+                }
+                .buttonStyle(NotchButtonStyle(cornerRadius: NotchLayout.musicArtworkSize * 0.19))
+                .help(opens)
+                .accessibilityLabel(opens)
             } titles: {
                 VStack(alignment: .leading, spacing: 2) {
                     NotchScrollingText(text: playback.track.title ?? text.mediaNowPlaying)
@@ -300,6 +306,13 @@ struct NotchMusicView: View {
             Color.clear.frame(height: NotchLayout.musicBottomRoom)
         }
         .modifier(NotchMusicSwipeFeedback())
+    }
+
+    /// "Open Safari", for the tooltip and VoiceOver of the cover.
+    private func openTitle(for track: RadialNowPlayingSnapshot) -> String {
+        let extras = FeatureStrings.notchMusicExtras(l10n.language)
+        guard let name = RadialNowPlayingApplication.name(for: track) else { return extras.openPlayer }
+        return String(format: extras.openNamedPlayer, name)
     }
 
     /// The player the buttons drive, as its icon, opening the same choice.

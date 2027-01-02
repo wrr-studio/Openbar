@@ -108,6 +108,8 @@ pub fn source_name(aumid: &str) -> String {
         ("msedge", "Microsoft Edge"),
         ("chrome", "Google Chrome"),
         ("firefox", "Firefox"),
+        // Firefox goes by a hash of its folder; this is the installer's own.
+        ("308046b0af4a39cb", "Firefox"),
         ("brave", "Brave"),
         ("opera", "Opera"),
         ("vivaldi", "Vivaldi"),
@@ -570,7 +572,7 @@ pub fn set_shuffle(_on: bool, _source: &str) -> bool {
     false
 }
 #[cfg(not(any(windows, target_os = "linux")))]
-pub fn open_player(_aumid: &str) -> bool {
+pub fn open_player(_aumid: &str, _track: &str) -> bool {
     false
 }
 
@@ -660,6 +662,30 @@ fn command_source(state: &Shared, expected: Option<&str>) -> Option<String> {
     Some(source.into())
 }
 
+/// The song `source` plays, empty when it isn't the player shown.
+fn track_of(state: &MediaState, source: &str) -> String {
+    state
+        .now
+        .as_ref()
+        .and_then(|now| now.playback.as_ref())
+        .filter(|playback| playback.source == source)
+        .map(|playback| playback.title.clone())
+        .unwrap_or_default()
+}
+
+/// Whether a window's title names the song: a browser puts there the title
+/// of the tab in front. A song of a Latin letter or two would match by chance;
+/// two Chinese characters are a whole title.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub(crate) fn names_track(window: &str, track: &str) -> bool {
+    let plain = |text: &str| {
+        let words: Vec<_> = text.split_whitespace().collect();
+        words.join(" ").to_lowercase()
+    };
+    let track = plain(track);
+    track.len() > 2 && plain(window).contains(&track)
+}
+
 /// Commands wait on the player, so they run off the main thread.
 #[tauri::command]
 pub async fn music_command(
@@ -708,16 +734,18 @@ pub async fn music_open_player(
     source: String,
     state: tauri::State<'_, Shared>,
 ) -> Result<bool, String> {
-    let path = state
-        .lock()
-        .unwrap()
-        .players
-        .iter()
-        .find(|p| p.id == source)
-        .and_then(|p| p.launch_path.clone());
+    let (path, track) = {
+        let state = state.lock().unwrap();
+        let path = state
+            .players
+            .iter()
+            .find(|p| p.id == source)
+            .and_then(|p| p.launch_path.clone());
+        (path, track_of(&state, &source))
+    };
     tauri::async_runtime::spawn_blocking(move || {
         // Preserve the native focus/activation behavior for running players.
-        if open_player(&source) {
+        if open_player(&source, &track) {
             return true;
         }
         if let Some(path) = path {
@@ -755,6 +783,34 @@ mod tests {
     }
 
     #[test]
+    fn the_song_to_look_for_is_the_one_its_player_plays() {
+        let state = MediaState {
+            now: Some(NowPlaying {
+                playback: Some(Playback {
+                    source: "Chrome".into(),
+                    title: "Song".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(track_of(&state, "Chrome"), "Song");
+        assert_eq!(track_of(&state, "Spotify.exe"), "");
+        assert_eq!(track_of(&MediaState::default(), "Chrome"), "");
+    }
+
+    #[test]
+    fn a_window_names_a_song_whatever_its_case_and_spacing() {
+        assert!(names_track("(3) My  SONG - YouTube - Brave", "My Song"));
+        assert!(names_track("Zażółć GĘŚLĄ - Opera", "zażółć gęślą"));
+        assert!(names_track("晴天 - YouTube - Google Chrome", "晴天"));
+        assert!(!names_track("Mail - Brave", "My Song"));
+        assert!(!names_track("Google Chrome", "Go"));
+        assert!(!names_track("Google Chrome", ""));
+    }
+
+    #[test]
     fn players_get_readable_names() {
         assert_eq!(source_name("Spotify.exe"), "Spotify");
         assert_eq!(
@@ -762,6 +818,7 @@ mod tests {
             "Media Player"
         );
         assert_eq!(source_name("MSEdge"), "Microsoft Edge");
+        assert_eq!(source_name("308046B0AF4A39CB"), "Firefox");
         assert_eq!(source_name("Contoso.Player_abc!App"), "App");
         assert!(is_music_app("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"));
         assert!(!is_music_app("MSEdge"));

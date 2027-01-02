@@ -641,10 +641,10 @@ pub fn notifications_open(aumid: String) -> bool {
     if aumid.eq_ignore_ascii_case("com.squirrel.Discord.Discord") {
         // The protocol can succeed while Discord stays hidden in the tray.
         // Restore its existing window, or launch its running executable.
-        return crate::media::open_player("Discord.exe")
+        return crate::media::open_player("Discord.exe", "")
             || crate::programs::open_link("discord://");
     }
-    crate::media::open_player(&aumid)
+    crate::media::open_player(&aumid, "")
 }
 
 /// Types into the matching Discord conversation and presses Send on the user's click.
