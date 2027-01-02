@@ -16,6 +16,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -27,6 +28,7 @@ use serde_json::{Value, json};
 use super::containers;
 use super::models::{HostKind, SessionRecord};
 use super::registry;
+use super::wsl;
 use crate::hooks::installer;
 
 /// The script every host runs, shared with the Mac.
@@ -134,7 +136,8 @@ pub fn link_args(alias: &str, remote_socket: &str, target: &str) -> Vec<String> 
 }
 
 pub fn preamble(mode: &str) -> String {
-    format!("{}\n{mode}\n", STANDARD.encode(SCRIPT))
+    // A checkout on Windows can give the file CR LF, which no `sh` reads.
+    format!("{}\n{mode}\n", STANDARD.encode(SCRIPT.replace('\r', "")))
 }
 
 /// The last line ssh printed, for Settings.
@@ -174,6 +177,8 @@ pub enum Client {
     Python3(String),
     /// A container's hooks go through its relay (issue #330).
     Relay,
+    /// So do a WSL distribution's, under a marker of their own (issue #657).
+    WslRelay,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -188,6 +193,8 @@ pub struct HostInfo {
     pub codex_socket: Option<String>,
     /// The container this is, as the link found it (issue #330).
     pub container: Option<containers::Info>,
+    /// Where a WSL distribution has the Windows drives (issue #657).
+    pub mounts: Vec<wsl::Mount>,
 }
 
 pub fn probe(lines: &[String]) -> Option<HostInfo> {
@@ -209,6 +216,7 @@ pub fn probe(lines: &[String]) -> Option<HostInfo> {
                 };
             }
             ["X", path] => info.codex_socket = decode(path).filter(|p| p.starts_with('/')),
+            ["D", drives] => info.mounts = wsl::mounts(drives),
             ["M", yes] => info.tmux = *yes == "yes",
             ["A", yes] => info.claude = *yes == "yes",
             ["I", yes] => info.hooks_installed = *yes == "yes",
@@ -241,6 +249,34 @@ pub struct Snapshot {
     pub codex_live: bool,
     /// The tmux socket and pane each session runs in, by session id.
     pub panes: HashMap<String, (String, String)>,
+    /// In a WSL distribution (issue #657): the terminal each session has,
+    /// by session id, tmux's own for one inside tmux.
+    pub places: HashMap<String, Place>,
+    /// An agent runs in a terminal there, listed or not.
+    pub busy: bool,
+    /// The other users Claude Code or Codex runs as there.
+    pub users: Vec<String>,
+}
+
+/// Where a session in a WSL distribution is shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    /// `/dev/pts/3`; None for one with no terminal.
+    pub tty: Option<String>,
+    /// The editor whose server the terminal belongs to.
+    pub editor: Option<String>,
+}
+
+/// What a host's sessions say they run on: a container's or a
+/// distribution's own name, or the SSH alias.
+pub fn host_title(alias: &str) -> String {
+    if containers::is_container(alias) {
+        containers::title_of(alias)
+    } else if wsl::is_wsl(alias) {
+        wsl::title_of(alias)
+    } else {
+        alias.to_string()
+    }
 }
 
 /// A record from the host, which checked its process itself: Linux and
@@ -261,8 +297,8 @@ pub fn record(data: &[u8], alias: &str, tmux: bool) -> Option<SessionRecord> {
     record.job = None;
     record.host = HostKind::Remote;
     record.accepts_replies = tmux;
-    record.host_name = Some(if containers::is_container(alias) {
-        let title = containers::title_of(alias);
+    record.host_name = Some(if containers::is_container(alias) || wsl::is_wsl(alias) {
+        let title = host_title(alias);
         if tmux {
             format!("tmux in {title}")
         } else {
@@ -299,6 +335,25 @@ pub fn snapshot(lines: &[String], alias: &str) -> Snapshot {
                     out.records.push(record);
                 }
             }
+            ["P", session, tty, editor] => {
+                let place = Place {
+                    tty: decode(tty).filter(|t| !t.is_empty()),
+                    editor: (*editor != "-").then(|| editor.to_string()),
+                };
+                // A tab of a terminal on Windows takes replies without tmux;
+                // an editor's own terminal doesn't yet, and is named for it.
+                if let Some(record) = out.records.last_mut()
+                    && record.session_id == *session
+                {
+                    match place.editor.as_deref().and_then(wsl::editor_name) {
+                        Some(name) => record.host_name = Some(name.into()),
+                        None => record.accepts_replies |= place.tty.is_some(),
+                    }
+                }
+                out.places.insert(session.to_string(), place);
+            }
+            ["L", yes] => out.busy = *yes == "yes",
+            ["O", user] => out.users.extend(decode(user).filter(|u| !u.is_empty())),
             ["J", session, path] => {
                 if let Some(path) = decode(path) {
                     out.transcripts.insert(session.to_string(), path);
@@ -384,6 +439,7 @@ pub fn outcome(lines: Option<&[String]>) -> Option<&'static str> {
     match lines {
         Some(lines) if lines.iter().any(|l| l == "O") => None,
         Some(lines) if lines.iter().any(|l| l == "F waiting") => Some("waiting"),
+        Some(lines) if lines.iter().any(|l| l == "F taken") => Some("tabTaken"),
         _ => Some("unreachable"),
     }
 }
@@ -449,6 +505,14 @@ pub fn hook_command(client: &Client, socket: &str, app: &str) -> String {
             let home = socket.rsplitn(3, '/').nth(2).unwrap_or("");
             return containers::hook_command(home, app);
         }
+        Client::WslRelay => {
+            let home = socket.rsplitn(3, '/').nth(2).unwrap_or("");
+            return format!(
+                "sh {} 2>/dev/null; exit 0 {}",
+                quoted(&containers::hook_path(home, app)),
+                wsl::marker(app)
+            );
+        }
     };
     format!("{run} 2>/dev/null; exit 0 {}", marker(app))
 }
@@ -493,7 +557,8 @@ pub fn removal(
     removal_marked(current, backup, &marker(app))
 }
 
-/// The hooks carrying `marker` out: an SSH host's or a container's.
+/// The hooks carrying `marker` out: an SSH host's, a container's or a
+/// distribution's.
 pub fn removal_marked(
     current: Option<&[u8]>,
     backup: Option<&Backup>,
@@ -509,9 +574,10 @@ pub fn removal_marked(
             return Ok(Removal::Restore);
         }
     }
-    // Another Openbar's hooks, over SSH or in a container, keep the copy.
-    let keep = installer::has_any_marked(&without, ANY_MARKER)
-        || installer::has_any_marked(&without, containers::ANY_MARKER);
+    // Another Openbar's hooks, over SSH, in a container or in WSL, keep the copy.
+    let keep = [ANY_MARKER, containers::ANY_MARKER, wsl::ANY_MARKER]
+        .iter()
+        .any(|marker| installer::has_any_marked(&without, marker));
     Ok(Removal::Write(serialize(&without), keep))
 }
 
@@ -526,6 +592,8 @@ pub struct Ssh {
     stdin: Mutex<Option<ChildStdin>>,
     lines: Lines,
     stderr: Arc<Mutex<String>>,
+    /// What came instead of an answer: `wsl.exe` prints its errors here.
+    unanswered: Mutex<Vec<String>>,
     pub pid: u32,
 }
 
@@ -604,6 +672,7 @@ impl Ssh {
             child: Mutex::new(child),
             lines,
             stderr: errors,
+            unanswered: Mutex::new(Vec::new()),
         })
     }
 
@@ -652,6 +721,7 @@ impl Ssh {
                 taken.push(line);
             }
             if state.1 {
+                *self.unanswered.lock().unwrap() = taken;
                 return None;
             }
             let left = deadline.checked_duration_since(Instant::now())?;
@@ -684,6 +754,31 @@ impl Ssh {
         };
         thread::sleep(Duration::from_millis(100));
         reason(&self.stderr.lock().unwrap(), status)
+    }
+}
+
+impl Ssh {
+    /// Why `wsl.exe` ended: its own words come first on standard output, in
+    /// UTF-16 from an older one, or nothing at all when WSL is shut down.
+    fn wsl_reason(&self) -> String {
+        let said = self
+            .unanswered
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|line| line.replace('\0', "").trim().to_string())
+            .find(|line| !line.is_empty() && !line.contains('\u{fffd}'));
+        match said {
+            Some(said) => said.chars().take(160).collect(),
+            None => {
+                let reason = self.reason();
+                if reason.starts_with("The host can") {
+                    WSL_ENDED.into()
+                } else {
+                    reason
+                }
+            }
+        }
     }
 }
 
@@ -753,7 +848,24 @@ pub const RELAY_ENDED: &str = "The connection into the container ended";
 pub const NOT_RUNNING: &str = "Not running. Openbar connects once it starts.";
 pub const NO_ENGINE: &str = "No docker or podman command line was found.";
 
+pub const WSL_ENDED: &str = "The connection into WSL ended";
+
+/// The same through `wsl.exe` into a distribution (issue #657).
+fn one_shot_wsl(
+    tool: &wsl::Tool,
+    target: &wsl::Target,
+    mode: &str,
+    input: &[String],
+) -> Result<Vec<String>, String> {
+    let ssh = Ssh::spawn_command(tool.exec(target)).ok_or("wsl.exe could not start")?;
+    one_shot_with(&ssh, mode, input).ok_or_else(|| ssh.wsl_reason())
+}
+
 fn one_shot_on(ssh: Ssh, mode: &str, input: &[String]) -> Result<Vec<String>, String> {
+    one_shot_with(&ssh, mode, input).ok_or_else(|| ssh.reason())
+}
+
+fn one_shot_with(ssh: &Ssh, mode: &str, input: &[String]) -> Option<Vec<String>> {
     let mut text = preamble(mode);
     for line in input {
         text.push_str(line);
@@ -761,10 +873,7 @@ fn one_shot_on(ssh: Ssh, mode: &str, input: &[String]) -> Result<Vec<String>, St
     }
     ssh.write(&text);
     ssh.close_input();
-    match ssh.answer(Duration::from_secs(25)) {
-        Some(lines) => Ok(lines),
-        None => Err(ssh.reason()),
-    }
+    ssh.answer(Duration::from_secs(25))
 }
 
 // MARK: Codex on the host
@@ -780,6 +889,9 @@ pub struct CodexPipe {
     stdin: ChildStdin,
     chunks: std::sync::mpsc::Receiver<Vec<u8>>,
     pending: Vec<u8>,
+    /// Goes up when the link lets go of its distribution, which this pipe
+    /// would keep awake (issue #657).
+    over: Option<Arc<AtomicBool>>,
 }
 
 impl CodexPipe {
@@ -800,6 +912,17 @@ impl CodexPipe {
             container.user.as_deref(),
         ));
         CodexPipe::open_command(command)
+    }
+
+    /// The same through `wsl.exe`, until the link lets go and sets `over`
+    /// (issue #657).
+    pub fn open_wsl(wsl: &Wsl, over: Arc<AtomicBool>) -> Result<CodexPipe, String> {
+        if wsl.tool.is_running(&wsl.target.name) != Ok(true) {
+            return Err(WSL_ENDED.into());
+        }
+        let mut pipe = CodexPipe::open_command(wsl.tool.exec(&wsl.target))?;
+        pipe.over = Some(over);
+        Ok(pipe)
     }
 
     fn open_command(mut command: Command) -> Result<CodexPipe, String> {
@@ -843,12 +966,20 @@ impl CodexPipe {
             stdin,
             chunks,
             pending: Vec::new(),
+            over: None,
         })
     }
 }
 
 impl Read for CodexPipe {
     fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        if self
+            .over
+            .as_ref()
+            .is_some_and(|o| o.load(Ordering::Relaxed))
+        {
+            return Ok(0);
+        }
         if self.pending.is_empty() {
             match self.chunks.recv_timeout(Duration::from_millis(100)) {
                 Ok(chunk) => self.pending = chunk,
@@ -900,6 +1031,71 @@ pub enum State {
     Disconnected {
         reason: String,
     },
+    /// The WSL distribution is stopped, and stays so (issue #657).
+    #[serde(rename_all = "camelCase")]
+    NotRunning {
+        /// As last seen; None before the first connection.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hooks_installed: Option<bool>,
+    },
+    /// It runs with no agent and no open tab, so the link let go of it.
+    #[serde(rename_all = "camelCase")]
+    Resting {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        hooks_installed: Option<bool>,
+    },
+}
+
+/// Why a terminal in a WSL distribution wasn't given a name.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unnamed {
+    /// In a tmux (its socket and pane) that no terminal shows.
+    Detached(String, String),
+    /// In the terminal of an editor's window.
+    Editor(String),
+    Refused(&'static str),
+}
+
+fn unnamed(said: Option<&[String]>) -> Option<Unnamed> {
+    for line in said.into_iter().flatten() {
+        match line.split(' ').collect::<Vec<_>>().as_slice() {
+            ["F", "detached", socket, pane] => {
+                return Some(Unnamed::Detached(decode(socket)?, pane.to_string()));
+            }
+            ["F", "editor", name] => return Some(Unnamed::Editor(name.to_string())),
+            _ => {}
+        }
+    }
+    outcome(said).map(Unnamed::Refused)
+}
+
+/// Why looking at a host's sessions ended.
+#[derive(Debug, PartialEq)]
+enum End {
+    Lost(String),
+    /// Nobody uses the distribution: it is let go to sleep.
+    Unused,
+}
+
+/// A WSL distribution's side of a link (issue #657).
+pub struct Wsl {
+    pub target: wsl::Target,
+    tool: wsl::Tool,
+    /// This connection is over, for the pipes opened along with it.
+    pub over: Mutex<Arc<AtomicBool>>,
+    /// The Windows process showing each terminal, as found last, by the
+    /// session's process there and its terminal.
+    pub consoles: Mutex<HashMap<(i32, String), (u32, u64)>>,
+    /// The other users Claude Code or Codex ran as, at the last look.
+    pub users: Mutex<Vec<String>>,
+}
+
+/// How a link reaches its host.
+enum Via {
+    /// What the host's socket is forwarded to.
+    Ssh(String),
+    Container(containers::Target, HookSink),
+    Wsl(Box<Wsl>, HookSink),
 }
 
 /// One host: probe, then the ssh that stays, started again with growing
@@ -910,6 +1106,8 @@ pub struct Link {
     target: String,
     /// The container picked, for a container's link (issue #330).
     pub container_target: Option<containers::Target>,
+    /// The distribution added, for a WSL one's link (issue #657).
+    pub wsl: Option<Box<Wsl>>,
     /// Its CLI and the container found last.
     engine: Mutex<Option<containers::Engine>>,
     found: Mutex<Option<containers::Info>>,
@@ -942,7 +1140,7 @@ impl Link {
         on_snapshot: impl Fn(&str, Snapshot) + Send + 'static,
         on_state: impl Fn(&str, &State) + Send + 'static,
     ) -> Arc<Link> {
-        Link::launch(alias, app, target, None, None, on_snapshot, on_state)
+        Link::launch(alias, app, Via::Ssh(target), on_snapshot, on_state)
     }
 
     /// A container's link: `docker exec -i` for the agent and for the relay,
@@ -955,31 +1153,49 @@ impl Link {
         on_state: impl Fn(&str, &State) + Send + 'static,
     ) -> Arc<Link> {
         let alias = target.alias();
-        Link::launch(
-            &alias,
-            app,
-            String::new(),
-            Some(target),
-            Some(on_hook),
-            on_snapshot,
-            on_state,
-        )
+        let via = Via::Container(target, on_hook);
+        Link::launch(&alias, app, via, on_snapshot, on_state)
+    }
+
+    /// A WSL distribution's link: `wsl.exe` for the agent and for the relay,
+    /// while there is something to look at there (issue #657).
+    pub fn start_wsl(
+        target: wsl::Target,
+        tool: wsl::Tool,
+        app: &str,
+        on_hook: HookSink,
+        on_snapshot: impl Fn(&str, Snapshot) + Send + 'static,
+        on_state: impl Fn(&str, &State) + Send + 'static,
+    ) -> Arc<Link> {
+        let alias = target.alias();
+        let wsl = Box::new(Wsl {
+            target,
+            tool,
+            over: Mutex::default(),
+            consoles: Mutex::default(),
+            users: Mutex::default(),
+        });
+        Link::launch(&alias, app, Via::Wsl(wsl, on_hook), on_snapshot, on_state)
     }
 
     fn launch(
         alias: &str,
         app: &str,
-        target: String,
-        container_target: Option<containers::Target>,
-        on_hook: Option<HookSink>,
+        via: Via,
         on_snapshot: impl Fn(&str, Snapshot) + Send + 'static,
         on_state: impl Fn(&str, &State) + Send + 'static,
     ) -> Arc<Link> {
+        let (target, container_target, wsl, on_hook) = match via {
+            Via::Ssh(target) => (target, None, None, None),
+            Via::Container(target, sink) => (String::new(), Some(target), None, Some(sink)),
+            Via::Wsl(wsl, sink) => (String::new(), None, Some(wsl), Some(sink)),
+        };
         let link = Arc::new(Link {
             alias: alias.to_string(),
             app: app.to_string(),
             target,
             container_target,
+            wsl,
             engine: Mutex::new(None),
             found: Mutex::new(None),
             relay: Mutex::new(None),
@@ -996,12 +1212,19 @@ impl Link {
         let worker = link.clone();
         let _ = thread::Builder::new()
             .name(format!("remote-{alias}"))
-            .spawn(move || worker.run(on_snapshot, on_state));
+            .spawn(move || {
+                if worker.wsl.is_some() {
+                    worker.run_wsl(on_snapshot, on_state);
+                } else {
+                    worker.run(on_snapshot, on_state);
+                }
+            });
         link
     }
 
     pub fn stop(&self) {
         *self.stopped.lock().unwrap() = true;
+        self.end_pipes();
         if let Some(ssh) = self.ssh.lock().unwrap().take() {
             ssh.stop();
         }
@@ -1012,6 +1235,59 @@ impl Link {
 
     pub fn is_container(&self) -> bool {
         self.container_target.is_some()
+    }
+
+    /// Whether its hooks come through a relay: a container's or a WSL one's.
+    pub fn has_relay(&self) -> bool {
+        self.is_container() || self.wsl.is_some()
+    }
+
+    /// What its hooks in `~/.claude/settings.json` are told by.
+    pub fn marker(&self) -> String {
+        if self.is_container() {
+            containers::marker(&self.app)
+        } else if self.wsl.is_some() {
+            wsl::marker(&self.app)
+        } else {
+            marker(&self.app)
+        }
+    }
+
+    /// What the host has, asked now when no connection has yet.
+    pub fn look_up(&self) -> Result<HostInfo, String> {
+        if let Some(info) = self.info.lock().unwrap().clone() {
+            return Ok(info);
+        }
+        let lines = self.one_shot(&self.probe_line(), &[])?;
+        let mut info = probe(&lines).ok_or("The host can’t be reached")?;
+        info.client = self.relay_client().or(info.client);
+        Ok(info)
+    }
+
+    fn probe_line(&self) -> String {
+        let kind = if self.is_container() {
+            " container"
+        } else if self.wsl.is_some() {
+            " wsl"
+        } else {
+            ""
+        };
+        format!("probe {} {}{kind}", socket_name(&self.app), self.app)
+    }
+
+    fn relay_client(&self) -> Option<Client> {
+        if self.is_container() {
+            Some(Client::Relay)
+        } else {
+            self.wsl.as_ref().map(|_| Client::WslRelay)
+        }
+    }
+
+    /// Ends what was opened along with this connection.
+    fn end_pipes(&self) {
+        if let Some(wsl) = &self.wsl {
+            std::mem::take(&mut *wsl.over.lock().unwrap()).store(true, Ordering::Relaxed);
+        }
     }
 
     /// The container found last and its CLI.
@@ -1027,6 +1303,9 @@ impl Link {
             let (engine, found) = self.container().ok_or(NOT_RUNNING)?;
             return one_shot_container(&engine, &found, mode, input);
         }
+        if let Some(wsl) = &self.wsl {
+            return one_shot_wsl(&wsl.tool, &wsl.target, mode, input);
+        }
         one_shot(&self.alias, mode, input)
     }
 
@@ -1037,7 +1316,14 @@ impl Link {
     /// Whether the host's Codex can be joined now: connected, the last look
     /// found its daemon, and the host has a program to bridge to its socket.
     pub fn codex_ready(&self) -> bool {
-        if self.is_container() && self.relay.lock().unwrap().is_none() {
+        if self.has_relay() && self.relay.lock().unwrap().is_none() {
+            return false;
+        }
+        let runs = |ssh: &Mutex<Option<Arc<Ssh>>>| {
+            ssh.lock().unwrap().as_ref().is_some_and(|s| s.running())
+        };
+        // A shut down distribution isn't to be started for its Codex.
+        if self.wsl.is_some() && !(runs(&self.ssh) && runs(&self.relay)) {
             return false;
         }
         self.ssh.lock().unwrap().is_some()
@@ -1052,7 +1338,7 @@ impl Link {
 
     /// The ssh behind the forwarded socket, to tell this host's hooks apart.
     pub fn peer(&self) -> Option<u32> {
-        if self.is_container() {
+        if self.has_relay() {
             return self.relay.lock().unwrap().as_ref().map(|s| s.pid);
         }
         self.ssh.lock().unwrap().as_ref().map(|s| s.pid)
@@ -1081,6 +1367,145 @@ impl Link {
         on_state(&self.alias, &state);
     }
 
+    fn connected(&self, info: &HostInfo) -> State {
+        State::Connected {
+            has_client: info.client.is_some(),
+            hooks_installed: info.hooks_installed,
+            container: info.container.as_ref().map(|c| c.id.clone()),
+        }
+    }
+
+    /// Ends the connection's processes, if it has any.
+    fn disconnect(&self) {
+        self.end_pipes();
+        if let Some(ssh) = self.ssh.lock().unwrap().take() {
+            ssh.stop();
+        }
+        if let Some(relay) = self.relay.lock().unwrap().take() {
+            relay.stop();
+        }
+        *self.codex_live.lock().unwrap() = false;
+    }
+
+    /// A WSL distribution's turn (issue #657). It is only gone into while it
+    /// runs, and only when there may be something to see: at first, when
+    /// it has started, when a tab or an editor has opened in it, or when the
+    /// person asked (Set up). Anything else leaves it to sleep.
+    fn run_wsl(
+        self: Arc<Self>,
+        on_snapshot: impl Fn(&str, Snapshot),
+        on_state: impl Fn(&str, &State),
+    ) {
+        let Some(wsl) = &self.wsl else { return };
+        let name = &wsl.target.name;
+        let tell = |state: State| {
+            if *self.state.lock().unwrap() != state {
+                self.set_state(state, &on_state);
+            }
+        };
+        let hooks = || {
+            let info = self.info.lock().unwrap();
+            info.as_ref().map(|i| i.hooks_installed)
+        };
+        let asleep = || State::NotRunning {
+            hooks_installed: hooks(),
+        };
+        let resting = || State::Resting {
+            hooks_installed: hooks(),
+        };
+        let was = |state: fn(&State) -> bool| state(&self.state.lock().unwrap());
+        let mut look = true;
+        let mut failures = 0u32;
+        let mut asked = Instant::now();
+        let mut entered = Instant::now();
+        while !self.stopped() {
+            if std::mem::take(&mut *self.restart.lock().unwrap()) {
+                look = true;
+                failures = 0;
+            }
+            let client = (wsl.tool.held)(name);
+            let held = client == wsl::Held::Yes;
+            // One that can't be asked where it is may be in here: looked at
+            // seldom enough for an unused distribution to stop in between.
+            if client == wsl::Held::Unsure && entered.elapsed() >= wsl.tool.patience {
+                entered = Instant::now();
+                look = true;
+            }
+            // With nobody there, a look now and then says whether it stopped.
+            if !look && !held && asked.elapsed() < wsl.tool.rest {
+                thread::sleep(wsl.tool.beat);
+                continue;
+            }
+            asked = Instant::now();
+            let failure = match wsl.tool.is_running(name) {
+                Ok(false) => {
+                    tell(asleep());
+                    look = false;
+                    failures = 0;
+                    thread::sleep(wsl.tool.beat);
+                    continue;
+                }
+                // Started by something that holds no tab: looked at once.
+                Ok(true) if look || held || was(|s| matches!(s, State::NotRunning { .. })) => {
+                    look = false;
+                    entered = Instant::now();
+                    tell(State::Connecting);
+                    match self.connect_wsl(wsl) {
+                        Ok(info) => {
+                            failures = 0;
+                            self.set_state(self.connected(&info), &on_state);
+                            let end = self.poll(&on_snapshot);
+                            self.disconnect();
+                            match end {
+                                End::Unused => {
+                                    entered = Instant::now();
+                                    tell(resting());
+                                    // The link's own processes are on their way out.
+                                    thread::sleep(wsl.tool.beat);
+                                    continue;
+                                }
+                                End::Lost(reason) => reason,
+                            }
+                        }
+                        Err(reason) => {
+                            self.disconnect();
+                            reason
+                        }
+                    }
+                }
+                Ok(true) => {
+                    tell(resting());
+                    continue;
+                }
+                Err(reason) => reason,
+            };
+            if self.stopped() {
+                break;
+            }
+            // Set up asked for a fresh connection: no failure.
+            if *self.restart.lock().unwrap() {
+                continue;
+            }
+            failures += 1;
+            look = true;
+            // `wsl --shutdown` ends the connection too. Given a moment, the
+            // list says whether the distribution is still there; only then
+            // is it a failure to show.
+            let until = Instant::now() + backoff(failures).min(wsl.tool.rest);
+            thread::sleep(wsl.tool.beat.min(Duration::from_secs(1)));
+            if wsl.tool.is_running(name) == Ok(false) {
+                tell(asleep());
+                look = false;
+                failures = 0;
+                continue;
+            }
+            tell(State::Disconnected { reason: failure });
+            while Instant::now() < until && !self.stopped() && !*self.restart.lock().unwrap() {
+                thread::sleep(Duration::from_millis(100).min(wsl.tool.beat));
+            }
+        }
+    }
+
     fn run(self: Arc<Self>, on_snapshot: impl Fn(&str, Snapshot), on_state: impl Fn(&str, &State)) {
         let mut attempt = 0u32;
         while !self.stopped() {
@@ -1088,25 +1513,15 @@ impl Link {
             let failure = match self.connect() {
                 Ok(info) => {
                     attempt = 0;
-                    self.set_state(
-                        State::Connected {
-                            has_client: info.client.is_some(),
-                            hooks_installed: info.hooks_installed,
-                            container: info.container.as_ref().map(|c| c.id.clone()),
-                        },
-                        &on_state,
-                    );
-                    self.poll(&on_snapshot)
+                    self.set_state(self.connected(&info), &on_state);
+                    match self.poll(&on_snapshot) {
+                        End::Lost(reason) => reason,
+                        End::Unused => continue,
+                    }
                 }
                 Err(reason) => reason,
             };
-            if let Some(ssh) = self.ssh.lock().unwrap().take() {
-                ssh.stop();
-            }
-            if let Some(relay) = self.relay.lock().unwrap().take() {
-                relay.stop();
-            }
-            *self.codex_live.lock().unwrap() = false;
+            self.disconnect();
             if self.stopped() {
                 break;
             }
@@ -1160,13 +1575,7 @@ impl Link {
             .ok_or(NOT_RUNNING)?;
         *self.engine.lock().unwrap() = Some(engine.clone());
         *self.found.lock().unwrap() = Some(found.clone());
-        let name = socket_name(&self.app);
-        let lines = one_shot_container(
-            &engine,
-            &found,
-            &format!("probe {name} {} container", self.app),
-            &[],
-        )?;
+        let lines = one_shot_container(&engine, &found, &self.probe_line(), &[])?;
         let mut info =
             probe(&lines).ok_or("The container answered in a way Openbar didn’t expect")?;
         let spawn = || {
@@ -1177,23 +1586,68 @@ impl Link {
             ));
             Ssh::spawn_command(command).map(Arc::new)
         };
-        let agent = spawn().ok_or_else(|| format!("{} could not start", engine.name()))?;
-        agent.write(&preamble("agent"));
-        match agent.answer(Duration::from_secs(20)) {
-            Some(hello) if hello.first().map(String::as_str) == Some("HELLO 1") => {}
-            _ => return Err(container_reason(agent.reason())),
+        let (agent, relay) = self.join(
+            &spawn,
+            "agent",
+            &format!("{} could not start", engine.name()),
+            &|ended| container_reason(ended.reason()),
+        )?;
+        info.client = Some(Client::Relay);
+        info.container = Some(found);
+        self.keep(&info, agent, relay);
+        Ok(info)
+    }
+
+    /// The same in a WSL distribution that runs (issue #657).
+    fn connect_wsl(&self, wsl: &Wsl) -> Result<HostInfo, String> {
+        let lines = one_shot_wsl(&wsl.tool, &wsl.target, &self.probe_line(), &[])?;
+        let mut info =
+            probe(&lines).ok_or("The distribution answered in a way Openbar didn’t expect")?;
+        let (agent, relay) = self.join(
+            &|| {
+                // It may have stopped since, and going in would start it.
+                let stays = !self.stopped() && wsl.tool.is_running(&wsl.target.name) == Ok(true);
+                stays.then(|| Ssh::spawn_command(wsl.tool.exec(&wsl.target)).map(Arc::new))?
+            },
+            "agent wsl",
+            "wsl.exe could not start",
+            &Ssh::wsl_reason,
+        )?;
+        info.client = Some(Client::WslRelay);
+        wsl::note_drives(&self.alias, &info.mounts);
+        self.keep(&info, agent, relay);
+        Ok(info)
+    }
+
+    /// Starts the agent and the relay that carries the hooks, each on a
+    /// process `spawn` gives.
+    fn join(
+        &self,
+        spawn: &dyn Fn() -> Option<Arc<Ssh>>,
+        agent_mode: &str,
+        no_start: &str,
+        reason: &dyn Fn(&Ssh) -> String,
+    ) -> Result<(Arc<Ssh>, Arc<Ssh>), String> {
+        let greets = |ssh: &Ssh| {
+            ssh.answer(Duration::from_secs(20))
+                .is_some_and(|hello| hello.first().map(String::as_str) == Some("HELLO 1"))
+        };
+        let agent = spawn().ok_or(no_start)?;
+        agent.write(&preamble(agent_mode));
+        if !greets(&agent) {
+            return Err(reason(&agent));
         }
-        let relay = spawn().ok_or_else(|| format!("{} could not start", engine.name()))?;
+        let Some(relay) = spawn() else {
+            agent.stop();
+            return Err(no_start.into());
+        };
         relay.write(&preamble(&format!(
             "relay {}",
             socket_name(&self.app).trim_end_matches(".sock")
         )));
-        match relay.answer(Duration::from_secs(20)) {
-            Some(hello) if hello.first().map(String::as_str) == Some("HELLO 1") => {}
-            _ => {
-                agent.stop();
-                return Err(container_reason(relay.reason()));
-            }
+        if !greets(&relay) {
+            agent.stop();
+            return Err(reason(&relay));
         }
         if self.stopped() {
             agent.stop();
@@ -1203,20 +1657,28 @@ impl Link {
         if let Some(sink) = self.on_hook.clone() {
             relay_hooks(relay.clone(), sink);
         }
-        info.client = Some(Client::Relay);
-        info.container = Some(found);
+        Ok((agent, relay))
+    }
+
+    fn keep(&self, info: &HostInfo, agent: Arc<Ssh>, relay: Arc<Ssh>) {
         *self.info.lock().unwrap() = Some(info.clone());
         self.offsets.lock().unwrap().clear();
         *self.ssh.lock().unwrap() = Some(agent);
         *self.relay.lock().unwrap() = Some(relay);
-        Ok(info)
     }
 
     /// Looks at the host's sessions until the connection ends; why it ended.
-    fn poll(&self, on_snapshot: &impl Fn(&str, Snapshot)) -> String {
+    fn poll(&self, on_snapshot: &impl Fn(&str, Snapshot)) -> End {
+        // When something last used the distribution; None on a first look in
+        // that finds nobody, which doesn't stay.
+        let mut used: Option<Instant> = None;
         while !self.stopped() {
+            // Set up while this was still connecting: what it read is old.
+            if self.wsl.is_some() && *self.restart.lock().unwrap() {
+                return End::Lost(WSL_ENDED.into());
+            }
             // A container's hooks come only while its relay runs.
-            if self.is_container()
+            if self.has_relay()
                 && !self
                     .relay
                     .lock()
@@ -1224,7 +1686,14 @@ impl Link {
                     .as_ref()
                     .is_some_and(|r| r.running())
             {
-                return RELAY_ENDED.into();
+                return End::Lost(
+                    if self.wsl.is_some() {
+                        WSL_ENDED
+                    } else {
+                        RELAY_ENDED
+                    }
+                    .into(),
+                );
             }
             let mut request = vec!["snap".to_string()];
             for (path, offset) in self.offsets.lock().unwrap().iter() {
@@ -1233,18 +1702,13 @@ impl Link {
             request.push("end".into());
             let sent = epoch();
             let Some(lines) = self.request(&request, Duration::from_secs(15)) else {
-                let reason = self
-                    .ssh
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .map(|s| s.reason())
-                    .unwrap_or_else(|| "The connection ended".into());
-                return if self.is_container() {
-                    container_reason(reason)
-                } else {
-                    reason
-                };
+                let ssh = self.ssh.lock().unwrap().clone();
+                return End::Lost(match ssh {
+                    Some(ssh) if self.wsl.is_some() => ssh.wsl_reason(),
+                    Some(ssh) if self.is_container() => container_reason(ssh.reason()),
+                    Some(ssh) => ssh.reason(),
+                    None => "The connection ended".into(),
+                });
             };
             let read = snapshot(&lines, &self.alias);
             let offset = clock_offset(sent, epoch(), read.host_time);
@@ -1261,10 +1725,24 @@ impl Link {
                 }
             }
             *self.codex_live.lock().unwrap() = snap.codex_live;
+            if let Some(wsl) = &self.wsl {
+                *wsl.users.lock().unwrap() = snap.users.clone();
+                // An agent at work keeps the link, and so does an open tab or
+                // editor: it holds the distribution awake anyway, and the next
+                // agent may start in it.
+                if snap.busy
+                    || !snap.records.is_empty()
+                    || (wsl.tool.held)(&wsl.target.name) == wsl::Held::Yes
+                {
+                    used = Some(Instant::now());
+                } else if used.is_none_or(|at| at.elapsed() >= wsl.tool.patience) {
+                    return End::Unused;
+                }
+            }
             on_snapshot(&self.alias, snap);
             thread::sleep(Duration::from_millis(1500));
         }
-        "stopped".into()
+        End::Lost("stopped".into())
     }
 
     pub fn request(&self, lines: &[String], timeout: Duration) -> Option<Vec<String>> {
@@ -1278,20 +1756,39 @@ impl Link {
         if !ssh.write(&text) {
             return None;
         }
-        ssh.answer(timeout)
+        let answer = ssh.answer(timeout);
+        // A late answer would be taken for the next one's.
+        if answer.is_none() && self.wsl.is_some() {
+            ssh.stop();
+        }
+        answer
     }
 
-    /// Pastes the reply into the session's tmux pane on the host, then Return.
-    pub fn type_reply(&self, pid: i32, session: &str, text: &str) -> Option<&'static str> {
-        let paste = format!("paste {pid} {session} {}", encode(text));
-        if let Some(failure) = outcome(self.request(&[paste], Duration::from_secs(8)).as_deref()) {
-            return Some(failure);
+    /// Pastes the reply into the session's tmux pane on the host, its
+    /// pictures first by their paths there, then Return.
+    pub fn type_reply(
+        &self,
+        pid: i32,
+        session: &str,
+        text: &str,
+        images: &[String],
+    ) -> Option<&'static str> {
+        use crate::hosts::wezterm::Step;
+        for step in crate::hosts::wezterm::steps(text, images) {
+            let line = match step {
+                Step::Paste(content) => format!("paste {pid} {session} {}", encode(&content)),
+                Step::Enter => format!("enter {pid} {session}"),
+                Step::Wait(ms) => {
+                    thread::sleep(Duration::from_millis(ms));
+                    continue;
+                }
+            };
+            if let Some(failure) = outcome(self.request(&[line], Duration::from_secs(8)).as_deref())
+            {
+                return Some(failure);
+            }
         }
-        thread::sleep(Duration::from_millis(80));
-        outcome(
-            self.request(&[format!("enter {pid} {session}")], Duration::from_secs(8))
-                .as_deref(),
-        )
+        None
     }
 
     pub fn focus(&self, pid: i32, session: &str) -> bool {
@@ -1300,6 +1797,26 @@ impl Link {
                 .as_deref(),
         )
         .is_none()
+    }
+
+    /// Whether the session still runs there and asks nothing: right before
+    /// the Return of a reply typed into its tab (issue #657).
+    pub fn refusal(&self, pid: i32, session: &str) -> Option<&'static str> {
+        let line = format!("waiting {pid} {session}");
+        outcome(self.request(&[line], Duration::from_secs(8)).as_deref())
+    }
+
+    /// Names the terminal a session is in, so its Windows tab can be found.
+    pub fn name_terminal(&self, place: &Terminal, title: &str) -> Result<(), Unnamed> {
+        let title = encode(title);
+        let line = match place {
+            Terminal::Claude { pid, session } => format!("mark {pid} {session} {title}"),
+            Terminal::Codex { thread, cwd } => {
+                format!("markcodex {thread} {} {title}", encode(cwd))
+            }
+        };
+        let said = self.request(&[line], Duration::from_secs(8));
+        unnamed(said.as_deref()).map_or(Ok(()), Err)
     }
 
     /// Where a session's tmux pane is, from the last look (Open, #330).
@@ -1311,14 +1828,30 @@ impl Link {
         if let Some(info) = self.info.lock().unwrap().as_mut() {
             info.hooks_installed = installed;
         }
-        let mut state = self.state.lock().unwrap();
-        if let State::Connected {
-            hooks_installed, ..
-        } = &mut *state
-        {
-            *hooks_installed = installed;
+        match &mut *self.state.lock().unwrap() {
+            State::Connected {
+                hooks_installed, ..
+            } => *hooks_installed = installed,
+            State::NotRunning { hooks_installed } | State::Resting { hooks_installed } => {
+                *hooks_installed = Some(installed);
+            }
+            _ => {}
         }
     }
+}
+
+/// Whose terminal in a WSL distribution is to be found (issue #657).
+pub enum Terminal<'a> {
+    Claude {
+        pid: i32,
+        session: &'a str,
+    },
+    /// A Codex thread has no process of its own: the terminal that resumed
+    /// it, or the only one in its folder.
+    Codex {
+        thread: &'a str,
+        cwd: &'a str,
+    },
 }
 
 // MARK: The relay (issue #330)
@@ -1427,14 +1960,12 @@ pub fn install_with(run: Runner, info: &HostInfo, app: &str) -> Result<(), Strin
         .client
         .as_ref()
         .ok_or("The host has none of nc, socat or python3 for the hooks to write with")?;
-    let (command, marker) = if *client == Client::Relay {
-        (
-            containers::hook_command(&info.home, app),
-            containers::marker(app),
-        )
-    } else {
-        let socket = format!("{}/.openbar/{}", info.home, socket_name(app));
-        (hook_command(client, &socket, app), marker(app))
+    let socket = format!("{}/.openbar/{}", info.home, socket_name(app));
+    let command = hook_command(client, &socket, app);
+    let marker = match client {
+        Client::Relay => containers::marker(app),
+        Client::WslRelay => wsl::marker(app),
+        _ => marker(app),
     };
     for _ in 0..3 {
         let settings = read_settings(run)?;
@@ -1688,6 +2219,7 @@ mod tests {
         assert!(!outside.accepts_replies && outside.host_name.as_deref() == Some("box"));
         assert_eq!(outcome(Some(&["O".into()])), None);
         assert_eq!(outcome(Some(&["F waiting".into()])), Some("waiting"));
+        assert_eq!(outcome(Some(&["F taken".into()])), Some("tabTaken"));
         assert_eq!(outcome(None), Some("unreachable"));
     }
 
@@ -1858,7 +2390,8 @@ mod tests {
         let decoded = STANDARD
             .decode(preamble("agent").lines().next().unwrap())
             .unwrap();
-        assert_eq!(decoded, SCRIPT.as_bytes());
+        assert_eq!(decoded, SCRIPT.replace("\r\n", "\n").as_bytes());
+        assert!(!decoded.contains(&b'\r'));
     }
 
     #[cfg(unix)]
@@ -2120,6 +2653,32 @@ mod tests {
             removal(Some(&data), Some(&backup), "app"),
             Ok(Removal::Write(_, true))
         ));
+        // A WSL distribution's are a third kind (#657).
+        let there = hook_command(&Client::WslRelay, "/home/n/.openbar/a.sock", "app");
+        assert!(
+            there.ends_with("; exit 0 # openbar-wsl-hook app"),
+            "{there}"
+        );
+        let wsl = serialize(&installer::installing_marked(
+            &both,
+            &there,
+            &wsl::marker("app"),
+        ));
+        for marker in [marker("app"), containers::marker("app"), wsl::marker("app")] {
+            assert!(matches!(
+                removal_marked(Some(&wsl), Some(&backup), &marker),
+                Ok(Removal::Write(_, true))
+            ));
+        }
+        let alone = serialize(&installer::installing_marked(
+            &parse_settings(Some(&original)).unwrap(),
+            &there,
+            &wsl::marker("app"),
+        ));
+        assert_eq!(
+            removal_marked(Some(&alone), Some(&backup), &wsl::marker("app")),
+            Ok(Removal::Restore)
+        );
         let only = serialize(&installer::installing_marked(
             &parse_settings(Some(&original)).unwrap(),
             &inside,
@@ -2132,6 +2691,352 @@ mod tests {
         assert_eq!(
             hook_command(&Client::Relay, "/home/n/.openbar/app.sock", "app"),
             inside
+        );
+    }
+
+    // MARK: WSL (issue #657)
+
+    /// A stand-in for `wsl.exe`: lists what `running` holds, notes each time
+    /// someone goes in, and answers the agent's requests with `look`.
+    #[cfg(target_os = "linux")]
+    struct FakeWsl(std::path::PathBuf);
+
+    #[cfg(target_os = "linux")]
+    impl FakeWsl {
+        fn new(name: &str) -> FakeWsl {
+            let dir = std::env::temp_dir().join(format!("openbar-{name}-{}", std::process::id()));
+            crate::linux::command::fake_program(
+                &dir,
+                "wsl",
+                &format!(
+                    r#"cd '{}' || exit 1
+case "$*" in
+"--list --running --quiet") cat running; exit 0 ;;
+esac
+echo "$*" | head -n 1 | cut -c 1-60 >> entered
+IFS= read -r script
+IFS= read -r mode
+case $mode in
+probe*) printf 'H %s\nU Linux\nI yes\n.\n' L2hvbWUvYWRh; exit 0 ;;
+agent*) echo $$ >> agents ;;
+esac
+printf 'HELLO 1\n.\n'
+while IFS= read -r line; do
+    case $line in end) cat look; echo . ;; esac
+done
+"#,
+                    dir.display()
+                ),
+            );
+            let fake = FakeWsl(dir);
+            fake.put("running", "");
+            fake.put("look", "L no\n");
+            fake
+        }
+
+        fn put(&self, file: &str, text: &str) {
+            // Renamed into place, so no reader sees half of it.
+            std::fs::write(self.0.join("new"), text).unwrap();
+            std::fs::rename(self.0.join("new"), self.0.join(file)).unwrap();
+        }
+
+        fn lines(&self, file: &str) -> Vec<String> {
+            std::fs::read_to_string(self.0.join(file))
+                .unwrap_or_default()
+                .lines()
+                .map(String::from)
+                .collect()
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Drop for FakeWsl {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The link through its whole life: it never goes into a distribution
+    /// that doesn't run, comes back after a broken connection, takes a
+    /// `wsl --shutdown` for no failure, and lets an unused one sleep.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_wsl_link_follows_its_distribution_and_lets_it_sleep() {
+        let fake = FakeWsl::new("wsl-link");
+        let held = Arc::new(Mutex::new(wsl::Held::No));
+        let tab = held.clone();
+        let tool = wsl::Tool {
+            program: fake.0.join("wsl"),
+            held: Arc::new(move |_: &str| *tab.lock().unwrap()),
+            beat: Duration::from_millis(20),
+            rest: Duration::from_millis(60),
+            patience: Duration::from_millis(100),
+        };
+        let states = Arc::new(Mutex::new(Vec::new()));
+        let seen = states.clone();
+        let target = wsl::Target {
+            name: "Ubuntu".into(),
+            user: None,
+        };
+        let link = Link::start_wsl(
+            target,
+            tool,
+            "com.openbar.test",
+            Arc::new(|_| {}),
+            |_, _| {},
+            move |_, state| seen.lock().unwrap().push(state.clone()),
+        );
+        let reaches = |what: &str, wanted: fn(&State) -> bool| {
+            let until = Instant::now() + Duration::from_secs(20);
+            while !wanted(&link.state.lock().unwrap()) {
+                assert!(
+                    Instant::now() < until,
+                    "{what}: {:?}",
+                    states.lock().unwrap()
+                );
+                thread::sleep(Duration::from_millis(10));
+            }
+        };
+        let connected: fn(&State) -> bool = |s| {
+            matches!(
+                s,
+                State::Connected {
+                    hooks_installed: true,
+                    ..
+                }
+            )
+        };
+        let asleep: fn(&State) -> bool = |s| matches!(s, State::NotRunning { .. });
+        let resting: fn(&State) -> bool = |s| matches!(s, State::Resting { .. });
+
+        reaches("a stopped one", asleep);
+        // Even with a tab's wsl.exe still there, it isn't started.
+        *held.lock().unwrap() = wsl::Held::Yes;
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(
+            fake.lines("entered"),
+            [""; 0],
+            "a stopped one is never entered"
+        );
+        *held.lock().unwrap() = wsl::Held::No;
+
+        // It starts, with an agent at work in it.
+        fake.put("look", "L yes\n");
+        fake.put("running", "Ubuntu\r\nDebian\r\n");
+        reaches("a started one", connected);
+        assert!(link.has_relay() && link.marker().starts_with(wsl::ANY_MARKER));
+        assert!(
+            fake.lines("entered")
+                .iter()
+                .all(|l| l.starts_with("-d Ubuntu --exec sh -c"))
+        );
+
+        // The connection breaks while it still runs: it comes back.
+        let first = fake.lines("agents");
+        assert_eq!(first.len(), 1);
+        let kill = |pid: &str| {
+            assert!(Command::new("kill").arg(pid).status().unwrap().success());
+        };
+        kill(&first[0]);
+        let until = Instant::now() + Duration::from_secs(20);
+        while fake.lines("agents").len() < 2 {
+            assert!(Instant::now() < until, "{:?}", states.lock().unwrap());
+            thread::sleep(Duration::from_millis(10));
+        }
+        reaches("a broken connection", connected);
+
+        // `wsl --shutdown`: gone without a failure to show.
+        states.lock().unwrap().clear();
+        fake.put("running", "");
+        kill(&fake.lines("agents")[1]);
+        reaches("a shut down one", asleep);
+        assert!(
+            !states
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|s| matches!(s, State::Disconnected { .. })),
+            "{:?}",
+            states.lock().unwrap()
+        );
+
+        // Started again with nobody in it: looked at once, then left alone.
+        fake.put("look", "L no\n");
+        fake.put("running", "Ubuntu\n");
+        reaches("an unused one", resting);
+        let entered = fake.lines("entered").len();
+        thread::sleep(Duration::from_millis(400));
+        assert_eq!(fake.lines("entered").len(), entered, "it may sleep now");
+
+        // A tab opens: looked at again, and let go once that closes.
+        *held.lock().unwrap() = wsl::Held::Yes;
+        reaches("an open tab", connected);
+        *held.lock().unwrap() = wsl::Held::No;
+        reaches("a closed tab", resting);
+
+        // A tab nobody can ask where it is: looked at now and then, and the
+        // distribution is left alone in between.
+        states.lock().unwrap().clear();
+        *held.lock().unwrap() = wsl::Held::Unsure;
+        reaches("an elevated tab", connected);
+        reaches("nobody behind it", resting);
+        link.stop();
+    }
+
+    /// What the script says of a distribution, run by this machine's `sh`
+    /// with a throwaway home and a stand-in `claude` of its own.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_script_looks_at_a_wsl_distribution() {
+        use std::io::Write as _;
+        let home = std::env::temp_dir().join(format!("openbar-wsl-home-{}", std::process::id()));
+        let other = home.join("elsewhere");
+        std::fs::create_dir_all(other.join("sessions")).unwrap();
+        // A `claude` that only sleeps, its settings folder set to another place.
+        let program = home.join("claude");
+        std::fs::copy("/bin/sleep", &program).unwrap();
+        let mut claude = Command::new(&program)
+            .arg("60")
+            .env_clear()
+            .env("CLAUDE_CONFIG_DIR", &other)
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = claude.id();
+        let domain = std::fs::read_link("/proc/self/ns/pid").unwrap();
+        let record = |id: &str, domain: &str| {
+            format!(
+                r#"{{"pid":{pid},"sessionId":"{id}","cwd":"/mnt/c/app","startedAt":1,"status":"idle","pidDomain":"linux:{domain}"}}"#
+            )
+        };
+        let file = other.join(format!("sessions/{pid}.json"));
+        std::fs::write(&file, record("mine", domain.to_str().unwrap())).unwrap();
+        let run = |mode: &str, input: &str| -> Vec<String> {
+            let mut child = Command::new("/bin/sh")
+                .args(["-c", containers::LOADER])
+                .env_clear()
+                .env("HOME", &home)
+                .env("PATH", "/usr/bin:/bin")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let mut stdin = child.stdin.take().unwrap();
+            stdin.write_all(preamble(mode).as_bytes()).unwrap();
+            stdin.write_all(input.as_bytes()).unwrap();
+            drop(stdin);
+            let out = child.wait_with_output().unwrap();
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(String::from)
+                .collect()
+        };
+        let named = |lines: &[String], id: &str| {
+            snapshot(lines, "wsl::Ubuntu")
+                .records
+                .iter()
+                .any(|r| r.session_id == id)
+        };
+        let look = run("agent wsl", "snap\nend\n");
+        assert!(
+            look.iter().any(|l| l == "L yes" || l == "L no") && named(&look, "mine"),
+            "{look:?}"
+        );
+        assert!(
+            !named(&run("agent", "snap\nend\n"), "mine"),
+            "a host's look stays in the home folders"
+        );
+        // Another distribution's record in a folder both share.
+        std::fs::write(&file, record("theirs", "pid:[1]")).unwrap();
+        assert!(!named(&run("agent wsl", "snap\nend\n"), "theirs"));
+        // Sessions that aren't there, and one with no terminal to name.
+        std::fs::write(&file, record("mine", domain.to_str().unwrap())).unwrap();
+        let title = b64("mark");
+        for request in [
+            format!("waiting {pid} nobody\n"),
+            format!("mark {pid} nobody {title}\n"),
+            format!("mark {pid} mine {title}\n"),
+            format!("markcodex nothread {} {title}\n", b64("/nowhere")),
+        ] {
+            let said = run("agent wsl", &format!("snap\nend\n{request}"));
+            assert!(
+                said.ends_with(&["F unreachable".to_string(), ".".to_string()]),
+                "{request}{said:?}"
+            );
+        }
+        let _ = claude.kill();
+        let _ = claude.wait();
+        let probed = probe(&run("probe x com.openbar.island wsl", "")).unwrap();
+        assert!(!probed.hooks_installed && probed.home == home.to_string_lossy());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_wsl_look_says_where_each_session_is() {
+        let record = |id: &str| {
+            format!(
+                "R 7 {} - - - -",
+                b64(&format!(
+                    r#"{{"pid":7,"sessionId":"{id}","cwd":"/home/ada","startedAt":1,"status":"idle"}}"#
+                ))
+            )
+        };
+        let lines = [
+            record("tab"),
+            format!("P tab {} -", b64("/dev/pts/3")),
+            record("code"),
+            format!("P code {} vscode", b64("/dev/pts/4")),
+            record("none"),
+            format!("P none {} -", b64("")),
+            "L yes".into(),
+            format!("O {}", b64("root")),
+        ];
+        let snap = snapshot(&lines, "wsl::Ubuntu");
+        assert!(snap.busy);
+        assert_eq!(snap.users, ["root"]);
+        let of = |id: &str| snap.records.iter().find(|r| r.session_id == id).unwrap();
+        assert!(of("tab").accepts_replies);
+        assert_eq!(of("tab").host_name.as_deref(), Some("Ubuntu"));
+        assert!(!of("code").accepts_replies);
+        assert_eq!(of("code").host_name.as_deref(), Some("VS Code"));
+        assert!(!of("none").accepts_replies);
+        assert_eq!(snap.places["tab"].tty.as_deref(), Some("/dev/pts/3"));
+    }
+
+    #[test]
+    fn a_terminal_without_a_tab_says_what_it_is_in() {
+        let said = |line: &str| unnamed(Some(&[line.to_string()]));
+        assert_eq!(said("O"), None);
+        assert_eq!(
+            said(&format!("F detached {} %3", b64("/tmp/tmux-1000/default"))),
+            Some(Unnamed::Detached(
+                "/tmp/tmux-1000/default".into(),
+                "%3".into()
+            ))
+        );
+        assert_eq!(
+            said("F editor cursor"),
+            Some(Unnamed::Editor("cursor".into()))
+        );
+        assert_eq!(said("F waiting"), Some(Unnamed::Refused("waiting")));
+        assert_eq!(unnamed(None), Some(Unnamed::Refused("unreachable")));
+    }
+
+    #[test]
+    fn a_stopped_distribution_reads_as_settings_expects_it() {
+        let value = |state: State| serde_json::to_value(state).unwrap();
+        assert_eq!(
+            value(State::NotRunning {
+                hooks_installed: Some(true)
+            }),
+            json!({"state": "notRunning", "hooksInstalled": true})
+        );
+        assert_eq!(
+            value(State::Resting {
+                hooks_installed: None
+            }),
+            json!({"state": "resting"})
         );
     }
 }

@@ -249,3 +249,16 @@ it("leads a JetBrains session without the bridge plugin to Settings (#329)", () 
   expect(withPlugin).not.toContain("s-bridge-link");
   expect(withPlugin).not.toContain("Install the JetBrains bridge");
 });
+
+it("says where replies go in a WSL distribution (#657)", () => {
+  const base = { ...demoSnapshot().sessions[2]!, phase: "finished" as const, waitingFor: undefined };
+  const inWsl = { ...base, host: "remote" as const, remote: "wsl::Ubuntu", hostName: "VS Code", acceptsReplies: false };
+  const code = renderToStaticMarkup(<SessionDetail session={inWsl} enlarged />);
+  expect(code).toContain("Replies don’t reach VS Code’s WSL terminal yet, approvals do");
+  const bare = renderToStaticMarkup(<SessionDetail session={{ ...inWsl, hostName: "Ubuntu" }} enlarged />);
+  expect(bare).toContain("Replies can’t reach this session yet");
+  const tab = { ...inWsl, hostName: "Ubuntu", acceptsReplies: true };
+  expect(renderToStaticMarkup(<SessionDetail session={tab} enlarged />)).not.toContain("can’t reach");
+  expect(S.hostHelp("wsl::Ubuntu")).toBe("In WSL, Ubuntu");
+  expect(S.replyFailure("wslTabNotFound")).toContain("nothing was typed");
+});

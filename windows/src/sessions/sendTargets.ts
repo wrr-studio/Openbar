@@ -6,6 +6,7 @@
 // on the Mac, by the same rules.
 
 import { displayName } from "./format";
+import { isWsl } from "./wsl";
 import { isWaiting, PROVIDER_NAMES, type Session } from "./types";
 
 /** Why a session listed can't take the picture: it takes text only, or it asks something first. */
@@ -27,8 +28,8 @@ export function sendTargets(sessions: Session[]): SendTarget[] {
 }
 
 export function blockOf(session: Session): SendBlock | null {
-  // A host or a container can't open this computer's files.
-  if (session.remote) return "textOnly";
+  // A host or a container can't open this computer's files; a WSL distribution can (#657).
+  if (session.remote && !isWsl(session.remote)) return "textOnly";
   return isWaiting(session.phase) || session.waitingFor ? "asking" : null;
 }
 

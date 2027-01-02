@@ -810,7 +810,7 @@ List row 32×30 · page header button 40×36 (badge 30) · large header 48×42 (
 
 ### 6.2 Windows: proposed design
 
-Goals: the same UX for (a) Windows Terminal, (b) VS Code / Cursor / Antigravity / Windsurf integrated terminals, and (c) legacy conhost windows. No WSL.
+Goals: the same UX for (a) Windows Terminal, (b) VS Code / Cursor / Antigravity / Windsurf integrated terminals, and (c) legacy conhost windows. WSL came later: [docs/wsl.md](../../../docs/wsl.md).
 
 #### 6.2.1 Identify the host: claude pid → process tree **[VERIFY]**
 

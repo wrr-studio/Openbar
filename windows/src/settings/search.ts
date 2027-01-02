@@ -33,7 +33,7 @@ export interface SettingsResult {
 type Setting = [title: string, keywords?: string, expander?: string];
 const moduleTitle = (id: ModuleId) => t(`module.${id}`);
 
-function settingsByPage(claudeDesktop: boolean): Record<SettingsPageId, Setting[]> {
+function settingsByPage(claudeDesktop: boolean, wsl: boolean): Record<SettingsPageId, Setting[]> {
   const { general, layout, content, activity, behavior, calendar, system, clipboard, controls, sessions } = T;
   const pages = {
     where: t("windows.settings.agentPages.whereTitle"),
@@ -151,6 +151,15 @@ function settingsByPage(claudeDesktop: boolean): Record<SettingsPageId, Setting[
       [sessions.jetbrains, sessions.jetbrainsCaption],
       [t("windows.settings.sessions.remoteTitle"), `SSH ${t("windows.settings.sessions.remoteCaption")}`],
       [t("windows.settings.sessions.containersTitle"), t("windows.settings.sessions.containersCaption")],
+      // Its group shows only where Windows has a distribution.
+      ...(wsl
+        ? [
+            [
+              t("windows.settings.sessions.wslTitle"),
+              `Linux Ubuntu ${t("windows.settings.sessions.wslCaption")}`,
+            ] satisfies Setting,
+          ]
+        : []),
     ],
     approvals: [
       [
@@ -295,11 +304,12 @@ export function searchSettings(
   query: string,
   pages: readonly { id: SettingsPageId; label: string }[],
   claudeDesktop = false,
+  wsl = false,
 ): SettingsResult[] {
   const phrase = normalize(query);
   if (!phrase) return [];
   const words = phrase.split(/\s+/);
-  const catalog = settingsByPage(claudeDesktop);
+  const catalog = settingsByPage(claudeDesktop, wsl);
   const results: { result: SettingsResult; rank: number }[] = [];
 
   for (const { id, label } of pages) {

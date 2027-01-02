@@ -150,7 +150,7 @@ function folderOf(path: string, cwd: string): string {
 /** A new rule filled in from a waiting request ("Make a rule…"): Allow, this
  * agent, this project, and the command's first words, the changed file's
  * folder, or the tool. */
-export function ruleFrom(session: Pick<Session, "provider" | "cwd">, ask: Permission): ApprovalRule {
+export function ruleFrom(session: Pick<Session, "provider" | "cwd" | "windowsFolder">, ask: Permission): ApprovalRule {
   const target = targetOf(ask.tool);
   let pattern = ask.tool;
   if (target === "command") {
@@ -170,7 +170,8 @@ export function ruleFrom(session: Pick<Session, "provider" | "cwd">, ask: Permis
     action: "allow",
     target,
     pattern,
-    ...(session.cwd ? { folder: session.cwd } : {}),
+    // One in WSL on a Windows drive is in the same project as from Windows (#657).
+    ...(session.cwd ? { folder: session.windowsFolder ?? session.cwd } : {}),
     agents: [session.provider],
     on: true,
   };

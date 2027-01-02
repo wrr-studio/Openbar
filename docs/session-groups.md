@@ -9,7 +9,8 @@ them, and Settings → Sessions has the same choice. One list is the default.
 - By project puts sessions with the same project name together. A
   worktree made by Claude Code, the island or Gemini CLI counts as its
   repository, so every session of one repo lands in one group. A project on
-  a remote host (#189) is its own group, with the host's badge in the header.
+  a remote host (#189) is its own group, with the host's badge in the header. A
+  session in WSL (#657) on a Windows drive joins the Windows project.
 - By agent puts each agent's sessions together under its mark and name.
 - Groups follow the order of their first session in the usual list, so a
   group with someone waiting is on top. Inside a group the order doesn't

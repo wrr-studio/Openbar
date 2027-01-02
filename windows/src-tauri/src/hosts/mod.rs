@@ -1771,6 +1771,45 @@ fn console_type_as(
     .map_err(|_| DeliveryError::Unreachable)
 }
 
+/// A console's window and its title.
+pub type Console = (isize, String);
+
+/// The console window and title of each process, read side by side; None
+/// for one that can't be reached, as an elevated terminal's.
+#[cfg(windows)]
+pub fn console_titles(pids: &[u32]) -> Vec<Option<Console>> {
+    std::thread::scope(|scope| {
+        let reading: Vec<_> = pids
+            .iter()
+            .map(|pid| {
+                scope.spawn(move || {
+                    let out = console::run_helper(*pid, console::Action::Tab).ok()?;
+                    let (window, title) = out.split_once('\n')?;
+                    Some((window.trim().parse().unwrap_or(0), title.to_owned()))
+                })
+            })
+            .collect();
+        reading
+            .into_iter()
+            .map(|read| read.join().ok().flatten())
+            .collect()
+    })
+}
+
+#[cfg(not(windows))]
+pub fn console_titles(pids: &[u32]) -> Vec<Option<Console>> {
+    vec![None; pids.len()]
+}
+
+/// Gives a console its title back while it still bears `mark`.
+#[cfg(windows)]
+pub fn restore_title(pid: u32, title: String, mark: String) {
+    let _ = console::run_helper(pid, console::Action::Restore { title, mark });
+}
+
+#[cfg(not(windows))]
+pub fn restore_title(_pid: u32, _title: String, _mark: String) {}
+
 #[cfg(windows)]
 fn console_focus(pid: u32) -> bool {
     console::focus(pid)
@@ -1952,6 +1991,15 @@ fn resumed_thread(args: &[String]) -> Option<String> {
                 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
         })
         .cloned()
+}
+
+/// What a process was started with, its program first; empty when that can't
+/// be read, as for an elevated one.
+#[cfg(windows)]
+pub fn command_line(pid: u32) -> Vec<String> {
+    process::metadata(pid)
+        .map(|m| arguments(&m.command_line))
+        .unwrap_or_default()
 }
 
 #[cfg(windows)]

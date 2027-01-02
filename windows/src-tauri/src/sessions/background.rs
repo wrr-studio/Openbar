@@ -201,6 +201,7 @@ pub fn ended_session(job: &Job, ended: Time, branch: Option<String>) -> Session 
         accepts_replies: false,
         host_name: None,
         remote: None,
+        windows_folder: None,
         phase: SessionPhase::Idle,
         phase_since: ended,
         wait_seen: None,

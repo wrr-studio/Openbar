@@ -72,6 +72,7 @@ import { ContinueAfterLimitRows } from "./ContinueAfterLimit";
 import { ShortSummaryRow } from "./ShortSummary";
 import { restartDone } from "./jetbrains";
 import { Containers } from "./Containers";
+import { Wsl } from "./Wsl";
 
 /** Accounts for designing the page in a plain browser. */
 const DEMO_ACCOUNTS: ClaudeAccount[] = [
@@ -1254,6 +1255,7 @@ export function SessionsSettings() {
         <JetBrainsPlugins />
         <RemoteHosts />
         <Containers />
+        <Wsl />
       </Group>
     </Page>
   );

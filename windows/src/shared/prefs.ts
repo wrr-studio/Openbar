@@ -21,6 +21,7 @@ import {
 import { inTauri } from "./bridge";
 import { FESTIVE_MODES } from "../festive/season";
 import type { ContainerTarget } from "../sessions/containers";
+import type { WslTarget } from "../sessions/wsl";
 import { approvalRules, SUGGESTED_RULES, type ApprovalRule } from "../sessions/approvalRules";
 import { constrainIslandPosition } from "../island/placement";
 import { MONITOR_METRICS, type MonitorMetric } from "../system/types";
@@ -132,6 +133,10 @@ export interface SessionPrefs extends SessionSoundPrefs {
   containersEnabled: boolean;
   /** The containers picked: a devcontainer by its folder, any other by its name. */
   containers: ContainerTarget[];
+  /** Sessions in WSL distributions (#657); off until turned on. */
+  wslEnabled: boolean;
+  /** The distributions added, and whether Openbar's hooks went in. */
+  wslDistributions: WslTarget[];
   /** Claude Code accounts (config folders) the person named, hid or added by
    * hand (#216; sessions/accounts.rs). */
   claudeAccounts: ClaudeAccountSetting[];
@@ -322,6 +327,8 @@ export const DEFAULT_SESSION_PREFS: SessionPrefs = {
   remoteHosts: [],
   containersEnabled: false,
   containers: [],
+  wslEnabled: false,
+  wslDistributions: [],
   claudeAccounts: [],
   progressStyle: "ring",
   contextUse: true,
@@ -681,6 +688,7 @@ function sessionPrefs(stored: unknown): SessionPrefs {
     : DEFAULT_SESSION_PREFS.recentDays;
   if (!Number.isFinite(sessions.recentClearedAt) || sessions.recentClearedAt < 0) sessions.recentClearedAt = 0;
   sessions.quietFolders = quietFolders(sessions.quietFolders);
+  sessions.wslDistributions = wslTargets(sessions.wslDistributions);
   sessions.approvalRules = approvalRules(sessions.approvalRules);
   sessions.quietDays = [...new Set(sessions.quietDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
   sessions.phoneEvents = awayEvents(sessions.phoneEvents) ?? [...AWAY_EVENTS];
@@ -714,6 +722,18 @@ export function awayChannels(value: unknown): AwayChannel[] {
     });
   }
   return channels;
+}
+
+/** WSL distributions the app takes too (`Target::is_valid` in sessions/wsl.rs), each once. */
+function wslTargets(value: unknown): WslTarget[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  return value.filter((entry): entry is WslTarget => {
+    if (!isObject(entry) || typeof entry.name !== "string" || !entry.name) return false;
+    if (entry.user !== undefined && (typeof entry.user !== "string" || !entry.user)) return false;
+    const key = `${entry.user ?? ""}:${entry.name}`;
+    return !seen.has(key) && !!seen.add(key);
+  });
 }
 
 /** Folders with a path and a known mode, each once. */

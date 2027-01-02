@@ -463,6 +463,7 @@ pub fn run() {
             sessions::service::sessions_remote_hosts_change,
             sessions::service::sessions_containers_list,
             sessions::service::sessions_containers_change,
+            sessions::service::sessions_wsl_list,
             island_shortcut::shortcut_registered,
             island_shortcut::hold_shortcut,
             sessions::service::sessions_reply,

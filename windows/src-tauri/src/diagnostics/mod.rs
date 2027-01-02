@@ -670,6 +670,11 @@ fn hosts(
             .iter()
             .map(crate::sessions::containers::Target::alias),
     );
+    aliases.extend(
+        crate::sessions::wsl::all_targets(prefs)
+            .iter()
+            .map(crate::sessions::wsl::Target::alias),
+    );
     let remote_hosts = match service {
         Some(service) => service.remote_states(&aliases),
         None => aliases
@@ -685,6 +690,8 @@ fn hosts(
                 "container {}",
                 crate::sessions::containers::title_of(&label)
             )
+        } else if crate::sessions::wsl::is_wsl(&label) {
+            format!("WSL {}", crate::sessions::wsl::title_of(&label))
         } else {
             label
         },

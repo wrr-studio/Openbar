@@ -6,6 +6,7 @@
 
 import type { Grouping } from "../shared/prefs";
 import { worktreeName } from "./worktree";
+import { isWsl, wslAlias, wslDistribution, wslShare } from "./wsl";
 import { isWaiting, PROVIDER_NAMES, type Provider, type Session } from "./types";
 
 export interface SessionGroup {
@@ -16,7 +17,7 @@ export interface SessionGroup {
   title: string;
   /** The agent, for a group of one agent's sessions. */
   provider?: Provider;
-  /** The SSH alias, for a project on another machine. */
+  /** The host's key (an SSH alias, a container, a WSL distribution), for a project that isn't on this computer. */
   remote?: string;
   /** In the list's order. */
   sessions: Session[];
@@ -24,10 +25,24 @@ export interface SessionGroup {
   waiting: number;
 }
 
+/**
+ * The host a session's project is on. A folder that Windows and a WSL
+ * distribution both see is one project (#657): on a Windows drive it is
+ * Windows', and in the distribution's own files the distribution's.
+ */
+export function projectHost(session: Session): string | undefined {
+  if (session.windowsFolder) return undefined;
+  if (session.remote) return session.remote;
+  const distribution = wslShare(session.cwd);
+  return distribution ? wslAlias({ name: distribution }) : undefined;
+}
+
 /** The key a session's group goes by. A project on another machine is its own group, under its host. */
 export function groupKey(session: Session, by: Exclude<Grouping, "none">): string {
   if (by === "agent") return `agent:${session.provider}`;
-  return `project:${session.remote ?? ""}:${session.project}`;
+  const host = projectHost(session) ?? "";
+  // One distribution is one place, whichever user a session runs as.
+  return `project:${isWsl(host) ? wslAlias({ name: wslDistribution(host).toLowerCase() }) : host}:${session.project}`;
 }
 
 /**
@@ -51,7 +66,7 @@ export function groupSessions(ordered: readonly Session[], by: Exclude<Grouping,
               sessions: [],
               waiting: 0,
             }
-          : { key, kind: "project", title: session.project, remote: session.remote, sessions: [], waiting: 0 };
+          : { key, kind: "project", title: session.project, remote: projectHost(session), sessions: [], waiting: 0 };
       groups.set(key, group);
     }
     group.sessions.push(session);

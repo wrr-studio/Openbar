@@ -205,4 +205,9 @@ describe("settings search: the holiday look", () => {
     expect(found("lights")).toContain(festiveStrings.lights);
     expect(found("santa")).toContain(festiveStrings.outfits);
   });
+
+  it("finds WSL only where Windows has a distribution", () => {
+    expect(searchSettings("WSL", pages).some((r) => r.title === "WSL")).toBe(false);
+    expect(searchSettings("WSL", pages, false, true)[0]).toMatchObject({ title: "WSL", page: "sessions" });
+  });
 });

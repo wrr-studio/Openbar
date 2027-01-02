@@ -53,6 +53,8 @@ const notUI = new Map(
     ["src/clipboard/Cards.tsx", '" is-highlighted"'],
     ["src/music/EqualizerBars.tsx", "`height ${rising ? 30 : 80}ms ease-out`"],
     ["src/sessions/format.ts", "`color-mix(in srgb, ${providerTint(provider)} 75%, transparent)`"],
+    // The product and its version, as Microsoft writes them.
+    ["src/settings/Wsl.tsx", "`WSL ${distribution?.version ?? 2}`"],
     // The data source's attribution and license.
     ["src/weather/WeatherDashboard.tsx", '"Open-Meteo · CC BY 4.0"'],
   ].map(([file, text]) => [`${file}\0${text}`, true]),
