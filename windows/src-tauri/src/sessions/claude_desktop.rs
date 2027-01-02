@@ -952,6 +952,7 @@ fn session(
         accepts_replies: false,
         host_name: Some(NAME.to_owned()),
         remote: None,
+        windows_folder: None,
         phase,
         phase_since: since,
         wait_seen: None,

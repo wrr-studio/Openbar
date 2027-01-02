@@ -988,6 +988,7 @@ fn session(
         accepts_replies: record.accepts_replies,
         host_name: record.host_name.clone(),
         remote: record.remote.clone(),
+        windows_folder: None,
         phase,
         phase_since: since,
         wait_seen: None,

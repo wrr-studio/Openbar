@@ -6,6 +6,7 @@ import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState
 import { createPortal } from "react-dom";
 import { t, useLocale } from "../i18n";
 import { useClaudeDesktop } from "./claudeDesktop";
+import { useWsl } from "./wslInstalled";
 import { searchSettings, type SettingsPageId, type SettingsResult } from "./search";
 
 export function SettingsSearch(props: {
@@ -23,7 +24,8 @@ export function SettingsSearch(props: {
   const list = useId();
   const label = t("windows.settings.search");
   const claudeDesktop = useClaudeDesktop();
-  const results = open ? searchSettings(query, props.pages, claudeDesktop) : [];
+  const wsl = useWsl();
+  const results = open ? searchSettings(query, props.pages, claudeDesktop, wsl) : [];
   const showResults = Boolean(query.trim());
 
   const dismiss = (restoreFocus = false) => {

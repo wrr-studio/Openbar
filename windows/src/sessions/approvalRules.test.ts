@@ -95,6 +95,12 @@ describe("approval rules (#513)", () => {
     expect(
       ruleFrom({ provider: "claude", cwd: "C:\\code\\app" }, ask("Edit", "", ["C:\\code\\app\\src\\a.ts"])).pattern,
     ).toBe("src");
+    expect(
+      ruleFrom(
+        { provider: "claude", cwd: "/mnt/c/code/app", windowsFolder: "C:\\code\\app" },
+        ask("Edit", "", ["/mnt/c/code/app/src/a.ts"]),
+      ),
+    ).toMatchObject({ pattern: "src", folder: "C:\\code\\app" });
     expect(ruleFrom(session, ask("WebFetch", "url: x"))).toMatchObject({ target: "tool", pattern: "WebFetch" });
   });
 

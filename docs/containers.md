@@ -197,7 +197,6 @@ with a hook going through it.
 ## Not done (follow-ups)
 
 - Replies into VS Code's integrated terminal in a devcontainer (above).
-- Sessions in WSL itself on Windows (see [terminal-hosts.md](terminal-hosts.md)).
 - Images can't be attached to a container's sessions: their paths are on this
   machine.
 - Containers whose Claude Code keeps its settings under `CLAUDE_CONFIG_DIR`:

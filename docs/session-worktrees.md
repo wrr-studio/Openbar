@@ -12,7 +12,7 @@ A folder is in use when another session on this computer is in the same git chec
 
 It also counts as in use while the branch checked out there is one Openbar made to commit an earlier session's work on, with **Commit** or **Open PR**. Otherwise the next session would add its commits to that branch. New sessions get worktrees that start from the default branch, until you switch the folder back to it.
 
-A resting session with nothing uncommitted doesn't count, and neither do sessions you closed, changes and branches you made yourself, sessions on SSH hosts and in containers, or sessions that already have a worktree.
+A resting session with nothing uncommitted doesn't count, and neither do sessions you closed, changes and branches you made yourself, sessions on SSH hosts, in containers and in WSL's own files (one in WSL on a Windows drive does count), or sessions that already have a worktree.
 
 Some folders can't be kept apart, so the session starts there whoever else is in them: one outside a git repository, and a repository without a commit.
 

@@ -545,6 +545,8 @@ export interface Session {
   hostName?: string;
   /** The SSH alias of the host it runs on, for a session on another machine. */
   remote?: string;
+  /** Its folder as Windows names it, for one in WSL working on a Windows drive (#657). */
+  windowsFolder?: string;
   phase: Phase;
   phaseSince: number;
   /**
@@ -869,7 +871,16 @@ export type Decision = "allow" | "always" | "deny";
  * couldn't be told apart for sure (#325, #540), and say why. */
 /** "asked" and "notReturned": the words went in but weren't sent, so they sit in its prompt (#497). */
 export type ReplyFailure =
-  "waiting" | "asked" | "notReturned" | "unreachable" | "noBridge" | "tabNotShown" | "tabSeveral" | "tabTaken";
+  | "waiting"
+  | "asked"
+  | "notReturned"
+  | "unreachable"
+  | "noBridge"
+  | "tabNotShown"
+  | "tabSeveral"
+  | "tabTaken"
+  | "wslTabNotFound"
+  | "detached";
 
 /** A reply whose words went in but weren't sent: its field empties, so they don't go in twice (#497). */
 export const leftTyped = (failure: ReplyFailure | null): boolean => failure === "asked" || failure === "notReturned";

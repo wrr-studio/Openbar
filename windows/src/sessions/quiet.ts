@@ -61,8 +61,10 @@ export function mayInterrupt(hours: Hours, now: Date, dnd: boolean | null, kind:
 }
 
 /** The folder a session's menu would mute: its project, with the host it runs on. */
-export function folderOf(session: Pick<Session, "cwd" | "remote">): QuietFolder {
-  const flat = session.cwd.replace(/\\/g, "/");
+export function folderOf(session: Pick<Session, "cwd" | "remote" | "windowsFolder">): QuietFolder {
+  // One in WSL on a Windows drive is in the same project as from Windows (#657).
+  const remote = session.windowsFolder ? undefined : session.remote;
+  const flat = (session.windowsFolder ?? session.cwd).replace(/\\/g, "/");
   const markers = ["/.claude/worktrees/", "/.openbar/worktrees/", "/.gemini/worktrees/"];
   const lower = flat.toLowerCase();
   let path = flat;
@@ -74,7 +76,7 @@ export function folderOf(session: Pick<Session, "cwd" | "remote">): QuietFolder 
     }
   }
   const trimmed = path.length > 1 ? path.replace(/\/+$/, "") : path;
-  return { path: trimmed, ...(session.remote ? { remote: session.remote } : {}), mode: "mute" };
+  return { path: trimmed, ...(remote ? { remote } : {}), mode: "mute" };
 }
 
 /** The folder rule that already covers this exact project, if any. */

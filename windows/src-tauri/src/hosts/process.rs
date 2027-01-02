@@ -442,6 +442,39 @@ pub fn pids_named(image: &str) -> Vec<u32> {
     pids
 }
 
+/// Every running process with one of these image names (case-insensitive):
+/// its number, its parent's and its name, from one look at the list.
+#[cfg(windows)]
+pub fn listed(images: &[&str]) -> Vec<(u32, u32, String)> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut found = Vec::new();
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return found;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
+        while more {
+            let name = &entry.szExeFile;
+            let len = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+            let name = String::from_utf16_lossy(&name[..len]);
+            if images.iter().any(|image| name.eq_ignore_ascii_case(image)) {
+                found.push((entry.th32ProcessID, entry.th32ParentProcessID, name));
+            }
+            more = Process32NextW(snapshot, &mut entry).is_ok();
+        }
+        let _ = CloseHandle(snapshot);
+    }
+    found
+}
+
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn pids_named(image: &str) -> Vec<u32> {
     let out = std::process::Command::new("pgrep")

@@ -71,7 +71,7 @@ Every agent session on your machine, in one list. When one needs you, the island
 | Kilo Code | ✓ | ✓ permissions, questions and plans, racing Kilo's own dialog, in the terminal, in VS Code and in Kilo Desktop | ✓ |
 | Trae (TRAE IDE with SOLO, TRAE CLI) | ✓ | ✓ for `traecli`: approvals; its questions and plans, and the IDE's asks, in Trae | ✓ for `traecli` |
 
-Background sessions (`claude --bg`), plan limits and **New session** are there too. When you start a session in a folder another agent is working in, it gets [its own git worktree](session-worktrees.md), with your `.env` copied in and your setup command run if you want, so the two don't change each other's files. Sessions on [machines you reach over SSH](remote-hosts.md) and [in Docker containers and devcontainers](containers.md) can show up too, with the host's or the container's name on them. See [what each agent allows](more-session-agents.md) and [which terminals replies reach](terminal-hosts.md). Scripts and agents without an integration can post notices and ask yes/no questions in the island with [`openbar notify`, `openbar ask` and `openbar mcp`](island-protocol.md).
+Background sessions (`claude --bg`), plan limits and **New session** are there too. When you start a session in a folder another agent is working in, it gets [its own git worktree](session-worktrees.md), with your `.env` copied in and your setup command run if you want, so the two don't change each other's files. Sessions on [machines you reach over SSH](remote-hosts.md) and [in Docker containers and devcontainers](containers.md) can show up too, with the host's or the container's name on them, and so can sessions [in WSL](wsl.md) on Windows. See [what each agent allows](more-session-agents.md) and [which terminals replies reach](terminal-hosts.md). Scripts and agents without an integration can post notices and ask yes/no questions in the island with [`openbar notify`, `openbar ask` and `openbar mcp`](island-protocol.md).
 
 ## More tools on the Mac
 
@@ -171,6 +171,7 @@ Then turn on Sessions as the [README](../README.md#install) describes.
 | [Terminals](terminal-hosts.md) | Every terminal and editor replies reach |
 | [Remote hosts](remote-hosts.md) | Sessions on machines reached over SSH |
 | [Containers](containers.md) | Sessions in Docker containers and devcontainers |
+| [WSL](wsl.md) | Sessions in WSL distributions on Windows |
 | [Notices and questions](island-protocol.md) | `openbar notify`, `openbar ask`, `openbar mcp`, and the protocol for scripts and agents of your own |
 | [Notifications away from the computer](away-notifications.md) | Requests, a thread per session that reads like a chat (or a live card), prompts and voice notes, `/stop`, new sessions, a session's model and mode, `/compact`, `/usage` and `/resume` from a Telegram or Discord bot, pictures both ways, files and `/diff` from the agent's work, and `/screen` |
 | [Windows](../windows/README.md) | The Windows island, installer and build |

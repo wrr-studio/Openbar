@@ -1970,6 +1970,10 @@ pub fn reply_failed(refusal: &str, name: &str) -> String {
             "Couldn’t press Return for {}. Your words may be typed in its prompt; look at it on the computer.",
             escape(name)
         ),
+        "wslTabNotFound" => format!(
+            "Couldn’t find the terminal tab of {}. Look at it on the computer; in tmux, replies always reach it.",
+            escape(name)
+        ),
         _ => format!(
             "Couldn’t reach {}. Look at it on the computer.",
             escape(name)

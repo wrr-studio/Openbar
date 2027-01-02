@@ -482,6 +482,8 @@ enum RemoteHookInstaller {
     /// a container: while one is left, the copy stays for its removal.
     static let anyMarker = "# openbar-remote-hook "
     static let anyContainerMarker = "# openbar-container-hook "
+    /// Hooks the Windows app set up in the same home, reached as a WSL distribution (#657).
+    static let anyWslMarker = "# openbar-wsl-hook "
 
     static func removal(current: Data?, backup: Backup?, bundle: String) throws -> Removal {
         try removal(current: current, backup: backup, marker: marker(bundle: bundle))
@@ -498,6 +500,7 @@ enum RemoteHookInstaller {
             if NSDictionary(dictionary: without).isEqual(to: before) { return .restore }
         }
         return .write(try serialize(without), keepBackup: ClaudeHookInstaller.hasAny(in: without, marker: anyMarker)
-            || ClaudeHookInstaller.hasAny(in: without, marker: anyContainerMarker))
+            || ClaudeHookInstaller.hasAny(in: without, marker: anyContainerMarker)
+            || ClaudeHookInstaller.hasAny(in: without, marker: anyWslMarker))
     }
 }

@@ -13,6 +13,24 @@ import { mergePatch, resolve, type StoredPrefs } from "./prefs";
 const stored = (island: Record<string, unknown>) => ({ island }) as unknown as StoredPrefs;
 
 describe("stored preferences of the wrong shape", () => {
+  it("keep only WSL distributions with a name, each once (#657)", () => {
+    const list = [
+      null,
+      "Ubuntu",
+      {},
+      { name: "Ubuntu" },
+      { name: "Ubuntu", setUp: true },
+      { name: "Debian", user: "" },
+    ];
+    const read = (wslDistributions: unknown) =>
+      resolve({ sessions: { wslDistributions } } as unknown as StoredPrefs).sessions.wslDistributions;
+    expect(read([...list, { name: "Ubuntu", user: "ada" }])).toEqual([
+      { name: "Ubuntu" },
+      { name: "Ubuntu", user: "ada" },
+    ]);
+    expect(read("Ubuntu")).toEqual([]);
+  });
+
   it("keep only calendar ids and finite chosen-countdown ends", () => {
     const p = resolve(
       stored({

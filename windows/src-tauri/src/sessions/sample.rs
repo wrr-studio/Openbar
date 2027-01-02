@@ -44,6 +44,7 @@ pub fn waiting(round: u64, home: &str, t: Time) -> Session {
         accepts_replies: false,
         host_name: None,
         remote: None,
+        windows_folder: None,
         phase: SessionPhase::WaitingPermission,
         phase_since: t,
         wait_seen: None,

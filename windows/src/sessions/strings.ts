@@ -23,6 +23,7 @@ import {
 import { getLanguage, pluralForm, t, tf } from "../i18n";
 import { EXPAND_STEP } from "./diffGaps";
 import { containerTitle, isContainer } from "./containers";
+import { isWsl, wslTitle } from "./wsl";
 
 export const S = {
   get stepProject() {
@@ -481,7 +482,10 @@ export const S = {
         return tf("windows.sessions.tabSeveral", app);
       case "tabTaken":
         return tf("windows.sessions.tabTaken", app);
+      case "wslTabNotFound":
+        return t("windows.sessions.wslTabNotFound");
       case "unreachable":
+      case "detached":
         return t("notchClaudeSessions.sendFailed");
       // The session's editor has no terminal bridge (#510).
       case "noBridge":
@@ -496,11 +500,15 @@ export const S = {
     return t("windows.sessions.backgroundMark");
   },
   remoteHelp: (alias: string) => tf("windows.sessions.remoteHelp", alias),
-  /** "On box, over SSH", or "In the container shop" (#330). */
+  /** "On box, over SSH", "In the container shop" (#330), or "In WSL, Ubuntu" (#657). */
   hostHelp: (alias: string) =>
-    isContainer(alias)
-      ? tf("windows.sessions.containerHelp", containerTitle(alias))
-      : tf("windows.sessions.remoteHelp", alias),
+    isWsl(alias)
+      ? tf("windows.sessions.wslHelp", wslTitle(alias))
+      : isContainer(alias)
+        ? tf("windows.sessions.containerHelp", containerTitle(alias))
+        : tf("windows.sessions.remoteHelp", alias),
+  /** An editor's own terminal in WSL, which replies don't reach yet (#657). */
+  wslReplyIn: (editor: string) => tf("windows.sessions.wslReplyIn", editor),
   // #235: the tmux or zellij a session's pane belongs to, and one with no terminal attached.
   // "In an Orca pane": English's article before a vowel (#570).
   multiplexerHelp: (name: string) =>

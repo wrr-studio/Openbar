@@ -1461,6 +1461,7 @@ fn session(
         accepts_replies: true,
         host_name: None,
         remote: None,
+        windows_folder: None,
         phase,
         phase_since: since,
         wait_seen: None,

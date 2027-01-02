@@ -512,17 +512,22 @@ pub fn attach_args(container: &Info, socket: &str, pane: &str) -> Vec<String> {
 /// Whether something opens `vscode://` here, so Open never ends in a
 /// "pick an app" dialog.
 pub fn has_editor() -> bool {
+    opens("vscode")
+}
+
+/// Whether an installed program opens this scheme's links.
+pub fn opens(scheme: &str) -> bool {
     #[cfg(windows)]
     {
         use windows::Win32::System::Registry::{
             HKEY, HKEY_CLASSES_ROOT, KEY_READ, RegCloseKey, RegOpenKeyExW,
         };
-        use windows::core::w;
+        use windows::core::HSTRING;
         let mut key = HKEY::default();
         let ok = unsafe {
             RegOpenKeyExW(
                 HKEY_CLASSES_ROOT,
-                w!("vscode\\shell\\open\\command"),
+                &HSTRING::from(format!("{scheme}\\shell\\open\\command")),
                 None,
                 KEY_READ,
                 &mut key,
@@ -537,7 +542,7 @@ pub fn has_editor() -> bool {
     #[cfg(not(windows))]
     {
         crate::programs::command("xdg-mime")
-            .args(["query", "default", "x-scheme-handler/vscode"])
+            .args(["query", "default", &format!("x-scheme-handler/{scheme}")])
             .stderr(Stdio::null())
             .output()
             .ok()

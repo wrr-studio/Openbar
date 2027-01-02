@@ -95,6 +95,7 @@ import {
 } from "./types";
 import { VoiceButton, VoiceProblem } from "./VoiceReply";
 import { isContainer } from "./containers";
+import { isWsl, wslTitle } from "./wsl";
 import { isActive as voiceActive, showsMicrophone, useVoice, voiceWanted } from "./voice";
 
 function storedNumber(key: string, fallback: number) {
@@ -811,6 +812,11 @@ function unavailable(session: Session): string | null {
     if (session.editor) return S.replyIn(session.provider);
     // The Claude app has no terminal to type into (#246).
     if (session.origin) return tf("windows.sessions.replyInAgent", CLAUDE_DESKTOP);
+    if (session.remote && isWsl(session.remote)) {
+      // An editor by its name; else it has no terminal at all.
+      const editor = session.hostName !== wslTitle(session.remote) ? session.hostName : undefined;
+      return editor ? S.wslReplyIn(editor) : S.replyUnavailable;
+    }
     if (session.remote) return isContainer(session.remote) ? S.containerReplyNeedsTmux : S.replyNeedsTmux;
     // A JetBrains IDE takes replies through its bridge plugin (#329).
     if (session.host === "jetbrains") return S.replyJetBrainsBridge;
@@ -820,6 +826,9 @@ function unavailable(session: Session): string | null {
   }
   return null;
 }
+
+/** A host can't open this PC's files, so its sessions take text only; a WSL distribution can (#657). */
+const textOnly = (session: Session) => !!session.remote && !isWsl(session.remote);
 
 function ReplyField({ session, enlarged = false }: { session: Session; enlarged?: boolean }) {
   useLocale();
@@ -921,25 +930,24 @@ function ReplyField({ session, enlarged = false }: { session: Session; enlarged?
       className="s-reply"
       onPaste={(event) => {
         const pasted = pastedImages(event.clipboardData);
-        // Plain text keeps the input's normal Ctrl+V behavior. A host can't
-        // open this PC's files, so its sessions take text only.
-        if (!pasted || session.remote) return;
+        // Plain text keeps the input's normal Ctrl+V behavior.
+        if (!pasted || textOnly(session)) return;
         event.preventDefault();
         void paste(pasted === "clipboard" ? undefined : pasted);
       }}
       onKeyDown={(event) => {
-        if (!isImagePasteShortcut(event.nativeEvent) || session.remote) return;
+        if (!isImagePasteShortcut(event.nativeEvent) || textOnly(session)) return;
         event.preventDefault();
         event.stopPropagation();
         void paste();
       }}
       onDragOver={(event) => {
-        if (session.remote) return;
+        if (textOnly(session)) return;
         if (Array.from(event.dataTransfer.items).some((item) => item.type.startsWith("image/"))) event.preventDefault();
       }}
       onDrop={(event) => {
         const files = imageFiles(event.dataTransfer);
-        if (!files.length || session.remote) return;
+        if (!files.length || textOnly(session)) return;
         event.preventDefault();
         void paste(files);
       }}

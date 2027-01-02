@@ -64,7 +64,7 @@ pub fn run(
 
 /// A shell script standing in for a terminal's command line, in `dir`.
 #[cfg(all(test, unix))]
-pub(super) fn fake_program(dir: &std::path::Path, name: &str, body: &str) -> std::path::PathBuf {
+pub(crate) fn fake_program(dir: &std::path::Path, name: &str, body: &str) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(dir).unwrap();
     let program = dir.join(name);

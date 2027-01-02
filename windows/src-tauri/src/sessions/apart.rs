@@ -95,18 +95,20 @@ pub struct Seat {
 }
 
 /// The sessions of this computer; one on another, or in a container, has a
-/// checkout of its own.
+/// checkout of its own. One in WSL on a Windows drive shares this one (#657).
 pub fn seats(sessions: &[Session]) -> Vec<Seat> {
     let seat = |s: &Session| Seat {
         id: s.id.clone(),
         agent: s.provider,
-        cwd: s.cwd.clone(),
+        cwd: s.windows_folder.clone().unwrap_or_else(|| s.cwd.clone()),
         at_work: at_work(s),
         unused: unused(s),
         coming: coming(s),
         changed: changed(s),
     };
-    let here = sessions.iter().filter(|s| s.remote.is_none());
+    let here = sessions
+        .iter()
+        .filter(|s| s.remote.is_none() || s.windows_folder.is_some());
     here.map(seat).collect()
 }
 

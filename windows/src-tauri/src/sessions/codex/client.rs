@@ -21,6 +21,7 @@ use tungstenite::Message;
 
 use super::state::{Answer, State};
 use crate::sessions::models::{ContentPolicy, HostKind, Session, SessionEvent, Time};
+use crate::sessions::wsl;
 
 const RETRY: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(100);
@@ -374,7 +375,7 @@ impl CodexClient {
         if let Some(alias) = &shared.remote {
             for session in &mut sessions {
                 session.host = HostKind::Remote;
-                session.host_name = Some(alias.clone());
+                session.host_name = Some(crate::sessions::remote::host_title(alias));
                 session.remote = Some(alias.clone());
             }
         }
@@ -730,7 +731,7 @@ impl Shared {
             crate::sessions::models::Provider::Codex,
             &cwd,
             &permission,
-            self.remote.is_none(),
+            self.remote.as_deref(),
         ) else {
             return false;
         };
@@ -824,8 +825,9 @@ impl Shared {
             return false;
         };
         let active = thread.status.as_ref().is_some_and(|st| st.is_active());
-        // Images are files on this PC, which a host's Codex can't open.
-        let images = if self.remote.is_some() {
+        // Images are files on this PC, which a host's Codex can't open; one in
+        // WSL gets them by the path it sees them at (#657).
+        let images = if self.remote.as_deref().is_some_and(|a| !wsl::is_wsl(a)) {
             &[][..]
         } else {
             images
